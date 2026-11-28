@@ -3,6 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-11 · Factories, the moon port and haulers with a real supplier
+- from: Q-53
+- plan: docs/recipes-factories-plan.md
+- added: 2026-11-28
+
+`?dev`, open the chart. Planet base's card shows its ore factory turning ore into part A, and the
+moon port's card shows fuel and blueprints at a rate (at ×1 it makes the blueprints first, then
+fuel). Fund a blueprint at the Station: the next hauler brings it, and the module shows up in the
+shop. In the system designer, untick Planet base's Ore factory: the Station's card says its parts
+now come from Ringside. Untick Ringside's too and speed up time (dev panel, Parts, "Time ×1" cycles
+×10 and ×30): the Station's part A falls, its card says "no supplier", and the shop starts refusing.
+
 ## P-6 · Auto targeting: a stale pick no longer freezes the search
 - from: Q-42
 - plan: docs/auto-targeting-plan.md

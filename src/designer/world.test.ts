@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { closestApproach, cloudRadius, makeChild, parseWorld, positions, seedWorld, spinAngle, stringifyWorld, walk, type World } from "./world";
+import { changeStation, closestApproach, cloudRadius, makeChild, ORE_FACTORY, parseWorld, positions, seedWorld, spinAngle, stationSettings, stringifyWorld, walk, type World, type WorldNode } from "./world";
+import { MOON_PORT_PARTS } from "./recipes";
 import shipped from "./world.json";
 
 const find = (world: World, id: string) => walk(world).find((entry) => entry.node.id === id)!.node;
@@ -130,5 +131,26 @@ describe("world layout", () => {
       expect(text).not.toContain(`"${key}"`);
     }
     expect(stringifyWorld(parseWorld(text)!)).toBe(text);
+  });
+});
+
+describe("a station's factories in the designer", () => {
+  it("toggles an ore factory on the frame's empty factory mount, and keeps the overrides the settings don't cover", () => {
+    const node = { frame: "station", parts: { ...JSON.parse(JSON.stringify(MOON_PORT_PARTS)) } } as Pick<WorldNode, "frame" | "parts">;
+    // The moon port: its shop stays off, its trade point and hole stay, whatever else changes.
+    changeStation(node, { storage: 500 });
+    expect(node.parts!.shop).toBeNull();
+    expect(node.parts!.trade).toEqual(MOON_PORT_PARTS.trade);
+    expect(stationSettings(node)).toMatchObject({ storage: 500, oreFactory: false, holeRate: 1 });
+    changeStation(node, { holeRate: 0.25 });
+    expect(node.parts!.workshop).toEqual({ ...MOON_PORT_PARTS.workshop, speed: 0.25 });
+    const plain = { frame: "station", parts: {} } as Pick<WorldNode, "frame" | "parts">;
+    expect(stationSettings(plain)).toMatchObject({ oreFactory: false, holeRate: null });
+    changeStation(plain, { oreFactory: true });
+    expect(plain.parts!.factory).toEqual({ part: "factory", ...ORE_FACTORY });
+    expect(stationSettings(plain).oreFactory).toBe(true);
+    changeStation(plain, { oreFactory: false });
+    expect(plain.parts!.factory).toBeUndefined();
+    expect(stationSettings(plain).oreFactory).toBe(false);
   });
 });

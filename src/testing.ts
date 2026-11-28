@@ -3,7 +3,8 @@
  * (`docs/recipes-factories-plan.md`, step 2), a test that looks at what it bought hands the
  * order over at once. A test of the wait itself calls `buyPart` and steps the sim.
  */
-import type { Sim } from "./sim";
+import { ORE_FACTORY } from "./designer/world";
+import type { Sim, StationSpec } from "./sim";
 
 /** Buys a part, then hands over what the workshop would make of it at once. Returns whether the buy went through. */
 export function buyNow(sim: Sim, ...args: Parameters<Sim["buyPart"]>): boolean {
@@ -17,4 +18,24 @@ export function buyHullNow(sim: Sim, ...args: Parameters<Sim["buyHull"]>): boole
   const bought = sim.buyHull(...args);
   sim.finishOrders();
   return bought;
+}
+
+/**
+ * A station spec with an ore factory on its frame's empty factory mount, as the designer's toggle
+ * fits one: a supplier for other stations' haulers (`docs/recipes-factories-plan.md`, step 5).
+ */
+export function withOreFactory<T extends StationSpec>(spec: T): T {
+  return { ...spec, parts: { ...spec.parts, factory: { part: "factory", ...JSON.parse(JSON.stringify(ORE_FACTORY)) } } };
+}
+
+/**
+ * Adds a supplier to a world whose only station is home: a station 20,000 out from it with an ore
+ * factory and no shop or shipyard, so home's hauler has somewhere to take its ore and get its parts. Returns the sim.
+ */
+export function withSupplier(sim: Sim): Sim {
+  const home = sim.bases[0].spec;
+  const out = { radius: 20000, period: 0, phase: 0, sign: 1 as const };
+  const supplier = withOreFactory({ ...home, id: "supplier:0", name: "Supplier", orbits: [...home.orbits, out], parts: { ...home.parts, shop: null, shipyard: null } });
+  sim.applyLayout(undefined, [...sim.bases.map((base) => base.spec), supplier]);
+  return sim;
 }

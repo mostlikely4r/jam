@@ -135,7 +135,7 @@ describe("capabilities", () => {
     expect(shopData(base.body).unlocked).toEqual([]);
     expect(sim.sellsProgram(base, "retro")).toBe(false);
     // What it had unlocked before is no longer for sale either.
-    expect(base.blueprints.has("gun2")).toBe(true);
+    expect(sim.holdsBlueprint(base, "gun2")).toBe(true);
     expect(sim.unlocked("gun2", base)).toBe(false);
     expect(padOf(base.body, "refinery pad")).toEqual({ x: -300, y: 0 });
   });

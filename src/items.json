@@ -120,6 +120,44 @@
         "secondary": "#ffd479",
         "border": "#e0a83a",
         "glow": "#ffb03a"
+      },
+      "recipe": {
+        "inputs": [],
+        "conditions": {
+          "factory": "hole"
+        },
+        "time": 1
+      }
+    },
+    {
+      "id": "block",
+      "name": "Block",
+      "type": "part",
+      "description": "A crate of parts A, made by a station's workshop and carried out to build a project",
+      "shape": {
+        "w": 2,
+        "h": 2
+      },
+      "price": 160,
+      "blueprintPrice": 0,
+      "icon": {
+        "glyph": "crate",
+        "primary": "#5a5040",
+        "secondary": "#e0d0b0",
+        "border": "#c0a060",
+        "glow": "#c0a060"
+      },
+      "recipe": {
+        "inputs": [
+          {
+            "item": "partA",
+            "n": 10
+          }
+        ],
+        "conditions": {
+          "factory": "workshop"
+        },
+        "time": 120
       }
     },
     {

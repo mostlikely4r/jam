@@ -36,7 +36,7 @@ import {
 import { hullName, shipModels } from "../fitting";
 import { colorOf } from "../shipArt";
 import { clampEccentricity, orbitEllipse, phaseToward } from "../kepler";
-import { ITEMS, moduleItems } from "../items";
+import { BLUEPRINT_TIME, ITEMS, moduleItems } from "../items";
 import { linkSummary, linkedNodes, useLayout, type GameLink, type ShipMarkKind } from "./link";
 import { shippedWorld } from "./shipped";
 import { layoutKey } from "../save";
@@ -832,7 +832,7 @@ Layouts: ${layouts.join(", ")}`, "");
       // Its settings are the parts on its frame; what differs from the frame is kept as this place's own.
       const settings = stationSettings(node);
       const save = () => writeStationSettings(node, settings);
-      const flag = (key: "shipyard" | "projects" | "radio", text: string) => {
+      const flag = (key: "shipyard" | "projects" | "radio" | "oreFactory", text: string) => {
         const toggle = document.createElement("label");
         const box = document.createElement("input");
         box.type = "checkbox";
@@ -894,6 +894,19 @@ Layouts: ${layouts.join(", ")}`, "");
               save();
             },
           ),
+        ]),
+        ...this.group("Factories", [
+          this.text("An ore factory makes part A and part B from the ore the station holds, to stock. Haulers of stations without one bring their ore here and take parts back."),
+          flag("oreFactory", "Ore factory"),
+          ...(settings.holeRate !== null
+            ? [
+                this.text("A hole makes its goods from nothing at a rate: the speed its recipes run at. Turn it down to see the stations it serves go short."),
+                this.numberInput("Hole rate", settings.holeRate, (v) => `×${v}: a blueprint every ${Math.round(BLUEPRINT_TIME / Math.max(v, 1e-9))} s`, (value) => {
+                  settings.holeRate = Math.max(0, value);
+                  save();
+                }),
+              ]
+            : []),
         ]),
         ...this.group("Projects and radio", [
           this.text("A station that builds projects can fund a deposit by its field and turrets for itself and the deposit, from its own money and parts. One on the radio announces new blueprints and finished projects."),

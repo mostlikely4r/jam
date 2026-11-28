@@ -1,5 +1,6 @@
 import { orbitEllipse } from "./kepler";
-import { progressOf } from "./factories";
+import { progressOf, targetOf } from "./factories";
+import { isOreItem, itemDef, recipesFor } from "./items";
 import { partOf, type PartId } from "./parts";
 import { bodyAt, DEPOSIT_REACH, orbitsAt, type Base, type OrbitRing, type Sim, type Target } from "./sim";
 
@@ -527,7 +528,7 @@ export class Chart {
     ctx.textAlign = "left";
     const row = 14;
     const width = 230;
-    const height = 20 + card.factories.length * row + card.storage.length * row + 6;
+    const height = 20 + (card.notes.length + card.factories.length + card.storage.length) * row + 6;
     const x = at.x / dpr + 14;
     const y = at.y / dpr - height / 2;
     ctx.fillStyle = "rgba(14, 18, 28, 0.88)";
@@ -538,6 +539,11 @@ export class Chart {
     let line = y + 14;
     ctx.fillStyle = "#7ad0ff";
     ctx.fillText(card.title, x + 6, line);
+    for (const note of card.notes) {
+      line += row;
+      ctx.fillStyle = note.includes("no supplier") ? "#f0c060" : "rgba(220, 224, 232, 0.75)";
+      ctx.fillText(note, x + 6, line);
+    }
     for (const factory of card.factories) {
       line += row;
       ctx.fillStyle = factory.state === "working" ? "#9ee8a0" : factory.state === "waiting" ? "#f0c060" : "rgba(220, 224, 232, 0.7)";
@@ -618,28 +624,52 @@ function fmt(units: number): string {
   return `${Math.round(units)}`;
 }
 
-/** What a station's dev card says: its factories and its storage. */
+/** What a station's dev card says: where its hauler trades, its factories and its storage. */
 export interface DevCard {
   title: string;
+  /** Lines under the title: its hauler's supplier, a hole's rates. */
+  notes: string[];
   factories: { text: string; state: "idle" | "working" | "waiting"; progress: number | null }[];
   storage: { label: string; held: number; target: number }[];
 }
 
+/** What the dev card calls a factory of a kind. */
+const FACTORY_NAMES: Record<string, string> = { workshop: "Workshop", ore: "Ore factory", hole: "Hole" };
+
 /**
- * A station's dev card (`?dev`, on the chart), or null for one with no factory: each factory
- * with its kind, speed and mode and what it's doing (making what, waiting on what, or idle), and
- * the station's storage, one bar per item against its target.
+ * A station's dev card (`?dev`, on the chart), or null for one with no factory: where its hauler
+ * gets its parts (its supplier, or "no supplier"), each factory with its kind, speed and mode and
+ * what it's doing (making what, waiting on what, or idle), a hole's rates, and the station's
+ * storage, one bar per item against its target. Blueprints count as one line.
  */
 export function devCard(sim: Sim, base: Base): DevCard | null {
   if (base.factories.length === 0) return null;
+  const notes: string[] = [];
+  if (sim.hauledAt(base)) {
+    const supplier = sim.supplierOf(base);
+    const own = sim.hasOreFactory(base);
+    notes.push(supplier ? `Hauler: parts from ${sim.baseName(supplier.id)}${own ? " (what it can't make)" : ""}` : own ? "Hauler: makes its own parts" : "Hauler: no supplier");
+  }
   const factories: DevCard["factories"] = [];
   const targets = new Map<PartId, number>();
   const label = (id: string) => partOf(id as PartId)?.label ?? id;
   for (const factory of base.factories) {
     const data = sim.factoryData(base, factory);
     if (!data) continue;
-    for (const [id, n] of Object.entries(data.targets ?? {})) targets.set(id as PartId, n);
-    const name = `${data.kind === "ore" ? "Ore factory" : "Workshop"} ×${data.speed}${data.mode === "stock" ? ", to stock" : ""}`;
+    for (const recipe of recipesFor(data.kind)) {
+      const target = targetOf(data, recipe.makes);
+      if (data.mode === "stock" && target > 0 && Number.isFinite(target)) targets.set(recipe.makes as PartId, target);
+    }
+    if (data.kind === "hole") {
+      // Its rates: one of each output every so many seconds, blueprints as one.
+      const rates = new Map<string, number>();
+      for (const recipe of recipesFor("hole")) {
+        const name = itemDef(recipe.makes)?.type === "blueprint" ? "a blueprint" : label(recipe.makes);
+        rates.set(name, recipe.time / Math.max(data.speed, 1e-9) / (recipe.yields ?? 1));
+      }
+      notes.push(`Rate: ${[...rates].map(([name, seconds]) => `${name} every ${seconds < 1 ? seconds.toFixed(2) : seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`).join(", ")}`);
+    }
+    const name = `${FACTORY_NAMES[data.kind] ?? data.kind} ×${data.speed}${data.mode === "stock" ? ", to stock" : ""}`;
     const { state } = factory;
     const more = factory.queue.length > 0 ? `, ${factory.queue.length} more` : "";
     const doing = state.is === "working" ? `making ${label(state.makes)}${more}` : state.is === "waiting" ? `waiting on ${state.on.join(" and ")}` : "idle";
@@ -647,9 +677,19 @@ export function devCard(sim: Sim, base: Base): DevCard | null {
     factories.push({ text: `${name}: ${doing}${ready}`, state: state.is, progress: factory.job ? progressOf(factory.job) : null });
   }
   const storage: DevCard["storage"] = [];
-  for (const id of new Set<PartId>([...base.stock.keys(), ...targets.keys()])) {
-    const target = targets.get(id) ?? (id === "partA" ? sim.tuning.stationPartsTarget : sim.tuning.itemTarget);
-    storage.push({ label: label(id), held: sim.stockOf(base, id), target });
+  let blueprints = 0;
+  let blueprintTarget = 0;
+  for (const id of new Set<PartId>([...base.stock.keys(), ...base.ore.keys(), ...targets.keys()])) {
+    const held = sim.stockOf(base, id) + (base.ore.get(id) ?? 0);
+    if (itemDef(id)?.type === "blueprint") {
+      blueprints += Math.min(1, held);
+      blueprintTarget += targets.has(id) ? 1 : 0;
+      continue;
+    }
+    // Ore has no target: it's what it holds, for its factory or its next hauler.
+    const target = targets.get(id) ?? (isOreItem(id) ? held : id === "partA" ? sim.tuning.stationPartsTarget : sim.tuning.itemTarget);
+    storage.push({ label: label(id), held, target });
   }
-  return { title: sim.baseName(base.id), factories, storage };
+  if (blueprints > 0 || blueprintTarget > 0) storage.push({ label: "Blueprints", held: blueprints, target: blueprintTarget || blueprints });
+  return { title: sim.baseName(base.id), notes, factories, storage };
 }

@@ -29,8 +29,11 @@ export interface FramePartData {
   dock: { shape: "box" | "ring"; size: number };
   /** Cells of storage: lockers and the store of whole modules. Without one, the tuning's `stationStorage`. */
   storage: { cells?: number };
-  /** What it buys and what it sells, by item id or item type (`ore`). Prices stay the code's (spec C rewrites them). */
-  trade: { buys: string[]; sells: string[] };
+  /**
+   * What it buys and what it sells, by item id, item type (`ore`) or `any`. Prices stay the
+   * code's (spec C rewrites them). With `sink`, what it buys leaves the world: a hole's.
+   */
+  trade: { buys: string[]; sells: string[]; sink?: boolean };
   /** Turrets once built: how many, the arc they stand in (degrees) and how far out. Without, the tuning's for its host. */
   battery: { count?: number; arc?: number; distance?: number };
   /** The shop's lists, as a station node held them. `programs` missing: every program. */
@@ -87,7 +90,7 @@ export const FRAME_PARTS: { [K in FramePartKind]: FramePartDef<K> } = {
   trade: {
     name: "Trade point",
     mountType: "trade",
-    read: (raw) => ({ buys: strings(raw.buys), sells: strings(raw.sells) }),
+    read: (raw) => ({ buys: strings(raw.buys), sells: strings(raw.sells), ...(raw.sink === true ? { sink: true } : {}) }),
   },
   battery: {
     name: "Turret battery",
@@ -268,7 +271,7 @@ export function partSpot(model: ShipModel, part: FramePart): { x: number; y: num
 
 /** Whether a trade list names an item: by its id, or by its type. */
 export function tradeNames(list: readonly string[], item: string): boolean {
-  return list.includes(item) || list.includes(itemDef(item)?.type ?? "");
+  return list.includes("any") || list.includes(item) || list.includes(itemDef(item)?.type ?? "");
 }
 
 /** An override's own data, as a place would write it: a part and the fields that differ. */

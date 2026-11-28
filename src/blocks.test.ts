@@ -81,7 +81,7 @@ function carry(sim: Sim, base = sim.bases[0]): Block {
 
 describe("construction blocks", () => {
   it("are made at the station's pad from spare part A, never past the reserve or the two it holds", () => {
-    const sim = building({ depositParts: 50, blockParts: 10 });
+    const sim = building({ depositParts: 50 });
     const base = sim.bases[0];
     expect(sim.deposits).toHaveLength(1);
     // Spare parts make blocks, up to the pad's room and the project's need.
@@ -96,7 +96,7 @@ describe("construction blocks", () => {
   });
 
   it("takes the deposit when a job is taken, and pays it back with the project's share when placed", () => {
-    const sim = building({ depositParts: 10, blockParts: 10, depositPrice: 1000 });
+    const sim = building({ depositParts: 10, depositPrice: 1000 });
     const base = sim.bases[0];
     const deposit = sim.deposits[0];
     const depositWorth = sim.blockDeposit();
@@ -122,7 +122,7 @@ describe("construction blocks", () => {
   });
 
   it("takes the block by the pad, and says where it waits from too far off", () => {
-    const sim = building({ depositParts: 10, blockParts: 10 });
+    const sim = building({ depositParts: 10 });
     expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
     // Far out, G says where the block is instead of just "nothing in reach".
     Object.assign(sim.ship, { x: 40000, y: 40000, px: 40000, py: 40000, vx: 0, vy: 0 });
@@ -136,7 +136,7 @@ describe("construction blocks", () => {
   });
 
   it("takes a block back from where it was let go of", () => {
-    const sim = building({ depositParts: 10, blockParts: 10 });
+    const sim = building({ depositParts: 10 });
     expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
     const pad = sim.blockSpot(sim.bases[0]);
     Object.assign(sim.ship, { x: pad.x, y: pad.y, px: pad.x, py: pad.y, vx: 0, vy: 0 });
@@ -150,7 +150,7 @@ describe("construction blocks", () => {
   });
 
   it("keeps the deposit with the base when a block breaks, and loses its parts", () => {
-    const sim = building({ depositParts: 10, blockParts: 10 });
+    const sim = building({ depositParts: 10 });
     const base = sim.bases[0];
     const deposit = sim.deposits[0];
     expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
@@ -170,7 +170,7 @@ describe("construction blocks", () => {
   });
 
   it("finishes a multi-block project only when the last block is placed", () => {
-    const sim = building({ depositParts: 30, blockParts: 10, depositPrice: 900 });
+    const sim = building({ depositParts: 30, depositPrice: 900 });
     const base = sim.bases[0];
     const deposit = sim.deposits[0];
     expect(deposit.build.blocks).toBe(3);
@@ -190,7 +190,7 @@ describe("construction blocks", () => {
   });
 
   it("gives a deposit back when its project finishes without its block", () => {
-    const sim = building({ depositParts: 10, blockParts: 10 });
+    const sim = building({ depositParts: 10 });
     const base = sim.bases[0];
     const deposit = sim.deposits[0];
     const worth = sim.blockDeposit();
@@ -224,7 +224,7 @@ describe("construction blocks", () => {
   });
 
   it("saves blocks waiting, held and in the open", () => {
-    const sim = building({ depositParts: 30, blockParts: 10 });
+    const sim = building({ depositParts: 30 });
     const base = sim.bases[0];
     // One taken and let go of in the open.
     if (!sim.blockJobFor(sim.ship)) expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
@@ -265,7 +265,7 @@ describe("construction blocks", () => {
 
 describe("construction, the generic way things are built", () => {
   it("turrets built from blocks take the same blocks and money as the deposit's", () => {
-    const sim = building({ depositParts: 10, blockParts: 10, guardsDepositFree: false, depositGuardParts: 20, depositGuardPrice: 600 });
+    const sim = building({ depositParts: 10, guardsDepositFree: false, depositGuardParts: 20, depositGuardPrice: 600 });
     const base = sim.bases[0];
     carry(sim, base);
     expect(sim.unlocked("deposit")).toBe(true);
@@ -283,7 +283,7 @@ describe("construction, the generic way things are built", () => {
   });
 
   it("a construction site can't trade, and a station frame being built can't be docked at", () => {
-    const sim = building({ depositParts: 20, blockParts: 10 });
+    const sim = building({ depositParts: 20 });
     const deposit = sim.deposits[0];
     Object.assign(sim.ship, { x: deposit.x, y: deposit.y, px: deposit.x, py: deposit.y, vx: 0, vy: 0 });
     sim.setOre(sim.ship, 5);
@@ -305,7 +305,7 @@ describe("construction, the generic way things are built", () => {
   });
 
   it("loads a version 11 save with a deposit half built, and finishes it with the blocks it had left", () => {
-    const sim = building({ depositParts: 30, blockParts: 10, depositPrice: 900 });
+    const sim = building({ depositParts: 30, depositPrice: 900 });
     const base = sim.bases[0];
     carry(sim, base);
     const deposit = sim.deposits[0];
@@ -316,7 +316,7 @@ describe("construction, the generic way things are built", () => {
     Object.assign(old, { partsLeft: 20, partsUsed: 10, purse: 900, blocks: 3, paid: 300 });
     delete old.build;
     expect(OLDEST_SAVE).toBe(11);
-    const into = homeSim(99, { ...WORLD, depositParts: 30, blockParts: 10, depositPrice: 900 });
+    const into = homeSim(99, { ...WORLD, depositParts: 30, depositPrice: 900 });
     roundTrip(sim, into);
     const back = into.deposits[0];
     expect(back.build).toEqual({ left: 20, used: 10, purse: 900, blocks: 3, paid: 300 });

@@ -1,7 +1,7 @@
 # Recipes, factories and holes plan (spec B1)
 
 Written 2026-11-27, from a product talk with the user (roadmap steps 3–4, `docs/roadmap.md`).
-Slice 1 (steps 1–2) is built (2026-11-28); slice 2 is not. Items marked *decided* are the user's calls; the rest is proposal, open
+Slice 1 (steps 1–2) and slice 2 (steps 3–6) are built (2026-11-28). Items marked *decided* are the user's calls; the rest is proposal, open
 to veto. The words (frame, mount, part, capability) are in `docs/framework.md`. This plan builds on
 spec A, `docs/station-frames-plan.md` (Q-51), which turns stations into frames with parts, gives
 every entity an owner and an account, and adds storage and trade point parts.
@@ -236,19 +236,19 @@ eye is? The numbers (time per recipe, speed 20) get tuned here, before anything 
 
 ### Slice 2: blueprints, holes, the hub gone
 
-**3. Blueprint items.** Derive `blueprint:<id>` for every module item (type `blueprint`).
+**3. Blueprint items.** *Built 2026-11-28.* Derive `blueprint:<id>` for every module item (type `blueprint`).
 `Base.blueprints` becomes a read of blueprint items in the station's storage. The designer's
 starting `unlocked` list (`world.json`) puts those items in storage at the start. Recipes get the
 `blueprint` condition from their item. The station's workshop runs a module's recipe only with its
 blueprint held. Funding is unchanged up to the order. Delivery comes in step 5.
 
-**4. Holes.** A hole factory is a factory part whose recipes take no inputs and have a rate (the
+**4. Holes.** *Built 2026-11-28.* A hole factory is a factory part whose recipes take no inputs and have a rate (the
 recipe's time at the part's speed). Its trade point takes any item at its price (taken items leave
 the world, booked in `itemFlow`) and sells what's in storage. Add the moon port by a layout recipe,
 with a hole factory making fuel and every blueprint item, a dock, storage and a trade point. A rate
 dial per hole goes in the system designer's station page.
 
-**5. The hub goes; the stand-in route.** Remove `hub`, `feedHub`, `loadFromHub` and
+**5. The hub goes; the stand-in route.** *Built 2026-11-28.* Remove `hub`, `feedHub`, `loadFromHub` and
 `unloadToHub`. Add the ore → parts factory (kind `ore`, to stock, targets part A 200 and part B 20
 as a proposal) to Planet base and Ringside in `world.json`. Rewrite the hauler's spawn and leave
 as under **The stand-in route**: supplier by capability, ore into its storage, parts out of it,
@@ -256,13 +256,59 @@ blueprints on order bought at the nearest hole. `deliverBlueprints` puts the blu
 the base's storage. With `haulers` off (tuning), blueprints still arrive at once, as today. The
 radio line on arrival is unchanged. The dev card shows the supplier.
 
-**6. Blocks as items.** `block` gets a recipe from part A. Construction (spec A's generic path)
+**6. Blocks as items.** *Built 2026-11-28.* `block` gets a recipe from part A. Construction (spec A's generic path)
 counts blocks, and the workshop makes a crate when a block job starts.
+
+**What changed from the plan in slice 2** (built 2026-11-28):
+
+- **Only a module's blueprint is an item.** Programs and the drone keep their flags in
+  `Base.blueprints` until Q-32, so that set now holds only those. A module's blueprint item is
+  derived from the module, never written in `items.json`, and kept out of `ITEMS`; the designer
+  won't offer `blueprint` as a file item's type. `holdsBlueprint` reads the storage.
+- **A factory waiting on a blueprint names it**: "the Gun 1 blueprint". The shop's refusal stays
+  as it was: a module whose blueprint isn't held isn't sold at all.
+- **A hole is a to-stock factory** (kind `hole`). Targets are by item id or by item type, so the
+  moon port's are `fuel: 100, blueprint: 1`; a hole's output with no target is made while there's
+  room. At ×1 it makes every blueprint first (each is furthest below its target of one), about 20
+  minutes, then fuel at one a second.
+- **"Takes anything" is trade point data**: `any` in a buy or sell list, and `sink`: what it buys
+  leaves the world, booked in `itemFlow`. In B1 the only thing ever sold to a trade point is ore
+  (by the player, traffic and haulers), so that's what the hole takes in practice.
+- **The moon port** (layout recipe `factories`, which also gives Planet base and Ringside their ore
+  factories) is the station frame with its shop, refinery, repair, shipyard and turrets taken off,
+  the hole on the workshop's mount, 400 cells, 12,000 out from the home moon: about 20 s by racer
+  from the Station. A station with no shop fields no traffic or defenders and funds no
+  blueprints.
+- **The station frame has a second factory mount**, `factory`, empty by default: where an ore
+  factory goes. The system designer's station page has a Factories group: an **Ore factory**
+  toggle, and for a station with a hole, a **Hole rate** dial (its speed). Writing a station's
+  settings now keeps the overrides they don't cover (factory data, the trade point, a shop taken
+  off); before, it dropped them.
+- **Ore into the supplier's ore store**, and a factory reads a station's ore store as well as its
+  store, the ore first. A base with its own ore factory, or with no supplier, keeps its ore: its
+  hauler takes none. Its hauler doesn't fetch a part its own factory can make now (it holds the
+  inputs), so Planet base fetches part B only when it has no ore B.
+- **What the supplier has no room for stays aboard** (`Base.away`, saved) and comes back on the
+  next hauler. Parts a hauler brought and didn't set down go back to the supplier the same way.
+- **Money**: the supplier is paid the item's price for parts and pays it for ore; the hole is paid
+  a blueprint's price. Funding stays as it was (the station's or the player's credits).
+- **With haulers off**, an ordered blueprint arrives at once, made from nothing, and the ledger
+  books it.
+- **Blocks**: `block` is an item in `items.json` (10 part A, workshop, 120 s). Its recipe is the
+  block's size: the tuning's `blockParts` slider is gone. The workshop takes the parts and makes
+  the crate at once when the job starts (the recipe's time isn't used yet). Construction still
+  counts parts inside, in blocks of the recipe's size, and a project's parts are still the
+  tuning's (`depositParts` and the guards'), not a recipe of its own.
+- **Dev card**: its hauler's supplier ("Hauler: parts from Planet base", "makes its own parts", or
+  "no supplier"), a hole's rates, ore held, and blueprints as one line. **Dev tool**: a "Time ×1"
+  button in the dev panel's Parts section cycles ×1, ×10, ×30, for watching it work.
+- Saves are version 14. An older save's module blueprint flags become items, and the hub's counts
+  go into the storage of the first station with an ore factory.
 
 ### Saves
 
 `SAVE_VERSION` goes from spec A's 12 to 13, in the step that first changes what's saved (step 2:
-a factory's job). Loading an older save:
+a factory's job), and to 14 in slice 2. Loading an older save:
 
 - a base's blueprint set becomes blueprint items in its storage;
 - the hub's counts go into the Planet base's storage (proposal), so nothing that existed is lost;
@@ -304,8 +350,10 @@ you buy, idle after.
 **Try it (slice 2):** `?dev`, open the chart. Planet base's card shows its ore factory turning ore
 into part A, and the moon port's card shows fuel and blueprints at a rate. Fund a blueprint at the
 Station: the next hauler brings it, and the module shows up in the shop. In the system designer,
-remove Planet base's ore factory and speed up time: the Station's part A falls, its card says "no
-supplier", and the shop starts refusing.
+remove Planet base's ore factory: the Station's supplier becomes Ringside, the next one with an ore
+factory. Remove Ringside's too and speed up time: the Station's part A falls, its card says "no
+supplier", and the shop starts refusing. (Corrected while building: the line said Planet base's
+alone, but Ringside's factory, from this plan's own setup, then supplies the Station.)
 
 ## Needs first
 
@@ -338,6 +386,10 @@ supplier", and the shop starts refusing.
 - **Real visible production** (goods moving between parts on screen, S-53's refinery laser): parked
   as the picture to aim for.
 - **Lifting the thin parts' "station only" mark:** each in its own spec.
+- **Left from slice 2:** the moon port's own frame (the user draws it; it borrows the station frame
+  with parts taken off); fuel from the hole to the stations (Q-7, rewritten); a project's recipe
+  listing blocks instead of the tuning's part counts; the block recipe's time (the crate is made
+  at once); a hole buying anything other than ore, which waits for something that sells it more.
 
 ## Not doing
 

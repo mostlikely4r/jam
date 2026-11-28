@@ -1545,7 +1545,7 @@ export class HullDesigner {
     newBox.placeholder = "id of a new item";
     let newType: ItemType = "part";
     const typeBox = this.dropdown(
-      ITEM_TYPES.filter((type) => type !== "module").map((type): [string, string] => [type, type]),
+      ITEM_TYPES.filter((type) => type !== "module" && type !== "blueprint").map((type): [string, string] => [type, type]),
       newType,
       (value) => (newType = value as ItemType),
     );
@@ -1615,7 +1615,8 @@ export class HullDesigner {
           this.labelled(
             "Type",
             this.dropdown(
-              ITEM_TYPES.map((type): [string, string] => [type, type]),
+              // A blueprint item is worked out from its module, never one of the file's.
+              ITEM_TYPES.filter((type) => type !== "blueprint").map((type): [string, string] => [type, type]),
               item.type,
               (value) => {
                 // A module is a module because a module names it: its item's type is the module's.
@@ -1777,8 +1778,8 @@ export class HullDesigner {
           "×",
           () => {
             live().recipe!.inputs.splice(at, 1);
-            // A recipe with nothing to take in is no recipe.
-            if (live().recipe!.inputs.length === 0) delete live().recipe;
+            // A recipe with nothing to take in is no recipe, but a hole's.
+            if (live().recipe!.inputs.length === 0 && live().recipe!.conditions.factory !== "hole") delete live().recipe;
             this.itemsChanged();
           },
           "danger",

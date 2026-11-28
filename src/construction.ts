@@ -5,8 +5,8 @@
  * is in. A frame still under construction is a construction site: it exists and is owned, but
  * can't dock, store or trade.
  *
- * In this build construction is always "N parts, in blocks of the tuning's `blockParts`"; spec B1
- * gives each frame and part a real recipe.
+ * Construction is "N parts, in blocks of `blockParts`": a block is an item whose recipe says how
+ * many parts A it holds (`docs/recipes-factories-plan.md`, step 6), made by its station's workshop.
  */
 
 export interface Construction {

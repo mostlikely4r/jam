@@ -15,12 +15,16 @@
  */
 import type { MountId } from "./fitting";
 import type { Placed } from "./grid";
-import { recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { itemDef, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import type { PartId, ShipModel } from "./parts";
 
 export type FactoryMode = "stock" | "order";
 
-/** A factory part's data: its kind, how fast it works, its mode, and for to-stock how many of each output it keeps. */
+/**
+ * A factory part's data: its kind, how fast it works, its mode, and for to-stock how many of each
+ * output it keeps, by item id or by item type (`blueprint`). A hole makes an output it has no
+ * target for while its storage has room.
+ */
 export interface FactoryData {
   kind: FactoryKind;
   speed: number;
@@ -87,14 +91,22 @@ export function newFactory(mount: MountId): Factory {
   return { mount, job: null, queue: [], ready: [], state: { is: "idle" } };
 }
 
-/** How many of an output a to-stock factory keeps: its target, or 0 when it has none for it. */
+/**
+ * How many of an output a to-stock factory keeps: its target by the item's id, else by its type.
+ * With neither, none, except at a hole, which makes it as long as there's room.
+ */
 export function targetOf(data: FactoryData, id: string): number {
-  return Math.max(0, data.targets?.[id] ?? 0);
+  const target = data.targets?.[id] ?? data.targets?.[itemDef(id)?.type ?? ""];
+  if (target === undefined) return data.kind === "hole" ? Infinity : 0;
+  return Math.max(0, target);
 }
 
-/** What a recipe lacks in a store, in words: "3 Part A". Nothing when it lacks nothing. */
+/** What a recipe lacks in a store, in words: "3 Part A", "the Gun 1 blueprint". Nothing when it lacks nothing. */
 export function lacking(recipe: AppliedRecipe, store: FactoryStore): string[] {
-  const words = recipe.inputs.filter((each) => store.held(each.item) < each.n).map((each) => `${each.n - store.held(each.item)} ${store.label(each.item)}`);
+  const { blueprint } = recipe.conditions;
+  // A condition is held, not used up: one in store is enough.
+  const words = blueprint !== undefined && store.held(blueprint) < 1 ? [`the ${store.label(blueprint)}`] : [];
+  for (const each of recipe.inputs) if (store.held(each.item) < each.n) words.push(`${each.n - store.held(each.item)} ${store.label(each.item)}`);
   if (words.length === 0 && !store.fits(recipe.makes, recipe.yields ?? 1)) words.push("room in storage");
   return words;
 }

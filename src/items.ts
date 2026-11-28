@@ -20,7 +20,7 @@ import { PROGRAMS } from "./programs";
  * run it: a module is made by a station's workshop when it's bought, and a part by an ore factory
  * (until those exist, at the hub, off-screen). An ore has no recipe.
  */
-export const ITEM_TYPES = ["ore", "part", "module"] as const;
+export const ITEM_TYPES = ["ore", "part", "module", "blueprint"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 /** n of an item, as a recipe takes it in. */
@@ -30,14 +30,29 @@ export interface Ingredient {
 }
 
 /** The kinds of factory part there are: what a recipe's `factory` condition names. */
-export const FACTORY_KINDS = ["workshop", "ore"] as const;
+export const FACTORY_KINDS = ["workshop", "ore", "hole"] as const;
 export type FactoryKind = (typeof FACTORY_KINDS)[number];
 
 /** What a recipe needs that it doesn't use up. */
 export interface RecipeConditions {
   /** The kind of factory part that may run it. */
   factory: FactoryKind;
+  /** A blueprint item its station must hold: a module's own. Held, never used up. */
+  blueprint?: string;
 }
+
+/** The id of a module's blueprint item. */
+export function blueprintItemId(module: string): string {
+  return `blueprint:${module}`;
+}
+
+/** The module a blueprint item is for, or null when the id isn't a blueprint item's. */
+export function blueprintFor(id: string): string | null {
+  return id.startsWith("blueprint:") ? id.slice("blueprint:".length) : null;
+}
+
+/** Seconds of work at speed 1 a hole takes over one blueprint: at speed 1, one a minute, well ahead of the haulers that fetch them. */
+export const BLUEPRINT_TIME = 60;
 
 /**
  * What an item is made from, one shape for every item: the items it takes in (used up), what it
@@ -142,16 +157,43 @@ function modulePart(id: string): Part | undefined {
 function readRecipe(raw: unknown, type: ItemType, known: (id: string) => boolean): Recipe | null {
   const data = raw as { inputs?: unknown; from?: unknown; conditions?: { factory?: unknown }; yields?: unknown; time?: unknown } | undefined;
   const list = Array.isArray(data?.inputs) ? (data!.inputs as Ingredient[]) : Array.isArray(data?.from) ? (data!.from as Ingredient[]) : null;
-  if (!list || list.length === 0) return null;
+  const named = data?.conditions?.factory;
+  // Only a hole's recipe takes in nothing: anything else that does is no recipe.
+  if (!list || (list.length === 0 && named !== "hole")) return null;
   const inputs = list
     .filter((each): each is Ingredient => !!each && known(each.item) && Number.isInteger(each.n) && each.n >= 1)
     .map((each) => ({ item: each.item, n: each.n }));
   if (inputs.length !== list.length) return null;
   const yields = Number.isInteger(data!.yields) && (data!.yields as number) >= 1 ? (data!.yields as number) : 1;
-  const named = data!.conditions?.factory;
   const factory = (FACTORY_KINDS as readonly unknown[]).includes(named) ? (named as FactoryKind) : defaultFactory(type);
   const time = typeof data!.time === "number" && Number.isFinite(data!.time) && data!.time >= 0 ? data!.time : defaultRecipeTime(type, inputs, yields);
   return { inputs, conditions: { factory }, ...(yields > 1 ? { yields } : {}), time };
+}
+
+/** The blueprint items there are: one for every module, worked out from it, never in the file. */
+let BLUEPRINT_ITEMS: ItemDef[] = [];
+
+/**
+ * A module's blueprint item: 1×1, priced at the module's blueprint price, the module's icon with
+ * a blueprint mark, made by a hole from nothing.
+ */
+function blueprintItem(module: ItemDef): ItemDef {
+  return {
+    id: blueprintItemId(module.id),
+    name: `${module.name} blueprint`,
+    type: "blueprint",
+    description: `What a station's workshop needs to make the ${module.name.toLowerCase()}. Held, never used up`,
+    shape: { w: 1, h: 1 },
+    price: module.blueprintPrice,
+    blueprintPrice: 0,
+    icon: { ...module.icon, mark: "BP" },
+    recipe: { inputs: [], conditions: { factory: "hole" }, time: BLUEPRINT_TIME },
+  };
+}
+
+/** Every item in play: the file's, and the blueprint items worked out from its modules. */
+function allItems(): ItemDef[] {
+  return [...ITEMS, ...BLUEPRINT_ITEMS];
 }
 
 /**
@@ -160,7 +202,8 @@ function readRecipe(raw: unknown, type: ItemType, known: (id: string) => boolean
  */
 function readItem(raw: Partial<ItemDef> | undefined, taken: Set<string>, known: (id: string) => boolean): ItemDef | null {
   if (!raw || typeof raw.id !== "string" || raw.id === "" || taken.has(raw.id)) return null;
-  const type: ItemType = (ITEM_TYPES as readonly string[]).includes(raw.type as string) ? (raw.type as ItemType) : "part";
+  // A blueprint item is worked out from its module: a file's item can't be one.
+  const type: ItemType = (ITEM_TYPES as readonly string[]).includes(raw.type as string) && raw.type !== "blueprint" ? (raw.type as ItemType) : "part";
   const id = raw.id;
   if (type === "module") {
     if (!modulePart(id)) return null;
@@ -224,14 +267,18 @@ export function useItemsFile(data: Partial<ItemsFile> | undefined): void {
   const known = (id: string) => declared.has(id) || PARTS.some((part) => part.id === id);
   const items = raw.map((each) => readItem(each, taken, known)).filter((item): item is ItemDef => item !== null);
   ITEMS.splice(0, ITEMS.length, ...items);
+  for (const item of BLUEPRINT_ITEMS) forgetThing(item.id as PartId);
+  BLUEPRINT_ITEMS = ITEMS.filter((item) => item.type === "module").map(blueprintItem);
   BY_ID.clear();
-  for (const item of ITEMS) BY_ID.set(item.id, item);
-  for (const item of ITEMS) {
+  for (const item of allItems()) BY_ID.set(item.id, item);
+  for (const item of allItems()) {
     const part = modulePart(item.id);
     if (part) applyToModule(part, item);
     else registerThing(asPart(item));
   }
-  RECIPES = ITEMS.filter((item) => item.recipe).map((item) => applied(item.id, item.recipe!));
+  RECIPES = allItems()
+    .filter((item) => item.recipe)
+    .map((item) => applied(item.id, item.recipe!));
   ORE_ITEMS = itemsOf("ore");
 }
 
@@ -251,7 +298,7 @@ export function itemDef(id: string): ItemDef | undefined {
 
 /** Every item of one type. */
 export function itemsOf(type: ItemType): ItemDef[] {
-  return ITEMS.filter((item) => item.type === type);
+  return allItems().filter((item) => item.type === type);
 }
 
 /** The ore items there are: what loose ore bodies and a bay's grid hold. */
@@ -275,7 +322,10 @@ export function thingOf(id: PartId): Thing | undefined {
 
 /** A recipe with what it makes. */
 function applied(makes: string, recipe: Recipe): AppliedRecipe {
-  return { makes, inputs: recipe.inputs, conditions: { ...recipe.conditions }, ...(recipe.yields !== undefined ? { yields: recipe.yields } : {}), time: recipe.time };
+  const conditions: RecipeConditions = { ...recipe.conditions };
+  // A module is made only where its blueprint is held.
+  if (itemDef(makes)?.type === "module") conditions.blueprint = blueprintItemId(makes);
+  return { makes, inputs: recipe.inputs, conditions, ...(recipe.yields !== undefined ? { yields: recipe.yields } : {}), time: recipe.time };
 }
 
 /** The recipe that makes an item, if there is one. */

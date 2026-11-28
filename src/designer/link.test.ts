@@ -224,8 +224,9 @@ describe("the link between the designer and the game", () => {
     expect(linkedNodes(world).field!.parts).toEqual({});
   });
 
-  it("loads the shipped world with every station selling every program and no hull", () => {
-    const stations = walk(shippedWorld()).filter((entry) => entry.node.kind === "station");
+  it("loads the shipped world with every station with a shop selling every program and no hull", () => {
+    // The moon port, a hole, has its shop taken off.
+    const stations = walk(shippedWorld()).filter((entry) => entry.node.kind === "station" && entry.node.parts?.shop !== null);
     expect(stations.length).toBeGreaterThan(0);
     for (const { node } of stations) {
       expect(settingsOf(node).programs).toEqual(allPrograms());

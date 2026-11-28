@@ -1806,6 +1806,17 @@
           }
         },
         {
+          "id": "factory",
+          "name": "Factory",
+          "types": [
+            "factory"
+          ],
+          "x": 6,
+          "y": -12,
+          "angle": 0,
+          "scale": 1
+        },
+        {
           "id": "refineryPad",
           "name": "Refinery pad",
           "types": [

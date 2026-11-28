@@ -115,7 +115,61 @@ function homeStation(world: World): WorldNode {
   return station;
 }
 
+/**
+ * The moon port's parts over the station frame (`docs/recipes-factories-plan.md`, step 4): a dock,
+ * storage, a trade point that takes anything and lets it leave the world, and a hole factory in
+ * the workshop's place that makes fuel and every blueprint from nothing, at a rate. No shop,
+ * refinery, repair, shipyard or turrets.
+ */
+export const MOON_PORT_PARTS = {
+  storage: { part: "storage", cells: 400 },
+  trade: { part: "trade", buys: ["any"], sells: ["fuel", "blueprint"], sink: true },
+  workshop: { part: "factory", kind: "hole", speed: 1, mode: "stock", targets: { fuel: 100, blueprint: 1 } },
+  turrets: null,
+  shop: null,
+  refinery: null,
+  repair: null,
+  shipyard: null,
+};
+
 export const RECIPES: Record<string, Recipe> = {
+  factories: {
+    about: "Recipes and factories: an ore factory on Planet base and on Ringside, and the moon port, a hole round the home station's moon making fuel and blueprints.",
+    start: "shipped",
+    apply(world) {
+      const lines: string[] = [];
+      for (const name of ["Planet base", "Ringside"]) {
+        const station = walk(world).find((entry) => entry.node.kind === "station" && entry.node.name === name)?.node;
+        if (!station) {
+          lines.push(`No ${name} in this world: no ore factory for it`);
+          continue;
+        }
+        changeStation(station, { oreFactory: true });
+        lines.push(`${name} makes part A and part B from ore, to stock`);
+      }
+      const name = "Moon port";
+      removeNamed(world, name);
+      const home = homeStation(world);
+      let moon: WorldNode | null = parentOf(world, home);
+      while (moon && moon.kind !== "moon") moon = parentOf(world, moon);
+      if (!moon) throw new Error("The home station goes round no moon");
+      const port = makeChild(world, moon, "station");
+      Object.assign(port, {
+        name,
+        // Clear of the moon's pull, well inside the home anchor's fields.
+        orbitRadius: 12000,
+        orbitPeriod: Math.round(3600 * Math.pow(12000 / 20000, 1.5)),
+        orbitPhase: 90,
+        spinPeriod: 0,
+        spawns: [],
+        parts: JSON.parse(JSON.stringify(MOON_PORT_PARTS)),
+      });
+      moon.children.push(port);
+      const span = tripSpan(world, home, port);
+      lines.push(`Added ${name} round ${moon.name} at ${port.orbitRadius}: a hole making fuel and blueprints, taking anything.`, `Trips from ${home.name} over ${minutes(span)}:`, ...tripReport(world, home, port, span));
+      return lines;
+    },
+  },
   "full-system": {
     about: "The home system at full count: filled-system, then two moons a planet with ten plain fields round each, planets spaced so their moons never meet.",
     start: "shipped",

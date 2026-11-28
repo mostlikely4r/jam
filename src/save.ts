@@ -4,11 +4,13 @@ import type { Sim } from "./sim";
  * Bump this whenever what a save holds changes shape, so an old save is turned away
  * rather than loaded into a world it no longer fits.
  */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 /**
  * The oldest save that still loads: `Sim.restore` reads saves from here on into today's shape.
  * Version 11 kept a project's parts and funding loose on it, before construction was generic.
  * Version 12 had no factories at work (`docs/recipes-factories-plan.md`): its stations start idle.
+ * Version 13 held module blueprints as flags and kept a hub: they load as blueprint items, and the
+ * hub's counts go into the first station with an ore factory.
  */
 export const OLDEST_SAVE = 11;
 

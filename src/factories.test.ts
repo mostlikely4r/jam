@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { devCard } from "./chart";
-import { newFactory, pickStockJob, tickFactory, type FactoryData, type FactoryJob, type FactoryStore } from "./factories";
+import { lacking, newFactory, pickStockJob, targetOf, tickFactory, type FactoryData, type FactoryJob, type FactoryStore } from "./factories";
 import { homeSim } from "./home";
-import { itemsFileNow, recipeFor, useItemsFile, type ItemsFile } from "./items";
+import { BLUEPRINT_TIME, blueprintItemId, itemDef, itemsFileNow, recipeFor, recipesFor, useItemsFile, type ItemsFile } from "./items";
 import { type PartId } from "./parts";
 import { roundTrip } from "./save";
 import { type Base, type Sim, TICK } from "./sim";
@@ -134,6 +134,60 @@ function buildTime(sim: Sim, base: Base, id: string): number {
   const workshop = sim.factoryFor(base, "workshop")!;
   return recipeFor(id)!.time / sim.factoryData(base, workshop)!.speed;
 }
+
+describe("blueprints and holes", () => {
+  const HOLE: FactoryData = { kind: "hole", speed: 2, mode: "stock", targets: { fuel: 3, blueprint: 0 } };
+
+  it("derives a blueprint item for every module, made by a hole from nothing", () => {
+    const gun = itemDef(blueprintItemId("gun1"))!;
+    expect(gun).toMatchObject({ type: "blueprint", shape: { w: 1, h: 1 }, price: itemDef("gun1")!.blueprintPrice });
+    expect(gun.icon.mark).toBe("BP");
+    expect(recipeFor(blueprintItemId("gun1"))).toMatchObject({ inputs: [], conditions: { factory: "hole" }, time: BLUEPRINT_TIME });
+    // A module is made only where its blueprint is held.
+    expect(recipeFor("gun1")!.conditions.blueprint).toBe(blueprintItemId("gun1"));
+    expect(recipesFor("hole").map((recipe) => recipe.makes)).toContain("fuel");
+  });
+
+  it("waits on a module's blueprint, naming it, and not on it once it's held", () => {
+    const recipe = recipeFor("gun1")!;
+    const n = recipe.inputs[0].n;
+    expect(lacking(recipe, store({ partA: n }))).toEqual([`the ${blueprintItemId("gun1")}`]);
+    expect(lacking(recipe, store({ partA: n, [blueprintItemId("gun1")]: 1 }))).toEqual([]);
+    // Held, never used up: a run leaves it where it was.
+    const held = store({ partA: n, [blueprintItemId("gun1")]: 1 });
+    const pick = pickStockJob({ kind: "workshop", speed: 1, mode: "stock", targets: { gun1: 1 } }, held);
+    expect(pick && "job" in pick ? pick.job.makes : null).toBe("gun1");
+    expect(held.held(blueprintItemId("gun1"))).toBe(1);
+  });
+
+  it("reads a target by the item's id, then its type; a hole with none makes while there's room", () => {
+    expect(targetOf(HOLE, "fuel")).toBe(3);
+    expect(targetOf(HOLE, blueprintItemId("gun1"))).toBe(0);
+    expect(targetOf({ ...HOLE, targets: {} }, "fuel")).toBe(Infinity);
+    expect(targetOf({ kind: "ore", speed: 1, mode: "stock" }, "partA")).toBe(0);
+  });
+
+  it("makes its goods from nothing at its rate, into storage, up to its target", () => {
+    const factory = newFactory("m");
+    const held = store({});
+    const every = recipeFor("fuel")!.time / HOLE.speed;
+    tickFactory(factory, HOLE, 0, held, () => {});
+    expect(factory.state).toEqual({ is: "working", makes: "fuel" });
+    tickFactory(factory, HOLE, every * 2 + 1e-6, held, () => {});
+    expect(held.held("fuel")).toBe(2);
+    tickFactory(factory, HOLE, every * 5, held, () => {});
+    expect(held.held("fuel")).toBe(3);
+    expect(factory.state).toEqual({ is: "idle" });
+  });
+
+  it("stops when its storage is full", () => {
+    const factory = newFactory("m");
+    const held = store({}, 2);
+    tickFactory(factory, { ...HOLE, targets: {} }, 600, held, () => {});
+    expect([...held.counts.values()].reduce((sum, n) => sum + n, 0)).toBe(2);
+    expect(factory.state).toMatchObject({ is: "waiting", on: ["room in storage"] });
+  });
+});
 
 describe("the workshop", () => {
   it("is on every station the frame comes with: made to order, at speed 20", () => {
@@ -295,7 +349,7 @@ describe("recipes in an older file", () => {
       item.recipe = { from: inputs } as never;
     }
     useItemsFile(old);
-    expect(recipeFor("gun1")).toEqual({ makes: "gun1", inputs: [{ item: "partA", n: 5 }], conditions: { factory: "workshop" }, time: 60 });
+    expect(recipeFor("gun1")).toEqual({ makes: "gun1", inputs: [{ item: "partA", n: 5 }], conditions: { factory: "workshop", blueprint: "blueprint:gun1" }, time: 60 });
     expect(recipeFor("partA")).toEqual({ makes: "partA", inputs: [{ item: "ore", n: 2 }], conditions: { factory: "ore" }, time: 2 });
   });
 });

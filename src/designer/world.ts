@@ -8,11 +8,11 @@
 
 import { clampEccentricity, orbitSpeeds, orbitState, type OrbitShape } from "../kepler";
 import { itemDef } from "../items";
-import { framesFor, newGameHulls, shipModels, type FrameUse } from "../fitting";
+import { framesFor, hullMounts, newGameHulls, shipModels, type FrameUse, type MountId } from "../fitting";
 import { type PartId, type ShipModel } from "../parts";
 import { PROGRAMS } from "../programs";
 import { DEFAULTS } from "../tuning";
-import { frameHas, override, partMount, partOn, readOverrides, resolveParts, type FramePartKind, type PartOverrides } from "../frameParts";
+import { frameHas, override, partMount, partOn, readOverrides, resolveParts, type FramePart, type FramePartKind, type PartOverrides } from "../frameParts";
 
 export const WORLD_VERSION = 1;
 
@@ -298,6 +298,26 @@ export interface StationSettings {
   guardCount: number;
   guardArc: number;
   guardDistance: number;
+  /** Whether it makes part A and part B from ore, to stock, for itself and the stations whose haulers come to it. */
+  oreFactory: boolean;
+  /** How fast its hole makes what it makes, or null for a station with no hole. */
+  holeRate: number | null;
+}
+
+/** What an ore factory a station is given in the designer starts as: to stock, keeping part A and part B in hand. */
+export const ORE_FACTORY = { kind: "ore", speed: 1, mode: "stock", targets: { partA: 200, partB: 20 } } as const;
+
+/** A station's first factory of a kind, as fitted at its place. */
+function factoryOf(parts: readonly FramePart[], kind: string): FramePart<"factory"> | undefined {
+  return parts.find((part): part is FramePart<"factory"> => part.kind === "factory" && part.data.kind === kind);
+}
+
+/** Where a station's ore factory goes: the mount that holds it, or else the first factory mount left empty. */
+function oreFactoryMount(node: Pick<WorldNode, "frame" | "parts">): MountId | null {
+  const parts = resolveParts(node.frame, node.parts);
+  const own = factoryOf(parts, "ore");
+  if (own) return own.mount;
+  return hullMounts(node.frame).find((mount) => mount.types.includes("factory") && !parts.some((part) => part.mount === mount.id))?.id ?? null;
 }
 
 /** A station's settings, from the parts on its frame with its place's overrides on top. */
@@ -319,19 +339,31 @@ export function stationSettings(node: Pick<WorldNode, "frame" | "parts">): Stati
     guardCount: battery?.count ?? DEFAULTS.stationGuardCount,
     guardArc: battery?.arc ?? DEFAULTS.stationGuardArc,
     guardDistance: battery?.distance ?? DEFAULTS.stationGuardDistance,
+    oreFactory: factoryOf(parts, "ore") !== undefined,
+    holeRate: factoryOf(parts, "hole")?.data.speed ?? null,
   };
 }
 
 /**
  * Writes a station's settings as its place's overrides: only what differs from its frame's own
- * parts, so a station that is just its frame has none. A setting its frame has no mount for is dropped.
+ * parts, so a station that is just its frame has none. A setting its frame has no mount for is
+ * dropped. Overrides the settings don't cover (its factories' data, its trade point, a part
+ * taken off) are kept as they are.
  */
 export function writeStationSettings(node: Pick<WorldNode, "frame" | "parts">, settings: StationSettings): void {
-  const parts: PartOverrides = {};
   const { frame } = node;
+  const kept = node.parts ?? {};
+  const parts: PartOverrides = { ...kept };
+  const flags: FramePartKind[] = ["shipyard", "projects", "radio"];
+  // What the settings cover is written afresh. A shop, storage or battery taken off stays off.
+  const off = (kind: FramePartKind, mount: MountId) => kept[mount] === null && !flags.includes(kind);
+  for (const kind of [...flags, "storage", "shop", "battery"] as const) {
+    const mount = partMount(frame, kind);
+    if (mount && !off(kind, mount)) delete parts[mount];
+  }
   const put = (kind: FramePartKind, entry: PartOverrides[string]) => {
     const mount = partMount(frame, kind);
-    if (mount && entry !== undefined) parts[mount] = entry;
+    if (mount && entry !== undefined && !off(kind, mount)) parts[mount] = entry;
   };
   // A part that is only there or not: fitted where the frame lacks it, emptied where the frame has it.
   const flag = (kind: FramePartKind, on: boolean) => put(kind, on === frameHas(frame, kind) ? undefined : on ? override(kind) : null);
@@ -351,6 +383,18 @@ export function writeStationSettings(node: Pick<WorldNode, "frame" | "parts">, s
   if (settings.guardArc !== DEFAULTS.stationGuardArc) guards.arc = settings.guardArc;
   if (settings.guardDistance !== DEFAULTS.stationGuardDistance) guards.distance = settings.guardDistance;
   if (Object.keys(guards).length > 0) put("battery", { part: "battery", ...guards });
+  const oreMount = oreFactoryMount(node);
+  if (oreMount) {
+    const has = factoryOf(resolveParts(frame, parts), "ore") !== undefined;
+    const frameOwn = hullMounts(frame).find((mount) => mount.id === oreMount)?.framePart === "factory";
+    if (settings.oreFactory && !has) parts[oreMount] = { part: "factory", ...JSON.parse(JSON.stringify(ORE_FACTORY)) };
+    if (!settings.oreFactory && has) {
+      if (frameOwn) parts[oreMount] = null;
+      else delete parts[oreMount];
+    }
+  }
+  const hole = factoryOf(resolveParts(frame, parts), "hole");
+  if (hole && settings.holeRate !== null) parts[hole.mount] = { ...(parts[hole.mount] ?? { part: "factory", ...hole.data }), part: "factory", speed: Math.max(0, settings.holeRate) };
   node.parts = parts;
 }
 
@@ -579,6 +623,8 @@ function legacyStation(raw: Record<string, unknown>, frame: ShipModel): PartOver
     items: readItems(raw.items),
     projects: raw.projects === true,
     radio: raw.radio === true,
+    oreFactory: false,
+    holeRate: null,
     guardCount: Math.max(0, Math.floor(num("guardCount", DEFAULTS.stationGuardCount))),
     guardArc: num("guardArc", DEFAULTS.stationGuardArc),
     guardDistance: num("guardDistance", DEFAULTS.stationGuardDistance),

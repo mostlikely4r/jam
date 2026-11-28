@@ -107,8 +107,6 @@ export const DEFAULTS = {
   refineSeconds: 4,
   /** How near a project's site its catch picks up a block let go of, and how hard it pulls it in. */
   siteRange: 300,
-  /** Parts A in one construction block: what a project is carried in. */
-  blockParts: 10,
   /** Blocks that may wait at a station's block pad at once. */
   blocksWaiting: 2,
   /** The chance a floater that has bought everything else turns tow ship, once a stay. */
@@ -636,7 +634,6 @@ export const GROUPS: Group[] = [
     title: "Towing and blocks",
     sliders: [
       { key: "siteRange", label: "Site catch range", min: 100, max: 1500, step: 25 },
-      { key: "blockParts", label: "Parts A in a construction block", min: 1, max: 50, step: 1 },
       { key: "blocksWaiting", label: "Blocks that may wait at a pad", min: 1, max: 6, step: 1 },
       { key: "towShipChance", label: "Chance a floater turns tow ship, a stay", min: 0, max: 1, step: 0.05 },
       { key: "towShipShare", label: "Most of a base's traffic that tows, as a share", min: 0, max: 1, step: 0.05 },

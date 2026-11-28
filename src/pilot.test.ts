@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HOME, type Home, homeSim } from "./home";
 import { APPROACH, BOUGHT, HEADING_BACK, OUTBOUND, THANKS, voiceLines, type LineKind } from "./chatter";
 import { PARTS, partOf, type PartId } from "./parts";
-import { moduleIds } from "./items";
+import { blueprintItemId, moduleIds } from "./items";
 import { DEFAULTS } from "./tuning";
 import { MAX_HULL, SHIP_RADIUS, STATION_HALF, Sim, TICK } from "./sim";
 import { ClickPilot } from "./pilot";
 import { partOf as partInfo } from "./parts";
 import { frameMountSpot } from "./frameParts";
-import { buyNow } from "./testing";
+import { buyNow, withSupplier } from "./testing";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -1258,7 +1258,9 @@ describe("pirate and defender", () => {
     /** A station that sells the first tier and wants the rest: how every station's shop worked before. */
     function shopWorld(extra: Partial<typeof SOLO & Home> = {}): Sim {
       const sim = arena({ stationUnlocks: true, haulers: false, stationStartCredits: 0, stationCashBuffer: 300, ...extra });
-      sim.bases[0].blueprints = new Set(moduleIds().filter((id) => partOf(id).tier === 0));
+      // It holds the first tier's blueprints, as items in its storage, and no others.
+      for (const id of moduleIds()) sim.bases[0].stock.delete(blueprintItemId(id) as PartId);
+      for (const id of moduleIds().filter((each) => partOf(each).tier === 0)) sim.stockItem(sim.bases[0], blueprintItemId(id) as PartId, 1);
       sim.bases[0].wanted = new Set(moduleIds().filter((id) => partOf(id).tier > 0));
       placeInDock(sim, sim.ship);
       return sim;
@@ -1421,7 +1423,7 @@ describe("pirate and defender", () => {
         run(sim, 1);
         // A block waits at the pad, made from the station's parts: the deposit isn't built yet.
         expect(sim.bases[0].blocks).toHaveLength(1);
-        expect(sim.partA(sim.bases[0])).toBeCloseTo(partsBefore - sim.tuning.blockParts, 6);
+        expect(sim.partA(sim.bases[0])).toBeCloseTo(partsBefore - sim.blockSize(), 6);
         expect(sim.unlocked("deposit")).toBe(false);
         carryBlock(sim, deposit);
         expect(sim.unlocked("deposit")).toBe(true);
@@ -2000,7 +2002,7 @@ describe("pirate and defender", () => {
 
   describe("haulers", () => {
     function haulerWorld(extra: Partial<typeof SOLO & Home> = {}): Sim {
-      return arena({
+      return withSupplier(arena({
         haulers: true,
         haulerFirst: 10,
         haulerInterval: 600,
@@ -2011,7 +2013,7 @@ describe("pirate and defender", () => {
         stationPartsTarget: 100,
         stationStartCredits: 0,
         ...extra,
-      });
+      }));
     }
 
     /** Runs until the hauler reaches a stage, or the time runs out. Returns the seconds taken. */
@@ -2102,7 +2104,7 @@ describe("pirate and defender", () => {
         for (let i = 0; i < Math.round(60 / TICK) && (sim.bases[0].hauler?.items.get("ore") ?? 0) < 40; i++) sim.step();
         expect(sim.bases[0].hauler?.items.get("ore") ?? 0).toBe(40);
         until(sim, "undocking", 60);
-        // This visit's ore pays for 37 parts A; the rest go back to the hub when it leaves.
+        // This visit's ore pays for 37 parts A; the rest go back to its supplier when it leaves.
         expect(sim.partA(sim.bases[0])).toBe(40 + 37);
         expect(sim.bases[0].account.credits).toBe(start + 40 * 15 - 37 * 16);
       }
@@ -2473,6 +2475,9 @@ describe("pirate and defender", () => {
           haulerLoadRate: 10,
           stationPartsTarget: 100,
         });
+        // The parts come from a supplier that has them: a station with an ore factory.
+        withSupplier(sim);
+        sim.stockItem(sim.bases[1], "partA" as PartId, 500);
         wreck(sim, sim.traffic[0].ship);
         placeInDock(sim, sim.ship);
         // As many loads as the bay holds, over a few stays: the station's ore fills up.

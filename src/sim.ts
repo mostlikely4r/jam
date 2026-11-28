@@ -1,6 +1,6 @@
 import { Chatter, type FaceKey } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel } from "./parts";
-import { isOreItem, itemDef, oreItems, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { blueprintItemId, isOreItem, itemDef, oreItems, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
 import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, install, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LOW_HULL, type TurnAway } from "./pilot";
@@ -97,6 +97,10 @@ const POINTER_SCREENS = 2;
 const PLAIN_ORE = "ore" as PartId;
 /** Part A: what every service and every module's recipe uses. */
 const PART_A = "partA" as PartId;
+/** The construction block, an item made from part A (`docs/recipes-factories-plan.md`, step 6). */
+const BLOCK = "block" as PartId;
+/** Parts A in a block when the items file gives the block no recipe: what a block always held. */
+const DEFAULT_BLOCK_PARTS = 10;
 /** Fuel: what every thruster burns, and what the haulers bring in (see docs/fuel-plan.md). */
 const FUEL = "fuel" as PartId;
 /** A program's blueprint, as a share of what the program sells for. */
@@ -829,7 +833,10 @@ export interface Base {
   haulerTimer: number;
   /** Its traffic gone for good, waiting for it to replace them. */
   lostTraffic: ShipModel[];
-  /** The module and program blueprints it holds: the modules it sells, and its programs beyond the first tier. */
+  /**
+   * The program and drone blueprints it holds: its programs beyond the first tier. A module's
+   * blueprint is an item in its storage instead (`blueprint:<module>`, see `holdsBlueprint`).
+   */
   blueprints: Set<BlueprintId>;
   /** The modules it would buy the blueprint for. */
   wanted: Set<PartId>;
@@ -845,6 +852,11 @@ export interface Base {
   blocks: BlockJob[];
   /** The work of each factory part it has, by the part's mount: see `src/factories.ts`. */
   factories: Factory[];
+  /**
+   * What its hauler still carries while it's away: ore its supplier had no room for, and anything
+   * else it brought and didn't set down. It comes back on the next hauler.
+   */
+  away: Map<PartId, number>;
 }
 
 /**
@@ -886,6 +898,7 @@ type BaseState = Pick<
   | "refining"
   | "blocks"
   | "factories"
+  | "away"
 >;
 
 /**
@@ -1483,11 +1496,6 @@ export class Sim {
   /** Parts and modules adrift: picked up only by flying through them. */
   loot: Loose[] = [];
   /**
-   * Where the items haulers carry off go: the world's one pool, off-screen. A recipe that
-   * makes an item runs here the moment its inputs arrive (`feedHub`). Saved.
-   */
-  hub = new Map<PartId, number>();
-  /**
    * Every item made or lost since the world began, by id: drops and recipe yields count up,
    * recipe inputs spent and loot forgotten count down. What a station starts with is not in
    * it (those come from nowhere), so the items there are in all equal the first count plus this.
@@ -1557,8 +1565,8 @@ export class Sim {
       fighterRecords: this.fighters.map((each) => each.record),
 
       bases: this.bases.map(
-        ({ id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories }): BaseState => ({
-          id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories,
+        ({ id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, away }): BaseState => ({
+          id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, away,
         }),
       ),
       deposits: this.deposits,
@@ -1575,7 +1583,6 @@ export class Sim {
       shots: this.shots,
       ores: this.ores,
       loot: this.loot,
-      hub: this.hub,
       itemFlow: this.itemFlow,
       down: this.down,
       stats: this.stats,
@@ -1656,7 +1663,11 @@ export class Sim {
     const bases: BaseState[] = data.bases;
     this.savedBases = new Map(bases.map((state) => [state.id, state]));
     for (const base of this.bases) this.takeSaved(base);
-    this.hub = data.hub ?? new Map();
+    // A save from before the hub went (`docs/recipes-factories-plan.md`, step 5): what the hub
+    // held goes into the storage of the first station with an ore factory, so nothing is lost.
+    const hub: Map<PartId, number> | undefined = data.hub;
+    const into = this.bases.find((base) => this.hasOreFactory(base)) ?? this.bases[0];
+    if (hub && into) for (const [id, n] of hub) this.addTo(into.stock, id, n);
     this.itemFlow = data.itemFlow ?? new Map();
     this.discovered = data.discovered ?? new Set();
     this.lockers = data.lockers ?? new Map();
@@ -1683,7 +1694,6 @@ export class Sim {
     this.shots = [];
     this.ores = [];
     this.loot = [];
-    this.hub = new Map();
     this.itemFlow = new Map();
     this.down = null;
     this.events = [];
@@ -1733,6 +1743,7 @@ export class Sim {
     // sight, so the world shows itself bit by bit: first on the radio, then in person.
     if (this.extraFields.length > 0) {
       for (const base of this.bases) {
+        if (!this.fieldsShips(base)) continue;
         const { poi, radius } = this.baseField(base);
         models.forEach((model, i) => this.addTraffic(poi.x + radius * trafficStartShare, poi.y + row(testDrones + i), model, base.id));
       }
@@ -1871,6 +1882,8 @@ export class Sim {
     );
     // And its parts A, which every service and every module's recipe uses.
     if (tuning.stationStartParts > 0) this.addTo(stock, PART_A, tuning.stationStartParts);
+    // The modules it starts out selling: their blueprint items, in its storage.
+    for (const id of shop.unlocked) if (itemDef(id)?.type === "module") this.addTo(stock, blueprintItemId(id) as PartId, 1);
     const base: Base = {
       id,
       spec,
@@ -1883,7 +1896,7 @@ export class Sim {
       hauler: null,
       haulerTimer: tuning.haulerFirst,
       lostTraffic: [],
-      blueprints: new Set<BlueprintId>(shop.unlocked),
+      blueprints: new Set<BlueprintId>(shop.unlocked.filter((id) => itemDef(id)?.type !== "module")),
       wanted: new Set(shop.wanted),
       blueprintPaid: new Map(),
       blueprintsOrdered: new Set(),
@@ -1891,6 +1904,7 @@ export class Sim {
       refining: null,
       blocks: [],
       factories: [],
+      away: new Map(),
     };
     this.syncFactories(base);
     return base;
@@ -1918,7 +1932,14 @@ export class Sim {
       blocks: saved.blocks ?? [],
       // A save from before factories has none at work.
       factories: saved.factories ?? [],
+      away: saved.away ?? new Map(),
     });
+    // A save from before blueprints were items holds a module's as a flag: it becomes the item.
+    for (const id of [...base.blueprints]) {
+      if (itemDef(id)?.type !== "module") continue;
+      base.blueprints.delete(id);
+      if (!this.holdsBlueprint(base, id as PartId)) this.addTo(base.stock, blueprintItemId(id) as PartId, 1);
+    }
     this.syncFactories(base);
     return true;
   }
@@ -1957,8 +1978,17 @@ export class Sim {
     return (field !== undefined && this.miningFields().find((each) => each.id === field)) || this.miningFieldAt(base.body.x, base.body.y);
   }
 
+  /**
+   * Whether a base fields ships of its own, traffic and defenders: one with a shop does. A hole
+   * like the moon port is a place to trade, with nobody of its own.
+   */
+  fieldsShips(base: Base): boolean {
+    return hasPart(base.body, "shop");
+  }
+
   /** A base's own defenders, docked at it. */
   private addDefenders(base: Base): void {
+    if (!this.fieldsShips(base)) return;
     const dock = this.dockPoint(false, base.body);
     for (let i = 0; i < this.tuning.defenders; i++) this.addFighter(dock.x, dock.y, "defender", base.id);
   }
@@ -2643,7 +2673,7 @@ export class Sim {
   }
 
   /** Whether haulers come to a base: it sells ore at a trade point and has a berth on its frame. */
-  private hauledAt(base: Base): boolean {
+  hauledAt(base: Base): boolean {
     return trades(base.body, "sells", PLAIN_ORE) && padOf(base.body, "berth") !== null;
   }
 
@@ -2681,7 +2711,7 @@ export class Sim {
         prevAngle: angle,
         dockOffset: { x: 0, y: 0, angle: 0 },
         thrust: { forward: 0, side: 0, turn: 0 },
-        items: this.loadFromHub(base),
+        items: this.loadFromSupplier(base),
         earned: 0,
         burned: 0,
         burnTotal: 0,
@@ -2840,8 +2870,8 @@ export class Sim {
         hauler.x += hauler.vx * dt;
         hauler.y += hauler.vy * dt;
         if (Math.hypot(hauler.x - station.x, hauler.y - station.y) > HAULER_GONE) {
-          // Out of sight, what it carries goes to the hub, where recipes run: it leaves loaded.
-          this.unloadToHub(hauler);
+          // Out of sight, its ore goes to its supplier: the stand-in for a real trip there.
+          this.unloadAtSupplier(base, hauler);
           base.hauler = null;
         }
         return;
@@ -2910,32 +2940,111 @@ export class Sim {
     return recipesFor("workshop").some((recipe) => recipe.inputs.some((each) => each.item === id) && this.unlocked(recipe.makes as PartId, base));
   }
 
+  // The stand-in route (`docs/recipes-factories-plan.md`, step 5), temporary until spec C's
+  // lanes: each base's hauler trades with its supplier, the nearest other station with a factory
+  // that takes ore, and brings blueprints on order from the nearest hole that makes them.
+
+  /** Whether a base has a factory that takes ore in: an ore → parts factory, asked by what its recipes take, not by name. */
+  hasOreFactory(base: Base): boolean {
+    return base.factories.some((factory) => {
+      const data = this.factoryData(base, factory);
+      return !!data && recipesFor(data.kind).some((recipe) => recipe.inputs.some((each) => isOreItem(each.item)));
+    });
+  }
+
+  /** The nearest of some bases to a base, by straight-line distance now. */
+  private nearestOf(base: Base, among: Base[]): Base | null {
+    let best: Base | null = null;
+    let distance = Infinity;
+    for (const each of among) {
+      const d = Math.hypot(each.body.x - base.body.x, each.body.y - base.body.y);
+      if (d < distance) {
+        distance = d;
+        best = each;
+      }
+    }
+    return best;
+  }
+
+  /** Where a base's hauler takes its ore and gets its parts: the nearest other station with an ore factory, or null when there is none. */
+  supplierOf(base: Base): Base | null {
+    return this.nearestOf(base, this.bases.filter((each) => each !== base && this.hasOreFactory(each)));
+  }
+
+  /** The nearest base to this one with a factory that makes an item from nothing: a hole that makes it. */
+  holeFor(base: Base, id: string): Base | null {
+    const makes = (each: Base) =>
+      each.factories.some((factory) => {
+        const data = this.factoryData(each, factory);
+        return !!data && recipesFor(data.kind).some((recipe) => recipe.makes === id && recipe.inputs.length === 0);
+      });
+    return this.nearestOf(base, this.bases.filter(makes));
+  }
+
   /**
-   * What a hauler setting out takes from the hub: every part the base asks for, as far as its room
-   * goes. The hub is infinite, so its counts only show what haulers brought and what it gave out.
+   * Whether a base keeps its ore at home: it has an ore factory of its own to feed, or there's no
+   * supplier for a hauler to take it to.
    */
-  private loadFromHub(base: Base): Map<PartId, number> {
+  private keepsOre(base: Base): boolean {
+    return this.hasOreFactory(base) || this.supplierOf(base) === null;
+  }
+
+  /** Whether a base's own to-stock factories can make an item now: a recipe for it whose inputs it holds. */
+  private makesHere(base: Base, id: PartId): boolean {
+    const store = this.factoryStore(base);
+    return base.factories.some((factory) => {
+      const data = this.factoryData(base, factory);
+      if (!data || data.mode !== "stock") return false;
+      return recipesFor(data.kind).some((recipe) => recipe.makes === id && recipe.inputs.every((each) => store.held(each.item) >= each.n));
+    });
+  }
+
+  /**
+   * What a hauler setting out brings: what was left aboard last time, the blueprints its base has
+   * on order, bought at the nearest hole that holds them, and the parts its base asks for that
+   * its supplier holds (paid to the supplier), as far as its room goes. A part its base can make
+   * itself it leaves alone; with no supplier it brings no parts.
+   */
+  private loadFromSupplier(base: Base): Map<PartId, number> {
     const { tuning } = this;
-    const items = new Map<PartId, number>();
+    const items = new Map<PartId, number>(base.away);
+    base.away = new Map();
     const hauler = { items } as Hauler;
+    const room = (id: PartId) => Math.floor((tuning.haulerVolume - this.haulerVolumeUsed(hauler) + 1e-9) / Math.max(volumeOf(id), 1e-9));
+    // Blueprints first: they're what was paid for.
+    for (const id of base.blueprintsOrdered) {
+      if (itemDef(id)?.type !== "module") continue;
+      const item = blueprintItemId(id) as PartId;
+      if ((items.get(item) ?? 0) > 0 || room(item) < 1) continue;
+      const hole = this.holeFor(base, item);
+      if (!hole) {
+        // A world with no hole that makes it (a test, a layout without one): it comes from
+        // beyond, made from nothing, as it does with haulers off, and the ledger books it.
+        this.flow(item, 1);
+        this.addTo(items, item, 1);
+        continue;
+      }
+      if (this.stockOf(hole, item) < 1) continue;
+      this.addTo(hole.stock, item, -1);
+      hole.account.credits += partOf(item).price;
+      this.addTo(items, item, 1);
+    }
+    const supplier = this.supplierOf(base);
+    if (!supplier) return items;
     const wanted = new Set<PartId>([PART_A]);
     for (const recipe of recipesFor("workshop")) {
       if (!this.unlocked(recipe.makes as PartId, base)) continue;
       for (const each of recipe.inputs) wanted.add(each.item as PartId);
     }
     for (const id of wanted) {
+      if (this.makesHere(base, id)) continue;
       const target = id === PART_A ? tuning.stationPartsTarget : tuning.itemTarget;
       const need = target - this.stockOf(base, id) - (items.get(id) ?? 0);
-      if (need <= 0) continue;
-      const fits = Math.floor((tuning.haulerVolume - this.haulerVolumeUsed(hauler)) / Math.max(volumeOf(id), 1e-9));
-      const take = Math.min(need, fits);
+      const take = Math.min(need, room(id), this.stockOf(supplier, id));
       if (take <= 0) continue;
+      this.addTo(supplier.stock, id, -take);
+      supplier.account.credits += partOf(id).price * take;
       this.addTo(items, id, take);
-      const had = this.hub.get(id) ?? 0;
-      if (had > 0) this.addTo(this.hub, id, -Math.min(had, take));
-      // The hub is infinite: what it didn't hold, it made from nothing, and the ledger says so.
-      const made = Math.max(0, take - had);
-      if (made > 0) this.flow(id, made);
     }
     return items;
   }
@@ -2945,6 +3054,7 @@ export class Sim {
    * store or in its stock, needed or not, that it has room for.
    */
   private haulerLoads(base: Base, hauler: Hauler): PartId | null {
+    if (this.keepsOre(base)) return null;
     const room = this.tuning.haulerVolume - this.haulerVolumeUsed(hauler);
     for (const item of oreItems()) {
       const id = item.id as PartId;
@@ -2960,6 +3070,7 @@ export class Sim {
    * fits in the room it will have once its parts are off.
    */
   private haulerOreToCome(base: Base, hauler: Hauler): number {
+    if (this.keepsOre(base)) return 0;
     let room = this.tuning.haulerVolume;
     for (const [id, count] of hauler.items) if (isOreItem(id)) room -= volumeOf(id) * count;
     let worth = 0;
@@ -2990,27 +3101,26 @@ export class Sim {
     return null;
   }
 
-  /** A hauler leaving puts everything it carries into the hub, then the hub runs what it can. */
-  private unloadToHub(hauler: Hauler): void {
-    for (const [id, count] of hauler.items) this.addTo(this.hub, id, count);
-    hauler.items.clear();
-    this.feedHub();
-  }
-
-  /** Runs every hub recipe as long as the hub holds its inputs: n of one item becomes m of another. */
-  feedHub(): void {
-    for (const recipe of recipesFor("ore")) {
-      const makes = recipe.makes as PartId;
-      const yields = recipe.yields ?? 1;
-      while (recipe.inputs.every((each) => (this.hub.get(each.item as PartId) ?? 0) >= each.n)) {
-        for (const each of recipe.inputs) {
-          this.addTo(this.hub, each.item as PartId, -each.n);
-          this.flow(each.item as PartId, -each.n);
-        }
-        this.addTo(this.hub, makes, yields);
-        this.flow(makes, yields);
-      }
+  /**
+   * A hauler gone out of sight sells what it carries to its base's supplier, through the
+   * supplier's trade point and into its storage, as far as its room goes: ore for its factory, and
+   * parts it brought and didn't set down. What doesn't go stays aboard and comes back.
+   */
+  private unloadAtSupplier(base: Base, hauler: Hauler): void {
+    const supplier = this.supplierOf(base);
+    for (const [id, count] of [...hauler.items]) {
+      if (!supplier || !trades(supplier.body, "buys", id)) continue;
+      const sink = this.sinks(supplier);
+      const fits = sink ? count : Math.floor((this.storageFree(supplier) + 1e-9) / Math.max(volumeOf(id), 1e-9));
+      const sold = Math.min(count, fits);
+      if (sold <= 0) continue;
+      this.addTo(hauler.items, id, -sold);
+      if (sink) this.flow(id, -sold);
+      else this.addTo(isOreItem(id) ? supplier.ore : supplier.stock, id, sold);
+      supplier.account.credits -= partOf(id).price * sold;
     }
+    base.away = new Map(hauler.items);
+    hauler.items.clear();
   }
 
   private startDocking(base: Base, hauler: Hauler, berth: { x: number; y: number; angle: number }): void {
@@ -3321,11 +3431,21 @@ export class Sim {
     if (isProject(id)) return false;
     // Modules, programs and drones are the shop's: a station without a shop part sells none.
     if (!hasPart(base.body, "shop")) return false;
-    if (itemDef(id)?.type === "module") return base.blueprints.has(id);
+    if (itemDef(id)?.type === "module") return this.holdsBlueprint(base, id as PartId);
     if (base.blueprints.has(id)) return true;
     // A program is sold where the station's list has it; blueprints, where the shop needs them, on top.
     if (isProgram(id as PartId) && !this.sellsProgram(base, id as PartId)) return false;
     return !this.tuning.stationUnlocks || this.blueprintTier(id) === 0;
+  }
+
+  /** Whether what a base's trade point buys leaves the world, as a hole's does. */
+  sinks(base: Base): boolean {
+    return !!partOn(base.body.parts, "trade")?.data.sink;
+  }
+
+  /** Whether a base holds a module's blueprint: its blueprint item, in its storage. Held, never used up. */
+  holdsBlueprint(base: Base, id: PartId): boolean {
+    return this.stockOf(base, blueprintItemId(id) as PartId) > 0;
   }
 
   /** Whether a station's list has a program: every program, for a station with no list. */
@@ -3378,6 +3498,8 @@ export class Sim {
    */
   private canOrder(id: BlueprintId, base: Base): boolean {
     if (isProject(id) && !hasPart(base.body, "projects")) return false;
+    // Modules, programs and drones are for its shop: a station without one funds none.
+    if (!isProject(id) && !hasPart(base.body, "shop")) return false;
     // A program off a station's list can't be funded there while the shop needs no blueprints: there is nothing to fund.
     if (isProgram(id as PartId) && !this.tuning.stationUnlocks) return false;
     if (id === "depositGuards" && !this.unlocked("deposit", base)) return false;
@@ -3426,20 +3548,35 @@ export class Sim {
     if (id === "depositGuards") this.addBattery(base, id, false, this.tuning.depositGuardParts, this.tuning.depositGuardPrice);
   }
 
-  /** Everything a base has on order arrives at once, and its shop can stock it from then on. */
+  /**
+   * What a base has on order arrives, and its shop can sell it from then on. A module's blueprint
+   * is an item: it comes in its hauler's hold, bought at a hole, and goes into the base's storage.
+   * With no hauler (haulers off), it arrives at once, out of nothing, as it always has. A program's
+   * and the drone's are flags, and come with any hauler.
+   */
   private deliverBlueprints(base: Base): void {
+    const aboard = base.hauler?.items ?? null;
+    const arrived: BlueprintId[] = [];
     // A project is built here, not brought in.
-    const arrived = [...base.blueprintsOrdered].filter((id) => !isProject(id));
-    if (arrived.length === 0) return;
-    for (const id of arrived) {
+    for (const id of [...base.blueprintsOrdered]) {
+      if (isProject(id)) continue;
+      if (itemDef(id)?.type === "module") {
+        const item = blueprintItemId(id) as PartId;
+        if (aboard) {
+          if ((aboard.get(item) ?? 0) < 1) continue;
+          this.addTo(aboard, item, -1);
+        } else this.flow(item, 1);
+        this.addTo(base.stock, item, 1);
+      } else base.blueprints.add(id);
       base.blueprintsOrdered.delete(id);
-      base.blueprints.add(id);
+      arrived.push(id);
     }
+    if (arrived.length === 0) return;
     if (!this.tuning.chatter || !hasPart(base.body, "radio")) return;
     this.chatter.unlocked(
       this,
       base.body,
-      arrived.map((id) => (id === "drone" ? "drones" : partOf(id).label.toLowerCase())),
+      arrived.map((id) => (id === "drone" ? "drones" : partOf(id as PartId).label.toLowerCase())),
     );
   }
 
@@ -3463,9 +3600,35 @@ export class Sim {
     return onBody(base.body, padOf(base.body, "block pad") ?? { x: 0, y: 0 }, previous);
   }
 
+  /**
+   * The parts A in one construction block: what the block item's recipe takes in
+   * (`docs/recipes-factories-plan.md`, step 6). A project's parts are carried in blocks of this many.
+   */
+  blockSize(): number {
+    const recipe = recipeFor(BLOCK);
+    return Math.max(1, recipe?.inputs.find((each) => each.item === PART_A)?.n ?? DEFAULT_BLOCK_PARTS);
+  }
+
   /** What a block is worth: the part A in it, at part A's price. A job's deposit. */
   blockDeposit(): number {
-    return Math.round(this.partPrice(PART_A) * this.tuning.blockParts);
+    return Math.round(this.partPrice(PART_A) * this.blockSize());
+  }
+
+  /**
+   * A base's workshop makes a block for a job, from the parts it holds past its reserve: the
+   * block item's recipe's inputs are used up, booked in the ledger. False, taking nothing, when
+   * it has no factory that runs the recipe or can't spare the inputs.
+   */
+  private makeBlockFor(base: Base): boolean {
+    const recipe = recipeFor(BLOCK);
+    if (!recipe || !this.factoryFor(base, recipe.conditions.factory)) return false;
+    const reserve = (id: string) => (id === PART_A ? this.tuning.stationReserveParts - base.partCarry : 0);
+    if (!recipe.inputs.every((each) => this.stockOf(base, each.item as PartId) - reserve(each.item) >= each.n)) return false;
+    for (const each of recipe.inputs) {
+      this.addTo(base.stock, each.item as PartId, -each.n);
+      this.flow(each.item as PartId, -each.n);
+    }
+    return true;
   }
 
   /** A block at a pad, ready to be carried: as big and as tough as a tier-1 rock, and as heavy. */
@@ -3534,7 +3697,7 @@ export class Sim {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const old = project as any;
     if (project.build || old.partsLeft === undefined) return;
-    project.build = constructionFromOld(old, project.fromSwitch ? 0 : this.projectPrice(project), this.tuning.blockParts);
+    project.build = constructionFromOld(old, project.fromSwitch ? 0 : this.projectPrice(project), this.blockSize());
     for (const key of ["partsLeft", "partsUsed", "purse", "blocks", "paid"]) delete old[key];
   }
 
@@ -3608,7 +3771,7 @@ export class Sim {
       return;
     }
     // The pay is the project's funding shared over its blocks, never more than is left of it.
-    const pay = setBlockIn(project.build, this.tuning.blockParts);
+    const pay = setBlockIn(project.build, this.blockSize());
     // The deposit comes back from the account that held it; the pay was held as the project's own.
     const deposit = this.blockDeposit();
     const holder = this.accountFor(project) ?? base?.account;
@@ -3705,7 +3868,7 @@ export class Sim {
     const toward = base.body;
     const { x, y } = this.depositSpot(at, toward);
     const name = "field deposit";
-    const build = startConstruction(parts, purse, this.tuning.blockParts);
+    const build = startConstruction(parts, purse, this.blockSize());
     const deposit: Deposit = { name, base: base.id, owner: base.id, at, toward, x, y, px: x, py: y, ore: new Map(), fromSwitch, parts: resolveParts(DEPOSIT_FRAME), build };
     this.deposits.push(deposit);
     return deposit;
@@ -3801,7 +3964,7 @@ export class Sim {
       gun.faction = "defender";
       guns.push({ x: host.x, y: host.y, px: host.x, py: host.y, angle: 0, prevAngle: 0, cooldown: 0, gun });
     }
-    const build = startConstruction(parts, purse, this.tuning.blockParts);
+    const build = startConstruction(parts, purse, this.blockSize());
     const owner = id === "stationGuards" ? base.id : depositId(base.id);
     const battery: Battery = { id, base: base.id, owner, host, guns, fromSwitch, build };
     this.batteries.push(battery);
@@ -3948,7 +4111,8 @@ export class Sim {
    * project is a block at the station's pad, for someone to carry out to the site.
    */
   private buildProjects(dt: number): void {
-    const { depositBuildRate, stationReserveParts, blockParts, blocksWaiting } = this.tuning;
+    const { depositBuildRate, stationReserveParts, blocksWaiting } = this.tuning;
+    const blockParts = this.blockSize();
     for (const base of this.bases) {
       // A job whose project finished, or whose carrier is gone, stops waiting.
       base.blocks = base.blocks.filter((job) => this.siteOpen(job.site) && (job.carrier === null || this.inWorld(job.carrier)));
@@ -3960,9 +4124,8 @@ export class Sim {
       const outstanding =
         base.blocks.filter((job) => job.site === project).length + this.blocks.filter((block) => block.site === project).length;
       if (outstanding >= wanted) continue;
-      const spare = this.partA(base) + base.partCarry - stationReserveParts;
-      if (spare < blockParts) continue;
-      this.spendPartA(base, blockParts);
+      // The workshop makes the crate as the job starts, from the parts the station holds.
+      if (!this.makeBlockFor(base)) continue;
       base.blocks.push({ site: project, carrier: null, payer: null });
     }
     // The station's own turrets: the one project with no trip to make.
@@ -4417,12 +4580,17 @@ export class Sim {
     return base.factories.find((factory) => this.factoryData(base, factory)?.kind === kind) ?? null;
   }
 
-  /** A base's storage as its factories see it: what they take and put is booked in the ledger. */
+  /**
+   * A base's storage as its factories see it: its store, and the ore it holds, taken first. What
+   * they take and put is booked in the ledger.
+   */
   private factoryStore(base: Base): FactoryStore {
     return {
-      held: (id) => this.stockOf(base, id as PartId),
+      held: (id) => this.stockOf(base, id as PartId) + (base.ore.get(id as PartId) ?? 0),
       take: (id, n) => {
-        this.addTo(base.stock, id as PartId, -n);
+        const ore = Math.min(n, base.ore.get(id as PartId) ?? 0);
+        if (ore > 0) this.addTo(base.ore, id as PartId, -ore);
+        if (n > ore) this.addTo(base.stock, id as PartId, -(n - ore));
         this.flow(id as PartId, -n);
       },
       put: (id, n) => {
@@ -4692,7 +4860,8 @@ export class Sim {
    * even one plain ore: the sale would sit and wait for room.
    */
   oreSale(base: Base, ship: Ship = this.ship): { sold: number; total: number; credits: number; takes: boolean } {
-    let room = Math.max(0, this.storageFree(base));
+    // A hole's trade point keeps nothing it buys, so it never runs out of room.
+    let room = this.sinks(base) ? Infinity : Math.max(0, this.storageFree(base));
     const hold = [...ship.hold];
     const total = hold.filter((placed) => isOreItem(placed.module.part)).length;
     if (total === 0) return { sold: 0, total, credits: 0, takes: room >= volumeOf(PLAIN_ORE) };
@@ -9780,9 +9949,12 @@ export class Sim {
       if (!buyer || !trades(buyer, "buys", placed.module.part)) break;
       if (ship.faction !== "pirate") {
         const base = this.serviceBase(ship);
-        if (this.storageFree(base) < volumeOf(placed.module.part)) break;
+        // What a hole's trade point buys leaves the world: it needs no room.
+        const sink = this.sinks(base);
+        if (!sink && this.storageFree(base) < volumeOf(placed.module.part)) break;
         this.accountOf(ship).credits += price;
-        this.addTo(base.ore, placed.module.part, 1);
+        if (sink) this.flow(placed.module.part, -1);
+        else this.addTo(base.ore, placed.module.part, 1);
         base.account.credits -= price;
       } else this.addTo(this.pirateOre, placed.module.part, 1);
       ship.hold.splice(at, 1);

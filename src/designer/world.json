@@ -392,6 +392,65 @@
                     "children": []
                   }
                 ]
+              },
+              {
+                "id": "n81",
+                "name": "Moon port",
+                "kind": "station",
+                "frame": "station",
+                "radius": 300,
+                "surface": "none",
+                "pull": 0,
+                "pullFull": 0,
+                "pullAccel": 0,
+                "atmosphere": 0,
+                "burnSpeed": 0,
+                "rocks": 0,
+                "rockDrift": 0,
+                "rockInflow": 0,
+                "carryFull": 2000,
+                "carryNone": 6000,
+                "spawns": [],
+                "parts": {
+                  "storage": {
+                    "part": "storage",
+                    "cells": 400
+                  },
+                  "trade": {
+                    "part": "trade",
+                    "buys": [
+                      "any"
+                    ],
+                    "sells": [
+                      "fuel",
+                      "blueprint"
+                    ],
+                    "sink": true
+                  },
+                  "workshop": {
+                    "part": "factory",
+                    "kind": "hole",
+                    "speed": 1,
+                    "mode": "stock",
+                    "targets": {
+                      "fuel": 100,
+                      "blueprint": 1
+                    }
+                  },
+                  "turrets": null,
+                  "shop": null,
+                  "refinery": null,
+                  "repair": null,
+                  "shipyard": null
+                },
+                "count": 1,
+                "angleVariance": 0,
+                "orbitVariance": 0,
+                "orbitRadius": 12000,
+                "orbitPeriod": 1673,
+                "orbitPhase": 90,
+                "spinPeriod": 0,
+                "children": []
               }
             ]
           },
@@ -494,6 +553,16 @@
                         "n": 3
                       }
                     ]
+                  },
+                  "factory": {
+                    "part": "factory",
+                    "kind": "ore",
+                    "speed": 1,
+                    "mode": "stock",
+                    "targets": {
+                      "partA": 200,
+                      "partB": 20
+                    }
                   }
                 },
                 "count": 1,
@@ -1633,6 +1702,16 @@
                           "turnThrusters",
                           "basicComputer"
                         ]
+                      },
+                      "factory": {
+                        "part": "factory",
+                        "kind": "ore",
+                        "speed": 1,
+                        "mode": "stock",
+                        "targets": {
+                          "partA": 200,
+                          "partB": 20
+                        }
                       }
                     },
                     "count": 1,

@@ -7,6 +7,7 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - from: Q-57
 - plan: docs/lanes-prices-plan.md
 - added: 2026-11-28
+- off: I-1
 
 `npm run dev` with `?dev`, open the chart (C). The four lanes show as lines, with a hauler dot on
 each, ringed while it waits idle. Dock at the home Station: the shop's goods show prices, and part

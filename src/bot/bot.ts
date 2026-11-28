@@ -13,6 +13,7 @@ import { isProgram, partOf, type PartId } from "../parts";
 import { HAND_OVER_REACH, isRock, SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Poi, type Rock, type Sim } from "../sim";
 import { BotLog } from "./log";
 import { currentStep, missingPart, stepName, working, type Plan } from "./plan";
+import { SHIP, STATION } from "../pricing";
 
 /** How long it can go with no step done and no credits earned before the run is stuck. */
 export const STUCK_MINUTES = 15;
@@ -541,10 +542,10 @@ export class Bot {
     this.leave(sim);
   }
 
-  /** What the dock pays for the ore aboard: each item's own price, which is what it gives. */
+  /** What the dock pays for the ore aboard: each item's price from a ship to a station. */
   private oreValue(sim: Sim): number {
     let value = 0;
-    for (const placed of sim.ship.hold) if (isOreItem(placed.module.part)) value += partOf(placed.module.part).price;
+    for (const placed of sim.ship.hold) if (isOreItem(placed.module.part)) value += sim.price(SHIP, STATION, placed.module.part);
     return value;
   }
 

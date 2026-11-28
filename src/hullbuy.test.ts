@@ -71,22 +71,26 @@ describe("buying a hull", () => {
     const base = sim.shopBase();
     const credits = sim.ship.credits;
     const stationCredits = base.account.credits;
-    expect(plan(sim, "floater").net).toBe(600);
+    // The floater's full worth, less the station's share of the racer you trade in.
+    const net = sim.hullPrice("floater") - sim.hullTradeIn(sim.ship);
+    expect(plan(sim, "floater").net).toBe(net);
     expect(buyHullNow(sim, sim.ship, "floater")).toBe(true);
     expect(sim.ship.model).toBe("floater");
-    expect(sim.ship.credits).toBe(credits - 600);
-    expect(base.account.credits).toBe(stationCredits + 600);
-    // Cheaper the other way, and the difference comes back.
+    expect(sim.ship.credits).toBe(credits - net);
+    expect(base.account.credits).toBe(stationCredits + net);
+    // Back again: the station keeps its share both ways, so a round trip costs.
     shopData(base.body).hulls = ["racer"];
+    const back = sim.hullPrice("racer") - sim.hullTradeIn(sim.ship);
     expect(buyHullNow(sim, sim.ship, "racer")).toBe(true);
-    expect(sim.ship.credits).toBe(credits);
+    expect(sim.ship.credits).toBe(credits - net - back);
+    expect(sim.ship.credits).toBeLessThan(credits);
   });
 
   it("is refused without the credits for the difference", () => {
     const sim = docked("racer", ["floater"]);
     HULL_INFO.floater.price = 1500;
     HULL_INFO.racer.price = 900;
-    sim.ship.credits = 599;
+    sim.ship.credits = sim.hullPrice("floater") - sim.hullTradeIn(sim.ship) - 1;
     expect(buyHullNow(sim, sim.ship, "floater")).toBe(false);
     expect(sim.buyRefused).toBe("Not enough credits");
     expect(sim.ship.model).toBe("racer");

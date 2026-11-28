@@ -1,7 +1,7 @@
 # Pricing plan
 
-Written 2026-11-25, right after hull buying (`docs/hull-buying-plan.md`) was built. Nothing here is
-built yet.
+Written 2026-11-25, right after hull buying (`docs/hull-buying-plan.md`) was built. Both steps
+built 2026-11-28 (Q-23); see **What changed in the build** below.
 
 ## Why
 
@@ -83,7 +83,7 @@ code for now, built from the tuning so today's sliders keep working.
 
 ## The build
 
-### 1. One price function, no change in play
+### 1. One price function, no change in play (*built* 2026-11-28)
 
 - Add `worth(item)` and `price(seller, buyer, item, amount)` to `src/sim.ts`, with the sides and
   contracts above. An item is a module (`{ part, wear }`), a part, item or program id, or a hull
@@ -104,7 +104,7 @@ code for now, built from the tuning so today's sliders keep working.
 Stop here for a check: the whole suite passes with no test's numbers edited. Nothing changes in
 play, so there is nothing to try.
 
-### 2. The new rules
+### 2. The new rules (*built* 2026-11-28)
 
 - The buy share goes to 0.6.
 - A hull's worth becomes frame plus its own parts. The hull shop, the trade-in (`planHull`,
@@ -136,12 +136,53 @@ Then stop for the user to try.
   then `npm run world`) and look at its price in the Hulls category: frame plus parts. Crash: the
   rebuild offer costs the racer's frame plus its parts.
 
+## What changed in the build
+
+- **Where it lives:** `src/pricing.ts` holds `worth`, `price`, the sides and the contracts, pure
+  over the tuning; `Sim.price` and `Sim.worth` call it with the world's tuning. `partPrice`,
+  `hullPrice`, `moduleValue`, `haulerPays` and `plainOrePrice` stay as one-line wrappers, so the
+  screens that read them follow without change.
+- **The item:** a part id, a module (`{ part, wear }`), `{ hull }` (frame plus its own parts) or
+  `{ frame }` (bare). A part id is one module of it; the shop's price of a set is `amount` = the
+  set's size.
+- **Sides:** ship, station, hauler, deposit, pirates and **market**, the black market ship. The
+  table's black market row is really the pirate base selling its ore to that ship (pirates →
+  market), so that is how it went in. Two rows were added that the table didn't name: the pirate
+  base sells ore at `depositSells`, as it does today, and **one station to another trades at full
+  worth** (the default rule's buy share applies only when a station buys from someone who isn't a
+  station). The hole's and the supplier's sales to a hauler are booked station to station: the
+  hauler buys on its base's behalf, and so the hauler's ore markup can't catch an ore input.
+- **The ore contract covers ore as a module too:** ore sold from the locker or the bay
+  (`sellItem`) pays in full, like ore at the dock.
+- **Trade-in:** `Sim.hullTradeIn(ship)`, which `planHull` and the hull shop's refused line read.
+- **Kept on the frame:** a hull's workshop time (`hullWorkTime`) still reads the bare frame's
+  worth. With frame plus parts a racer would take about 17 minutes at speed 1 instead of 4; the
+  plan didn't ask for that.
+- **The rebuild slider** (`rebuildCost`) is relabelled: it is now the frame of a hull the designer
+  gives no price, and a rebuild adds the hull's parts on top.
+- **Tests:** `src/pricing.test.ts`. In step 1 it compared every price against numbers recorded
+  from the game before the change (the whole suite passed unedited); in step 2 it became the
+  rule tests, both money loops among them. The tests that pinned a 300 rebuild or a full-price
+  buy-back now read the hull's worth or the share.
+
+**Found in the build, for the user's try:** a hull's worth now runs 1,370 (racer) to 2,430
+(defender), and some prices around it were set for a 300 rebuild:
+
+- A **drone** is bought for `dronePrice` (500) but costs its owner its hull's worth (1,370) to
+  rebuild; an owner who can't pay loses it.
+- The **pirate base** starts with 800 credits and keeps a 300 reserve, while a pirate's rebuild is
+  1,690; a new pirate is still built for `defenderPrice` (500).
+- **Traffic** with less than its hull's worth is gone for good when wrecked, where 300 used to do.
+
 ## Needs first
 
 - Hull buying, `docs/hull-buying-plan.md`: built (commit fb1a838). `Sim.planHull` and
   `Sim.buyHull` exist and step 2 changes their trade-in.
 
 ## Not in this build
+
+- Bringing the drone price, the pirate base's credits and reserve, and the new-pirate and
+  defender prices in line with hull worth (see **Found in the build**).
 
 - Frame prices. No hull has one set, so every hull's frame falls back to `rebuildCost` (300),
   which was meant to be the whole ship; a bare racer will cost about 1,400 (a 300 frame and 1,070

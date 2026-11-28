@@ -151,7 +151,7 @@ describe("a second base", () => {
     const secondCredits = second.account.credits;
     (sim as unknown as { wreckShip(ship: Ship): void }).wreckShip(ship);
     expect(sim.dockedAt(ship)).toBe(outpost);
-    expect(second.account.credits).toBe(secondCredits + 300);
+    expect(second.account.credits).toBe(secondCredits + sim.hullPrice(ship.model));
     expect(first.account.credits).toBe(firstCredits);
   });
 

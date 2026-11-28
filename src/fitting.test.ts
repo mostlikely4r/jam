@@ -104,7 +104,8 @@ describe("the shop fits what it sells", () => {
     expect(sim.sellPart(ship, "gun2")).toBe(true);
     expect(ship.fit.gun!.part).toBe("gun1");
     expect(ship.hold).toEqual([]);
-    expect(ship.credits).toBe(10000);
+    // The station buys it back at its share.
+    expect(ship.credits).toBe(10000 - sim.partPrice("gun2") + sim.moduleValue({ part: "gun2", wear: 0 }));
   });
 
   it("AI ships sell back what comes off instead", () => {
@@ -116,7 +117,7 @@ describe("the shop fits what it sells", () => {
     const base = sim.baseAt(ship)!;
     expect(buyNow(sim, ship, "gun2")).toBe(true);
     expect(sim.stockOf(base, "gun1")).toBe(1);
-    expect(ship.credits).toBe(1000 - sim.partPrice("gun2") + sim.partPrice("gun1"));
+    expect(ship.credits).toBe(1000 - sim.partPrice("gun2") + sim.moduleValue({ part: "gun1", wear: 0 }));
     expect(sim.lockers.size).toBe(0);
   });
 
@@ -376,7 +377,8 @@ describe("critical, the pod and the yard", () => {
     expect(sim.down?.stage).toBe("choosing");
     const offer = sim.rebuildOffer();
     expect(offer.missing).toEqual([]);
-    expect(offer.cost).toBe(sim.tuning.rebuildCost + sim.partPrice("strafe") + sim.partPrice("bay"));
+    // The hull's worth, its frame and its own parts, and the extras it had on top.
+    expect(offer.cost).toBe(sim.hullPrice("racer") + sim.partPrice("strafe") + sim.partPrice("bay"));
     expect(sim.chooseHull(true)).toBe(true);
     expect(sim.down?.stage).toBe("rebuilding");
     for (let i = 0; i < 120 * (offer.seconds + 1) && sim.down; i++) sim.step();
@@ -1000,14 +1002,15 @@ describe("the stats of hulls and parts", () => {
   it("a hull's price and weight are its own, over the game's tuning", () => {
     const sim = docked("racer");
     const weight = sim.shipWeight(sim.ship);
-    expect(sim.hullPrice("racer")).toBe(DEFAULTS.rebuildCost);
+    // The price set in the designer is the bare frame's; with none, the tuning's stands in.
+    expect(sim.worth({ frame: "racer" })).toBe(DEFAULTS.rebuildCost);
     withFile(
       () => {
         HULL_INFO.racer.price = 999;
         HULL_INFO.racer.weight = 3;
       },
       () => {
-        expect(sim.hullPrice("racer")).toBe(999);
+        expect(sim.worth({ frame: "racer" })).toBe(999);
         expect(sim.shipWeight(sim.ship)).toBeCloseTo(weight + 2, 5);
       },
     );

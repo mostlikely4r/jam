@@ -12,7 +12,7 @@ import { Audio } from "./audio";
 import { MUSIC_TIMING, type MusicMode, MusicPlayer, MusicScheduler, musicSettingsFrom, nowPlayingText, usableTracks } from "./music";
 import musicList from "./music.json";
 import { Radio, type Beat } from "./radio";
-import { type Base, type Battery, type Deposit, DEPOSIT_REACH, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
+import { type Base, type Battery, type Deposit, DEPOSIT_REACH, PLAIN_ORE, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
 import { blocksToGo, isBuilt } from "./construction";
 import { type DragStart, ORDER_RING, Renderer } from "./render";
 import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
@@ -27,6 +27,7 @@ import { setTip } from "./tooltip";
 import { Inventory } from "./inventory";
 import { dragging, makeDraggable, rotateDrag } from "./drag";
 import { applyTuning, changedTuning, DEFAULTS, GROUPS, type Tuning } from "./tuning";
+import { DEPOSIT, PIRATES, SHIP } from "./pricing";
 
 const STORAGE_KEY = "jam-tweaks";
 /** Where tweaks used to be kept, every value at once. */
@@ -863,7 +864,7 @@ let shopState = "";
 const shopHeading = document.createElement("h2");
 
 function dropLine(deposit: Deposit): ShopLine {
-  const { depositPays } = tuning;
+  const depositPays = sim.price(SHIP, DEPOSIT, PLAIN_ORE);
   const amount = sim.depositSellable(sim.ship, deposit);
   if (sim.oreIn(sim.ship) <= 0) return { tag: "no ore", text: `Drop ore here for ${depositPays} credits each`, enabled: false };
   if (amount <= 0) return { tag: "full", text: "The deposit has no room", enabled: false };
@@ -871,7 +872,7 @@ function dropLine(deposit: Deposit): ShopLine {
 }
 
 function loadLine(deposit: Deposit): ShopLine {
-  const { depositSells } = tuning;
+  const depositSells = sim.price(DEPOSIT, SHIP, PLAIN_ORE);
   const orePrice = sim.plainOrePrice();
   const amount = sim.depositBuyable(sim.ship, deposit);
   if (sim.oreCount(deposit.ore) <= 0) return { tag: "empty", text: `Load ore here for ${depositSells} credits each`, enabled: false };
@@ -899,14 +900,14 @@ function updateDepositShop(deposit: Deposit): void {
 function updatePirateShop(): void {
   const { ship } = sim;
   const held = sim.oreCount(sim.pirateOre);
-  const title = `Pirate base - your credits ${Math.floor(ship.credits)} - ${held} ore for sale at ${tuning.depositSells} each`;
+  const each = sim.price(PIRATES, SHIP, PLAIN_ORE);
+  const title = `Pirate base - your credits ${Math.floor(ship.credits)} - ${held} ore for sale at ${each} each`;
   if (shopHeading.textContent !== title) shopHeading.textContent = title;
   const amount = sim.pirateBaseBuyable(ship);
-  const state = `pirate ${sim.oreIn(ship)} ${sim.cargoSpace(ship)} ${ship.credits} ${held} ${tuning.depositSells}`;
+  const state = `pirate ${sim.oreIn(ship)} ${sim.cargoSpace(ship)} ${ship.credits} ${held} ${each}`;
   if (state === shopState) return;
   shopState = state;
   shop.hidden = false;
-  const each = tuning.depositSells;
   const line: ShopLine =
     sim.oreIn(ship) > 0
       ? { tag: "hold not empty", style: "poor", text: "They only sell to an empty hold", enabled: false }
@@ -1128,8 +1129,8 @@ function hullCells(): HTMLButtonElement[] {
     if (orderOf(model)) return shopCell({ tag: "being built", label, art, text: "Yours, being built", enabled: false }, () => {}, undefined, model);
     const plan = sim.planHull(ship, model);
     if ("refused" in plan) {
-      const net = sim.hullPrice(model) - sim.hullPrice(ship.model);
-      const price = `${sim.hullPrice(model)} credits, ${netText(net, sim.hullPrice(ship.model))}`;
+      const tradeIn = sim.hullTradeIn(ship);
+      const price = `${sim.hullPrice(model)} credits, ${netText(sim.hullPrice(model) - tradeIn, tradeIn)}`;
       const poor = plan.refused === "Not enough credits";
       return shopCell({ tag: poor ? "not enough money" : "refused", style: poor ? "poor" : undefined, label, art, text: `${price}\n${plan.refused}`, enabled: false }, () => {});
     }

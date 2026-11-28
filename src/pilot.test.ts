@@ -121,6 +121,8 @@ describe("drone", () => {
   it("restarts in the dock without its cargo when wrecked, and that isn't a trip", () => {
     const sim = homeSim(1, { ...SOLO, safeImpactSpeed: 0, damagePerSpeed: 100 });
     const { ship } = sim.drones[0];
+    // Its owner pays the rebuild: the hull's worth.
+    sim.accountOf(ship).credits = sim.hullPrice(ship.model);
     sim.setOre(ship, 5);
     ship.vx = 400;
     sim.rocks.push(sim.makeRock(2, ship.x + 80, ship.y, 0, 0));
@@ -520,7 +522,7 @@ describe("pirate and defender", () => {
     }
     expect(tasks.has("attacking")).toBe(true);
     expect(sim.ship.wrecks).toBe(1);
-    expect(sim.ship.credits).toBe(-300);
+    expect(sim.ship.credits).toBe(-sim.hullPrice(sim.ship.model));
   }, 30000);
 
   it("a pirate goes to the last place it saw a ship, then back to patrolling", () => {
@@ -615,8 +617,10 @@ describe("pirate and defender", () => {
   }, 30000);
 
   it("a pirate killed comes back at its start", () => {
-    const sim = arena({ pirates: 1, defenders: 0 });
+    // The base has the money for a rebuild, all of it kept back from spending on gear.
+    const sim = arena({ pirates: 1, defenders: 0, pirateReserve: 100000 });
     const { ship } = sim.fighters[0];
+    sim.pirateCredits = 100000;
     const startX = ship.x;
     const startY = ship.y;
     pin(ship, 0, 0);
@@ -2191,7 +2195,7 @@ describe("pirate and defender", () => {
     it("traffic that can pay is rebuilt and charged", () => {
       const sim = traffic();
       const { ship } = sim.traffic[0];
-      ship.credits = 500;
+      ship.credits = sim.hullPrice(ship.model) + 200;
       wreck(sim, ship);
       expect(sim.traffic.length).toBe(1);
       expect(ship.credits).toBe(200);
@@ -2203,11 +2207,11 @@ describe("pirate and defender", () => {
       const { ship } = sim.traffic[0];
       const yard = sim.nearestBase(ship.x, ship.y, true);
       const before = sim.partA(yard);
-      ship.credits = 500;
+      ship.credits = sim.hullPrice(ship.model);
       wreck(sim, ship);
       expect(sim.traffic.length).toBe(1);
-      // The 300-credit hull is 15 parts A, at 20 credits of service a part.
-      expect(before - sim.partA(yard)).toBe(15);
+      // The hull's worth in parts A, at 20 credits of service a part.
+      expect(before - sim.partA(yard)).toBe(Math.floor(sim.hullPrice(ship.model) / 20));
     });
 
     it("traffic that can't pay is gone for good, and early death means no ship", () => {
@@ -2233,7 +2237,7 @@ describe("pirate and defender", () => {
       sim.shots[0].from = sim.fighters[0]?.ship ?? ({} as Sim["ship"]);
       run(sim, 0.2);
       expect(sim.ship.wrecks).toBe(1);
-      expect(sim.ship.credits).toBe(-300);
+      expect(sim.ship.credits).toBe(-sim.hullPrice(sim.ship.model));
     });
 
     it("once the wreck has played out, the station says what the new ship cost and that the record is clean", () => {
@@ -2249,7 +2253,7 @@ describe("pirate and defender", () => {
         sim.events.length = 0;
       }
       expect(sim.ship.wrecks).toBe(1);
-      expect(said).toContain("We've rebuilt your ship. That's 300 credits. Fresh hull, clean record.");
+      expect(said).toContain(`We've rebuilt your ship. That's ${sim.hullPrice(sim.ship.model)} credits. Fresh hull, clean record.`);
     });
 
     it("the player's rebuilt ship starts in the dock, safe from what wrecked it", () => {
@@ -2263,8 +2267,9 @@ describe("pirate and defender", () => {
     });
 
     it("a pirate is rebuilt from its base's money until the money runs out", () => {
-      const sim = arena({ pirates: 1, pirateLimit: 1, rebuildCost: 300, pirateStartCredits: 300 });
+      const sim = arena({ pirates: 1, pirateLimit: 1, rebuildCost: 300 });
       const { ship } = sim.fighters[0];
+      sim.pirateCredits = sim.hullPrice(ship.model);
       wreck(sim, ship);
       expect(sim.fighters.length).toBe(1);
       expect(sim.pirateCredits).toBe(0);
@@ -2440,12 +2445,14 @@ describe("pirate and defender", () => {
         shoot(sim, sim.ship, { ...sim.ship });
         run(sim, 0.2);
         expect(sim.ship.wrecks).toBe(1);
-        expect(sim.ship.credits).toBe(-300);
+        expect(sim.ship.credits).toBe(-sim.hullPrice(sim.ship.model));
         expect(sim.partA(sim.bases[0])).toBe(0);
       });
 
       it("parts bring a dead system back: a defender first, then the lost traffic", () => {
-        const sim = traffic({ ...STOCK });
+        // A frame that makes a racer 1,400 credits: 70 parts A, at 20 credits of service a part.
+        const sim = traffic({ ...STOCK, rebuildCost: 330 });
+        expect(sim.hullPrice("racer")).toBe(1400);
         wreck(sim, sim.traffic[0].ship);
         sim.step();
         expect(sim.fighters.length).toBe(0);
@@ -2457,7 +2464,7 @@ describe("pirate and defender", () => {
         expect(sim.fighters.length).toBe(1);
         expect(sim.traffic.length).toBe(0);
 
-        sim.bases[0].stock.set("partA", 35);
+        sim.bases[0].stock.set("partA", 90);
         sim.step();
         expect(sim.traffic.map((pilot) => pilot.ship.model)).toEqual(["racer"]);
         expect(sim.isDocked(sim.traffic[0].ship)).toBe(true);

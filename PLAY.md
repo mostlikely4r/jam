@@ -3,6 +3,20 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-14 · Pricing: stations buy back at 60%, hulls are frame plus parts
+- from: Q-23
+- plan: docs/pricing-plan.md
+- added: 2026-11-28
+
+Start a racer, dock, open the shop. Hover a part you own: its sell value is 60% of what the shop
+asks. Open Ship and locker, sell a Gun 2 from the locker: 150 credits for a 250 part. Sell ore:
+the same as before. Put a hull on a station's list (world designer, Sells group, then `npm run
+world`) and look at its price in the Hulls category: frame plus parts. Crash: the rebuild offer
+costs the racer's frame plus its parts (1,370 with no frame price set). The buy share is a slider
+in the tab menu's Parts group. Watch the AI too: a rebuild is now 1,370 to 2,430, while a drone
+still costs 500 to buy and the pirate base starts with 800, so drones, pirates and poor traffic
+may now be lost for good when wrecked (the plan's **Found in the build**).
+
 ## P-13 · Fuel out of view: the far station's traffic thins too
 - from: Q-56
 - plan: docs/fuel-plan.md

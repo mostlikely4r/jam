@@ -894,7 +894,7 @@ describe("station", () => {
     expect(sim.isDocked()).toBe(false);
   });
 
-  it("keeps credits when the ship is wrecked", () => {
+  it("keeps its credits when the ship is wrecked, less the rebuild", () => {
     const sim = emptySim();
     sim.ship.credits = 70;
     sim.setOre(sim.ship, 3);
@@ -904,7 +904,7 @@ describe("station", () => {
     run(sim, 0.2);
     expect(sim.ship.wrecks).toBe(1);
     expect(sim.oreIn(sim.ship)).toBe(0);
-    expect(sim.ship.credits).toBe(70);
+    expect(sim.ship.credits).toBe(70 - sim.hullPrice(sim.ship.model));
   });
 });
 
@@ -1073,12 +1073,12 @@ describe("parts", () => {
     expect(buyNow(sim, sim.ship, "reverse")).toBe(false);
   });
 
-  it("sells a part back at full price", () => {
+  it("sells a part back at the station's share of its price", () => {
     const sim = bareSim();
     sim.ship.credits = sim.partPrice("strafe");
     buyNow(sim, sim.ship, "strafe");
     expect(sim.sellPart(sim.ship, "strafe")).toBe(true);
-    expect(sim.ship.credits).toBe(sim.partPrice("strafe"));
+    expect(sim.ship.credits).toBe(Math.round(sim.partPrice("strafe") * DEFAULTS.stationBuyShare));
     expect(sim.ship.parts.has("strafe")).toBe(false);
   });
 
@@ -1284,8 +1284,9 @@ describe("repairs", () => {
     sim.ship.vx = 1000;
     run(sim, 0.2);
     expect(sim.ship.wrecks).toBe(1);
-    expect(sim.ship.credits).toBe(50 - DEFAULTS.rebuildCost);
-    expect(sim.ship.upkeep).toBe(DEFAULTS.rebuildCost);
+    // A rebuild is a hull's worth: its frame and the parts it comes with.
+    expect(sim.ship.credits).toBe(50 - sim.hullPrice(sim.ship.model));
+    expect(sim.ship.upkeep).toBe(sim.hullPrice(sim.ship.model));
   });
 
   it("can't buy while in debt", () => {

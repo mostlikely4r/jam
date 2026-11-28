@@ -2,20 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-23 · Pricing: one price function, then the new rules · build
-- state: queued
-- who: strong
-- backlog: S-55
-- plan: docs/pricing-plan.md
-- added: 2026-11-25
-- after: Q-49
-
-Spec C (`docs/lanes-prices-plan.md`) is written and needs no rewrite here: this builds as planned,
-and spec C's step 1 (Q-57) then adds stock to goods prices inside `price()`.
-Step 1 moves every price into `price()` with no change in play and stops for a check; step 2
-brings the 60% buy share, frame-plus-parts hulls and the contracts, then stops for the user to try.
-strong: moves every price into one function.
-
 ## Q-57 · Lanes and prices, steps 1–3: prices from stock, lanes, lane haulers · build
 - state: queued
 - who: strong
@@ -236,6 +222,21 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-23 · Pricing: one price function, then the new rules · build
+- state: done
+- who: strong
+- backlog: S-55
+- plan: docs/pricing-plan.md
+- added: 2026-11-25
+- done: 2026-11-28
+- after: Q-49
+
+Spec C (`docs/lanes-prices-plan.md`) is written and needs no rewrite here: this builds as planned,
+and spec C's step 1 (Q-57) then adds stock to goods prices inside `price()`.
+Step 1 moves every price into `price()` with no change in play and stops for a check; step 2
+brings the 60% buy share, frame-plus-parts hulls and the contracts, then stops for the user to try.
+strong: moves every price into one function.
 
 ## Q-56 · Fuel step 3, part 3.3: out of view · build
 - state: done

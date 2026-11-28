@@ -495,7 +495,7 @@ Parked by the user: the current faces will do for now. Aliens would use the same
 unreadable call-sign, and an emote whose features (crest, antennae, glow) you learn to read.
 
 ## S-55 · One price for everything: worth, a station's buy share, and contracts
-- status: specced
+- status: built
 - area: Ships and gear
 - effort: L
 - plan: docs/pricing-plan.md

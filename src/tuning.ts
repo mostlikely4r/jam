@@ -51,6 +51,8 @@ export const DEFAULTS = {
   repairCost: 2,
   repairSpeed: 25,
   rebuildCost: 300,
+  /** What a station pays for what it buys back (parts, programs, hulls): a share of its worth. Ore has its own contract. */
+  stationBuyShare: 0.6,
 
   safeImpactSpeed: 90,
   /** Hull lost each second for every unit/s a ship goes past a body's burn speed in its air. */
@@ -440,7 +442,7 @@ export const GROUPS: Group[] = [
     sliders: [
       { key: "repairCost", label: "Credits per hull point", min: 0, max: 20, step: 1 },
       { key: "repairSpeed", label: "Hull points per second", min: 1, max: 100, step: 1 },
-      { key: "rebuildCost", label: "Credits to rebuild a wreck", min: 0, max: 2000, step: 50 },
+      { key: "rebuildCost", label: "A hull's frame, where the hull designer sets no price (a rebuild adds its parts)", min: 0, max: 2000, step: 50 },
     ],
   },
   {
@@ -455,6 +457,7 @@ export const GROUPS: Group[] = [
     title: "Parts",
     sliders: [
       { key: "partPriceScale", label: "Part A a module is made from: share of its price", min: 0, max: 5, step: 0.1 },
+      { key: "stationBuyShare", label: "A station buys back at: share of worth", min: 0, max: 1, step: 0.05 },
       { key: "partWeightScale", label: "Weight scale", min: 0, max: 5, step: 0.1 },
     ],
     switches: [{ key: "fitAnywhere", label: "Fit anywhere: the ship screen works in flight, the bay standing in for the locker" }],

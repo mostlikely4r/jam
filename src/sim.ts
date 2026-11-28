@@ -15,6 +15,7 @@ import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
+import { DEPOSIT, HAULER, MARKET, PIRATES, price as priceOf, type Priced, SHIP, type Side, STATION, worth as worthOf } from "./pricing";
 
 export const TICK = 1 / 120;
 /**
@@ -94,7 +95,7 @@ export const DEPOSIT_REACH = 150;
 const POINTER_SCREENS = 2;
 /** The items that are ore, until items have a type flag of their own (docs/items-plan.md). */
 /** Plain ore, the item every rock gives: what the tuning's credits-per-ore used to be. */
-const PLAIN_ORE = "ore" as PartId;
+export const PLAIN_ORE = "ore" as PartId;
 /** Part A: what every service and every module's recipe uses. */
 const PART_A = "partA" as PartId;
 /** The construction block, an item made from part A (`docs/recipes-factories-plan.md`, step 6). */
@@ -294,9 +295,9 @@ type BuyPlan = { where: "mount"; mounts: MountId[] } | { where: "hold" | "locker
  */
 export interface HullPlan {
   model: ShipModel;
-  /** What the new hull costs bare, with its own gear: `hullPrice`. */
+  /** What the new hull costs, its frame and its own gear: `hullPrice`. */
   price: number;
-  /** What the old one fetches: its own bare price. */
+  /** What the old one fetches: `hullTradeIn`, its frame and its own gear still on it. */
   tradeIn: number;
   /** Price less trade-in: what you pay, or get back when it's below 0. */
   net: number;
@@ -2839,7 +2840,7 @@ export class Sim {
             const unload = itemToUnload();
             if (unload !== null) {
               // This visit's ore always pays for this visit's parts, even for a station in debt.
-              const price = partOf(unload).price;
+              const price = this.price(HAULER, STATION, unload);
               this.addTo(hauler.items, unload, -1);
               this.addTo(base.stock, unload, 1);
               account.credits -= price;
@@ -2938,14 +2939,14 @@ export class Sim {
     return used;
   }
 
-  /** What plain ore is worth: the ore item's own price, and the base every other rate is a share of. */
+  /** What a station pays for plain ore: its worth, by the standing ore contract. */
   plainOrePrice(): number {
-    return itemDef(PLAIN_ORE)?.price ?? 0;
+    return this.price(SHIP, STATION, PLAIN_ORE);
   }
 
-  /** What a hauler pays a station for an ore item: the item's price, plus its markup. */
+  /** What a hauler pays a station for an ore item: the item's worth, plus its markup (a contract). */
   haulerPays(id: PartId): number {
-    return Math.round(partOf(id).price * this.tuning.haulerMarkup);
+    return this.price(STATION, HAULER, id);
   }
 
   /** The parts A a base holds. */
@@ -3093,7 +3094,7 @@ export class Sim {
       }
       if (this.stockOf(hole, item) < 1) continue;
       this.addTo(hole.stock, item, -1);
-      hole.account.credits += partOf(item).price;
+      hole.account.credits += this.price(STATION, STATION, item);
       this.addTo(items, item, 1);
     }
     // Fuel, with fuel on: bought at the nearest hole that makes it, up to the station's target.
@@ -3105,7 +3106,7 @@ export class Sim {
         const take = Math.min(need, room(FUEL), Math.floor(this.stockOf(hole, FUEL)));
         if (take > 0) {
           this.addTo(hole.stock, FUEL, -take);
-          hole.account.credits += partOf(FUEL).price * take;
+          hole.account.credits += this.price(STATION, STATION, FUEL, take);
           this.addTo(items, FUEL, take);
         }
       }
@@ -3124,7 +3125,7 @@ export class Sim {
       const take = Math.min(need, room(id), this.stockOf(supplier, id));
       if (take <= 0) continue;
       this.addTo(supplier.stock, id, -take);
-      supplier.account.credits += partOf(id).price * take;
+      supplier.account.credits += this.price(STATION, STATION, id, take);
       this.addTo(items, id, take);
     }
     return items;
@@ -3176,7 +3177,7 @@ export class Sim {
     const fromOre = hauler.earned + this.haulerOreToCome(base, hauler);
     for (const [id, count] of hauler.items) {
       if (count < 1 || !this.needsItem(base, id)) continue;
-      const price = partOf(id).price;
+      const price = this.price(HAULER, STATION, id);
       if (base.account.credits >= price || fromOre >= price) return id;
     }
     return null;
@@ -3198,7 +3199,7 @@ export class Sim {
       this.addTo(hauler.items, id, -sold);
       if (sink) this.flow(id, -sold);
       else this.addTo(isOreItem(id) ? supplier.ore : supplier.stock, id, sold);
-      supplier.account.credits -= partOf(id).price * sold;
+      supplier.account.credits -= this.price(HAULER, STATION, id, sold);
     }
     base.away = new Map(hauler.items);
     hauler.items.clear();
@@ -3483,15 +3484,42 @@ export class Sim {
     return engine / this.shipWeight(ship);
   }
 
-  partPrice(id: PartId): number {
-    const part = partOf(id);
-    // An item and a program pay what they say: the price scale is for parts with neither.
-    return itemDef(id) || isProgram(id) ? part.price : Math.round(part.price * this.tuning.partPriceScale);
+  /**
+   * What `amount` of a thing goes for from `seller` to `buyer`: the one price function
+   * (`src/pricing.ts`), on this world's tuning. Screens call it to show a number; the code doing
+   * the trade moves the credits.
+   */
+  price(seller: Side, buyer: Side, item: Priced, amount = 1): number {
+    return priceOf(seller, buyer, item, amount, this.tuning);
   }
 
-  /** What a bare hull of this model costs: the hull's own price, or the tuning's rebuild cost. */
+  /** A thing's own number, before any trade (`src/pricing.ts`). */
+  worth(item: Priced): number {
+    return worthOf(item, this.tuning);
+  }
+
+  /** What the shop asks for a part, item or program: a whole one, or a whole set. */
+  partPrice(id: PartId): number {
+    return this.price(STATION, SHIP, id, partOf(id).set ?? 1);
+  }
+
+  /** What a hull of this model costs from a yard: its frame and the parts it comes with. */
   hullPrice(model: ShipModel): number {
-    return hullInfo(model).price ?? this.tuning.rebuildCost;
+    return this.price(STATION, SHIP, { hull: model });
+  }
+
+  /**
+   * What a station pays for the hull a ship flies, traded in: the frame, and each of the hull's
+   * own parts still on its own mount, at its wear. A part of its own that was moved off isn't
+   * counted, and neither is anything of the ship's own on top.
+   */
+  hullTradeIn(ship: Ship): number {
+    const own = hullDefaults(ship.model);
+    let value = this.price(SHIP, STATION, { frame: ship.model });
+    for (const [mount, module] of Object.entries(ship.fit) as [MountId, Module | undefined][]) {
+      if (module && own[mount] === module.part) value += this.price(SHIP, STATION, module);
+    }
+    return value;
   }
 
   private blueprintTier(id: BlueprintId): number {
@@ -3692,7 +3720,7 @@ export class Sim {
 
   /** What a block is worth: the part A in it, at part A's price. A job's deposit. */
   blockDeposit(): number {
-    return Math.round(this.partPrice(PART_A) * this.blockSize());
+    return this.price(STATION, SHIP, PART_A, this.blockSize());
   }
 
   /**
@@ -4324,7 +4352,7 @@ export class Sim {
       if (this.floatingWithout(ship, i).length > 0) continue;
       room -= size;
       count++;
-      credits += this.tuning.depositPays;
+      credits += this.price(SHIP, DEPOSIT, placed.module.part);
       if (!sell) continue;
       ship.hold.splice(i, 1);
       this.addTo(deposit.ore, placed.module.part, 1);
@@ -4487,7 +4515,7 @@ export class Sim {
   /** How much ore this ship could buy from the deposit right now. */
   depositBuyable(ship: Ship, deposit: Deposit): number {
     if (this.depositAt(ship) !== deposit || !trades(deposit, "sells", PLAIN_ORE)) return 0;
-    const { depositSells } = this.tuning;
+    const depositSells = this.price(DEPOSIT, SHIP, PLAIN_ORE);
     const affordable = depositSells > 0 ? Math.floor(this.accountOf(ship).credits / depositSells) : Infinity;
     return Math.max(0, Math.min(this.oreCount(deposit.ore), affordable, this.cargoSpace(ship)));
   }
@@ -4513,7 +4541,7 @@ export class Sim {
       if (taken >= amount) break;
     }
     if (taken === 0) return 0;
-    const credits = taken * this.tuning.depositSells;
+    const credits = this.price(DEPOSIT, SHIP, PLAIN_ORE, taken);
     ship.oreField = null;
     this.accountOf(ship).credits -= credits;
     const purse = this.accountFor(deposit);
@@ -4555,11 +4583,9 @@ export class Sim {
     return !isProgram(id) || ship.programs.length < computerSize(ship);
   }
 
-  /** What a module is worth to a shop: full price working, half damaged, nothing destroyed. */
+  /** What a station pays for a module sold back to it, by its wear. */
   moduleValue(module: { part: PartId; wear: number }): number {
-    const part = partOf(module.part);
-    const share = module.wear < DAMAGED_AT ? 1 : module.wear < 1 ? 0.5 : 0;
-    return Math.round((this.partPrice(module.part) / (part.set ?? 1)) * share);
+    return this.price(SHIP, STATION, module);
   }
 
   /** How many whole modules of a part a base has in its store. */
@@ -4609,7 +4635,7 @@ export class Sim {
 
   /** The buyer pays for a part: out of the base's store if it has a set's worth, or made from its parts. */
   private supply(buyer: { credits: number }, id: PartId, base: Base, count = partOf(id).set ?? 1): void {
-    const price = Math.round((this.partPrice(id) / (partOf(id).set ?? 1)) * count);
+    const price = this.price(STATION, SHIP, id, count);
     const stocked = this.stockOf(base, id);
     if (stocked >= count) {
       base.stock.set(id, stocked - count);
@@ -4855,9 +4881,9 @@ export class Sim {
     return out;
   }
 
-  /** How long a workshop works on a hull at speed 1: 12 s for each part A its price spends, as a module takes for each it's made from. */
+  /** How long a workshop works on a hull at speed 1: 12 s for each part A its frame's worth spends, as a module takes for each it's made from. */
   hullWorkTime(model: ShipModel): number {
-    return 12 * this.stockFor(this.hullPrice(model));
+    return 12 * this.stockFor(this.worth({ frame: model }));
   }
 
   /**
@@ -4957,7 +4983,7 @@ export class Sim {
       if (size > room + 1e-9) break;
       room -= size;
       sold++;
-      credits += partOf(id).price;
+      credits += this.price(SHIP, STATION, id);
       hold.splice(at, 1);
     }
     return { sold, total, credits, takes: sold > 0 };
@@ -5190,7 +5216,7 @@ export class Sim {
     if (model === ship.model) return { refused: "You fly one already" };
     if (!free && !paid && this.hullOnOrder()) return { refused: "A hull is on order already" };
     const price = free ? 0 : this.hullPrice(model);
-    const tradeIn = free ? 0 : this.hullPrice(ship.model);
+    const tradeIn = free ? 0 : this.hullTradeIn(ship);
     const net = price - tradeIn;
     if (!paid && net > 0 && this.accountOf(ship).credits < net) return { refused: "Not enough credits" };
 
@@ -5453,7 +5479,7 @@ export class Sim {
       if (!ship.software.has(id)) return false;
       ship.software.delete(id);
       uninstall(ship, id);
-      this.chargeCredits(account, -this.partPrice(id), base);
+      this.chargeCredits(account, -this.price(SHIP, STATION, id), base);
       this.dropOrderFor(ship, id);
     } else {
       const mounts = mountsHolding(ship, id);
@@ -6588,7 +6614,7 @@ export class Sim {
     ];
     // A whole rock in its refinery: what's left of it, what each ore pays, and whether there's room.
     if (base.refining) {
-      const left = `${base.refining.left} ore at ${partOf(PLAIN_ORE).price} each`;
+      const left = `${base.refining.left} ore at ${this.price(SHIP, STATION, PLAIN_ORE)} each`;
       lines.push(this.storageFree(base) < volumeOf(PLAIN_ORE) ? `Refinery: ${left}, no room` : `Refinery: ${left}`);
     }
     return { text: lines.join("\n"), full: !sale.takes };
@@ -8280,7 +8306,7 @@ export class Sim {
       refining.timer = 0;
       return;
     }
-    const price = partOf(PLAIN_ORE).price;
+    const price = this.price(SHIP, STATION, PLAIN_ORE);
     refining.timer += this.tuning.refineSeconds;
     refining.left -= 1;
     refining.radius *= Math.sqrt(Math.max(0, refining.left) / (refining.left + 1));
@@ -9112,7 +9138,7 @@ export class Sim {
     let cost = this.hullPrice(this.ship.model);
     const needed = new Map<PartId, number>();
     for (const id of extras) {
-      cost += Math.round(this.partPrice(id) / (partOf(id).set ?? 1));
+      cost += this.price(STATION, SHIP, id);
       needed.set(id, (needed.get(id) ?? 0) + 1);
     }
     const missing = [...needed.keys()].filter((id) => !this.canSupply(base, id));
@@ -9350,7 +9376,7 @@ export class Sim {
       }
       this.addTo(this.pirateOre, id, -1);
       market.cargo += volumeOf(id);
-      this.accountFor(PIRATE_BASE_ID)!.credits += Math.round((itemDef(id)?.price ?? 0) * tuning.blackMarketShare);
+      this.accountFor(PIRATE_BASE_ID)!.credits += this.price(PIRATES, MARKET, id);
     }
   }
 
@@ -9362,7 +9388,7 @@ export class Sim {
   tradeSource(ship: Ship): Deposit | "pirate base" | null {
     const { tuning } = this;
     const load = this.cargoSpace(ship);
-    if (load <= 0 || this.accountOf(ship).credits - load * tuning.depositSells < tuning.trafficBuffer) return null;
+    if (load <= 0 || this.accountOf(ship).credits - this.price(DEPOSIT, SHIP, PLAIN_ORE, load) < tuning.trafficBuffer) return null;
     let best = Infinity;
     let found: Deposit | "pirate base" | null = null;
     for (const deposit of this.deposits) {
@@ -9385,7 +9411,7 @@ export class Sim {
     const base = this.pirateBase;
     if (!base || ship.faction === "pirate" || this.oreIn(ship) > 0 || !trades(base, "sells", PLAIN_ORE)) return 0;
     if (Math.hypot(ship.x - base.x, ship.y - base.y) > this.tuning.pirateBaseReach) return 0;
-    const { depositSells } = this.tuning;
+    const depositSells = this.price(PIRATES, SHIP, PLAIN_ORE);
     const affordable = depositSells > 0 ? Math.floor(this.accountOf(ship).credits / depositSells) : Infinity;
     return Math.max(0, Math.min(this.oreCount(this.pirateOre), affordable, this.cargoSpace(ship)));
   }
@@ -9462,7 +9488,7 @@ export class Sim {
       if (taken >= amount) break;
     }
     if (taken === 0) return 0;
-    const credits = taken * this.tuning.depositSells;
+    const credits = this.price(PIRATES, SHIP, PLAIN_ORE, taken);
     ship.oreField = null;
     this.accountOf(ship).credits -= credits;
     this.accountFor(PIRATE_BASE_ID)!.credits += credits;
@@ -10046,7 +10072,7 @@ export class Sim {
       if (at < 0) break;
       const placed = ship.hold[at];
       ship.unloadTimer -= UNLOAD_SECONDS;
-      const price = partOf(placed.module.part).price;
+      const price = this.price(SHIP, STATION, placed.module.part);
       // Only a trade point that buys it takes it; one with no room for it stops buying, and it stays aboard.
       const buyer = ship.faction === "pirate" ? this.pirateBase : this.serviceBase(ship).body;
       if (!buyer || !trades(buyer, "buys", placed.module.part)) break;
@@ -10113,9 +10139,8 @@ export class Sim {
     for (const [mount, module] of Object.entries(ship.fit) as [MountId, Module | undefined][]) {
       if (!module || module.wear <= 0) continue;
       if (module.wear < 1) return { mount, cost: repairCost };
-      const part = partOf(module.part);
       const stocked = ship.faction !== "pirate" && this.stockOf(base, module.part) > 0;
-      replace ??= { mount, cost: Math.round(this.partPrice(module.part) / (part.set ?? 1)), stocked };
+      replace ??= { mount, cost: this.price(STATION, SHIP, module.part), stocked };
     }
     return replace;
   }

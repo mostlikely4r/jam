@@ -120,9 +120,44 @@ export interface WorldNode {
   children: WorldNode[];
 }
 
+/**
+ * A trade lane (`docs/lanes-prices-plan.md`): two stations, by the ids the game gives them
+ * (`<node id>:<copy>`, the first copy being 0), and how many haulers shuttle between them on their
+ * own account.
+ */
+export interface Lane {
+  id: string;
+  from: string;
+  to: string;
+  haulers: number;
+}
+
 export interface World {
   version: number;
   root: WorldNode;
+  /** The trade lanes between its stations, drawn by hand. */
+  lanes: Lane[];
+}
+
+/** Reads a world's lanes: each with two ends and a whole number of haulers, none for a list that isn't one. */
+export function readLanes(raw: unknown): Lane[] {
+  if (!Array.isArray(raw)) return [];
+  const lanes: Lane[] = [];
+  for (const each of raw as Record<string, unknown>[]) {
+    if (typeof each !== "object" || each === null) continue;
+    if (typeof each.id !== "string" || typeof each.from !== "string" || typeof each.to !== "string") continue;
+    const haulers = typeof each.haulers === "number" && Number.isFinite(each.haulers) ? Math.max(0, Math.floor(each.haulers)) : 1;
+    lanes.push({ id: each.id, from: each.from, to: each.to, haulers });
+  }
+  return lanes;
+}
+
+/** A lane id not yet used in a world. */
+export function newLaneId(world: World): string {
+  const used = new Set(world.lanes.map((lane) => lane.id));
+  let n = 1;
+  while (used.has(`l${n}`)) n++;
+  return `l${n}`;
 }
 
 export function isBody(kind: NodeKind): boolean {
@@ -594,7 +629,7 @@ export function seedWorld(): World {
     spinPeriod: 6 * 3600,
     children: [field],
   });
-  return { version: WORLD_VERSION, root: node({ id: "star", name: "Star", kind: "star", radius: 150000, ...bodyDefaults("star", 150000), children: [planet] }) };
+  return { version: WORLD_VERSION, root: node({ id: "star", name: "Star", kind: "star", radius: 150000, ...bodyDefaults("star", 150000), children: [planet] }), lanes: [] };
 }
 
 /** A field's drops read from a file: each an item id with a chance from above 0 up to 1. */
@@ -679,7 +714,7 @@ function isHullList(raw: unknown): ShipModel[] {
 /** Reads a saved world, or null when it doesn't look like one. Missing numbers become 0. */
 export function parseWorld(text: string): World | null {
   try {
-    const data = JSON.parse(text) as { version?: unknown; root?: unknown };
+    const data = JSON.parse(text) as { version?: unknown; root?: unknown; lanes?: unknown };
     if (data.version !== WORLD_VERSION || typeof data.root !== "object" || data.root === null) return null;
     const kinds = [...BODY_KINDS, ...PLACE_KINDS] as string[];
     const read = (raw: Record<string, unknown>): WorldNode | null => {
@@ -742,7 +777,7 @@ export function parseWorld(text: string): World | null {
       };
     };
     const root = read(data.root as Record<string, unknown>);
-    return root && { version: WORLD_VERSION, root };
+    return root && { version: WORLD_VERSION, root, lanes: readLanes(data.lanes) };
   } catch {
     return null;
   }

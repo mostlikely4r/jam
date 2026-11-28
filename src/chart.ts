@@ -446,6 +446,26 @@ export class Chart {
       label(deposit.x, deposit.y, "Deposit");
     }
 
+    // Trade lanes, with `?dev`: a line between each lane's stations (`docs/lanes-prices-plan.md`).
+    if (this.dev) {
+      ctx.strokeStyle = "rgba(240, 200, 96, 0.55)";
+      ctx.lineWidth = 1.5;
+      for (const lane of sim.lanes) {
+        const from = sim.bases.find((base) => base.id === lane.from);
+        const into = sim.bases.find((base) => base.id === lane.to);
+        if (!from || !into) continue;
+        const a = to(from.body.x, from.body.y);
+        const b = to(into.body.x, into.body.y);
+        ctx.setLineDash(lane.haulers > 0 ? [] : [4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1;
+    }
+
     // Traffic, for whoever asked to see it.
     if (sim.tuning.showTraffic) {
       ctx.fillStyle = "rgba(168, 173, 184, 0.7)";

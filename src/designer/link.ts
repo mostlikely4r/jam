@@ -5,7 +5,7 @@
  * the one place a place is described (docs/home-pair-plan.md).
  */
 import type { PartOverrides } from "../frameParts";
-import { TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type StationSpec } from "../sim";
+import { TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type LaneSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type StationSpec } from "../sim";
 import { shipChoices, copiesOf, isBody, parentOf, pathTo, walk, type Copy, type NodeKind, type World, type WorldNode } from "./world";
 
 /** A whole layout as the game takes it. */
@@ -17,6 +17,7 @@ export interface Layout {
   pirates: PirateBaseSpec | null;
   anchors: AnchorSpec[];
   clouds: CloudSpec[];
+  lanes: LaneSpec[];
 }
 
 /** The designer's way into the running game. */
@@ -276,7 +277,14 @@ export function layoutFor(world: World): Layout {
     pirates: pirateBaseFor(world),
     anchors: anchorsFor(world),
     clouds: cloudsFor(world),
+    lanes: lanesFor(world),
   };
+}
+
+/** The world's trade lanes the game can run: both ends stations that are there, and not the same one. */
+export function lanesFor(world: World): LaneSpec[] {
+  const ids = new Set(stationsFor(world).map((station) => station.id));
+  return world.lanes.filter((lane) => lane.from !== lane.to && ids.has(lane.from) && ids.has(lane.to)).map((lane) => ({ ...lane }));
 }
 
 /** Hands the game a whole layout. */
@@ -291,6 +299,7 @@ export function applyTo(sim: Sim, layout: Layout): void {
   sim.clouds = layout.clouds;
   sim.spawns = layout.spawns;
   sim.applyLayout(layout.fields, layout.stations, layout.pirates);
+  sim.setLanes(layout.lanes);
 }
 
 /** The first pirate base in the tree, as the game's one pirate base. Any others are map only. */

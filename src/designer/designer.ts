@@ -9,6 +9,7 @@ import {
   pathTo,
   copyPositions,
   isBody,
+  newLaneId,
   makeChild,
   orbitDistances,
   orbitShape,
@@ -37,7 +38,7 @@ import { hullName, shipModels } from "../fitting";
 import { colorOf } from "../shipArt";
 import { clampEccentricity, orbitEllipse, phaseToward } from "../kepler";
 import { BLUEPRINT_TIME, ITEMS, moduleItems } from "../items";
-import { linkSummary, linkedNodes, useLayout, type GameLink, type ShipMarkKind } from "./link";
+import { linkSummary, linkedNodes, stationsFor, useLayout, type GameLink, type ShipMarkKind } from "./link";
 import { shippedWorld } from "./shipped";
 import { layoutKey } from "../save";
 import { type Route } from "../route";
@@ -908,6 +909,7 @@ Layouts: ${layouts.join(", ")}`, "");
               ]
             : []),
         ]),
+        ...this.group("Trade lanes", this.laneRows(node)),
         ...this.group("Projects and radio", [
           this.text("A station that builds projects can fund a deposit by its field and turrets for itself and the deposit, from its own money and parts. One on the radio announces new blueprints and finished projects."),
           flag("projects", "Builds projects"),
@@ -1599,6 +1601,7 @@ Layouts: ${layouts.join(", ")}`, "");
       ctx.fillText("You", p.x + 12, p.y - 10);
     }
 
+    this.drawLanes(at);
     if (this.showShips) this.drawShips(at);
     this.drawRoute(at);
     this.drawScreenBoxes();
@@ -1698,6 +1701,104 @@ Layouts: ${layouts.join(", ")}`, "");
       ctx.lineTo(tx - ux * 4 + uy * 3, ty - uy * 4 - ux * 3);
       ctx.stroke();
     }
+  }
+
+  /**
+   * The trade lanes: a line between each lane's two stations, brighter for the selected station's,
+   * with its haulers counted at the middle. An end that's a copy is at that copy.
+   */
+  private drawLanes(at: Map<WorldNode, { x: number; y: number }>): void {
+    if (this.world.lanes.length === 0) return;
+    const { ctx } = this;
+    const copies = copyPositions(this.world, this.t, at);
+    const nodes = new Map(walk(this.world).map((entry) => [entry.node.id, entry.node]));
+    const spot = (id: string): { x: number; y: number } | null => {
+      const [nodeId, index] = id.split(":");
+      const node = nodes.get(nodeId);
+      if (!node) return null;
+      const copy = Number(index) || 0;
+      return copy === 0 ? (at.get(node) ?? null) : (copies.get(node)?.[copy - 1] ?? null);
+    };
+    ctx.lineWidth = 1.5;
+    ctx.font = "11px system-ui, sans-serif";
+    for (const lane of this.world.lanes) {
+      const a = spot(lane.from);
+      const b = spot(lane.to);
+      if (!a || !b) continue;
+      const pa = this.toScreen(a.x, a.y);
+      const pb = this.toScreen(b.x, b.y);
+      const mine = this.selected.kind === "station" && [lane.from, lane.to].some((end) => end.split(":")[0] === this.selected.id);
+      ctx.strokeStyle = mine ? "rgba(240, 200, 96, 0.95)" : "rgba(240, 200, 96, 0.45)";
+      ctx.setLineDash(lane.haulers > 0 ? [] : [4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(pa.x, pa.y);
+      ctx.lineTo(pb.x, pb.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillText(`${lane.haulers}`, (pa.x + pb.x) / 2 + 4, (pa.y + pb.y) / 2 - 4);
+    }
+    ctx.lineWidth = 1;
+  }
+
+  /**
+   * A station's trade lanes, on its page: one row per lane to or from it, the station at the other
+   * end and how many haulers run it, and a button for a new one.
+   */
+  private laneRows(node: WorldNode): HTMLElement[] {
+    const stations = stationsFor(this.world);
+    const mine = (id: string) => id.split(":")[0] === node.id;
+    const others = stations.filter((station) => !mine(station.id));
+    const rows: HTMLElement[] = [
+      this.text("A lane is two stations and the haulers that shuttle between them on their own account, buying where goods are cheap and selling where they're dear. A hauler with nothing worth carrying waits at its end."),
+    ];
+    if (others.length === 0) return [...rows, this.text("No other station to run a lane to.")];
+    for (const lane of this.world.lanes.filter((each) => mine(each.from) || mine(each.to))) {
+      const row = document.createElement("div");
+      row.className = "row";
+      const far = mine(lane.from) ? "to" : "from";
+      const pick = document.createElement("select");
+      for (const station of others) pick.append(new Option(`${far === "to" ? "to" : "from"} ${station.name}`, station.id, false, station.id === lane[far]));
+      pick.addEventListener("change", () => {
+        lane[far] = pick.value;
+        this.changed();
+      });
+      const count = document.createElement("input");
+      count.type = "number";
+      count.min = "0";
+      count.step = "1";
+      count.value = String(lane.haulers);
+      count.title = "Haulers on this lane";
+      count.addEventListener("input", () => {
+        const value = Number(count.value);
+        if (count.value === "" || !Number.isFinite(value)) return;
+        lane.haulers = Math.max(0, Math.floor(value));
+        this.changed();
+      });
+      row.append(
+        pick,
+        count,
+        this.button(
+          "×",
+          () => {
+            this.world.lanes = this.world.lanes.filter((each) => each !== lane);
+            this.changed();
+            this.rebuild();
+          },
+          "danger",
+        ),
+      );
+      rows.push(row);
+    }
+    rows.push(
+      this.button("+ lane", () => {
+        const from = stations.find((station) => mine(station.id))!.id;
+        this.world.lanes.push({ id: newLaneId(this.world), from, to: others[0].id, haulers: 1 });
+        this.changed();
+        this.rebuild();
+      }),
+    );
+    return rows;
   }
 
   /** The previewed route, from where the selected object is now to where the target will be. */

@@ -781,6 +781,17 @@ export interface StationSpec {
   parts?: PartOverrides;
 }
 
+/**
+ * A trade lane, as the layout gives it (`docs/lanes-prices-plan.md`): two stations by base id,
+ * and how many haulers shuttle between them on their own account.
+ */
+export interface LaneSpec {
+  id: string;
+  from: string;
+  to: string;
+  haulers: number;
+}
+
 /** The player's locker at a base: a grid as wide as the tuning says, with as many rows as are rented. */
 export interface Locker {
   rows: number;
@@ -1499,6 +1510,8 @@ export class Sim {
   screen = { halfWidth: 1200, halfHeight: 675 };
   /** Where new games start, by ship. Several for one ship: one is picked at random. None: by the field. */
   spawns: Spawn[] = [];
+  /** The trade lanes from the designer, between bases by id. None without it. Not saved: the layout has them. */
+  lanes: LaneSpec[] = [];
 
   /** Every field, from the layout, in its order. Rocks only: no station, deposit or traffic of their own. */
   extraFields: ExtraField[] = [];
@@ -3491,6 +3504,12 @@ export class Sim {
    */
   price(seller: Side, buyer: Side, item: Priced, amount = 1): number {
     return priceOf(seller, buyer, item, amount, this.tuning);
+  }
+
+  /** Takes the layout's trade lanes: only those whose two ends are bases in this world. */
+  setLanes(lanes: LaneSpec[]): void {
+    const ids = new Set(this.bases.map((base) => base.id));
+    this.lanes = lanes.filter((lane) => lane.from !== lane.to && ids.has(lane.from) && ids.has(lane.to)).map((lane) => ({ ...lane }));
   }
 
   /** A thing's own number, before any trade (`src/pricing.ts`). */

@@ -164,10 +164,17 @@ factory. Refuelling at a dock costs `fuelPrice` times the fuel factor, so the sl
 dock's ore offer quotes each ore on the stock with the ones before it in. Tests that read a fixed
 ore or fuel price now run with flat quotes (`quoteEmpty` and `quoteFull` at 1).
 
-**2. Lanes in the designer.** The `lane` node in `src/designer/world.ts` and `world.json` (with
+**2. Lanes in the designer.** *Built 2026-11-28.* The `lane` node in `src/designer/world.ts` and `world.json` (with
 `npm run world` after), its page and its line on the designer's map (`src/designer/designer.ts`),
 passed to the game through the layout (`src/designer/link.ts`). Add the default lanes. The dev map
 draws lane lines.
+
+As built: lanes are a top-level `lanes` list in `world.json` (id, `from`, `to`, `haulers`), not a
+node in the orbit tree, since a lane has no orbit; its ends are the game's station ids
+(`<node id>:<copy>`). They're edited on each station's page (a "Trade lanes" group: the station
+at the other end, the hauler count, add and delete) and drawn on the designer's map, brighter for
+the selected station's, dashed with no haulers. The layout passes them on (`lanesFor`,
+`Sim.setLanes`), dropping any whose end isn't a station. Lanes aren't saved; the layout has them.
 
 **3. Lane haulers.** A lane spawns its count of haulers at its `from` end, each with its own
 account and starting credits, flown in view like traffic (proposal: a `LanePilot` in

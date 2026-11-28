@@ -69,6 +69,11 @@ Read by `/spec` and `/build`.
   straight into the files. A change in one that isn't yours is the user's work, never a leftover:
   do not revert it (`git checkout`, `git restore`, a stash) or fold it into a commit of your own —
   say what it holds and ask.
+- **Dev tools are welcome:** when trying or testing something in the game is slow by hand (flying
+  to a station, earning credits, waiting out a timer), add a dev tool for it rather than doing
+  without: a button in the dev panel (Tab with `?dev`), a `?dev` overlay, a `dev*` method on the
+  sim. Keep it behind `?dev`, out of what a new player sees, and name it in the plan and the reply
+  so the user can use it too.
 - **Quick check:** `npm run test:fast`.
 - **Full check:** `npm test`, then `npm run build`. Both must pass.
 - **Background only:** `npm run parity` and the `src/profile` scripts, with output to a log.

@@ -174,3 +174,26 @@ Looked at: not yet.
 
 Looked at: 2026-11-28, after Q-51 (station frames). The three checks are the flown-vs-records gaps seen before (traffic hits taken in every entry since 11-13, pirate credits on 11-13 and 11-19), not new: Q-51 changes no flown play (the hour-long warm-up of `src/start.json` came out identical entry for entry). Pirate hits taken is a check again (783 flown against 419 as records; 525 against 305 on 11-12): worth a look if it shows on the next run.
 
+## 2026-11-28 15:31 — b57db2d (frozen copy; "uncommitted" is only its own log output) — 2 to check
+
+8 seeds × 60 game minutes, camera far away. Took 56 min; flown side 23236 s of work, records 4383 s.
+
+| Total | Flown | Records | |
+|---|---:|---:|---|
+| traffic wrecked | 9 | 6 | ok |
+| pirate wrecked | 5 | 10 | ok |
+| defender wrecked | 2 | 6 | ok |
+| traffic left | 44 | 42 | ok |
+| pirates left | 15 | 10 | ok |
+| defenders left | 24 | 24 | ok |
+| traffic hits taken | 697 | 174 | **check** |
+| pirate hits taken | 725 | 401 | **check** |
+| defender hits taken | 201 | 281 | ok |
+| attacks begun by pirate | 38 | 28 | ok |
+| attacks begun by defender | 56 | 33 | ok |
+| traffic sold | 2599 | 3300 | ok |
+| pirate credits | 5343 | 5131 | ok |
+| pirate ore | 0 | 0 | ok |
+| base ore | 564 | 696 | ok |
+
+Looked at: 2026-11-28, after Q-23 (pricing: 60% buy-back, rebuilds at a hull's full worth). Against the 06:51 entry, traffic left falls from 48 to 44 flown (48 to 42 as records) and traffic sold from 3229 to 2599 flown (3512 to 3300), the dearer rebuilds most likely; Q-7 and Q-56 (fuel stock) landed in between too, so not all of it is pricing. Pirates left rose (12 to 15 flown) and pirate credits stay high, so the pirate base can pay its 1,690 rebuilds out of its earnings. The two checks are the old hits-taken gaps; pirate credits is ok this time.

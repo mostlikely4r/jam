@@ -15,6 +15,20 @@ lane haulers on their own account trading by margin and waiting when nothing pay
 route removed. Stops for the user to watch the network.
 strong: replaces the hauler system, touches prices, the designer and the save format.
 
+## Q-23 · Pricing: one price function, then the new rules · build
+- state: queued
+- who: strong
+- backlog: S-55
+- plan: docs/pricing-plan.md
+- added: 2026-11-25
+- after: Q-49
+
+Spec C (`docs/lanes-prices-plan.md`) is written and needs no rewrite here: this builds as planned,
+and spec C's step 1 (Q-57) then adds stock to goods prices inside `price()`.
+Step 1 moves every price into `price()` with no change in play and stops for a check; step 2
+brings the 60% buy share, frame-plus-parts hulls and the contracts, then stops for the user to try.
+strong: moves every price into one function.
+
 ## Q-58 · Lanes and prices, steps 4–6: traders, out of view, the flow log · build
 - state: queued
 - who: strong
@@ -156,20 +170,6 @@ Step 2 of the plan: meetings, the stranger to regular to friend levels, saved wi
 two tweaks. Regular and friend lines go into the two packs in `src/voices.json`. Bump
 `SAVE_VERSION`.
 strong: changes the save format (bumps SAVE_VERSION).
-
-## Q-23 · Pricing: one price function, then the new rules · build
-- state: queued
-- who: strong
-- backlog: S-55
-- plan: docs/pricing-plan.md
-- added: 2026-11-25
-- after: Q-49
-
-Spec C (`docs/lanes-prices-plan.md`) is written and needs no rewrite here: this builds as planned,
-and spec C's step 1 (Q-57) then adds stock to goods prices inside `price()`.
-Step 1 moves every price into `price()` with no change in play and stops for a check; step 2
-brings the 60% buy share, frame-plus-parts hulls and the contracts, then stops for the user to try.
-strong: moves every price into one function.
 
 ## Q-13 · Small fixes: fitting by mounts, news links, traffic beams, tank art · build
 - state: queued

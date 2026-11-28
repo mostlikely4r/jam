@@ -148,10 +148,15 @@ export function reachable(grid: GridSpec, items: Placed[]): Set<number> {
   return seen;
 }
 
-/** Finds a spot for a new item: in a bay the one that keeps the most room reachable, in a locker the first free one. */
-export function autoPlace(grid: GridSpec, items: Placed[], module: Module, allowEntry = false): Placed | null {
+/**
+ * Finds a spot for a new item: in a bay the one that keeps the most room reachable, in a locker
+ * the first free one. With `reachOnly`, only a spot the entry can reach now: what comes in
+ * through it, never a sealed pocket.
+ */
+export function autoPlace(grid: GridSpec, items: Placed[], module: Module, allowEntry = false, reachOnly = false): Placed | null {
   const { w, h } = shapeOf(module.part);
   const entry = entryCells(grid);
+  const open = reachOnly ? reachable(grid, items) : null;
   let best: Placed | null = null;
   let bestReach = -1;
   let bestFar = -1;
@@ -161,6 +166,7 @@ export function autoPlace(grid: GridSpec, items: Placed[], module: Module, allow
         const spot: Placed = { module, x, y, turned };
         if (!canPlace(grid, items, spot)) continue;
         const cells = cellsOf(spot);
+        if (open && !cells.every((c) => open.has(c.y * grid.w + c.x))) continue;
         if (entry.length === 0) return spot;
         // Nothing sits on the way in, except a piece of ore, which is small enough to come and go.
         if (!allowEntry && cells.some((c) => entry.some((e) => c.x === e.x && c.y === e.y))) continue;

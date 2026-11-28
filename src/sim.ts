@@ -1,6 +1,6 @@
 import { Chatter, type FaceKey } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel } from "./parts";
-import { blueprintItemId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { blueprintItemId, CARGO_TWEAKS, fullCharges, hasCharges, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
 import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullsFor, install, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type TurnAway } from "./pilot";
@@ -15,7 +15,7 @@ import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
-import { buysGood, DEPOSIT, HAULER, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
+import { buysGood, chargeShare, DEPOSIT, HAULER, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
 
 export const TICK = 1 / 120;
 /**
@@ -104,6 +104,8 @@ const BLOCK = "block" as PartId;
 const DEFAULT_BLOCK_PARTS = 10;
 /** Fuel: what every thruster burns, and what the haulers bring in (see docs/fuel-plan.md). */
 const FUEL = "fuel" as PartId;
+/** Ammo: boxes of rounds in the bay, what Gun 1 fires (`docs/ammo-plan.md`). The gun reads what it consumes from its part, never this. */
+const AMMO = "ammo" as PartId;
 /** A program's blueprint, as a share of what the program sells for. */
 const BLUEPRINT_SHARE = 0.75;
 /** Before a full station's name in its tooltip: the store has no room for your ore. */
@@ -1210,6 +1212,10 @@ export type SimEvent =
   | { type: "sale"; x: number; y: number }
   /** A refinery paid out an ore of a whole rock: shown as the credits it was worth, where it was paid. */
   | { type: "payout"; x: number; y: number; amount: number }
+  /** Space pressed with no rounds for any gun: a dry click, at most at the gun's own rate. The player's only. */
+  | { type: "dry"; x: number; y: number }
+  /** The player's last round went: "Out of ammo" floats up from the ship, once. */
+  | { type: "outOfAmmo"; x: number; y: number }
   | { type: "impact"; x: number; y: number; damage: number; player: boolean }
   | { type: "wreck"; x: number; y: number; player: boolean }
   | {
@@ -1565,6 +1571,8 @@ export class Sim {
       lookState: this.lookState,
       seed: this.seed,
       fuelStocked: this.fuelStocked,
+      // Ships carry ammo boxes: a save without this is from before, and is stocked on load.
+      ammoStocked: true,
     };
   }
 
@@ -1661,6 +1669,12 @@ export class Sim {
     this.lockers = data.lockers ?? new Map();
     // A save from before fields slept has every rock awake: far fields fall asleep next tick.
     this.sleeping = new Map(((data.sleeping ?? []) as SleepingField[]).map((field) => [field.id, field]));
+    // A save from before ammo (`docs/ammo-plan.md`): every ship with Gun 1 gets its keep count of
+    // full boxes, placed where they fit in its bay, so nobody starts dry.
+    if (!data.ammoStocked) {
+      const ships = [this.ship, ...this.pilots.map((pilot) => pilot.ship)];
+      for (const ship of ships) this.stockNewShip(ship);
+    }
     this.clickPilot = new ClickPilot(this.ship);
     this.chatter = new Chatter(this.randomState.a);
     this.grudges = new WeakMap();
@@ -2795,6 +2809,13 @@ export class Sim {
   }
 
   private makeShip(x: number, y: number, controls: Controls, model: ShipModel = "racer"): Ship {
+    const ship = this.bareShip(x, y, controls, model);
+    // Every new ship starts with its Keep ammo boxes' worth of full boxes for its guns.
+    this.stockNewShip(ship);
+    return ship;
+  }
+
+  private bareShip(x: number, y: number, controls: Controls, model: ShipModel): Ship {
     const fitting = newFitting(model, () => nextRandom(this.lookState));
     const tanks = fullTanks({ model, ...fitting });
     return {
@@ -2877,6 +2898,9 @@ export class Sim {
     ship.gunCooldowns.clear();
     ship.shotAgo.clear();
     ship.hold = [];
+    // A hull from the yard is a new ship: it comes with its full boxes, so a pilot in debt isn't
+    // left with a dry gun and no way to earn (`docs/ammo-plan.md`).
+    this.stockNewShip(ship);
     ship.unloadTimer = 0;
     ship.firing.clear();
     // A wrecked ship isn't holding anything any more.
@@ -2979,6 +3003,7 @@ export class Sim {
     if (isOreItem(id) && trades(base.body, "buys", id)) target = tuning.oreTarget;
     if (id === PART_A) target = Math.max(target, tuning.stationPartsTarget);
     if (id === FUEL && tuning.fuel && !this.makesFuel(base)) target = Math.max(target, this.fuelTarget(base));
+    if (this.consumedItem(id)) target = Math.max(target, tuning.ammoTarget);
     if (recipesFor("workshop").some((recipe) => recipe.inputs.some((each) => each.item === id) && this.unlocked(recipe.makes as PartId, base))) {
       target = Math.max(target, tuning.itemTarget);
     }
@@ -4216,7 +4241,8 @@ export class Sim {
     if (!grid) return null;
     const packed = this.packed(ship);
     // A piece of ore may sit on the way in: it's a cell that holds a cell, and it comes and goes.
-    const spot = autoPlace(grid, packed, item, isOreItem(item.part));
+    // Only where the entry reaches: a sealed pocket further in would be no spot at all.
+    const spot = autoPlace(grid, packed, item, isOreItem(item.part), true);
     if (!spot) return null;
     // Wherever it goes, the entry has to be able to reach it.
     const open = reachable(grid, packed);
@@ -4270,6 +4296,12 @@ export class Sim {
     const grid = this.bayGrid(ship);
     if (grid && ship.hold.every((item) => canPlace(grid, this.packed(ship), item))) return;
     if (!grid && ship.hold.length === 0) return;
+    this.repackHold(ship, base);
+  }
+
+  /** Packs everything in the bay in again, biggest first; what won't go in goes as `settleHold` says. */
+  private repackHold(ship: Ship, base: Base | null): void {
+    const grid = this.bayGrid(ship);
     const items = ship.hold.map((item) => item.module).sort((a, b) => cellCount(b) - cellCount(a));
     ship.hold = [];
     for (const module of items) {
@@ -4364,7 +4396,7 @@ export class Sim {
   }
 
   /** What a station pays for a module sold back to it, by its wear. */
-  moduleValue(module: { part: PartId; wear: number }, base?: Base | null): number {
+  moduleValue(module: { part: PartId; wear: number; charges?: number }, base?: Base | null): number {
     return this.price(SHIP, base ? this.at(base) : STATION, module);
   }
 
@@ -4695,7 +4727,8 @@ export class Sim {
     const value = this.moduleValue(module, base);
     // With no room in its storage, a whole one is broken down too.
     if (module.wear < DAMAGED_AT && this.storageFree(base) >= volumeOf(module.part)) {
-      base.stock.set(module.part, this.stockOf(base, module.part) + 1);
+      // A box with rounds left goes into the store as the share of a full one it is.
+      base.stock.set(module.part, this.stockOf(base, module.part) + chargeShare(module.part, module.charges, this.tuning));
       seller.credits += value;
       base.account.credits -= value;
     } else this.chargeForService(seller, -value, base);
@@ -5909,6 +5942,7 @@ export class Sim {
     this.unloadOre(this.ship, dt);
     this.repairHull(this.ship, dt);
     this.refuel(this.ship);
+    this.restockAmmo(this.ship);
     this.swapNews(this.ship);
     // Includes anything bought during the update above.
     for (const pilot of this.pilots) {
@@ -5917,6 +5951,7 @@ export class Sim {
       this.unloadOre(pilot.ship, dt);
       this.repairHull(pilot.ship, dt);
       this.refuel(pilot.ship);
+      this.restockAmmo(pilot.ship);
       this.leaveIfShort(pilot);
       this.swapNews(pilot.ship);
     }
@@ -6746,6 +6781,8 @@ export class Sim {
       this.refuel(ship);
       ticks++;
     }
+    // Its boxes topped up from the dock's real stock, once the ore is sold.
+    this.restockAmmo(ship);
     pilot.cameHome();
     this.nextLegAfter(pilot, due + ticks * TICK, false);
   }
@@ -7128,6 +7165,8 @@ export class Sim {
       this.refuel(ship);
       ticks++;
     } while ((this.oreIn(ship) > 0 || this.canRepair(ship) || this.canRefuel(ship)) && ticks < most && !pilot.leavesStop);
+    // Its boxes topped up from the dock's real stock, once the ore is sold.
+    this.restockAmmo(ship);
     // The tank is as full as the dock will make it: the same line check as a flown miner's, so a
     // move picks the next field from the new home.
     this.leaveIfShort(pilot);
@@ -9503,12 +9542,20 @@ export class Sim {
    * is lined up on a rock it may shoot.
    */
   private fireShots(ship: Ship): void {
-    const guns = this.workingGuns(ship);
-    if (guns.length === 0) return;
+    const working = this.workingGuns(ship);
+    if (working.length === 0) return;
+    // A gun that's out of what it consumes doesn't fire: it's undamaged, only dry.
+    const guns = working.filter((mount) => this.hasRounds(ship, mount));
     if (ship.controls.fire) {
       if (ship.cooldown > 0) return;
+      if (guns.length === 0) {
+        // A dry click, no more often than the gun would fire.
+        if (ship === this.ship) this.events.push({ type: "dry", x: ship.x, y: ship.y });
+        ship.cooldown = 1 / this.tuning.shotsPerSecond;
+        return;
+      }
       let wait = 0;
-      for (const mount of guns) wait = Math.max(wait, this.fireGun(ship, mount));
+      for (const mount of guns) if (this.hasRounds(ship, mount)) wait = Math.max(wait, this.fireGun(ship, mount));
       ship.cooldown = wait;
       for (const mount of guns) ship.gunCooldowns.set(mount.id, wait);
       return;
@@ -9546,10 +9593,12 @@ export class Sim {
     };
   }
 
-  /** One gun fires one shot. Returns the wait its own rate of fire sets. */
+  /** One gun fires one shot, using up what it consumes. Returns the wait its own rate of fire sets. */
   private fireGun(ship: Ship, mount: Mount): number {
     const { tuning } = this;
     const precise = ship.fit[mount.id]!.part === "gun2";
+    const uses = partOf(ship.fit[mount.id]!.part).consumes;
+    if (uses) this.useCharges(ship, uses.item as PartId, uses.each);
     const line = this.gunLine(ship, mount);
     const cos = Math.cos(line.angle);
     const sin = Math.sin(line.angle);
@@ -9609,6 +9658,8 @@ export class Sim {
       if (pickOf(ship.tweaks, program, "fires", mount.id) !== "on") continue;
       const line = this.gunLine(ship, mount);
       if (!rocks.some((rock) => this.likelyHit(ship, line, rock, program === "autoMine2"))) continue;
+      // An earlier gun this tick may have fired the last round.
+      if (!this.hasRounds(ship, mount)) continue;
       const wait = this.fireGun(ship, mount);
       ship.gunCooldowns.set(mount.id, wait);
       ship.cooldown = Math.max(ship.cooldown, wait);
@@ -9855,6 +9906,11 @@ export class Sim {
   private unloadOre(ship: Ship, dt: number): void {
     if (!this.isHome(ship)) {
       ship.unloadTimer = 0;
+      return;
+    }
+    // Sell ore off (a cargo bay tweak): the ore stays aboard, for carrying elsewhere or the deposit.
+    if (!this.sellsOre(ship)) {
+      ship.burned = 0;
       return;
     }
     // In a dock the meter starts again: the fuel a ship counts is the trip since the last one.
@@ -10135,6 +10191,277 @@ export class Sim {
     if (pirate) this.flow(FUEL, filled);
     else if (base) this.addTo(base.stock, FUEL, -filled);
     if (base) base.account.credits += cost;
+  }
+
+  // Ammo (`docs/ammo-plan.md`): boxes of rounds in the bay, used by the parts that consume them.
+
+  /** The rounds left in one box: its charges, full when it says none. */
+  chargesIn(module: Module): number {
+    return module.charges ?? fullCharges(module.part, this.tuning);
+  }
+
+  /** The free cells of the bay that the entry can't reach. */
+  private sealedCells(ship: Ship): number {
+    const grid = this.bayGrid(ship);
+    if (!grid) return 0;
+    return grid.w * grid.h - usedCells(this.packed(ship)) - reachableCells(grid, this.packed(ship));
+  }
+
+  /** The boxes of an item in the bay, the lowest first: the order the gun draws from and the dock tops up. */
+  private boxesOf(ship: Ship, id: PartId): Placed[] {
+    return ship.hold.filter((placed) => placed.module.part === id).sort((a, b) => this.chargesIn(a.module) - this.chargesIn(b.module));
+  }
+
+  /** The rounds of an item aboard: what its boxes in the bay hold between them. */
+  chargesAboard(ship: Ship, id: PartId = AMMO): number {
+    let sum = 0;
+    for (const placed of ship.hold) if (placed.module.part === id) sum += this.chargesIn(placed.module);
+    return sum;
+  }
+
+  /** How many full boxes of an item are aboard. */
+  fullBoxes(ship: Ship, id: PartId = AMMO): number {
+    const full = fullCharges(id, this.tuning);
+    return ship.hold.filter((placed) => placed.module.part === id && this.chargesIn(placed.module) >= full).length;
+  }
+
+  /** Whether the gun on a mount has what it consumes aboard: always, for a gun that consumes nothing. */
+  hasRounds(ship: Ship, mount: Mount): boolean {
+    const module = ship.fit[mount.id];
+    const uses = module ? partOf(module.part).consumes : undefined;
+    return !uses || this.chargesAboard(ship, uses.item as PartId) >= uses.each;
+  }
+
+  /** Out of ammo: it has working guns, and none of them has rounds. A ship with a working gun that needs none never is. */
+  outOfAmmo(ship: Ship): boolean {
+    const guns = this.workingGuns(ship);
+    return guns.length > 0 && guns.every((mount) => !this.hasRounds(ship, mount));
+  }
+
+  /** The items the ship's fitted parts consume that come in boxes with charges: what its dock restocks. */
+  consumedBy(ship: Ship): PartId[] {
+    const out = new Set<PartId>();
+    for (const module of Object.values(ship.fit)) {
+      const uses = module ? partOf(module.part).consumes : undefined;
+      if (uses && hasCharges(uses.item)) out.add(uses.item as PartId);
+    }
+    return [...out];
+  }
+
+  /** Whether some part, on any ship, consumes this item: such an item every station keeps a target of (`ammoTarget`). */
+  private consumedItem(id: PartId): boolean {
+    return hasCharges(id) && PARTS.some((part) => part.consumes?.item === id);
+  }
+
+  /**
+   * Takes `n` rounds of an item from the lowest box, then the next. A box at 0 leaves the bay,
+   * which settles. The player's last round raises "Out of ammo" once. Returns whether it had them.
+   */
+  private useCharges(ship: Ship, id: PartId, n: number): boolean {
+    if (this.chargesAboard(ship, id) < n) return false;
+    let left = n;
+    for (const placed of this.boxesOf(ship, id)) {
+      if (left <= 0) break;
+      const take = Math.min(left, this.chargesIn(placed.module));
+      placed.module.charges = this.chargesIn(placed.module) - take;
+      left -= take;
+    }
+    const before = ship.hold.length;
+    const sealed = this.sealedCells(ship);
+    ship.hold = ship.hold.filter((placed) => placed.module.part !== id || this.chargesIn(placed.module) > 0);
+    if (ship.hold.length !== before) {
+      this.settleHold(ship, null);
+      // A box gone from the back of the bay can leave a pocket the entry can't reach: the bay
+      // settles round it, so no cell is lost to the ore.
+      if (this.sealedCells(ship) > sealed) this.repackHold(ship, null);
+    }
+    // Fired rounds leave the world: the ledger counts them in boxes.
+    this.flow(id, -n / Math.max(1, fullCharges(id, this.tuning)));
+    if (ship === this.ship && this.chargesAboard(ship, id) === 0) this.events.push({ type: "outOfAmmo", x: ship.x, y: ship.y });
+    return true;
+  }
+
+  /** Sell ore, one of the ship's cargo tweaks: one set for its bay however many bay modules it has. */
+  sellsOre(ship: Ship): boolean {
+    return pickOf(ship.tweaks, CARGO_TWEAKS, "sellOre") !== "off";
+  }
+
+  /** How many full boxes the dock tops the ship up to: its Keep ammo boxes pick. */
+  keepBoxes(ship: Ship): number {
+    const pick = Number(pickOf(ship.tweaks, CARGO_TWEAKS, "keepAmmo"));
+    return Number.isFinite(pick) ? pick : 0;
+  }
+
+  /** Sets one of the ship's cargo tweaks (right click a bay in the ship screen). */
+  setCargoTweak(ship: Ship, tweakId: string, optionId: string): boolean {
+    return setTweakPick(ship.tweaks, CARGO_TWEAKS, tweakId, optionId);
+  }
+
+  /** What a round costs here: the box's quote, shared across its rounds. A pirate pays its base, at worth. */
+  roundPrice(ship: Ship, id: PartId = AMMO): number {
+    const full = Math.max(1, fullCharges(id, this.tuning));
+    const base = ship.faction === "pirate" ? null : this.serviceBase(ship);
+    return this.price(base ? this.at(base) : STATION, SHIP, id) / full;
+  }
+
+  /**
+   * Puts `rounds` of an item into the bay: topping up the lowest box first, then adding full
+   * (or the rest's worth of) boxes while there's room. Returns the rounds that went in.
+   */
+  private loadRounds(ship: Ship, id: PartId, rounds: number): number {
+    const full = fullCharges(id, this.tuning);
+    let left = Math.floor(rounds);
+    for (const placed of this.boxesOf(ship, id)) {
+      if (left <= 0) break;
+      const top = Math.min(left, full - this.chargesIn(placed.module));
+      if (top <= 0) continue;
+      placed.module.charges = this.chargesIn(placed.module) + top;
+      left -= top;
+    }
+    while (left > 0) {
+      const charges = Math.min(full, left);
+      const spot = this.holdSpotFor(ship, { part: id, wear: 0, charges });
+      if (!spot) break;
+      ship.hold.push(spot);
+      left -= charges;
+    }
+    return Math.floor(rounds) - left;
+  }
+
+  /**
+   * The rounds a ship takes to come up to `keep` full boxes: the lowest box topped up first, then
+   * new boxes, never past what its bay has room for. Extra boxes are never sold off.
+   */
+  roundsWanted(ship: Ship, id: PartId, keep: number): number {
+    const full = fullCharges(id, this.tuning);
+    if (full <= 0) return 0;
+    const boxes = this.boxesOf(ship, id);
+    let fullNow = boxes.filter((placed) => this.chargesIn(placed.module) >= full).length;
+    let wanted = 0;
+    // The lowest box is topped up first, then the next.
+    for (const placed of boxes) {
+      if (fullNow >= keep) break;
+      if (this.chargesIn(placed.module) >= full) continue;
+      wanted += full - this.chargesIn(placed.module);
+      fullNow++;
+    }
+    if (fullNow >= keep) return wanted;
+    // New boxes, as many as the bay has room for: tried in place, then taken out again.
+    const had = ship.hold.length;
+    for (let i = fullNow; i < keep; i++) {
+      const spot = this.holdSpotFor(ship, { part: id, wear: 0 });
+      if (!spot) break;
+      ship.hold.push(spot);
+      wanted += full;
+    }
+    ship.hold.length = had;
+    return wanted;
+  }
+
+  /**
+   * The dock restocks ammo once the ore to sell is gone (or Sell ore is off): it buys rounds
+   * from the station's storage up to the ship's Keep ammo boxes, as far as the purse pays and
+   * the store holds. Who pays is who pays for fuel: the ship, its owner, a defender's station.
+   * The pirate base's ammo comes from nothing for now (S-86), booked in the ledger. Like fuel,
+   * it ignores the traffic buffer: it's what lets a ship work.
+   */
+  restockAmmo(ship: Ship): void {
+    if (!this.isHome(ship)) return;
+    // Ore sells first, so the room it leaves can take boxes. Ore the dock won't take doesn't hold it up.
+    if (this.sellsOre(ship) && this.oreIn(ship) > 0 && ship.unloadTimer < UNLOAD_SECONDS) return;
+    const keep = this.keepBoxes(ship);
+    const pirate = ship.faction === "pirate";
+    const base = pirate ? null : this.serviceBase(ship);
+    for (const id of this.consumedBy(ship)) {
+      const want = this.roundsWanted(ship, id, keep);
+      if (want <= 0) continue;
+      const full = Math.max(1, fullCharges(id, this.tuning));
+      const each = this.roundPrice(ship, id);
+      const purse = pirate ? null : this.accountOf(ship);
+      const credits = purse ? purse.credits : this.pirateCredits;
+      const held = base ? Math.floor((this.stockOf(base, id) + 1e-9) * full) : Infinity;
+      const afford = each > 0 ? Math.floor((credits + 1e-9) / each) : Infinity;
+      const rounds = Math.min(want, held, afford);
+      if (rounds <= 0) continue;
+      const loaded = this.loadRounds(ship, id, rounds);
+      if (loaded <= 0) continue;
+      const cost = Math.round(loaded * each);
+      if (!purse || !base) {
+        this.pirateCredits -= cost;
+        this.flow(id, loaded / full);
+      } else {
+        purse.credits -= cost;
+        base.account.credits += cost;
+        this.addTo(base.stock, id, -loaded / full);
+      }
+      ship.upkeep += cost;
+    }
+  }
+
+  /**
+   * Buys a box's worth of rounds in the shop: the lowest box topped up to full, or a new full box
+   * when every box is full. You buy rounds, not boxes. Only in a dock, as far as the purse, the
+   * station's store and the bay's room go.
+   */
+  buyRounds(ship: Ship, id: PartId = AMMO): boolean {
+    const player = ship === this.ship;
+    const refuse = (why: string): false => {
+      if (player) this.buyRefused = why;
+      return false;
+    };
+    if (!this.atShop(ship)) return refuse("Only in a dock");
+    const base = this.serviceBase(ship);
+    const full = Math.max(1, fullCharges(id, this.tuning));
+    const lowest = this.boxesOf(ship, id).find((placed) => this.chargesIn(placed.module) < full);
+    if (!lowest && !this.holdSpotFor(ship, { part: id, wear: 0 })) return refuse("No room in your bay");
+    const held = Math.floor((this.stockOf(base, id) + 1e-9) * full);
+    if (held <= 0) return refuse("The station is out of it");
+    const each = this.roundPrice(ship, id);
+    const account = this.accountOf(ship);
+    // As many of the box's worth as the purse pays for: a round short of a box still buys the rest.
+    const afford = each > 0 ? Math.floor((Math.max(0, account.credits) + 1e-9) / each) : Infinity;
+    const want = Math.min(lowest ? full - this.chargesIn(lowest.module) : full, held, afford);
+    if (want <= 0) return refuse("Not enough credits");
+    const loaded = this.loadRounds(ship, id, want);
+    if (loaded <= 0) return refuse("No room in your bay");
+    const cost = Math.round(loaded * each);
+    account.credits -= cost;
+    base.account.credits += cost;
+    this.addTo(base.stock, id, -loaded / full);
+    if (player) this.buyRefused = null;
+    this.events.push({ type: "sale", x: ship.x, y: ship.y });
+    return true;
+  }
+
+  /** A new ship's boxes: its Keep ammo boxes' worth of full ones for each item its parts consume, where they fit. From nowhere, as its fuel is. */
+  private stockNewShip(ship: Ship): void {
+    const keep = this.keepBoxes(ship);
+    for (const id of this.consumedBy(ship)) {
+      const full = fullCharges(id, this.tuning);
+      for (let i = this.fullBoxes(ship, id); i < keep; i++) {
+        const spot = this.holdSpotFor(ship, { part: id, wear: 0, charges: full });
+        if (!spot) break;
+        ship.hold.push(spot);
+      }
+    }
+  }
+
+  /** For the dev panel: tops the ship up to its Keep ammo boxes (three when it keeps fewer) with full boxes, free. Returns the rounds added. */
+  devAmmo(ship: Ship): number {
+    const before = this.chargesAboard(ship);
+    const keep = Math.max(3, this.keepBoxes(ship));
+    const items = this.consumedBy(ship);
+    for (const id of items.length > 0 ? items : [AMMO]) this.loadRounds(ship, id, this.roundsWanted(ship, id, keep));
+    return this.chargesAboard(ship) - before;
+  }
+
+
+  /** For the dev panel: spends the ship's rounds down to `left`, as if fired: emptied boxes leave the bay. */
+  devDrainAmmo(ship: Ship, left: number): void {
+    for (const id of this.consumedBy(ship).length > 0 ? this.consumedBy(ship) : [AMMO]) {
+      const spend = this.chargesAboard(ship, id) - Math.max(0, left);
+      if (spend > 0) this.useCharges(ship, id, spend);
+    }
   }
 
   /** The dock repairs a point at a time, for as long as the ship can pay, and replaces what was destroyed. */

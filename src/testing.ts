@@ -4,7 +4,31 @@
  * order over at once. A test of the wait itself calls `buyPart` and steps the sim.
  */
 import { ORE_FACTORY } from "./designer/world";
+import { partOf } from "./parts";
 import type { Sim, StationSpec } from "./sim";
+
+/**
+ * Takes the player's ammo boxes out of the bay: for a test of the bay's grid that wants it empty,
+ * since every new ship starts with its boxes (`docs/ammo-plan.md`). Returns the sim.
+ */
+export function withoutAmmo(sim: Sim): Sim {
+  sim.ship.hold = sim.ship.hold.filter((placed) => (placed.module.part as string) !== "ammo");
+  return sim;
+}
+
+/**
+ * For a suite written before ammo that reads a bay's room or an AI ship's load: Gun 1 consumes
+ * nothing while it runs, so new ships carry no boxes and every gun fires freely. Call before the
+ * sim is made; the returned function puts it back.
+ */
+export function gunsFireFreely(): () => void {
+  const gun = partOf("gun1");
+  const was = gun.consumes;
+  delete gun.consumes;
+  return () => {
+    if (was) gun.consumes = was;
+  };
+}
 
 /** Buys a part, then hands over what the workshop would make of it at once. Returns whether the buy went through. */
 export function buyNow(sim: Sim, ...args: Parameters<Sim["buyPart"]>): boolean {

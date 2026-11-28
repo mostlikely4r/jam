@@ -3,6 +3,21 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-16 · Ammo: boxes in the bay, Gun 1 runs dry, the dock restocks
+- from: Q-54
+- plan: docs/ammo-plan.md
+- added: 2026-11-28
+
+`npm run dev`, new game in the racer (the floater's Gun 2 needs no ammo). Open the ship screen (I):
+three ammo boxes sit in the bay with their rounds. Mine as you like: the boxes count down, the
+lowest first. Fill the bay and dock: the ore sells and the boxes fill back to three. Then hold Space
+at nothing until it runs dry: a dry click, "Out of ammo", and a grey Gun 1. Right click the bay to
+try Sell ore off and a different box count. Do 3 boxes feel right next to a full bay, is the click
+and "Out of ammo" enough of a sign, and do the box price and the cells they take feel fair? Tune
+the rounds per box and the stations' ammo target in the tab menu's Ammo group, which also has
+"Fill my ammo boxes (free)" and "Down to 3 rounds" to get to the dry click quickly; the shop's Ammo
+cell buys a box's worth of rounds.
+
 ## P-15 · Lanes: haulers trade goods between stations, priced by stock
 - from: Q-57
 - plan: docs/lanes-prices-plan.md

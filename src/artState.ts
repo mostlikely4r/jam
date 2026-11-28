@@ -5,6 +5,7 @@
  * canvas: whether a ship is closing on a dock, what counts as running low, how a shot's flash dies
  * away, how a driven spin eases, and how an approach light holds on for a moment.
  */
+import { fullCharges } from "./items";
 import { LOW_SHARE, tankCapacity, type ArtShape, type MountId, type ShapeBlink, type ShapeSpin } from "./fitting";
 import type { ThrusterRole } from "./parts";
 import { TICK, type Poi, type Ship, type Sim } from "./sim";
@@ -139,7 +140,8 @@ export class SpinMemory {
 
 /**
  * A ship's snapshot: its thrusters' firing, how near the nearest dock it's closing on is, how full
- * its tanks are (only with fuel on and a tank fitted), and its guns' last shots.
+ * its tanks are (only with fuel on and a tank fitted), how full its ammo is against what its bay
+ * keeps, and its guns' last shots.
  */
 export function shipArtState(sim: Sim, ship: Ship): ArtState {
   const thrust: ArtState["thrust"] = {};
@@ -149,6 +151,11 @@ export function shipArtState(sim: Sim, ship: Ship): ArtState {
   if (sim.tuning.fuel) {
     const capacity = tankCapacity(ship);
     if (capacity > 0) supply.fuel = Math.max(0, Math.min(1, ship.fuel / capacity));
+  }
+  // Each item its parts consume from boxes (ammo): the rounds held as a share of what its bay keeps.
+  for (const id of sim.consumedBy(ship)) {
+    const keep = sim.keepBoxes(ship) * fullCharges(id, sim.tuning);
+    if (keep > 0) supply[id] = Math.max(0, Math.min(1, sim.chargesAboard(ship, id) / keep));
   }
   const shotAgo: ArtState["shotAgo"] = {};
   for (const [mount, ago] of ship.shotAgo) shotAgo[mount] = ago;

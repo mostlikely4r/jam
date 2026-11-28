@@ -150,6 +150,10 @@
       #inventory .port.legal { background: #14261b; color: #8fe3a1; border-color: #8fe3a1; box-shadow: 0 0 6px #5fae66; }
       #inventory .port.dim { opacity: 0.35; }
       #inventory .port.lifted { opacity: 0.6; }
+      #inventory .port.dry { filter: grayscale(1); opacity: 0.6; }
+      #inventory .port .rounds, #inventory .grid .item .rounds { position: absolute; right: 1px; bottom: 0; font-size: 9px; line-height: 9px;
+                               color: #f0c890; text-shadow: 0 0 2px #000, 0 0 2px #000; pointer-events: none; }
+      #inventory .port.dry .rounds { color: #e88a8a; filter: none; }
       #inventory .grid { position: relative; background-color: #0d1626; border: 1px solid #2a3d5e;
                          background-image: linear-gradient(#1b2a44 1px, transparent 1px), linear-gradient(90deg, #1b2a44 1px, transparent 1px);
                          background-size: 24px 24px; }

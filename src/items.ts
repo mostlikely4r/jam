@@ -1,7 +1,8 @@
 import file from "./items.json";
 import { hasGlyph } from "./glyphs";
 import { forgetThing, PARTS, registerThing, volumeOf, type Part, type PartIcon, type PartId, type Shape } from "./parts";
-import { PROGRAMS } from "./programs";
+import { PROGRAMS, registerTweaks, type ProgramTweak } from "./programs";
+import type { Tuning } from "./tuning";
 
 /**
  * Items: every good in the game. Each is an ore, a part made from ore, or a module. An item has
@@ -20,7 +21,7 @@ import { PROGRAMS } from "./programs";
  * run it: a module is made by a station's workshop when it's bought, and a part by an ore factory
  * (until those exist, at the hub, off-screen). An ore has no recipe.
  */
-export const ITEM_TYPES = ["ore", "part", "module", "blueprint"] as const;
+export const ITEM_TYPES = ["ore", "part", "module", "blueprint", "ammo"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 /** n of an item, as a recipe takes it in. */
@@ -30,7 +31,7 @@ export interface Ingredient {
 }
 
 /** The kinds of factory part there are: what a recipe's `factory` condition names. */
-export const FACTORY_KINDS = ["workshop", "ore", "hole"] as const;
+export const FACTORY_KINDS = ["workshop", "ore", "hole", "ammo"] as const;
 export type FactoryKind = (typeof FACTORY_KINDS)[number];
 
 /** What a recipe needs that it doesn't use up. */
@@ -78,8 +79,25 @@ export function defaultRecipeTime(type: ItemType, inputs: Ingredient[], yields: 
 
 /** The factory that runs an item's recipe when the file names none: a module's workshop, anything else an ore factory. */
 export function defaultFactory(type: ItemType): FactoryKind {
+  if (type === "ammo") return "ammo";
   return type === "module" ? "workshop" : "ore";
 }
+
+/**
+ * What a part uses up as it works (`docs/framework.md`, "What parts consume"): `each` of an item
+ * from where its entity stores it, per use. Gun 1 takes one round of ammo a shot from the bay.
+ */
+export interface Consumes {
+  item: string;
+  each: number;
+}
+
+/**
+ * Where a cargo bay's tweaks are kept in a ship's picks: one set per ship, however many bay
+ * modules it has, since the bay is one grid. Temporary: the picks become a program with the
+ * computer rework (`docs/ammo-plan.md`).
+ */
+export const CARGO_TWEAKS = "cargo";
 
 export interface ItemDef {
   id: string;
@@ -96,6 +114,15 @@ export interface ItemDef {
   icon: PartIcon;
   /** What it's made from. Ores have none. */
   recipe?: Recipe;
+  /**
+   * It holds charges: rounds, up to a full count (`tuning.ammoRounds`), used up one at a time. A
+   * box with some left stays as it is; an empty one is gone.
+   */
+  charges?: boolean;
+  /** A module that uses something up as it works: what, and how much a use. */
+  consumes?: Consumes;
+  /** A module's tweaks, in a program's shape: a cargo bay's are the ship's `cargo` picks. */
+  tweaks?: ProgramTweak[];
 }
 
 export interface ItemsFile {
@@ -223,7 +250,32 @@ function readItem(raw: Partial<ItemDef> | undefined, taken: Set<string>, known: 
     blueprintPrice: Math.max(0, finite(raw.blueprintPrice, Math.round(price * 0.75))),
     icon: readIcon(raw.icon),
     ...(raw.recipe ? { recipe: readRecipe(raw.recipe, type, known) ?? undefined } : {}),
+    ...(raw.charges === true ? { charges: true } : {}),
+    ...(readConsumes(raw.consumes, known) ?? {}),
+    ...(readTweaks(raw.tweaks) ?? {}),
   };
+}
+
+/** What a module consumes, read from a file: an item there is, at least 1 a use. */
+function readConsumes(raw: unknown, known: (id: string) => boolean): { consumes: Consumes } | null {
+  const data = raw as Partial<Consumes> | undefined;
+  if (!data || typeof data.item !== "string" || !known(data.item)) return null;
+  const each = typeof data.each === "number" && Number.isInteger(data.each) && data.each >= 1 ? data.each : 1;
+  return { consumes: { item: data.item, each } };
+}
+
+/** A module's tweaks, read from a file in a program's shape: only whole ones, each default one of its options. */
+function readTweaks(raw: unknown): { tweaks: ProgramTweak[] } | null {
+  if (!Array.isArray(raw)) return null;
+  const tweaks = raw
+    .filter((each): each is ProgramTweak => !!each && typeof each.id === "string" && Array.isArray(each.options) && each.options.length > 0)
+    .map((each) => {
+      const options = each.options.filter((option) => option && typeof option.id === "string").map((option) => ({ id: option.id, name: typeof option.name === "string" ? option.name : option.id }));
+      const fallback = options[0]?.id ?? "";
+      return { id: each.id, name: typeof each.name === "string" ? each.name : each.id, options, default: options.some((option) => option.id === each.default) ? each.default : fallback };
+    })
+    .filter((each) => each.options.length > 0);
+  return tweaks.length > 0 ? { tweaks } : null;
 }
 
 /** The item as a part, which is how `partOf` and everything holding an ore or a part sees it. */
@@ -255,6 +307,9 @@ function applyToModule(part: Part, item: ItemDef): void {
   if (item.volume !== undefined) part.volume = item.volume;
   else delete part.volume;
   part.icon = { ...item.icon };
+  // What it uses up is the item's to say, so the designer can change it.
+  if (item.consumes) part.consumes = { ...item.consumes };
+  else delete part.consumes;
 }
 
 /** Puts an items file into play: the items, and `partOf` answering for each of them. */
@@ -280,6 +335,9 @@ export function useItemsFile(data: Partial<ItemsFile> | undefined): void {
     .filter((item) => item.recipe)
     .map((item) => applied(item.id, item.recipe!));
   ORE_ITEMS = itemsOf("ore");
+  // A cargo bay's tweaks are the ship's one set of cargo picks: the first bay item that has them says what they are.
+  const bay = ITEMS.find((item) => item.tweaks && modulePart(item.id)?.bay);
+  registerTweaks(CARGO_TWEAKS, bay?.tweaks ?? []);
 }
 
 /** The items file as it is now, to save. */
@@ -304,6 +362,16 @@ export function itemsOf(type: ItemType): ItemDef[] {
 /** The ore items there are: what loose ore bodies and a bay's grid hold. */
 export function oreItems(): ItemDef[] {
   return ORE_ITEMS;
+}
+
+/** Whether an item holds charges (rounds), and so a full count of them. */
+export function hasCharges(id: string | PartId): boolean {
+  return itemDef(id)?.charges === true;
+}
+
+/** How many charges a full one holds: `ammoRounds` for anything that has charges, else 0. */
+export function fullCharges(id: string | PartId, tuning: Pick<Tuning, "ammoRounds">): number {
+  return hasCharges(id) ? Math.max(1, Math.round(tuning.ammoRounds)) : 0;
 }
 
 /** Whether a thing is an ore: what the tractor catches and a station buys as ore rather than as stock. */

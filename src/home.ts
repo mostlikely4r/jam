@@ -148,7 +148,8 @@ export function homeStation(home: Home = HOME): StationSpec {
     // The home station sells the lot, as every station did before the lists: all but the tractor.
     field: FIRST_FIELD,
     parts: {
-      shop: override("shop", { unlocked: moduleIds().filter((id) => id !== "tractorAll") }),
+      // It starts with ammo boxes in store, as every station of the shipped world does (`docs/ammo-plan.md`).
+      shop: override("shop", { unlocked: moduleIds().filter((id) => id !== "tractorAll"), items: [{ item: "ammo", n: 30 }] }),
       projects: override("projects"),
       radio: override("radio"),
     },

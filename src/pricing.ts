@@ -14,7 +14,7 @@
  * good it has no target for. A hole's market is fixed: it trades every good at worth.
  */
 import { DAMAGED_AT, hullDefaults, hullInfo, type Module } from "./fitting";
-import { isOreItem, itemDef } from "./items";
+import { fullCharges, isOreItem, itemDef } from "./items";
 import { isProgram, partOf, type PartId, type ShipModel } from "./parts";
 import type { Tuning } from "./tuning";
 
@@ -55,7 +55,7 @@ export const MARKET: Side = { kind: "market" };
  * What is traded: a part, item or program by its id (one module of it; a set's parts each count
  * as one), a module with its wear, a hull with the parts it comes with, or a bare frame.
  */
-export type Priced = PartId | Pick<Module, "part" | "wear"> | { hull: ShipModel } | { frame: ShipModel };
+export type Priced = PartId | Pick<Module, "part" | "wear" | "charges"> | { hull: ShipModel } | { frame: ShipModel };
 
 /**
  * A named exception to the default rule: who sells, who buys, what it covers, and its terms, a
@@ -200,5 +200,14 @@ export function price(seller: Side, buyer: Side, item: Priced, amount: number, t
     each = worth(item, tuning) * share;
   }
   if (typeof item === "object" && "wear" in item) each *= wearShare(item.wear);
+  // A box with charges goes for the rounds left in it.
+  if (typeof item === "object" && "part" in item && item.charges !== undefined) each *= chargeShare(item.part, item.charges, tuning);
   return Math.round(each * amount);
+}
+
+/** The share of a full one that a box with this many charges is: 1 for anything without charges. */
+export function chargeShare(id: PartId, charges: number | undefined, tuning: Tuning): number {
+  const full = fullCharges(id, tuning);
+  if (full <= 0 || charges === undefined) return 1;
+  return Math.max(0, Math.min(1, charges / full));
 }

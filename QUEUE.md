@@ -14,19 +14,6 @@ Slice 2: traffic trades by earnings and news, boards post goods prices, miners p
 lane trip records, the no-player flow log and a warm start with lanes in motion.
 strong: traffic decisions, out-of-view records and the news format.
 
-## Q-54 · Ammo, steps 1–4: measure, the box, Gun 1 consumes, the bay's settings and the factory · build
-- state: queued
-- who: strong
-- after: Q-53
-- backlog: S-80
-- plan: docs/ammo-plan.md
-- added: 2026-11-27
-
-Slice 1: a probe sets rounds per box, ammo boxes with charges in the bay, Gun 1 draws a round a
-shot and stops when dry (click, "Out of ammo", grey icon), Sell ore and Keep ammo boxes on the
-bay, the dock restocks, the ammo factory on Planet base and Ringside. Stops for the user to try.
-strong: touches firing for every pilot, the dock services and the save format.
-
 ## Q-55 · Ammo, steps 5–6: no ammo at the dock, and out of view · build
 - state: queued
 - who: strong
@@ -209,6 +196,20 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-54 · Ammo, steps 1–4: measure, the box, Gun 1 consumes, the bay's settings and the factory · build
+- state: done
+- who: strong
+- after: Q-53
+- backlog: S-80
+- plan: docs/ammo-plan.md
+- added: 2026-11-27
+- done: 2026-11-28
+
+Slice 1: a probe sets rounds per box, ammo boxes with charges in the bay, Gun 1 draws a round a
+shot and stops when dry (click, "Out of ammo", grey icon), Sell ore and Keep ammo boxes on the
+bay, the dock restocks, the ammo factory on Planet base and Ringside. Stops for the user to try.
+strong: touches firing for every pilot, the dock services and the save format.
 
 ## Q-57 · Lanes and prices, steps 1–3: prices from stock, lanes, lane haulers · build
 - state: done

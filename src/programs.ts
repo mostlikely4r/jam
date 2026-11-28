@@ -177,9 +177,26 @@ export function programDef(id: string): ProgramDef | undefined {
   return PROGRAMS.find((program) => program.id === id);
 }
 
-/** One tweak of a program, if there is one. */
+/**
+ * Tweaks kept by something that isn't a program, in the same shape and read by the same menu:
+ * a cargo bay's, under `cargo` (`docs/ammo-plan.md`). Set when the items file is read.
+ */
+const OTHER_TWEAKS = new Map<string, ProgramTweak[]>();
+
+/** Puts a set of tweaks that isn't a program's under its owner's id; an empty list takes it away. */
+export function registerTweaks(owner: string, tweaks: ProgramTweak[]): void {
+  if (tweaks.length === 0) OTHER_TWEAKS.delete(owner);
+  else OTHER_TWEAKS.set(owner, tweaks);
+}
+
+/** The tweaks of a program, or of another owner (a cargo bay's `cargo`): none when it has none. */
+export function tweaksOf(owner: string): ProgramTweak[] {
+  return programDef(owner)?.tweaks ?? OTHER_TWEAKS.get(owner) ?? [];
+}
+
+/** One tweak of a program (or another owner of tweaks), if there is one. */
 export function tweakOf(programId: string, tweakId: string): ProgramTweak | undefined {
-  return programDef(programId)?.tweaks?.find((tweak) => tweak.id === tweakId);
+  return tweaksOf(programId).find((tweak) => tweak.id === tweakId);
 }
 
 /**

@@ -49,6 +49,7 @@ describe("the shop grid", () => {
       "Hulls",
       "Engines and thrusters",
       "Weapons",
+      "Ammo",
       "Tractors",
       "Computers",
       "Cargo bays",

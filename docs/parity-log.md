@@ -2,6 +2,31 @@
 
 Each entry is one `npm run parity`: the same world played flown and as records, out of view. A **check** is a difference bigger than chance would explain. Look at new entries from time to time, and write under each what it turned out to be.
 
+## 2026-11-28 — ammo step 1 — what a trip fires
+
+Not a parity run: `npx vite-node src/profile/ammo-probe.ts <minutes> 2`, the shipped world, seed 2, fuel
+on, the player parked at the home Station, and the world as it was before ammo (Gun 1's `consumes`
+taken off, so no box takes room and nothing runs dry). Per flown traffic trip, from leaving a dock
+to docking again: Gun 1 shots, ore delivered, fuel burned, and why it ended.
+
+```
+60 min: 35 trips, all ended by a full bay (a traffic load: deliverShare of its room)
+        median 16 shots a trip, 5 ore, 2.9 shots per ore
+40 min: 21 trips, all ended by a full bay
+        median 10 shots a trip, 5 ore, 4.4 fuel, 1.8 shots per ore, 4.5 shots per fuel
+        a full tank (20) of mining fires about 90 shots
+```
+
+The bot (`src/bot/bot.ts`) logged no trips: it plays the floater track, whose Gun 2 consumes nothing,
+and it wrecked in its first four minutes and stayed stuck on step 1. It's no stand-in for rough Gun 1
+play until it has a racer track.
+
+What it turned out to be: the two bounds don't cross. Below a full tank's worth of mining: under 30
+rounds a box (90 / 3). Three boxes for about 1.5 full loads: a racer's small bay holds 7 ore beside
+its 3 boxes, so 1.5 loads is about 10 ore, 20 to 30 shots at the AI's aim, more for a player holding
+Space through misses: 8 to 17 a box. `ammoRounds` is set to 20, at the top of that band and inside
+the fuel bound, so rough play isn't starved; the user tunes it in the try (tab menu, Ammo).
+
 ## 2026-11-28 — fuel step 3.1–3.2 — no-player fuel stock run
 
 Not a parity run: `npx vite-node src/profile/fuelstock.ts 60 5`, the shipped world, seed 2, fuel on, the

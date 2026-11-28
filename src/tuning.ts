@@ -287,6 +287,13 @@ export const DEFAULTS = {
   laneDeliveryFee: 0.2,
   /** A base asks for a part while it holds fewer of it than this. */
   itemTarget: 4,
+  /**
+   * Rounds in a full ammo box (`docs/ammo-plan.md`). Set from step 1's measurement: a starter's 3
+   * boxes last about 1.5 full loads, and less than a full tank's worth of mining fires.
+   */
+  ammoRounds: 20,
+  /** Ammo boxes every station keeps as its target, so its price rises as its stock falls and haulers bring more. */
+  ammoTarget: 30,
   chatterRange: 1500,
 
   pirates: 1,
@@ -543,6 +550,13 @@ export const GROUPS: Group[] = [
       { key: "chatter", label: "Radio chatter" },
       { key: "haulers", label: "Lane haulers run the trade lanes" },
       { key: "stationUnlocks", label: "Shop needs blueprints the station pays for" },
+    ],
+  },
+  {
+    title: "Ammo",
+    sliders: [
+      { key: "ammoRounds", label: "Rounds in a full ammo box", min: 1, max: 200, step: 1 },
+      { key: "ammoTarget", label: "Ammo boxes a station keeps as its target", min: 0, max: 200, step: 1 },
     ],
   },
   {

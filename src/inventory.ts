@@ -1,7 +1,8 @@
 import { computerSize, DAMAGED_AT, isTurretGun, mountsOf, programSlots, tankCapacity, tweakMounts, type Module, type Mount, type MountId } from "./fitting";
 import { canPlace, entryCells, fits, footprint, reachable, sticks, type GridSpec, type Placed } from "./grid";
 import { isItem, partOf, PARTS, type PartId } from "./parts";
-import { pickOf, programDef, PROGRAM_PARTS, type ProgramTweak } from "./programs";
+import { pickOf, PROGRAM_PARTS, tweaksOf, type ProgramTweak } from "./programs";
+import { CARGO_TWEAKS, fullCharges, hasCharges } from "./items";
 import { partIcon } from "./icons";
 import { setTip } from "./tooltip";
 import { drawVectorShip } from "./shipArt";
@@ -334,7 +335,18 @@ export class Inventory {
     if (module) {
       const part = partOf(module.part);
       port.append(partIcon(part, 18));
-      setTip(port, () => `${mount.name}: ${part.label}${condition(module)}`);
+      // A gun that consumes something shows it's dry: greyed, with a 0, while none is aboard.
+      const dry = part.consumes !== undefined && !this.sim.hasRounds(this.sim.ship, mount);
+      if (dry) {
+        port.classList.add("dry");
+        const zero = document.createElement("span");
+        zero.className = "rounds";
+        zero.textContent = "0";
+        port.append(zero);
+      }
+      const bay = part.bay !== undefined;
+      setTip(port, () => `${mount.name}: ${part.label}${condition(module)}${dry ? "\nOut of ammo" : ""}${bay ? "\nRight click for the bay's settings" : ""}`);
+      if (bay) this.cargoMenuOn(port);
     } else {
       port.textContent = "+";
       setTip(port, () => `${mount.name}: empty. Takes ${mount.types.join(", ")}`);
@@ -389,7 +401,16 @@ export class Inventory {
 
   /** The last line of a program chip's tooltip: what right clicking it does. */
   private tweaksTip(id: PartId): string {
-    return (programDef(id)?.tweaks?.length ?? 0) > 0 ? "\nRight click for its tweaks" : "";
+    return tweaksOf(id).length > 0 ? "\nRight click for its tweaks" : "";
+  }
+
+  /** Right click on a cargo bay (its port, or the bay's heading) opens the bay's settings: Sell ore and Keep ammo boxes. */
+  private cargoMenuOn(element: HTMLElement): void {
+    element.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.openTweaks(CARGO_TWEAKS, event.clientX, event.clientY, "Cargo bay");
+    });
   }
 
   private programHandle(element: HTMLElement, id: PartId, loaded: boolean): void {
@@ -398,7 +419,7 @@ export class Inventory {
     element.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      this.openTweaks(id, event.clientX, event.clientY);
+      this.openTweaks(id, event.clientX, event.clientY, partOf(id).label);
     });
     if (!this.fits) return;
     element.addEventListener("click", () => {
@@ -409,19 +430,22 @@ export class Inventory {
     makeDraggable(element, () => ({ from: "program", part: id, loaded }), partOf(id).label);
   }
 
-  /** The tweak menu for a program: a row of buttons for each tweak, the current pick lit. */
-  private openTweaks(id: PartId, clientX: number, clientY: number): void {
+  /**
+   * The tweak menu for a program, or for the cargo bay (`cargo`): a row of buttons for each tweak,
+   * the current pick lit.
+   */
+  private openTweaks(id: string, clientX: number, clientY: number, label: string): void {
     this.closeTweaks();
     const { ship } = this.sim;
     const menu = document.createElement("div");
     menu.id = "tweakmenu";
     const title = document.createElement("b");
-    title.textContent = partOf(id).label;
+    title.textContent = label;
     menu.append(title);
-    const tweaks = programDef(id)?.tweaks ?? [];
+    const tweaks = tweaksOf(id);
     if (tweaks.length === 0) {
       const note = document.createElement("span");
-      note.textContent = "This program has no tweaks.";
+      note.textContent = id === CARGO_TWEAKS ? "The bay has no settings." : "This program has no tweaks.";
       menu.append(note);
     }
     for (const tweak of tweaks) {
@@ -433,10 +457,10 @@ export class Inventory {
           note.textContent = `${tweak.name}: ${tweak.each === "gun" ? "No guns fitted" : "Nothing it applies to is fitted"}`;
           menu.append(note);
         }
-        for (const mount of mounts) menu.append(this.tweakRow(id, tweak, `${tweak.name}: ${mount.name}`, mount.id, clientX, clientY));
+        for (const mount of mounts) menu.append(this.tweakRow(id, tweak, `${tweak.name}: ${mount.name}`, mount.id, clientX, clientY, label));
         continue;
       }
-      menu.append(this.tweakRow(id, tweak, tweak.name, undefined, clientX, clientY));
+      menu.append(this.tweakRow(id, tweak, tweak.name, undefined, clientX, clientY, label));
     }
     document.body.append(menu);
     // Keeps the whole menu on the screen, wherever the click was.
@@ -447,7 +471,7 @@ export class Inventory {
   }
 
   /** One row of the tweak menu: its name and a button for each option, the current pick lit. */
-  private tweakRow(id: PartId, tweak: ProgramTweak, label: string, mount: MountId | undefined, clientX: number, clientY: number): HTMLElement {
+  private tweakRow(id: string, tweak: ProgramTweak, label: string, mount: MountId | undefined, clientX: number, clientY: number, title: string): HTMLElement {
     const { ship } = this.sim;
     const row = document.createElement("div");
     row.className = "tweak";
@@ -461,8 +485,9 @@ export class Inventory {
       button.textContent = option.name;
       if (option.id === picked) button.className = "on";
       button.addEventListener("click", () => {
-        this.sim.setTweak(ship, id, tweak.id, option.id, mount);
-        this.openTweaks(id, clientX, clientY);
+        if (id === CARGO_TWEAKS) this.sim.setCargoTweak(ship, tweak.id, option.id);
+        else this.sim.setTweak(ship, id as PartId, tweak.id, option.id, mount);
+        this.openTweaks(id, clientX, clientY, title);
         this.redraw();
       });
       row.append(button);
@@ -483,7 +508,12 @@ export class Inventory {
     const column = document.createElement("div");
     column.className = "column";
     const grid = sim.bayGrid(ship);
-    column.append(this.heading(grid ? `Bay - ${sim.oreIn(ship)} ore, room for ${sim.cargoSpace(ship)}` : "Bay - none fitted"));
+    const rounds = sim.chargesAboard(ship);
+    const ammo = rounds > 0 || sim.consumedBy(ship).length > 0 ? `, ${rounds} rounds` : "";
+    const bayHeading = this.heading(grid ? `Bay - ${sim.oreIn(ship)} ore, room for ${sim.cargoSpace(ship)}${ammo}` : "Bay - none fitted");
+    setTip(bayHeading, () => "Right click for the bay's settings: Sell ore and Keep ammo boxes");
+    this.cargoMenuOn(bayHeading);
+    column.append(bayHeading);
     if (!grid) {
       column.append(this.note("Without a working bay the ship carries nothing."));
       return column;
@@ -550,8 +580,16 @@ export class Inventory {
       const tile = this.block(`item${wearClass(item.module)}`, item.x, item.y, w, h);
       const part = partOf(item.module.part);
       tile.append(partIcon(part, tileIconSize(w, h)));
+      const charged = hasCharges(item.module.part);
+      if (charged) {
+        const rounds = document.createElement("span");
+        rounds.className = "rounds";
+        rounds.textContent = String(this.sim.chargesIn(item.module));
+        tile.append(rounds);
+      }
       setTip(tile, () => {
         const lines = [`${part.label}${condition(item.module)}`];
+        if (charged) lines.push(`${this.sim.chargesIn(item.module)} of ${fullCharges(item.module.part, this.sim.tuning)} rounds`);
         if (this.docked) lines.push(`Sell value ${this.sim.moduleValue(item.module, this.sim.baseAt())} credits. Shift click sells it`);
         return lines.join("\n");
       });

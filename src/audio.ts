@@ -78,6 +78,13 @@ export class Audio {
         case "shot":
           this.tone(740, 240, 0.07, 0.1, "square");
           break;
+        case "dry":
+          // An empty gun: a short dull click instead of the shot.
+          this.burst(3200, 0.02, 0.12);
+          break;
+        case "outOfAmmo":
+          this.tone(330, 220, 0.12, 0.08, "square");
+          break;
         case "hit":
           this.burst(1800, 0.05, 0.16);
           break;

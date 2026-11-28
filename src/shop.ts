@@ -10,6 +10,7 @@ export const SHOP_CATEGORIES = [
   "Hulls",
   "Engines and thrusters",
   "Weapons",
+  "Ammo",
   "Tractors",
   "Computers",
   "Cargo bays",
@@ -20,7 +21,7 @@ export const SHOP_CATEGORIES = [
 ] as const;
 export type ShopCategory = (typeof SHOP_CATEGORIES)[number];
 
-/** Which header a part's cell hangs under. Hulls and the Station items aren't parts: they come first and last on their own. */
+/** Which header a part's cell hangs under. Hulls, ammo and the Station items aren't parts: they're laid out on their own. */
 export function partCategory(part: Part): ShopCategory {
   switch (part.kind) {
     case "thruster":

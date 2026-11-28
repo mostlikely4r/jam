@@ -1069,6 +1069,8 @@ export class DronePilot extends ShipPilot {
     if ((ship.hull < LOW_HULL || sim.crippled(ship)) && canAffordRepair) this.hauling = true;
     // Low on fuel, it breaks off this trip and takes what it has home, where the dock fills it.
     if (this.fuelLow(sim)) this.hauling = true;
+    // Its guns all dry, the same: home with what it has, where the dock restocks its boxes.
+    if (sim.outOfAmmo(ship) && !sim.isDocked(ship)) this.hauling = true;
 
     // Repairs come before shopping, so it never spends its repair money on parts.
     if (sim.oreIn(ship) === 0 && sim.canRepair(ship)) {
@@ -1078,6 +1080,14 @@ export class DronePilot extends ShipPilot {
       return;
     }
     if (sim.oreIn(ship) === 0 && sim.atShop(ship)) this.shop(sim);
+    // Docked with no rounds for its guns, after the dock's restock: it waits here and checks
+    // again (`docs/ammo-plan.md`; another job or a move come with step 5).
+    if (sim.oreIn(ship) === 0 && sim.isDocked(ship) && sim.outOfAmmo(ship) && !this.trading) {
+      this.task = "waiting for ammo";
+      const dock = sim.dockedAt(ship) ?? sim.homeBaseOf(ship).body;
+      this.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
+      return;
+    }
     // A tow ship's own work comes before mining: a block job, or a whole rock home.
     if (sim.oreIn(ship) === 0 && this.towReady(sim) && this.tow(sim)) return;
 
@@ -2594,7 +2604,10 @@ export class FighterPilot extends ShipPilot {
     if (sim.oreIn(ship) >= sim.deliveryLoad(ship) || ((ship.hull < LOW_HULL || sim.crippled(ship)) && canPay) || this.fuelLow(sim)) {
       this.headingHome = true;
     }
-    const busy = sim.oreIn(ship) > 0 || sim.canRepair(ship);
+    // Its guns all dry: it breaks off and goes home for more, and waits there while there's none.
+    if (sim.outOfAmmo(ship)) this.headingHome = true;
+    // Dry at home with none to be had, it waits there rather than going back out.
+    const busy = sim.oreIn(ship) > 0 || sim.canRepair(ship) || sim.outOfAmmo(ship);
     if (sim.isHome(ship) && busy) {
       this.task = "at home";
       this.hold(sim, sim.homeOf(ship), sim.homeOf(ship, ship.faction, true));

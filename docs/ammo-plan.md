@@ -7,6 +7,10 @@ The words (frame, mount, part, capability) are in `docs/framework.md`. This plan
 Q-53): station storage, trade points, owners and accounts, factory parts, and the stand-in hauler
 route.
 
+**Slice 1 (steps 1–4) built 2026-11-28 (Q-54).** Slice 2 (steps 5–6) is Q-55. Since this plan was
+written, spec C's lanes (Q-57) replaced the stand-in hauler: ammo reaches the home Station on a
+lane hauler, by price, like any good.
+
 ## Why
 
 Nothing is used up while you work, except fuel. Gun 1 fires forever, so goods only flow one way
@@ -141,7 +145,7 @@ Two slices, every step committed on its own.
 
 ### Slice 1: the box, the gun, the bay, the factory
 
-**1. Measure.** Before ammo exists, count what a trip fires. A probe, `src/profile/ammo-probe.ts`,
+**1. Measure.** *Built 2026-11-28.* Before ammo exists, count what a trip fires. A probe, `src/profile/ammo-probe.ts`,
 runs the no-player sim for an hour of game time and logs, per traffic trip: Gun 1 shots fired, ore
 delivered, fuel burned, and why the trip ended (full, fuel, hull). It also runs the bot
 (`src/bot/bot.ts`) as a stand-in for rough player play. From its medians, set the starting
@@ -151,7 +155,14 @@ cross, write that down and pick the middle. Log the run to `docs/parity-log.md`.
 time the probe gates a step, because the numbers come from it. Afterwards it runs in the
 background like the other `src/profile` scripts.
 
-**2. The ammo item and charges.** In `src/items.json`, add `ammo` ("Ammo box", type `ammo`, 1×1,
+As built: the probe measures the world before ammo by taking Gun 1's `consumes` off first. Flown
+traffic fires about 2 to 3 shots an ore and a full tank of mining about 90 shots, so a box must hold
+under 30. The bot gave nothing: it flies the floater (Gun 2, no ammo) and wrecks early, and the editor
+boundary allows it only from `src/main.ts`, so the probe leaves it out. The player side is estimated
+from the racer's bay (7 ore beside 3 boxes): 8 to 17 rounds a box. The bounds don't
+cross; `ammoRounds` is 20, and every number is in `docs/parity-log.md`.
+
+**2. The ammo item and charges.** *Built 2026-11-28.* In `src/items.json`, add `ammo` ("Ammo box", type `ammo`, 1×1,
 `charges` from `ammoRounds`, a starting price of 5 per box as a guess, recipe from step 4). A
 `Module` (`src/fitting.ts`) gains an optional `charges`, saved, for items that have them. The bay
 grid (`src/grid.ts`) treats a box like any other item, including the bay's settling. The ship
@@ -159,7 +170,16 @@ screen (`src/inventory.ts`) shows each box's rounds on its tile. Buying (`buyPar
 `src/shop.ts`) tops up the lowest box before placing a new one. Selling a box pays for its rounds
 left. The shop lists ammo with the goods. The tab menu's Parts group gives full boxes.
 
-**3. Gun 1 consumes.** Add `consumes` to item data and the matching part (`src/parts.ts`: Gun 1
+As built: the item says `"charges": true`; its full count is `tuning.ammoRounds` (tab menu, Ammo),
+read through `fullCharges`, so the user tunes one number. A box without a `charges` count is full. The
+shop has an Ammo category (after Weapons): a click buys a box's worth of rounds (`Sim.buyRounds`),
+topping the lowest box or adding a full one; it isn't dragged, since a drop would choose a spot. A box
+sold back pays for its rounds left and goes into the store as that share of a box (stock is
+fractional, like fuel). The save is version 17, not 14 (B1 and spec C came first). Dev tools: the tab
+menu's Ammo group has "Fill my ammo boxes (free)" and "Down to 3 rounds"; the Parts group's "Add to
+bay" gives a full box.
+
+**3. Gun 1 consumes.** *Built 2026-11-28.* Add `consumes` to item data and the matching part (`src/parts.ts`: Gun 1
 only). `fireGun` (`src/sim.ts`) takes a round from the lowest box per shot and doesn't fire
 without one. `workingGuns` stays as it is (a dry gun is undamaged). A separate check, "has
 rounds", decides firing, auto-mine (`autoMine`) and auto targeting's fire. On Space with no
@@ -168,7 +188,13 @@ rounds, a `dry` event, at most once per the gun's cooldown. The last round fired
 that has no other working gun goes home (traffic and drones `hauling = true`, fighters
 `headHome`).
 
-**4. The bay's settings, the dock, the factory.** The two tweaks on the bay items, stored under
+As built: `consumes` is on the item and copied onto the module part when the items file is read
+(the item's word wins, so the designer can take it off); `src/parts.ts` gives Gun 1 the same as its
+default. `Sim.hasRounds` (per mount), `Sim.outOfAmmo` (every working gun dry) and `Sim.consumedBy`
+read it. A fighter's `goHome` sets `headingHome` while it's dry, so a defender at a station with
+none waits there.
+
+**4. The bay's settings, the dock, the factory.** *Built 2026-11-28.* The two tweaks on the bay items, stored under
 `cargo`. `unloadOre` reads Sell ore. A new dock service, `restockAmmo` (next to `refuel` in the
 sim step, for the player and every pilot), runs once the ore to sell is gone, as under **At the
 dock**. New ships start with 3 full boxes placed in the bay. Add the ammo factory and recipe to
@@ -177,7 +203,37 @@ targets. Top up the pirate base's storage from nothing, booked in `itemFlow`. `s
 gets a `restockAmmo` line (in view only, with the record's stand-in from step 6). Until step 5,
 a miner that gets no ammo waits at the dock.
 
-**Stop here for the user to try.** Do 3 boxes feel right next to a full bay? Is the dry click and
+As built:
+- The tweaks are a `tweaks` list on the three bay items in `src/items.json`; the first bay item with
+  them registers them under `cargo` (`registerTweaks` and `tweaksOf` in `src/programs.ts`), and the
+  ship screen's tweak menu opens them on a right click of a bay's port or the bay's heading.
+- `restockAmmo` runs once the ore is sold or won't sell here (or Sell ore is off). A miner that gets
+  none waits at the dock (task "waiting for ammo") and goes back to work once restocked.
+- The station frame got a third factory mount, `factory2` ("Second factory", `src/hulls.json`), for
+  the ammo factory (kind `ammo`, to stock, target 40) on Planet base and Ringside. Every station
+  starts with 30 boxes (its shop's starting items in `world.json`), so a new player's first dock has
+  some. Every station's target (`ammoTarget`, 30) comes from `goodsTarget` for any item a part
+  consumes, so its price climbs as stock falls and the lane haulers bring more.
+- Records restock at the end of their dock and home visits too (`dockVisit`, `fighterArrived`),
+  where the plan said in view only: they fire nothing out there, so all they take back is what
+  flown play spent, and a dry ship that becomes a record doesn't go home dry forever.
+- A box that empties at the back of the bay could leave a pocket the entry can't reach, and the
+  bay's auto-place then chose that pocket and refused all ore. `autoPlace` takes `reachOnly` (used
+  by `holdSpotFor`), and the bay repacks when an emptied box seals a pocket.
+- `shipArtState` fills `supply.ammo`: rounds aboard over what the bay keeps.
+- A ship rebuilt at the yard after a wreck is a new ship, so it comes with its full boxes (in
+  `respawn`). Without them, a player in debt after a rebuild had a dry Gun 1 and no way to earn.
+- The test world's home station starts with 30 boxes too, as the shipped world's do. Suites written
+  before ammo that count a bay's room in cells or an AI ship's load run with Gun 1's `consumes`
+  taken off (`gunsFireFreely` in `src/testing.ts`), or with the player's boxes taken out
+  (`withoutAmmo`).
+
+Review (codex) raised two findings, both fixed: the shop refused a box the purse could only partly
+pay for (it now buys the rounds the credits cover), and a dry fighter at home went back on patrol
+(it now waits there while it's dry). The full suite passes (1175 tests); `npm test` shows only
+vitest's own `onTaskUpdate` worker timeout, with every test green, as earlier builds saw.
+
+**Stop here for the user to try** (play item P-16). Do 3 boxes feel right next to a full bay? Is the dry click and
 "Out of ammo" enough of a sign? Do the box price and the cells the boxes take from the starter's
 bay feel fair? The numbers get tuned here, before slice 2 leans on them.
 
@@ -229,7 +285,7 @@ saved.
   fewer than a full bay. Moves per station over a few hours are measured, never a failure.
 - Full check: `npm test`, then `npm run build`.
 
-**Try it (slice 1):** `npm run dev`, new game. Open the ship screen (I): three ammo boxes sit in
+**Try it (slice 1):** `npm run dev`, new game in the racer (the floater's Gun 2 needs no ammo). Open the ship screen (I): three ammo boxes sit in
 the bay with their rounds. Mine as you like: the boxes count down, the lowest first. Fill the bay
 and dock: the ore sells and the boxes fill back to three. Then hold Space at nothing until it runs
 dry: a dry click, "Out of ammo", and a grey Gun 1. Right click the bay to try Sell ore off and a

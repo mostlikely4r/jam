@@ -6,7 +6,7 @@ import { BLUEPRINT_TIME, blueprintItemId, itemDef, itemsFileNow, recipeFor, reci
 import { type PartId } from "./parts";
 import { roundTrip } from "./save";
 import { type Base, type Sim, TICK } from "./sim";
-import { buyNow } from "./testing";
+import { buyNow, withoutAmmo } from "./testing";
 import { DEFAULTS } from "./tuning";
 
 // Factories, `docs/recipes-factories-plan.md` steps 1-2: the recipe shape, the factory part and
@@ -118,7 +118,7 @@ function run(sim: Sim, seconds: number): void {
 
 /** The player in a racer, docked at the home station with credits to spend. */
 function docked(): { sim: Sim; base: Base } {
-  const sim = homeSim(1, { ...WORLD, floaterStart: false });
+  const sim = withoutAmmo(homeSim(1, { ...WORLD, floaterStart: false }));
   const dock = sim.dockPoint(false, sim.station);
   sim.ship.x = sim.ship.px = dock.x;
   sim.ship.y = sim.ship.py = dock.y;
@@ -258,7 +258,8 @@ describe("the workshop", () => {
     expect(sim.buyPart(ship, "gun2")).toBe(true);
     run(sim, buildTime(sim, base, "gun1") + buildTime(sim, base, "gun2") + 0.2);
     expect(gunOn(ship)).toBe("gun1");
-    expect(ship.hold.map((item) => item.module.part)).toEqual(["gun2"]);
+    // Beside the dock's ammo boxes for the new Gun 1, only the gun 2 is in the bay.
+    expect(ship.hold.map((item) => item.module.part).filter((part) => (part as string) !== "ammo")).toEqual(["gun2"]);
   });
 
   it("finishes an order after you've left, and keeps it in your locker there", () => {

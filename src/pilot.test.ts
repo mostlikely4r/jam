@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { HOME, type Home, homeSim } from "./home";
 import { APPROACH, BOUGHT, HEADING_BACK, OUTBOUND, THANKS, voiceLines, type LineKind } from "./chatter";
 import { PARTS, partOf, type PartId } from "./parts";
@@ -8,7 +8,7 @@ import { MAX_HULL, SHIP_RADIUS, STATION_HALF, Sim, TICK } from "./sim";
 import { ClickPilot } from "./pilot";
 import { partOf as partInfo } from "./parts";
 import { frameMountSpot } from "./frameParts";
-import { buyNow, withSupplier } from "./testing";
+import { buyNow, gunsFireFreely, withSupplier } from "./testing";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -105,7 +105,8 @@ describe("drone", () => {
       breaks += sim.events.filter((event) => event.type === "break").length;
     });
     expect(ship.trips).toBeGreaterThanOrEqual(2);
-    expect(ship.credits).toBe(ship.earned);
+    // What it earned, less what the dock charged it for ammo (its upkeep).
+    expect(ship.credits).toBe(ship.earned - ship.upkeep);
     expect(ship.earned).toBeGreaterThanOrEqual(LOAD * sim.plainOrePrice());
     expect(sim.ship.credits).toBe(0);
     expect(breaks).toBeGreaterThan(0);
@@ -301,7 +302,8 @@ describe("drone", () => {
       expect(ship.trips).toBeGreaterThanOrEqual(1);
       expect(ship.credits).toBe(0);
       expect(ship.earned).toBeGreaterThan(0);
-      expect(sim.ship.credits).toBe(ship.earned);
+      // The player paid its ammo out of what it earned (its upkeep).
+      expect(sim.ship.credits).toBe(ship.earned - ship.upkeep);
     }, 30000);
 
     it("is repaired from the player's account", () => {
@@ -1495,6 +1497,10 @@ describe("pirate and defender", () => {
   });
 
   describe("cargo bays", () => {
+    // These read a bay's room in cells as it was before ammo boxes took some of it.
+    let restore = () => {};
+    beforeAll(() => (restore = gunsFireFreely()));
+    afterAll(() => restore());
     const looseOre = (sim: Sim, x: number, y: number) => ({ x, y, px: x, py: y, vx: 0, vy: 0, kind: 0, item: "ore" as PartId, wear: 0, count: 1, from: sim.ship });
 
     function bayWorld(extra: Partial<typeof SOLO & Home> = {}): Sim {
@@ -1783,6 +1789,10 @@ describe("pirate and defender", () => {
   });
 
   describe("field deposit", () => {
+    // These count ore against a bay's whole room, as it was before ammo boxes took some of it.
+    let restore = () => {};
+    beforeAll(() => (restore = gunsFireFreely()));
+    afterAll(() => restore());
     function depositWorld(extra: Partial<typeof SOLO & Home> = {}): Sim {
       const sim = arena({
         haulers: false,
@@ -1992,6 +2002,8 @@ describe("pirate and defender", () => {
         arena({ haulers: true, haulerLoadRate: 10, stationStartOre: 0, stationStartParts: 0, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, ...extra }),
       );
       sim.setLanes([{ id: "l1", from: sim.bases[0].id, to: sim.bases[1].id, haulers: 1 }]);
+      // Both ends hold the same ammo, so it's nothing worth carrying either way.
+      for (const base of sim.bases) base.stock.set("ammo" as PartId, 30);
       return sim;
     }
 

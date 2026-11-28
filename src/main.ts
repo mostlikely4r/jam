@@ -16,7 +16,7 @@ import { type Base, type Battery, type Deposit, DEPOSIT_REACH, PLAIN_ORE, type H
 import { blocksToGo, isBuilt } from "./construction";
 import { type DragStart, ORDER_RING, Renderer } from "./render";
 import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
-import { ITEMS, itemDef } from "./items";
+import { fullCharges, ITEMS, itemDef, itemsOf } from "./items";
 import { PROGRAM_PARTS } from "./programs";
 import { computerSize, hullMax, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
 import { drawVectorShip } from "./shipArt";
@@ -1043,7 +1043,9 @@ function updateShop(): void {
         ? stationCells()
         : category === "Hulls"
           ? hullCells()
-          : forSale.filter((part) => partCategory(part) === category).flatMap((part) => {
+          : category === "Ammo"
+            ? ammoCells()
+            : forSale.filter((part) => partCategory(part) === category).flatMap((part) => {
             const line = partLine(part);
             return line ? [shopCell(line, () => tradePart(part), line.tag === "buy" ? part.id : undefined, part.id)] : [];
           });
@@ -1058,6 +1060,46 @@ function updateShop(): void {
 
 /** The hull the player clicked to buy, waiting on their yes: the shop asks once before trading in. */
 let hullAsked: ShipModel | null = null;
+
+/**
+ * The Ammo category: each item a fitted part consumes that comes in boxes. A click buys a box's
+ * worth of rounds: the lowest box topped up, or a new full one (`docs/ammo-plan.md`).
+ */
+function ammoCells(): HTMLButtonElement[] {
+  const { ship } = sim;
+  const base = sim.shopBase();
+  const ids = itemsOf("ammo").map((item) => item.id as PartId);
+  return ids.map((id) => {
+    const part = partOf(id);
+    const full = fullCharges(id, tuning);
+    const box = sim.partPrice(id, sim.baseAt());
+    const lowest = Math.min(full, ...ship.hold.filter((placed) => placed.module.part === id).map((placed) => sim.chargesIn(placed.module)));
+    const topping = lowest < full;
+    const rounds = topping ? full - lowest : full;
+    const cost = Math.round(sim.roundPrice(ship, id) * rounds);
+    const stocked = sim.stockOf(base, id);
+    const detail = [
+      `${box} credits a full box of ${full} rounds`,
+      part.description,
+      topping ? `Tops up your lowest box: ${rounds} rounds for ${cost} credits` : `A new full box for ${cost} credits`,
+      `${sim.chargesAboard(ship, id)} rounds aboard`,
+      stocked >= 1 ? `${Math.floor(stocked)} boxes in the store` : stocked > 0 ? "Less than a box in the store" : "",
+    ].filter((line) => line !== "");
+    const text = detail.join("\n");
+    const label = part.label;
+    if (!sim.consumedBy(ship).includes(id)) return shopCell({ tag: "no use", label, icon: part.icon, text: `${text}\nNothing on your ship uses it`, enabled: false }, () => {});
+    if (stocked * full < 1) return shopCell({ tag: "out of parts", label, icon: part.icon, text: `${text}\nThe station is out of it`, enabled: false }, () => {});
+    if (!topping && !sim.hasRoomFor(ship, { part: id, wear: 0 })) {
+      return shopCell({ tag: "no room", label, icon: part.icon, text: `${text}\nNo room in your bay`, enabled: false }, () => {});
+    }
+    // Short of the whole box's worth, it buys what the credits pay for; short of a round, nothing.
+    if (ship.credits < sim.roundPrice(ship, id)) return shopCell({ tag: "not enough money", style: "poor", label, icon: part.icon, text: `${text}\nNot enough credits`, enabled: false }, () => {});
+    return shopCell({ tag: "buy", style: "buy", label, icon: part.icon, text, enabled: true }, () => {
+      sim.buyRounds(ship, id);
+      if (!panel.hidden) buildPanel();
+    });
+  });
+}
 
 /** A hull drawn small, nose up, with its own gear: what its cell in the shop shows. */
 function hullArt(model: ShipModel): HTMLElement {
@@ -1502,6 +1544,26 @@ function buildPanel(): void {
         wreck.blur();
       });
       body.append(wreck);
+    }
+
+    if (group.title === "Ammo") {
+      // Testing ammo without mining it dry: boxes topped up for free, or all but a few rounds spent.
+      const said = document.createElement("p");
+      const fill = document.createElement("button");
+      fill.textContent = "Fill my ammo boxes (free)";
+      fill.addEventListener("click", () => {
+        const added = sim.devAmmo(sim.ship);
+        said.textContent = added > 0 ? `${added} rounds added: ${sim.chargesAboard(sim.ship)} aboard` : "No room for more boxes";
+        fill.blur();
+      });
+      const drain = document.createElement("button");
+      drain.textContent = "Down to 3 rounds";
+      drain.addEventListener("click", () => {
+        sim.devDrainAmmo(sim.ship, 3);
+        said.textContent = `${sim.chargesAboard(sim.ship)} rounds aboard`;
+        drain.blur();
+      });
+      body.append(fill, drain, said);
     }
 
     if (group.title === "Parts") {

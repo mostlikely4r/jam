@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { homeSim } from "./home";
+import { withoutAmmo } from "./testing";
 import { copyHull, HULL_INFO, HULL_MOUNTS, hullName, shipFileNow, useShipFile } from "./fitting";
 import { SHIP_MODELS } from "./parts";
 import { DEFAULTS } from "./tuning";
@@ -27,7 +28,7 @@ afterEach(() => useShipFile(shipped));
 
 /** The player in a racer (or a floater), out in space, away from every dock. */
 function flight(model: "racer" | "floater" = "racer"): Sim {
-  const sim = homeSim(1, { ...WORLD, floaterStart: model === "floater" });
+  const sim = withoutAmmo(homeSim(1, { ...WORLD, floaterStart: model === "floater" }));
   expect(sim.isDocked()).toBe(false);
   return sim;
 }

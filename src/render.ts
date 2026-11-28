@@ -307,6 +307,14 @@ export class Renderer {
             this.floats.push({ x: event.x, y: event.y, text: `+${event.amount}`, life, maxLife: life, color: "#ffd479" });
           }
           break;
+        case "outOfAmmo": {
+          // Floats up from the ship once, the way a refinery's payout shows where it was paid.
+          const life = 2;
+          this.floats.push({ x: event.x, y: event.y, text: "Out of ammo", life, maxLife: life, color: "#e88a8a" });
+          break;
+        }
+        case "dry":
+          break;
         case "impact":
           this.burst(event.x, event.y, 10, "#ff7a5c", 200, 0.4, 2);
           if (event.player) this.flash = Math.min(0.5, this.flash + event.damage / 50);

@@ -136,6 +136,12 @@ export interface Part {
   volume?: number;
   /** When the ship it's on explodes, it goes up too, wearing every other module by this many hull points. */
   explosive?: number;
+  /**
+   * What it uses up as it works, from where its ship stores it: Gun 1 one round of ammo a shot,
+   * from the boxes in the bay (`docs/ammo-plan.md`). Its item in src/items.json says so; this is
+   * the default before that file is read.
+   */
+  consumes?: { item: string; each: number };
   /** How it shows in the shop, on the blueprint and in the bay: glyph, colours and mark. */
   icon: PartIcon;
 }
@@ -365,6 +371,7 @@ export const PARTS: Part[] = [
     description: "A quick gun. Breaks rocks and sometimes flings ore off, worth more",
     tier: 0,
     icon: { ...GUN_COLORS, glyph: "gun", mark: "1" },
+    consumes: { item: "ammo", each: 1 },
   },
   {
     id: "racerMain",

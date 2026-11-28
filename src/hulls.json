@@ -2013,6 +2013,17 @@
           "scale": 1
         },
         {
+          "id": "factory2",
+          "name": "Second factory",
+          "types": [
+            "factory"
+          ],
+          "x": -6,
+          "y": -12,
+          "angle": 0,
+          "scale": 1
+        },
+        {
           "id": "refineryPad",
           "name": "Refinery pad",
           "types": [

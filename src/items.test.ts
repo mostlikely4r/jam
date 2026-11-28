@@ -23,7 +23,7 @@ import { roundTrip } from "./save";
 import { DEFAULTS } from "./tuning";
 import { type FieldSpec, type Loose, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { placeParts } from "./frameParts";
-import { buyNow, withOreFactory } from "./testing";
+import { buyNow, withOreFactory, withoutAmmo } from "./testing";
 
 type LooseStation = Parameters<typeof placeParts>[0];
 /** A spec with a station's settings named one by one, as they were before they were parts on its frame. */
@@ -54,7 +54,7 @@ describe("the items file", () => {
     const ids = ITEMS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const item of ITEMS) {
-      expect(["ore", "part", "module"]).toContain(item.type);
+      expect(["ore", "part", "module", "ammo"]).toContain(item.type);
       expect(isProgram(item.id as PartId)).toBe(false);
       expect(Number.isInteger(item.shape.w) && item.shape.w >= 1).toBe(true);
       expect(Number.isInteger(item.shape.h) && item.shape.h >= 1).toBe(true);
@@ -305,6 +305,8 @@ function world(
   const [homeSpec] = homeStations(sim);
   const first = supplier ? withOreFactory(homeSpec) : homeSpec;
   sim.applyLayout(homeFields(sim, field), [first, spec]);
+  // These tests read the bay as the ore and items they put there: the ammo boxes come out.
+  withoutAmmo(sim);
   return { sim, outpost: sim.bases[1].body, field };
 }
 

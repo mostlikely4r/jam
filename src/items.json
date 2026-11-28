@@ -161,6 +161,38 @@
       }
     },
     {
+      "id": "ammo",
+      "name": "Ammo box",
+      "type": "ammo",
+      "description": "Rounds for Gun 1, one a shot. Rides in the bay; the dock tops your boxes up",
+      "shape": {
+        "w": 1,
+        "h": 1
+      },
+      "price": 5,
+      "blueprintPrice": 0,
+      "icon": {
+        "glyph": "crate",
+        "primary": "#5a4a3a",
+        "secondary": "#f0c890",
+        "border": "#e88a8a",
+        "mark": "AM"
+      },
+      "recipe": {
+        "inputs": [
+          {
+            "item": "partA",
+            "n": 1
+          }
+        ],
+        "conditions": {
+          "factory": "ammo"
+        },
+        "time": 5
+      },
+      "charges": true
+    },
+    {
       "id": "reverse",
       "name": "Reverse thruster",
       "type": "module",
@@ -404,7 +436,55 @@
           "factory": "workshop"
         },
         "time": 156
-      }
+      },
+      "tweaks": [
+        {
+          "id": "sellOre",
+          "name": "Sell ore",
+          "options": [
+            {
+              "id": "on",
+              "name": "On"
+            },
+            {
+              "id": "off",
+              "name": "Off"
+            }
+          ],
+          "default": "on"
+        },
+        {
+          "id": "keepAmmo",
+          "name": "Keep ammo boxes",
+          "options": [
+            {
+              "id": "0",
+              "name": "0"
+            },
+            {
+              "id": "1",
+              "name": "1"
+            },
+            {
+              "id": "2",
+              "name": "2"
+            },
+            {
+              "id": "3",
+              "name": "3"
+            },
+            {
+              "id": "5",
+              "name": "5"
+            },
+            {
+              "id": "8",
+              "name": "8"
+            }
+          ],
+          "default": "3"
+        }
+      ]
     },
     {
       "id": "largeBay",
@@ -435,7 +515,55 @@
           "factory": "workshop"
         },
         "time": 360
-      }
+      },
+      "tweaks": [
+        {
+          "id": "sellOre",
+          "name": "Sell ore",
+          "options": [
+            {
+              "id": "on",
+              "name": "On"
+            },
+            {
+              "id": "off",
+              "name": "Off"
+            }
+          ],
+          "default": "on"
+        },
+        {
+          "id": "keepAmmo",
+          "name": "Keep ammo boxes",
+          "options": [
+            {
+              "id": "0",
+              "name": "0"
+            },
+            {
+              "id": "1",
+              "name": "1"
+            },
+            {
+              "id": "2",
+              "name": "2"
+            },
+            {
+              "id": "3",
+              "name": "3"
+            },
+            {
+              "id": "5",
+              "name": "5"
+            },
+            {
+              "id": "8",
+              "name": "8"
+            }
+          ],
+          "default": "3"
+        }
+      ]
     },
     {
       "id": "smallBay",
@@ -466,7 +594,55 @@
           "factory": "workshop"
         },
         "time": 60
-      }
+      },
+      "tweaks": [
+        {
+          "id": "sellOre",
+          "name": "Sell ore",
+          "options": [
+            {
+              "id": "on",
+              "name": "On"
+            },
+            {
+              "id": "off",
+              "name": "Off"
+            }
+          ],
+          "default": "on"
+        },
+        {
+          "id": "keepAmmo",
+          "name": "Keep ammo boxes",
+          "options": [
+            {
+              "id": "0",
+              "name": "0"
+            },
+            {
+              "id": "1",
+              "name": "1"
+            },
+            {
+              "id": "2",
+              "name": "2"
+            },
+            {
+              "id": "3",
+              "name": "3"
+            },
+            {
+              "id": "5",
+              "name": "5"
+            },
+            {
+              "id": "8",
+              "name": "8"
+            }
+          ],
+          "default": "3"
+        }
+      ]
     },
     {
       "id": "smallTank",
@@ -652,6 +828,10 @@
           "factory": "workshop"
         },
         "time": 60
+      },
+      "consumes": {
+        "item": "ammo",
+        "each": 1
       }
     },
     {

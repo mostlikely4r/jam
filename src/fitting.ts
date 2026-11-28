@@ -342,6 +342,8 @@ export interface Module {
   part: PartId;
   /** 0 is as new. From `DAMAGED_AT` it stops working, and at 1 it's destroyed. */
   wear: number;
+  /** An item that holds charges (an ammo box): the rounds left in it. Without one, it's full. */
+  charges?: number;
 }
 
 /** Everything a ship carries that isn't ore: its fitted modules and its pilot's programs. */

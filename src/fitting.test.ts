@@ -7,7 +7,7 @@ import { DEFAULTS } from "./tuning";
 import { partOf as partOfForTest } from "./parts";
 import { SHIP_RADIUS, Sim, TICK, type Loose } from "./sim";
 import { frameMountSpot } from "./frameParts";
-import { buyNow } from "./testing";
+import { buyNow, withoutAmmo } from "./testing";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -42,7 +42,7 @@ function buyAndFit(sim: Sim, id: PartId): boolean {
 }
 
 function docked(model: "racer" | "floater"): Sim {
-  const sim = homeSim(1, { ...WORLD, floaterStart: model === "floater" });
+  const sim = withoutAmmo(homeSim(1, { ...WORLD, floaterStart: model === "floater" }));
   sim.ship.x = sim.ship.px = sim.station.x + DOCK_OFFSET;
   sim.ship.y = sim.ship.py = sim.station.y;
   sim.ship.credits = 10000;
@@ -443,6 +443,8 @@ describe("turned mounts", () => {
 
   function flying(): Sim {
     const sim = docked("racer");
+    // Gun 1 fires from the boxes in the bay: it gets its full ones back.
+    sim.devAmmo(sim.ship);
     sim.ship.x += 2000;
     sim.ship.angle = sim.ship.prevAngle = 0;
     sim.ship.vx = sim.ship.vy = sim.ship.spin = 0;
@@ -1445,7 +1447,8 @@ describe("buying, WoW style", () => {
     ship.credits = 1000;
     expect(buyNow(sim, ship, "gun2")).toBe(true);
     expect(ship.fit.gun!.part).toBe("gun2");
-    expect(ship.hold).toEqual([]);
+    // The old gun went to the base, not the bay: only its ammo boxes ride there.
+    expect(ship.hold.filter((placed) => (placed.module.part as string) !== "ammo")).toEqual([]);
   });
 });
 

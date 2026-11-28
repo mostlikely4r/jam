@@ -197,6 +197,12 @@
                               "floaterMain",
                               "turnThrusters",
                               "basicComputer"
+                            ],
+                            "items": [
+                              {
+                                "item": "ammo",
+                                "n": 30
+                              }
                             ]
                           }
                         },
@@ -551,6 +557,10 @@
                       {
                         "item": "partB",
                         "n": 3
+                      },
+                      {
+                        "item": "ammo",
+                        "n": 30
                       }
                     ]
                   },
@@ -562,6 +572,15 @@
                     "targets": {
                       "partA": 200,
                       "partB": 20
+                    }
+                  },
+                  "factory2": {
+                    "part": "factory",
+                    "kind": "ammo",
+                    "speed": 1,
+                    "mode": "stock",
+                    "targets": {
+                      "ammo": 40
                     }
                   }
                 },
@@ -1701,6 +1720,12 @@
                           "floaterMain",
                           "turnThrusters",
                           "basicComputer"
+                        ],
+                        "items": [
+                          {
+                            "item": "ammo",
+                            "n": 30
+                          }
                         ]
                       },
                       "factory": {
@@ -1711,6 +1736,15 @@
                         "targets": {
                           "partA": 200,
                           "partB": 20
+                        }
+                      },
+                      "factory2": {
+                        "part": "factory",
+                        "kind": "ammo",
+                        "speed": 1,
+                        "mode": "stock",
+                        "targets": {
+                          "ammo": 40
                         }
                       }
                     },

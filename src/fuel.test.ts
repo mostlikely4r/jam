@@ -547,6 +547,62 @@ describe("the supply chain: traffic leaving", () => {
     expect(far.pilot.ship.home).toBe(far.home.id);
   });
 
+  /** A record of home's one miner, out of view, docking at home with the stock at 10 and its line at the top. */
+  function recordDocking(tuning: Partial<typeof QUIET> = {}) {
+    const { sim, other } = supplyWorld({ chatter: true, trafficRecords: true, ...tuning });
+    const home = sim.bases[0];
+    parkAway(sim);
+    run(sim, 5, () => parkAway(sim));
+    const pilot = sim.traffic[0];
+    pilot.ship.fuel = 0.05;
+    pilot.record!.arrive = sim.now;
+    parkAway(sim);
+    sim.step();
+    pilot.record!.target = home.id;
+    home.stock.set(FUEL, 10);
+    pilot.fuelLine = 1;
+    pilot.record!.arrive = sim.now;
+    sim.events.length = 0;
+    parkAway(sim);
+    return { sim, home, other, pilot };
+  }
+
+  it("says a record's move when the player can hear it", () => {
+    const { sim, other, pilot } = recordDocking({ chatterRange: 1e9 });
+    sim.step();
+    expect(pilot.record).not.toBeNull();
+    expect(pilot.ship.home).toBe(other.id);
+    // The stock it left: its own fill took the last 10.
+    expect(said(sim)).toContain("Fuel's down to 0% here. I'm moving to Ringside.");
+  }, 60000);
+
+  it("moves a trip record at its dock visit by the same rule, saying nothing out of earshot", () => {
+    const { sim, home, other, pilot } = recordDocking();
+    expect(pilot.record!.goal).toBe("dock");
+    sim.step();
+    // It refuelled from the real stock, then moved, and its next trip is to the new home's field.
+    expect(sim.stockOf(home, FUEL)).toBe(0);
+    expect(pilot.ship.fuel).toBeCloseTo(10.05, 6);
+    expect(pilot.ship.home).toBe(other.id);
+    expect(pilot.movedFrom).toEqual([home.id]);
+    expect(home.moved).toEqual({ in: 0, out: 1 });
+    expect(other.moved).toEqual({ in: 1, out: 0 });
+    expect(pilot.working).toBe(sim.ownField(pilot.ship).id);
+    expect(pilot.record).not.toBeNull();
+    expect(said(sim)).toEqual([]);
+    // Each dock visit checks afresh: with its new home short and the old one forgotten, it moves on.
+    pilot.record!.goal = "dock";
+    pilot.record!.target = other.id;
+    pilot.record!.arrive = sim.now;
+    other.stock.set(FUEL, 10);
+    home.stock.set(FUEL, 200);
+    pilot.movedFrom = [];
+    parkAway(sim);
+    sim.step();
+    expect(pilot.ship.home).toBe(home.id);
+    expect(other.moved.out).toBe(1);
+  }, 60000);
+
   it("never moves drones or defenders, and does nothing with fuel off", () => {
     const { sim, home } = shortWorld(10, { testDrones: 1, defenders: 1 });
     const drone = sim.drones[0];

@@ -3,6 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-13 · Fuel out of view: the far station's traffic thins too
+- from: Q-56
+- plan: docs/fuel-plan.md
+- added: 2026-11-28
+
+The same as P-12 with the camera far from the home Station: `npm run dev`, turn on `fuel` in the
+tab menu, `?dev`, set the home Station short (the Fuel group's "Nearest station's fuel to 5%" while
+you're near it, or the moon port's fuel rate down in the system designer) and fly well away, with
+time sped up. Fly back after a while: its traffic has thinned the same way, and its dev card on the
+chart counts the miners out. Out there you hear none of it. As P-12 found, a move needs a station
+within a tank's reach, so in today's world most miners stay.
+
 ## P-6 · Auto targeting: a stale pick no longer freezes the search
 - from: Q-42
 - plan: docs/auto-targeting-plan.md

@@ -27,17 +27,6 @@ Slice 2: traffic trades by earnings and news, boards post goods prices, miners p
 lane trip records, the no-player flow log and a warm start with lanes in motion.
 strong: traffic decisions, out-of-view records and the news format.
 
-## Q-56 · Fuel step 3, part 3.3: out of view · build
-- state: queued
-- who: strong
-- after: Q-7
-- backlog: S-13
-- plan: docs/fuel-plan.md
-- added: 2026-11-27
-
-Trip records refuel from the station's real stock at their dock visit and leave by the same line.
-strong: the out-of-view records and farside table.
-
 ## Q-54 · Ammo, steps 1–4: measure, the box, Gun 1 consumes, the bay's settings and the factory · build
 - state: queued
 - who: strong
@@ -247,6 +236,18 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-56 · Fuel step 3, part 3.3: out of view · build
+- state: done
+- who: strong
+- after: Q-7
+- backlog: S-13
+- plan: docs/fuel-plan.md
+- added: 2026-11-27
+- done: 2026-11-28
+
+Trip records refuel from the station's real stock at their dock visit and leave by the same line.
+strong: the out-of-view records and farside table.
 
 ## Q-7 · Fuel step 3, parts 3.1–3.2: real station stock, and traffic leaving · build
 - state: done

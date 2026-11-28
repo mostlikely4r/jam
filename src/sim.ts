@@ -7311,6 +7311,9 @@ export class Sim {
       this.refuel(ship);
       ticks++;
     } while ((this.oreIn(ship) > 0 || this.canRepair(ship) || this.canRefuel(ship)) && ticks < most && !pilot.leavesStop);
+    // The tank is as full as the dock will make it: the same line check as a flown miner's, so a
+    // move picks the next field from the new home.
+    this.leaveIfShort(pilot);
     // Now the hold is empty: it shops and picks its next field. Turned away, it has chosen already.
     if (!pilot.leavesStop) pilot.update(this);
     return ticks * TICK;
@@ -10204,7 +10207,8 @@ export class Sim {
    * Fuel step 3.2 (`docs/fuel-plan.md`): once a stay, after the dock has filled its tank as far as
    * it will, a traffic miner docked at its own station checks the station's fuel stock against
    * its own line. Below it, it moves for good to the nearest other station above its line that a
-   * full tank reaches. With nowhere to go, it stays. Drones and fighters never move.
+   * full tank reaches. With nowhere to go, it stays. Drones and fighters never move. A trip
+   * record runs the same check at the end of its dock visit (3.3, `dockVisit`).
    */
   private leaveIfShort(pilot: DronePilot | FighterPilot): void {
     if (!this.tuning.fuel || !(pilot instanceof DronePilot) || pilot.fuelChecked) return;
@@ -10260,7 +10264,9 @@ export class Sim {
     if (this.extraFields.length > 0) pilot.working = this.ownField(ship).id;
     from.moved.out++;
     to.moved.in++;
-    if (this.tuning.chatter) this.chatter.movedHome(this, ship, from, to, reason, share);
+    // Out of view, only a move the player could hear is said at all (fuel step 3.3).
+    const heard = !pilot.record || this.hears({ x: ship.x, y: ship.y, mayday: false });
+    if (this.tuning.chatter && heard) this.chatter.movedHome(this, ship, from, to, reason, share);
   }
 
   /** The fuel the dock a ship is at holds for sale: its station's stock, or none away from a station. */

@@ -1,8 +1,8 @@
 # Fuel plan
 
 Written 2026-11-20. Steps 1, 2 and 2b are built, 2026-11-23. Step 3 was rewritten 2026-11-27 on
-top of spec B1 (`docs/recipes-factories-plan.md`); its parts 3.1 and 3.2 are built, 2026-11-28.
-Step 3.3 and step 4 are not built.
+top of spec B1 (`docs/recipes-factories-plan.md`); its parts 3.1, 3.2 and 3.3 are built,
+2026-11-28. Step 4 is not built.
 
 This is an experiment. Every ship and station gets a visible fuel tank, and thrusters burn fuel.
 Fuel costs credits and flows from the haulers that bring it to stations, then to ships, then
@@ -473,10 +473,26 @@ more populated world, stations within a tank of each other, is the motivation fo
 before parts do; a station short of money now buys fuel and goes without part A. Spec C's prices
 are where that gets settled.
 
-**3.3. Out of view.** Trip records refuel at their dock visit (`dockVisit`, `fighterArrived` in
+**3.3. Out of view.** *Built 2026-11-28.* Trip records refuel at their dock visit (`dockVisit`, `fighterArrived` in
 `src/sim.ts`) from the station's real stock, run the same line check and move, and send the
 chatter only when the player can hear it. `src/farside.ts`'s `refuel` line says so. A record's
 own tank still never runs dry out there (step 2).
+
+**What changed from the plan in 3.3** (built 2026-11-28):
+
+- **Only traffic's dock visit** (`dockVisit`) runs the check. `fighterArrived` refuels as before
+  and moves nobody, since defenders and pirates never move.
+- **The same function:** the visit calls `leaveIfShort` once its refuelling loop is over and before
+  the pilot picks its next field, so a move sends the record's next trip to the new home's field.
+  A record's stay starts a fresh check (`newStay` clears `fuelChecked`), as a flown miner's does on
+  leaving the dock.
+- **Earshot:** `moveHome` says nothing at all for a record the player couldn't hear (`hears`, the
+  radio's own range), the staying miner's answer and the station's sign-off included. A flown
+  miner's move is said as before and the radio filters it.
+- **Tests:** two in `src/fuel.test.ts`'s "traffic leaving": a record at its dock visit refuels
+  from the real stock, moves with its counts and field, says nothing out of earshot, and checks
+  afresh at its next visit; and a record in earshot (a wide radio range) says its line.
+- **Played:** P-13 waits for the user, as the Try it (3.3) line below.
 
 ### Saves
 

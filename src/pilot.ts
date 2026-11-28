@@ -1005,6 +1005,8 @@ export class DronePilot extends ShipPilot {
     this.decidedField = false;
     this.decidedTrade = false;
     this.leftStop = false;
+    // A record's stay checks its station's fuel afresh, as a flown one does at each new dock.
+    this.fuelChecked = false;
     // A record's stay decides its tow work afresh, as a flown one does on undocking.
     this.towDecided = false;
     this.towRolled = false;

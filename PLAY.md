@@ -3,6 +3,20 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-15 · Lanes: haulers trade goods between stations, priced by stock
+- from: Q-57
+- plan: docs/lanes-prices-plan.md
+- added: 2026-11-28
+
+`npm run dev` with `?dev`, open the chart (C). The four lanes show as lines, with a hauler dot on
+each, ringed while it waits idle. Dock at the home Station: the shop's goods show prices, and part
+A costs more when the station's card shows its bar low. In the system designer, turn Planet base's
+ore factory off and speed up time: part A's quote climbs at the Station, and the Station–Planet
+base hauler ends up idle at Planet base with nothing worth carrying. Tune the swing, the spread,
+the starting credits and the default lanes here (Parts and Haulers in the tab menu; lanes on each
+station's designer page); the dev panel's Haulers group can wreck the nearest hauler to see it
+replaced.
+
 ## Passed
 
 ## P-6 · Auto targeting: a stale pick no longer freezes the search

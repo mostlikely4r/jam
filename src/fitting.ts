@@ -67,7 +67,7 @@ export type MountPlace = Pick<Mount, "x" | "y" | "angle" | "scale">;
  * The last three make it a frame for something that stands still: the system designer's frame picker
  * offers it for that node, and it never shows in a ship shop or the start menu.
  */
-export const HULL_USES = ["newGame", "sold", "traffic", "defender", "pirate", "drone", "station", "pirateBase", "deposit"] as const;
+export const HULL_USES = ["newGame", "sold", "traffic", "defender", "pirate", "drone", "hauler", "station", "pirateBase", "deposit"] as const;
 export type HullUse = (typeof HULL_USES)[number];
 export const HULL_USE_NAMES: Record<HullUse, string> = {
   newGame: "New game",
@@ -76,6 +76,7 @@ export const HULL_USE_NAMES: Record<HullUse, string> = {
   defender: "Defender",
   pirate: "Pirate",
   drone: "Drone",
+  hauler: "Lane hauler",
   station: "Station",
   pirateBase: "Pirate base",
   deposit: "Field deposit",
@@ -659,6 +660,11 @@ export function shipModels(): ShipModel[] {
 
 /** The frames a node of this use can be drawn from: the hulls flagged for it. */
 export function framesFor(use: FrameUse): ShipModel[] {
+  return SHIP_MODELS.filter((model) => hullInfo(model).usedBy.includes(use));
+}
+
+/** The hulls a ship of some use is built on, in the file's order: the first is the one the game picks. */
+export function hullsFor(use: HullUse): ShipModel[] {
   return SHIP_MODELS.filter((model) => hullInfo(model).usedBy.includes(use));
 }
 

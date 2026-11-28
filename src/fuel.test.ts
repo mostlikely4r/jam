@@ -320,17 +320,6 @@ describe("fuel out of view", () => {
   }, 60000);
 });
 
-describe("the hauler", () => {
-  it("burns fuel as it comes in, and counts it in the ledger", () => {
-    const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, haulers: true, haulerFirst: 1, haulerInterval: 600 });
-    run(sim, 30);
-    const hauler = sim.bases[0].hauler;
-    expect(hauler).not.toBeNull();
-    expect(hauler!.burnTotal).toBeGreaterThan(0);
-    expect(sim.itemFlow.get(FUEL)).toBeCloseTo(-hauler!.burnTotal, 9);
-  }, 60000);
-});
-
 // Step 3 (`docs/fuel-plan.md`): stations sell fuel only from the stock their hauler brings from the
 // moon port's hole, and traffic moves away for good when its station runs low.
 
@@ -413,22 +402,33 @@ describe("the supply chain: real stock", () => {
     expect(sim.ship.credits).toBe(1000 - 26 * 5);
   });
 
-  it("brings fuel from the moon port on the hauler, up to the station's target, as far as the hole holds", () => {
-    const { sim, port } = supplyWorld({ haulers: true, haulerFirst: 2, haulerInterval: 100000, stationStartCredits: 10000 });
+  it("brings fuel from the moon port on a lane hauler while the station's price for it beats the port's", () => {
+    const { sim, port } = supplyWorld({ haulers: true, stationStartCredits: 10000, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull });
     const home = sim.bases[0];
     sim.step();
     home.stock.set(FUEL, 50);
     port.stock.set(FUEL, 120);
     const credits = port.account.credits;
-    run(sim, 10, () => home.hauler !== null);
-    // All the hole held: what it had, and the one or two it made meanwhile.
-    const brought = home.hauler!.items.get(FUEL)!;
-    expect(brought).toBeGreaterThanOrEqual(120);
+    sim.setLanes([{ id: "l1", from: port.id, to: home.id, haulers: 1 }]);
+    sim.step();
+    const hauler = sim.laneHaulers[0];
+    // Bought at the hole's worth, as long as the station's price, with what's aboard counted in,
+    // still beats it: the price is whole credits, so it stops a little short of the target.
+    const brought = hauler.items.get(FUEL) ?? 0;
+    expect(brought).toBeGreaterThan(100);
     expect(brought).toBeLessThanOrEqual(122);
-    expect(sim.stockOf(port, FUEL)).toBeLessThan(1);
-    expect(port.account.credits).toBe(credits + brought * 5);
-    run(sim, 900, () => sim.stockOf(home, FUEL) >= 50 + brought);
-    expect(sim.stockOf(home, FUEL)).toBe(50 + brought);
+    expect(port.account.credits).toBeGreaterThanOrEqual(credits + brought * 5);
+    // Its own tank burns as it flies, and fills again at the other end.
+    for (let i = 0; i < 900 / TICK && !(hauler.bound === home.id && hauler.traded); i++) {
+      sim.step();
+      sim.events.length = 0;
+    }
+    expect(sim.dockedAt(hauler.ship)).toBe(home.body);
+    expect(hauler.ship.burnTotal).toBeGreaterThan(0);
+    expect(hauler.ship.fuel).toBeCloseTo(sim.fuelMax(hauler.ship), 6);
+    expect(sim.stockOf(home, FUEL)).toBeGreaterThanOrEqual(50 + brought - sim.fuelMax(hauler.ship));
+    expect(hauler.items.get(FUEL) ?? 0).toBe(0);
+    expect(hauler.ship.credits).toBeGreaterThan(DEFAULTS.laneStartCredits);
     // A full station asks for none, and the port never does.
     home.stock.set(FUEL, 200);
     expect(sim.needsItem(home, FUEL)).toBe(false);

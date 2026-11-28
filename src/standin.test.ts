@@ -6,12 +6,14 @@ import { homeFields, homeSim, homeStations } from "./home";
 import { blueprintItemId, itemDef, itemsFileNow, moduleIds, useItemsFile, type ItemsFile } from "./items";
 import { type PartId } from "./parts";
 import { roundTrip } from "./save";
-import { type FieldSpec, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
+import { type Base, type FieldSpec, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
+import { type LanePilot } from "./pilot";
 import { withOreFactory } from "./testing";
 import { DEFAULTS } from "./tuning";
 
 // Recipes and factories, slice 2 (`docs/recipes-factories-plan.md`, steps 3-6): blueprints as
-// items, the hole, the hub gone and the stand-in route that replaces it, and blocks as items.
+// items, the hole, the hub gone, and blocks as items. B1's stand-in route is gone: lane haulers
+// (`docs/lanes-prices-plan.md`, step 3) carry what it carried, tested here on B1's world.
 
 // Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
 afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
@@ -112,42 +114,61 @@ describe("blueprint items", () => {
     expect(sim.unlocked("gun2", base)).toBe(false);
   });
 
-  it("comes on the next hauler, bought at the hole, and then the shop sells the module", () => {
-    const { sim, outpost } = world({ haulers: true, haulerFirst: 20, haulerInterval: 100000 }, { holeSpeed: 1000, outpost: { unlocked: [], wanted: ["reverse"] } });
-    const [, base, port] = sim.bases;
+  it("at a station no lane serves, arrives at once, out of nothing, as it always has", () => {
+    const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { unlocked: [], wanted: ["reverse"] } });
+    const base = sim.bases[1];
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
     run(sim, 0.1);
+    expect(sim.fetchedByLane(base, blueprintItemId("reverse") as PartId)).toBe(false);
+    const stationCredits = base.account.credits;
+    expect(sim.fundBlueprint(ship, "reverse")).toBe(true);
+    expect(base.account.credits).toBe(stationCredits);
+    run(sim, 0.1);
+    expect(sim.unlocked("reverse", base)).toBe(true);
+  });
+
+  it("with a lane to a hole, is fetched by its hauler and paid for by the station on delivery; then the shop sells the module", () => {
+    const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { unlocked: [], wanted: ["reverse"] } });
+    const [, base, port] = sim.bases;
+    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 0 }]);
+    const { ship } = sim;
+    ship.credits = 100000;
+    dockAt(sim, ship, outpost);
+    run(sim, 0.1);
+    // A lane with no haulers brings nothing: one with a hauler does.
+    const item = blueprintItemId("reverse") as PartId;
+    expect(sim.fetchedByLane(base, item)).toBe(false);
+    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
+    expect(sim.fetchedByLane(base, item)).toBe(true);
+    const stationCredits = base.account.credits;
     expect(sim.fundBlueprint(ship, "reverse")).toBe(true);
     expect(base.blueprintsOrdered.has("reverse")).toBe(true);
-    // The hole has made one by now.
-    run(sim, 5);
-    const item = blueprintItemId("reverse") as PartId;
-    expect(sim.stockOf(port, item)).toBe(1);
-    const portCredits = port.account.credits;
-    // The hauler sets out with it, bought at the hole, which makes another.
-    run(sim, 30, () => base.hauler !== null);
-    expect(base.hauler!.items.get(item)).toBe(1);
-    expect(port.account.credits).toBe(portCredits + itemDef(item)!.price);
+    // What was funded goes to the station, which pays for it on delivery.
+    expect(base.account.credits).toBe(stationCredits + sim.blueprintPrice("reverse"));
+    // The hole has made one by now; the hauler at the port buys it for the base.
+    run(sim, 5, () => (sim.laneHaulers[0]?.items.get(item) ?? 0) > 0);
+    const hauler = sim.laneHaulers[0];
+    expect(hauler.items.get(item)).toBe(1);
     expect(sim.unlocked("reverse", base)).toBe(false);
-    run(sim, 600, () => base.hauler?.stage === "loading");
-    expect(base.hauler?.stage).toBe("loading");
+    run(sim, 600, () => hauler.bound === base.id && hauler.traded);
     expect(sim.holdsBlueprint(base, "reverse")).toBe(true);
     expect(base.blueprintsOrdered.has("reverse")).toBe(false);
     expect(sim.unlocked("reverse", base)).toBe(true);
+    expect(hauler.items.has(item)).toBe(false);
   }, 60000);
 
   it("waits on order while the hole has none to sell", () => {
-    const { sim } = world({ haulers: true, haulerFirst: 1, haulerInterval: 100000 }, { holeSpeed: 0, outpost: { unlocked: [], wanted: ["reverse"] } });
-    const base = sim.bases[1];
+    const { sim } = world({ haulers: true }, { holeSpeed: 0, outpost: { unlocked: [], wanted: ["reverse"] } });
+    const [, base, port] = sim.bases;
+    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
     base.blueprintPaid.set("reverse", sim.blueprintPrice("reverse") - 1);
     sim.ship.credits = 100;
     dockAt(sim, sim.ship, base.body);
     run(sim, 0.1);
     expect(sim.fundBlueprint(sim.ship, "reverse")).toBe(true);
-    run(sim, 600, () => base.hauler?.stage === "loading");
-    expect(base.hauler?.stage).toBe("loading");
+    run(sim, 300);
     expect(base.blueprintsOrdered.has("reverse")).toBe(true);
     expect(sim.unlocked("reverse", base)).toBe(false);
   }, 60000);
@@ -193,89 +214,138 @@ describe("the hole", () => {
   });
 });
 
-describe("the stand-in route", () => {
-  const HAULERS = { haulers: true, haulerFirst: 1, haulerInterval: 100000, stationPartsTarget: 50 };
-
-  it("finds its supplier by what its factories take in: the nearest other station with an ore factory", () => {
-    const { sim } = world();
-    const [home, factory, port] = sim.bases;
-    expect(sim.hasOreFactory(factory)).toBe(true);
-    expect(sim.hasOreFactory(home)).toBe(false);
-    expect(sim.hasOreFactory(port)).toBe(false);
-    expect(sim.supplierOf(home)).toBe(factory);
-    expect(sim.supplierOf(factory)).toBeNull();
-    expect(sim.holeFor(home, blueprintItemId("gun1"))).toBe(port);
-    expect(devCard(sim, home)!.notes).toEqual(["Hauler: parts from Factory base"]);
-    expect(devCard(sim, factory)!.notes).toEqual(["Hauler: makes its own parts"]);
-  });
-
-  it("picks the nearest of several stations with an ore factory", () => {
-    const { sim } = world();
-    sim.applyLayout(undefined, [withOreFactory(sim.bases[0].spec), ...sim.bases.slice(1).map((base) => base.spec)]);
-    const [home, factory, port] = sim.bases;
-    // The port is near the factory base, far from home; the factory base's nearest other is home.
-    expect(sim.supplierOf(port)).toBe(factory);
-    expect(sim.supplierOf(home)).toBe(factory);
-    expect(sim.supplierOf(factory)).toBe(home);
-  });
-
-  it("at a base with its own ore factory, keeps the ore home and fetches only what it can't make now", () => {
-    const { sim } = world({}, { outpost: { unlocked: EVERY_MODULE } });
-    sim.applyLayout(undefined, [withOreFactory(sim.bases[0].spec), ...sim.bases.slice(1).map((base) => base.spec)]);
+describe("lane haulers", () => {
+  /** Home and the factory base with a lane between them, empty of goods, its hauler docked at home. */
+  function lane(tuning: Partial<typeof WORLD> = {}): { sim: Sim; home: Base; factory: Base; hauler: LanePilot } {
+    const { sim } = world({ haulers: true, ...tuning });
     const [home, factory] = sim.bases;
-    // It has plain ore to make part A from, but no ore B for part B; its supplier holds both.
-    factory.ore = new Map([[PLAIN, 100]]);
-    factory.stock.delete(PART_A);
-    factory.stock.delete("partB" as PartId);
-    home.stock.set("partB" as PartId, 3);
-    home.stock.set(PART_A, 500);
-    const load = (sim as unknown as { loadFromSupplier(one: Sim["bases"][number]): Map<PartId, number> }).loadFromSupplier(factory);
-    expect(load.get("partB" as PartId)).toBe(3);
-    expect(load.has(PART_A)).toBe(false);
-    // And its hauler takes none of its ore: its own factory needs it.
-    expect((sim as unknown as { keepsOre(one: Sim["bases"][number]): boolean }).keepsOre(factory)).toBe(true);
+    for (const base of [home, factory]) {
+      for (const id of [...base.stock.keys()]) if (itemDef(id)?.type !== "blueprint") base.stock.delete(id);
+      base.ore.clear();
+    }
+    sim.setLanes([{ id: "l1", from: home.id, to: factory.id, haulers: 1 }]);
+    sim.step();
+    return { sim, home, factory, hauler: sim.laneHaulers[0] };
+  }
+
+  it("knows its two ends, and buys the best margin per cell first, up to its bay", () => {
+    const { sim, home, factory, hauler } = lane({ haulerVolume: 20 });
+    expect(sim.laneEnds(hauler)).toEqual([home, factory]);
+    expect(hauler.idle).toBe(true);
+    // Home has plenty of plain ore and part A; the factory base is short of both.
+    home.ore.set(PLAIN, 3 * DEFAULTS.oreTarget);
+    home.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
+    const margins = sim.laneMargins(home, factory);
+    expect(margins.map((each) => each.id)).toEqual([PART_A, PLAIN]);
+    // Part A first: it pays more per cell.
+    expect(sim.laneTrade(hauler, home)).toBe("go");
+    expect(hauler.items.get(PART_A)).toBe(20);
+    expect(hauler.items.has(PLAIN)).toBe(false);
   });
 
-  it("drops the home station's ore at its supplier, and brings back only the parts the supplier held", () => {
-    const { sim } = world(HAULERS);
-    const [home, factory] = sim.bases;
-    home.stock.delete(PART_A);
-    home.ore = new Map([[PLAIN, 20]]);
-    // The factory station holds 7 part A, and no ore to make more from.
-    factory.stock.set(PART_A, 7);
-    factory.ore.clear();
-    run(sim, 30, () => home.hauler !== null);
-    expect(home.hauler!.items.get(PART_A)).toBe(7);
-    expect(factory.stock.get(PART_A) ?? 0).toBe(0);
-    run(sim, 900, () => home.hauler === null);
-    expect(home.hauler).toBeNull();
-    // It set down the 7 it had; the 20 ore went to the factory station, whose factory is at work on it.
-    expect(sim.partA(home)).toBe(7);
-    expect(home.ore.get(PLAIN) ?? 0).toBe(0);
-    expect((factory.ore.get(PLAIN) ?? 0) + 2 * (sim.partA(factory) + (factory.factories.some((each) => each.job?.makes === PART_A) ? 1 : 0))).toBe(20);
-    run(sim, 30);
-    expect(sim.partA(factory)).toBe(10);
+  it("never sells for less than it paid, and waits rather than carry it at a loss", () => {
+    const { sim, home, hauler } = lane();
+    hauler.items.set(PART_A, 5);
+    hauler.paid.set(PART_A, 5 * 1000);
+    const credits = hauler.ship.credits;
+    expect(sim.laneTrade(hauler, home)).toBe("wait");
+    expect(hauler.items.get(PART_A)).toBe(5);
+    expect(hauler.ship.credits).toBe(credits);
+    // Bought cheap, it sells.
+    hauler.paid.set(PART_A, 5);
+    sim.laneTrade(hauler, home);
+    expect(hauler.items.has(PART_A)).toBe(false);
+    expect(hauler.ship.credits).toBeGreaterThan(credits);
+  });
+
+  it("with a full bay of what won't sell, waits rather than cross for a load it has no room for", () => {
+    const { sim, home, factory, hauler } = lane({ haulerVolume: 10 });
+    // Ten part A bought dear: they sell for less than that at either end.
+    hauler.items.set(PART_A, 10);
+    hauler.paid.set(PART_A, 10 * 1000);
+    // The factory base has spare ore that home would pay more for, but there's no room for it.
+    factory.ore.set(PLAIN, 3 * DEFAULTS.oreTarget);
+    expect(sim.laneMargins(factory, home).length).toBeGreaterThan(0);
+    expect(sim.laneTrade(hauler, home)).toBe("wait");
+    // With room, it would go for it.
+    hauler.items.set(PART_A, 5);
+    hauler.paid.set(PART_A, 5 * 1000);
+    expect(sim.laneTrade(hauler, home)).toBe("go");
+  });
+
+  it("keeps back a tank of fuel's worth with fuel on", () => {
+    const { sim, home, hauler } = lane({ fuel: true });
+    home.ore.set(PLAIN, 3 * DEFAULTS.oreTarget);
+    const reserve = sim.fuelMax(hauler.ship) * sim.fuelUnitPrice(home);
+    expect(reserve).toBeGreaterThan(0);
+    hauler.ship.credits = reserve + 30;
+    sim.laneTrade(hauler, home);
+    expect(hauler.ship.credits).toBeGreaterThanOrEqual(reserve);
+    expect(hauler.items.get(PLAIN) ?? 0).toBeGreaterThan(0);
+  });
+
+  it("is replaced after laneRespawn when lost, with fresh credits, and its cargo leaves the world with it", () => {
+    const { sim, home, hauler } = lane({ laneRespawn: 60 });
+    hauler.items.set(PART_A, 3);
+    hauler.ship.credits = 5;
+    const flow = sim.itemFlow.get(PART_A) ?? 0;
+    sim.devWreckHauler(hauler);
+    expect(sim.laneHaulers).toHaveLength(0);
+    expect(sim.itemFlow.get(PART_A)).toBe(flow - 3);
+    run(sim, 55);
+    expect(sim.laneHaulers).toHaveLength(0);
+    run(sim, 10);
+    expect(sim.laneHaulers).toHaveLength(1);
+    const next = sim.laneHaulers[0];
+    expect(next).not.toBe(hauler);
+    expect(next.ship.credits).toBe(DEFAULTS.laneStartCredits);
+    expect(sim.dockedAt(next.ship)).toBe(home.body);
   }, 60000);
 
-  it("with no ore factory anywhere, keeps the ore home, brings no parts, and its card says no supplier", () => {
-    const { sim } = world(HAULERS, { factory: false });
-    const home = sim.bases[0];
-    home.stock.set(PART_A, 3);
-    home.ore = new Map([[PLAIN, 20]]);
-    expect(sim.supplierOf(home)).toBeNull();
-    expect(devCard(sim, home)!.notes).toEqual(["Hauler: no supplier"]);
-    run(sim, 900, () => home.hauler?.stage === "leaving");
-    expect(sim.partA(home)).toBe(3);
-    expect(home.ore.get(PLAIN)).toBe(20);
-  }, 60000);
+  it("keeps working for a new owner, trading from the owner's account, and pays a station's new account", () => {
+    const { sim, home, hauler } = lane();
+    const owner = sim.ship;
+    owner.credits = 1000;
+    hauler.ship.owner = owner;
+    const own = hauler.ship.credits;
+    home.account = { credits: 0 };
+    hauler.items.set(PART_A, 2);
+    hauler.paid.set(PART_A, 2);
+    sim.laneTrade(hauler, home);
+    expect(hauler.items.has(PART_A)).toBe(false);
+    expect(owner.credits).toBeGreaterThan(1000);
+    expect(hauler.ship.credits).toBe(own);
+    expect(home.account.credits).toBeLessThan(0);
+  });
 
-  it("keeps what it carries while away through a save, and a save with the hub's counts puts them in an ore factory's storage", () => {
-    const { sim } = world();
-    sim.bases[0].away.set(PLAIN, 4);
-    const { sim: into } = world();
+  it("keeps its lane, its cargo and where it's bound through a save; a save from before lanes spawns them fresh", () => {
+    const { sim, factory, hauler } = lane();
+    hauler.items.set(PART_A, 4);
+    hauler.paid.set(PART_A, 40);
+    hauler.bound = factory.id;
+    sim.laneLost.push({ lane: "l1", at: 123 });
+    const { sim: into } = world({ haulers: true });
+    into.setLanes(sim.lanes);
     roundTrip(sim, into);
-    expect(into.bases[0].away.get(PLAIN)).toBe(4);
-    // A save from before the hub went.
+    expect(into.laneHaulers).toHaveLength(1);
+    const back = into.laneHaulers[0];
+    expect([back.lane, back.bound, back.items, back.paid]).toEqual(["l1", factory.id, hauler.items, hauler.paid]);
+    expect(back.ship.model).toBe("hauler");
+    expect(into.laneLost).toEqual([{ lane: "l1", at: 123 }]);
+    // A save from before lanes has none: the lanes spawn theirs.
+    const snapshot = sim.snapshot() as unknown as { laneHaulers?: unknown; laneLost?: unknown };
+    delete snapshot.laneHaulers;
+    delete snapshot.laneLost;
+    const { sim: old } = world({ haulers: true });
+    old.setLanes(sim.lanes);
+    old.restore(snapshot);
+    expect(old.laneHaulers).toHaveLength(0);
+    old.step();
+    expect(old.laneHaulers).toHaveLength(1);
+  });
+
+  it("a save with the hub's counts puts them in an ore factory's storage", () => {
+    const { sim } = world();
     const snapshot = sim.snapshot() as unknown as { hub: Map<PartId, number> };
     snapshot.hub = new Map([[PART_A, 5], ["partB" as PartId, 2]]);
     const before = sim.bases[1].stock.get(PART_A) ?? 0;

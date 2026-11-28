@@ -271,15 +271,20 @@ export const DEFAULTS = {
   depositGuardParts: 60,
   guardsStationFree: false,
   guardsDepositFree: false,
-  haulerFirst: 300,
-  haulerInterval: 600,
-  /** What a hauler pays a station for an ore, over the item's own price. */
-  haulerMarkup: 1.5,
+  /** Items a lane hauler moves a second, in or out, at a dock. */
   haulerLoadRate: 8,
-  /** Room a hauler has for items, in volume (an item's volume starts as the area of its shape). 480,
-   * four times what it was: a station's whole stock of parts A still comes in on one visit, and the
-   * ore going out fills the hold in the same minute as before. */
+  /** Room a lane hauler has for items, in volume (an item's volume starts as the area of its shape). */
   haulerVolume: 480,
+  /** A new lane hauler's credits, from outside the world (`docs/lanes-prices-plan.md`). */
+  laneStartCredits: 2000,
+  /** Seconds before a lost lane hauler is replaced. */
+  laneRespawn: 600,
+  /** Seconds a lane hauler with nothing worth carrying waits at its end before asking again. */
+  laneWait: 30,
+  /** How fast a lane hauler cruises between its ends. */
+  laneCruiseSpeed: 1500,
+  /** What a lane hauler adds to a blueprint's price for bringing it, as a share. */
+  laneDeliveryFee: 0.2,
   /** A base asks for a part while it holds fewer of it than this. */
   itemTarget: 4,
   chatterRange: 1500,
@@ -536,7 +541,7 @@ export const GROUPS: Group[] = [
       { key: "fighterRecords", label: "Pirates and defenders out of view run as trip records" },
       { key: "sightLines", label: "Rocks block sight" },
       { key: "chatter", label: "Radio chatter" },
-      { key: "haulers", label: "Haulers buy station ore" },
+      { key: "haulers", label: "Lane haulers run the trade lanes" },
       { key: "stationUnlocks", label: "Shop needs blueprints the station pays for" },
     ],
   },
@@ -627,11 +632,13 @@ export const GROUPS: Group[] = [
   {
     title: "Haulers",
     sliders: [
-      { key: "haulerFirst", label: "First arrival (s, on restart)", min: 0, max: 3600, step: 30 },
-      { key: "haulerInterval", label: "Time between visits (s)", min: 60, max: 3600, step: 30 },
-      { key: "haulerMarkup", label: "What a hauler pays: times the ore's price", min: 0, max: 5, step: 0.05 },
-      { key: "haulerLoadRate", label: "Ore and parts moved per second", min: 0.5, max: 40, step: 0.5 },
-      { key: "haulerVolume", label: "Room a hauler has for items (volume)", min: 0, max: 2000, step: 10 },
+      { key: "haulerLoadRate", label: "Items a lane hauler moves per second at a dock", min: 0.5, max: 40, step: 0.5 },
+      { key: "haulerVolume", label: "Room a lane hauler has for items (volume)", min: 0, max: 2000, step: 10 },
+      { key: "laneStartCredits", label: "A new lane hauler's credits", min: 0, max: 20000, step: 100 },
+      { key: "laneRespawn", label: "Seconds before a lost lane hauler is replaced", min: 0, max: 3600, step: 30 },
+      { key: "laneWait", label: "Seconds an idle lane hauler waits before asking again", min: 5, max: 600, step: 5 },
+      { key: "laneCruiseSpeed", label: "Lane hauler cruise speed", min: 200, max: 6000, step: 100 },
+      { key: "laneDeliveryFee", label: "Lane hauler's fee for bringing a blueprint (share)", min: 0, max: 1, step: 0.05 },
       { key: "itemTarget", label: "Parts a base holds before it stops asking", min: 0, max: 50, step: 1 },
       { key: "stationCashBuffer", label: "Credits the station holds back from blueprints", min: 0, max: 5000, step: 50 },
       { key: "trafficBuffer", label: "Credits traffic keeps before buying parts", min: 0, max: 3000, step: 50 },

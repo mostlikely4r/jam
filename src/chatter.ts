@@ -97,6 +97,8 @@ const TRAFFIC_NAMES = [
 ];
 
 const HAULER_NAME = "Long Haul";
+/** Seconds between a lane hauler's lines, so a waiting one doesn't say it every time it asks. */
+const HAULER_TALK_COOLDOWN = 300;
 const BLACK_MARKET_NAME = "No Name";
 const BLACK_MARKET_HELLO = ["Open for business. What've you got?", "Usual terms. Ore for parts.", "Make it quick."];
 export const HEADING_BACK = [
@@ -367,18 +369,20 @@ export class Chatter {
     this.lineFrom(sim, BLACK_MARKET_NAME, "One hull, as ordered. Fly it well.", spot.x, spot.y);
   }
 
-  haulerBerthed(sim: Sim, base: Base): void {
-    const spot = sim.haulerSpot(false, base);
-    if (!spot) return;
-    this.lineFrom(sim, HAULER_NAME, "At your berth and ready to load.", spot.x, spot.y);
-    this.reply(`Roger, ${HAULER_NAME}. Loading now.`, STATION_REPLY_DELAY, base.body);
-  }
-
-  haulerLeaving(sim: Sim, base: Base, cargo: number): void {
-    const spot = sim.haulerSpot(false, base);
-    if (!spot) return;
-    const text = cargo > 0 ? `${cargo} ore aboard. See you next run.` : "Nothing for us today. We'll try again later.";
-    this.lineFrom(sim, HAULER_NAME, text, spot.x, spot.y);
+  /**
+   * A lane hauler done trading at an end says what it's doing next: off to the other end with what
+   * it carries, over empty for a load, or waiting with nothing worth carrying.
+   */
+  haulerTraded(sim: Sim, ship: Ship, here: Base, next: Base | null, aboard: number): void {
+    if (!this.ready(ship, "lane", HAULER_TALK_COOLDOWN)) return;
+    const there = next ? sim.baseName(next.id) : "";
+    const text = !next
+      ? "Nothing worth carrying either way. We'll wait here."
+      : aboard > 0
+        ? `Loaded and away to ${there}.`
+        : `Nothing for us here. Going over to ${there} empty.`;
+    this.lineFrom(sim, HAULER_NAME, text, ship.x, ship.y);
+    if (next && aboard > 0) this.reply(`Safe trip, ${HAULER_NAME}.`, STATION_REPLY_DELAY, here.body);
   }
 
   /** What a ship is called on the radio, where the player is just "you". */

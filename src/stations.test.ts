@@ -158,23 +158,24 @@ describe("a second base", () => {
     expect(first.account.credits).toBe(firstCredits);
   });
 
-  it("sends and pays its own hauler", () => {
-    const { sim } = world({ haulers: true, haulerFirst: 5, stationStartCredits: 0 });
-    // Its hauler takes the ore to the first base, which has an ore factory to make it into parts.
+  it("trades with a lane hauler on the hauler's own account: its spare ore out, paid as it goes", () => {
+    const { sim } = world({ haulers: true, stationStartCredits: 1000, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull });
+    // The first base has an ore factory, so it wants ore; the second has twice its target of it.
     sim.applyLayout(sim.extraFields.map((extra) => extra.spec), [withOreFactory(sim.bases[0].spec), sim.bases[1].spec]);
     const [first, second] = sim.bases;
-    expect(sim.supplierOf(second)).toBe(first);
-    second.ore = new Map([["ore", 30]]);
+    second.ore = new Map([["ore", 2 * DEFAULTS.oreTarget]]);
     first.ore = new Map();
-    let berthed = false;
-    run(sim, 400, () => (berthed = second.hauler?.stage === "loading"));
-    expect(berthed).toBe(true);
-    run(sim, 60);
-    expect(sim.oreCount(second.ore)).toBeLessThan(30);
-    expect(second.account.credits).toBeGreaterThan(0);
-    // Its hauler berthed at its own station, not the first's.
-    const berth = sim.haulerBerth(false, second);
-    expect(Math.hypot(berth.x - second.body.x, berth.y - second.body.y)).toBeLessThan(1000);
+    sim.setLanes([{ id: "l1", from: second.id, to: first.id, haulers: 1 }]);
+    run(sim, 1);
+    const hauler = sim.laneHaulers[0];
+    expect(hauler.ship.credits).toBeLessThan(DEFAULTS.laneStartCredits);
+    expect(sim.oreCount(second.ore)).toBeLessThan(2 * DEFAULTS.oreTarget);
+    expect(second.account.credits).toBeGreaterThan(1000);
+    // It flies its ore over and sells it at the first base, for more than it paid.
+    run(sim, 900, () => hauler.bound === first.id && hauler.traded);
+    expect(sim.dockedAt(hauler.ship)).toBe(first.body);
+    expect(hauler.ship.credits).toBeGreaterThan(DEFAULTS.laneStartCredits);
+    expect(first.account.credits).toBeLessThan(1000);
   }, 60000);
 
   it("keeps what it holds through a save, and a save from before keeps it as new", () => {

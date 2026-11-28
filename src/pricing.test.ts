@@ -81,16 +81,15 @@ describe("worth and the default rule", () => {
     expect(sim.plainOrePrice()).toBe(partOf("ore").price);
   });
 
-  it("the hauler's, the deposit's and the black market's numbers are their own", () => {
+  it("the deposit's and the black market's numbers are their own", () => {
     for (const id of ORES) {
-      expect(sim.haulerPays(id)).toBe(Math.round(partOf(id).price * DEFAULTS.haulerMarkup));
       expect(sim.price(SHIP, DEPOSIT, id)).toBe(DEFAULTS.depositPays);
       expect(sim.price(DEPOSIT, SHIP, id)).toBe(DEFAULTS.depositSells);
       expect(sim.price(PIRATES, SHIP, id)).toBe(DEFAULTS.depositSells);
       expect(sim.price(PIRATES, MARKET, id)).toBe(Math.round(partOf(id).price * DEFAULTS.blackMarketShare));
     }
-    // A station pays its hauler in full for what it brings, and one station sells to another in full.
-    expect(sim.price(HAULER, STATION, "partA" as PartId)).toBe(partOf("partA").price);
+    // With no market named, a station buys part A from a lane hauler at its buy share, and one station sells to another in full.
+    expect(sim.price(HAULER, STATION, "partA" as PartId)).toBe(Math.round(partOf("partA").price * DEFAULTS.stationBuyShare));
     expect(sim.price(STATION, STATION, "partA" as PartId, 3)).toBe(3 * partOf("partA").price);
   });
 

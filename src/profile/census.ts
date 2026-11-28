@@ -82,9 +82,9 @@ for (let i = 0; i < Math.round((minutes * 60) / TICK); i++) {
     }
   }
   sim.step();
-  // Fuel: every ship's own meter, and the hauler's, whose visit is one trip.
+  // Fuel: every ship's own meter, lane haulers' included.
   for (const [ship, kind] of everyone()) meter(ship, kind, ship.trips);
-  for (const base of sim.bases) if (base.hauler) meter(base.hauler, "hauler", 1);
+  for (const pilot of sim.laneHaulers) meter(pilot.ship, "hauler", pilot.ship.trips);
   for (const pilot of sim.fighters) {
     if (pilot.task === "attacking" && tasks.get(pilot) !== "attacking" && tasks.get(pilot) !== "searching") add(`attacks begun by ${pilot.ship.faction}`);
   }

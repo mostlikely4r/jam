@@ -30,7 +30,7 @@ export interface Market {
 
 /**
  * The parties that trade: a ship (the player or an AI, paying from its account), a station, a
- * station's hauler, a deposit, the pirate base, and the black market ship that buys its ore. A
+ * lane hauler, a deposit, the pirate base, and the black market ship that buys its ore. A
  * station side may carry its market, for goods quotes; without one its goods go at worth.
  */
 export type Side =
@@ -79,12 +79,9 @@ const isOre = (item: Priced): boolean => {
   const id = idOf(item);
   return id !== null && isOreItem(id);
 };
-const anything = (): boolean => true;
 
 /** The contracts in force, in code for now. The first that matches a trade sets its price. */
 export const CONTRACTS: readonly Contract[] = [
-  { name: "hauler buys ore", seller: "station", buyer: "hauler", covers: isOre, terms: (tuning) => ({ share: tuning.haulerMarkup }) },
-  { name: "station buys from its hauler", seller: "hauler", buyer: "station", covers: anything, terms: () => ({ share: 1 }) },
   { name: "deposit buys ore", seller: "ship", buyer: "deposit", covers: isOre, terms: (tuning) => ({ flat: tuning.depositPays }) },
   { name: "deposit sells ore", seller: "deposit", buyer: "ship", covers: isOre, terms: (tuning) => ({ flat: tuning.depositSells }) },
   { name: "pirate base sells ore", seller: "pirates", buyer: "ship", covers: isOre, terms: (tuning) => ({ flat: tuning.depositSells }) },

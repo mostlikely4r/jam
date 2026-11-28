@@ -1491,6 +1491,19 @@ function buildPanel(): void {
       }
     }
 
+    if (group.title === "Haulers") {
+      // Lanes (`docs/lanes-prices-plan.md`): lose a lane hauler without waiting for pirates, to see it replaced.
+      const wreck = document.createElement("button");
+      wreck.textContent = "Wreck the nearest lane hauler";
+      wreck.addEventListener("click", () => {
+        const { ship } = sim;
+        const nearest = [...sim.laneHaulers].sort((a, b) => Math.hypot(a.ship.x - ship.x, a.ship.y - ship.y) - Math.hypot(b.ship.x - ship.x, b.ship.y - ship.y))[0];
+        if (nearest) sim.devWreckHauler(nearest);
+        wreck.blur();
+      });
+      body.append(wreck);
+    }
+
     if (group.title === "Parts") {
       // Any item, straight into the bay: what the designers make, and what a test ship needs.
       const note = document.createElement("p");

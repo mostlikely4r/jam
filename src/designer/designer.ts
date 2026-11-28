@@ -897,7 +897,7 @@ Layouts: ${layouts.join(", ")}`, "");
           ),
         ]),
         ...this.group("Factories", [
-          this.text("An ore factory makes part A and part B from the ore the station holds, to stock. Haulers of stations without one bring their ore here and take parts back."),
+          this.text("An ore factory makes part A and part B from the ore the station holds, to stock. Lane haulers bring it ore where that pays, and take its parts where they fetch more."),
           flag("oreFactory", "Ore factory"),
           ...(settings.holeRate !== null
             ? [

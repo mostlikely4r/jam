@@ -145,20 +145,23 @@ describe("the turned-away dice", () => {
     expect(sim.otherBase(base, new Set([sim.bases[1].id]))).toBeNull();
   });
 
-  it("weighs a hauler due soon as worth the wait", () => {
+  it("weighs a lane hauler due soon as worth the wait", () => {
     const sim = world({ haulers: true });
     const pilot = turnedAway(sim, 1);
-    const base = sim.bases[0];
-    const eta = sim.haulerEta(base);
-    if (eta === null || eta >= 120) {
-      // Bring the hauler near: run until it's under two minutes out.
-      run(sim, 900, () => {
-        const left = sim.haulerEta(base);
-        return left !== null && left < 120 && left > 0;
-      });
-    }
+    const [base, other] = sim.bases;
+    // No lane: no hauler is coming, and waiting is a poor bet.
+    expect(sim.haulerEta(base)).toBeNull();
+    sim.setLanes([{ id: "l1", from: other.id, to: base.id, haulers: 1 }]);
+    sim.step();
+    const hauler = sim.laneHaulers[0];
+    // One a minute out, bound here.
+    hauler.bound = base.id;
+    hauler.waitUntil = null;
+    hauler.ship.x = hauler.ship.px = base.body.x + sim.tuning.laneCruiseSpeed * 60;
+    hauler.ship.y = hauler.ship.py = base.body.y;
+    expect(sim.haulerEta(base)).toBeCloseTo(60, 0);
     expect(pilot.turnAwayWeights(sim, base).weights.wait).toBe(4);
-  }, 60000);
+  });
 });
 
 describe("traffic turned away at a full store", () => {

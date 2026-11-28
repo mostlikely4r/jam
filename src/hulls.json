@@ -1619,6 +1619,202 @@
         }
       ]
     },
+    "hauler": {
+      "edge": [
+        [
+          1,
+          0.25
+        ],
+        [
+          1,
+          -0.25
+        ],
+        [
+          0.8,
+          -0.35
+        ],
+        [
+          -1,
+          -0.35
+        ],
+        [
+          -1,
+          0.35
+        ],
+        [
+          0.8,
+          0.35
+        ]
+      ],
+      "shapes": [
+        {
+          "kind": "polygon",
+          "role": "shade",
+          "clip": true,
+          "points": [
+            [
+              0.7,
+              -0.25
+            ],
+            [
+              -0.9,
+              -0.25
+            ],
+            [
+              -0.9,
+              0.25
+            ],
+            [
+              0.7,
+              0.25
+            ]
+          ]
+        }
+      ],
+      "mounts": [
+        {
+          "id": "thrusterMain",
+          "name": "Main thruster",
+          "types": [
+            "large engine",
+            "small engine"
+          ],
+          "x": -1,
+          "y": 0,
+          "angle": 180,
+          "scale": 1,
+          "role": "thrusterMain",
+          "default": "racerMain"
+        },
+        {
+          "id": "thrusterRotateLeft",
+          "name": "Turn left",
+          "types": [
+            "turn thruster"
+          ],
+          "x": -0.85,
+          "y": -0.3,
+          "angle": -90,
+          "scale": 1,
+          "role": "thrusterRotateLeft",
+          "default": "turnThrusters"
+        },
+        {
+          "id": "thrusterRotateRight",
+          "name": "Turn right",
+          "types": [
+            "turn thruster"
+          ],
+          "x": -0.85,
+          "y": 0.3,
+          "angle": 90,
+          "scale": 1,
+          "role": "thrusterRotateRight",
+          "default": "turnThrusters"
+        },
+        {
+          "id": "thrusterReverse",
+          "name": "Reverse",
+          "types": [
+            "reverse thruster"
+          ],
+          "x": 1,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "role": "thrusterReverse",
+          "default": "reverse"
+        },
+        {
+          "id": "thrusterStrafeLeft",
+          "name": "Strafe left",
+          "types": [
+            "strafe thruster"
+          ],
+          "x": 0,
+          "y": 0.35,
+          "angle": 90,
+          "scale": 1,
+          "role": "thrusterStrafeLeft",
+          "default": "strafe"
+        },
+        {
+          "id": "thrusterStrafeRight",
+          "name": "Strafe right",
+          "types": [
+            "strafe thruster"
+          ],
+          "x": 0,
+          "y": -0.35,
+          "angle": -90,
+          "scale": 1,
+          "role": "thrusterStrafeRight",
+          "default": "strafe"
+        },
+        {
+          "id": "computer",
+          "name": "Computer",
+          "types": [
+            "computer"
+          ],
+          "x": 0.6,
+          "y": 0,
+          "angle": 0,
+          "scale": 0.8,
+          "default": "basicComputer"
+        },
+        {
+          "id": "section",
+          "name": "Cargo bay",
+          "types": [
+            "cargo bay"
+          ],
+          "x": -0.2,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "default": "largeBay"
+        },
+        {
+          "id": "tankLeft",
+          "name": "Left tank",
+          "types": [
+            "fuel tank"
+          ],
+          "x": -0.6,
+          "y": -0.2,
+          "angle": 0,
+          "scale": 0.7,
+          "default": "largeTank",
+          "alpha": 0.45
+        },
+        {
+          "id": "tankRight",
+          "name": "Right tank",
+          "types": [
+            "fuel tank"
+          ],
+          "x": -0.6,
+          "y": 0.2,
+          "angle": 0,
+          "scale": 0.7,
+          "default": "largeTank",
+          "alpha": 0.45
+        },
+        {
+          "id": "cockpit",
+          "name": "Cockpit",
+          "types": [
+            "cockpit"
+          ],
+          "x": 0.85,
+          "y": 0,
+          "angle": 0,
+          "scale": 0.6,
+          "decal": true
+        }
+      ]
+    },
     "station": {
       "edge": [
         [
@@ -2195,6 +2391,15 @@
       "price": 10000,
       "weight": 10,
       "hull": 300
+    },
+    "hauler": {
+      "programs": [],
+      "loadouts": [],
+      "usedBy": [
+        "hauler"
+      ],
+      "name": "Hauler",
+      "hull": 400
     },
     "station": {
       "programs": [],

@@ -464,6 +464,19 @@ export class Chart {
       }
       ctx.setLineDash([]);
       ctx.lineWidth = 1;
+      // Each lane hauler: a dot where it is, ringed while it waits idle at an end.
+      for (const hauler of sim.laneHaulers) {
+        const { x, y } = to(hauler.ship.x, hauler.ship.y);
+        ctx.fillStyle = "#f0c060";
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        if (!hauler.idle) continue;
+        ctx.strokeStyle = "#f0c060";
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     // Traffic, for whoever asked to see it.
@@ -562,7 +575,7 @@ export class Chart {
     ctx.fillText(card.title, x + 6, line);
     for (const note of card.notes) {
       line += row;
-      ctx.fillStyle = note.includes("no supplier") ? "#f0c060" : "rgba(220, 224, 232, 0.75)";
+      ctx.fillStyle = note.includes("idle") || note === "No lane" ? "#f0c060" : "rgba(220, 224, 232, 0.75)";
       ctx.fillText(note, x + 6, line);
     }
     for (const factory of card.factories) {
@@ -645,10 +658,10 @@ function fmt(units: number): string {
   return `${Math.round(units)}`;
 }
 
-/** What a station's dev card says: where its hauler trades, its factories and its storage. */
+/** What a station's dev card says: its lanes and their haulers, its factories and its storage. */
 export interface DevCard {
   title: string;
-  /** Lines under the title: its hauler's supplier, a hole's rates. */
+  /** Lines under the title: its lanes and their haulers, a hole's rates. */
   notes: string[];
   factories: { text: string; state: "idle" | "working" | "waiting"; progress: number | null }[];
   /** Each item it holds or keeps a target for, and for a good its quote now: what it sells one for. */
@@ -659,21 +672,25 @@ export interface DevCard {
 const FACTORY_NAMES: Record<string, string> = { workshop: "Workshop", ore: "Ore factory", hole: "Hole" };
 
 /**
- * A station's dev card (`?dev`, on the chart), or null for one with no factory: where its hauler
- * gets its parts (its supplier, or "no supplier"), each factory with its kind, speed and mode and
+ * A station's dev card (`?dev`, on the chart), or null for one with no factory: its lanes, each
+ * with its haulers and how many wait idle (or "No lane"), each factory with its kind, speed and mode and
  * what it's doing (making what, waiting on what, or idle), a hole's rates, and the station's
  * storage, one bar per item against its target. Blueprints count as one line.
  */
 export function devCard(sim: Sim, base: Base): DevCard | null {
   if (base.factories.length === 0) return null;
   const notes: string[] = [];
-  if (sim.hauledAt(base)) {
-    const supplier = sim.supplierOf(base);
-    const own = sim.hasOreFactory(base);
-    notes.push(supplier ? `Hauler: parts from ${sim.baseName(supplier.id)}${own ? " (what it can't make)" : ""}` : own ? "Hauler: makes its own parts" : "Hauler: no supplier");
-    // With fuel on: the miners who moved here, and away, because a station ran short.
-    if (sim.tuning.fuel) notes.push(`Miners moved: ${base.moved.in} in, ${base.moved.out} out`);
+  // Its lanes: where each goes, and its haulers, how many wait idle.
+  for (const lane of sim.lanes) {
+    if (lane.from !== base.id && lane.to !== base.id) continue;
+    const other = lane.from === base.id ? lane.to : lane.from;
+    const on = sim.laneHaulers.filter((hauler) => hauler.lane === lane.id);
+    const idle = on.filter((hauler) => hauler.idle).length;
+    notes.push(`Lane to ${sim.baseName(other)}: ${on.length} of ${lane.haulers} hauler${lane.haulers === 1 ? "" : "s"}${idle > 0 ? `, ${idle} idle` : ""}`);
   }
+  if (!sim.lanes.some((lane) => lane.from === base.id || lane.to === base.id)) notes.push("No lane");
+  // With fuel on: the miners who moved here, and away, because a station ran short.
+  if (sim.tuning.fuel && sim.fieldsShips(base)) notes.push(`Miners moved: ${base.moved.in} in, ${base.moved.out} out`);
   const factories: DevCard["factories"] = [];
   const targets = new Map<PartId, number>();
   // With fuel on, a station that doesn't make its own keeps a stock of it: a bar even at none.

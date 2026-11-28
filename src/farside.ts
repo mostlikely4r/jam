@@ -90,7 +90,8 @@ export const STEP_PARTS: Record<string, FarSide> = {
     note: "Base economy: it turns parts into blocks at a pad everywhere. Carrying them is flown, or a `block` record's trip.",
   },
   spendPirateCredits: { out: "everywhere", note: "Pirate base economy." },
-  moveHauler: { out: "everywhere", note: "One hauler per base, flown always: few enough not to matter yet." },
+  runLanes: { out: "everywhere", note: "Lane haulers spawn and are replaced by lane, wherever they are." },
+  deliverBlueprints: { out: "everywhere", note: "Base economy: what nothing will bring arrives at once, wherever the station is." },
   refineBase: { out: "everywhere", note: "Base economy: a whole rock keeps refining while nobody is near." },
   runFactories: { out: "everywhere", note: "Base economy: a station's factories keep working while nobody is near, as its storage does." },
   moveBlackMarket: { out: "everywhere", note: "One ship, flown always." },
@@ -105,6 +106,10 @@ export const PILOTS: Record<string, FarSide> = {
     note: "Traffic becomes a record out of view. The player's drones stay flown: they work near the player.",
   },
   FighterPilot: { out: "records", note: "Pirates and defenders become records out of view." },
+  LanePilot: {
+    out: "everywhere",
+    note: "Lane haulers are flown always for now, a few ships (docs/lanes-prices-plan.md); step 5 makes them trip records out of view.",
+  },
   FacePilot: {
     out: "everywhere",
     note: "Face target's hands: it turns a flown ship's nose within its own tick, so it goes wherever that ship is flown.",

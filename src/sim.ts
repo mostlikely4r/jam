@@ -1,9 +1,9 @@
 import { Chatter, type FaceKey } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel } from "./parts";
-import { blueprintItemId, isOreItem, itemDef, oreItems, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { blueprintItemId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, install, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
-import { ClickPilot, DronePilot, FacePilot, FighterPilot, LOW_HULL, type TurnAway } from "./pilot";
+import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullsFor, install, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
+import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
 import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
@@ -390,38 +390,6 @@ export interface BlockJob {
 }
 
 /**
- * A big freighter that comes from far away to buy the station's ore. It flies free of the
- * POIs' carrying, matches the station's turn to lock on at its berth, and unlocks to leave.
- */
-export interface Hauler {
-  stage: "arriving" | "docking" | "loading" | "undocking" | "leaving";
-  /** Seconds into the current stage. */
-  time: number;
-  x: number;
-  y: number;
-  px: number;
-  py: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  prevAngle: number;
-  /** Where it was relative to the berth when docking began, in the station's axes. */
-  dockOffset: { x: number; y: number; angle: number };
-  /** Which thrusters fired this tick, for drawing: forward and side push, and turning. */
-  thrust: { forward: number; side: number; turn: number };
-  /** What it carries: every item aboard, ore included, counted by volume. */
-  items: Map<PartId, number>;
-  /** Credits paid for ore this visit and not yet spent on parts. Below zero while parts were paid with ore still to come. */
-  earned: number;
-  /** Fuel its thrusters have burned on this visit, and in all: a hauler only lasts the one. */
-  burned: number;
-  burnTotal: number;
-  /** Seconds at the berth with nothing to load. */
-  idle: number;
-  loadTimer: number;
-}
-
-/**
  * The black market's freighter. It calls at the pirate base now and then, buys the ore the
  * base hasn't sold, and sells the pirates parts and new hulls. Everything it pays comes from
  * outside, and everything it's paid leaves with it.
@@ -455,36 +423,6 @@ const BLACK_MARKET_STAY = 60;
 const BLACK_MARKET_LOAD_RATE = 10;
 /** What pirates fit, in the order they buy it. */
 const PIRATE_PARTS: PartId[] = ["spinStabilizer", "reverse", "strafe", "retro"];
-
-export const HAULER_LENGTH = 300;
-export const HAULER_WIDTH = 100;
-/** It starts this far out, on the side of the station away from the field. */
-const HAULER_APPROACH = 9000;
-/** The braking it plans for on the way in, and the most it can push in any direction. */
-const HAULER_BRAKE = 4;
-const HAULER_MAX_ACCEL = 6;
-const HAULER_MAX_SPEED = 300;
-/** Close and slow enough to begin matching the station's turn. */
-const HAULER_DOCK_DISTANCE = 40;
-const HAULER_DOCK_SPEED = 4;
-const HAULER_DOCK_SECONDS = 20;
-/** It stops this far out from its berth, then slides in sideways. */
-const HAULER_STANDOFF = 500;
-/** It keeps its center at least this far from the station's while flying. */
-const HAULER_CLEARANCE = 500;
-/** The least speed it keeps while heading for a detour point, so it flows around. */
-const HAULER_DETOUR_SPEED = 60;
-const HAULER_UNDOCK_SECONDS = 8;
-/** Push away from the station while undocking. */
-const HAULER_UNDOCK_PUSH = 2;
-const HAULER_TURN_RATE = 0.15;
-const HAULER_LEAVE_ACCEL = 3;
-/** Gone once this far from the station. */
-const HAULER_GONE = 15000;
-/** It leaves after waiting this long with nothing to load. */
-const HAULER_WAIT_SECONDS = 15;
-/** If it hasn't reached the berth by then, it docks from wherever it is. */
-const HAULER_ARRIVAL_LIMIT = 400;
 
 /** Radians per second for a period in seconds. Zero or less stands still, as it always has here. */
 /** Burning this much faster than a body's burn speed glows as bright as it gets. */
@@ -830,7 +768,7 @@ export interface Base {
   /** Who it belongs to: every station is the stations' (`src/owners.ts`). */
   owner: Agent;
   account: Account;
-  /** Ore bought and held for the next hauler, by item. */
+  /** Ore it holds, by item: what miners sold it, for its factory or a lane hauler. */
   ore: Map<PartId, number>;
   /**
    * Service it has charged out that hasn't added up to a whole part A yet: a hull point's worth of
@@ -840,9 +778,6 @@ export interface Base {
   partCarry: number;
   /** Whole modules and parts in its store, ready to sell or use: what ships sold it, and its parts A. */
   stock: Map<PartId, number>;
-  hauler: Hauler | null;
-  /** Seconds until its next hauler sets out. */
-  haulerTimer: number;
   /** Its traffic gone for good, waiting for it to replace them. */
   lostTraffic: ShipModel[];
   /**
@@ -854,7 +789,7 @@ export interface Base {
   wanted: Set<PartId>;
   /** Credits paid toward blueprints it doesn't have yet. */
   blueprintPaid: Map<BlueprintId, number>;
-  /** Paid in full, waiting for its next hauler to bring them. Projects wait here while built. */
+  /** Paid in full, waiting for a lane hauler to bring them. Projects wait here while built. */
   blueprintsOrdered: Set<BlueprintId>;
   /** The news board in its dock: what ships have told it, and what it tells them. */
   board: Report[];
@@ -864,11 +799,6 @@ export interface Base {
   blocks: BlockJob[];
   /** The work of each factory part it has, by the part's mount: see `src/factories.ts`. */
   factories: Factory[];
-  /**
-   * What its hauler still carries while it's away: ore its supplier had no room for, and anything
-   * else it brought and didn't set down. It comes back on the next hauler.
-   */
-  away: Map<PartId, number>;
   /**
    * Traffic miners that moved here for good, and away from here, because a station ran short
    * (`Sim.moveHome`): for the dev card.
@@ -907,8 +837,6 @@ type BaseState = Pick<
   | "ore"
   | "partCarry"
   | "stock"
-  | "hauler"
-  | "haulerTimer"
   | "lostTraffic"
   | "blueprints"
   | "wanted"
@@ -918,7 +846,6 @@ type BaseState = Pick<
   | "refining"
   | "blocks"
   | "factories"
-  | "away"
   | "moved"
 >;
 
@@ -1512,6 +1439,10 @@ export class Sim {
   spawns: Spawn[] = [];
   /** The trade lanes from the designer, between bases by id. None without it. Not saved: the layout has them. */
   lanes: LaneSpec[] = [];
+  /** The ships running the lanes, each on its own account (`docs/lanes-prices-plan.md`). Always flown. */
+  laneHaulers: LanePilot[] = [];
+  /** Lane haulers lost, waiting to be replaced: their lane, and when on the clock. */
+  laneLost: { lane: string; at: number }[] = [];
 
   /** Every field, from the layout, in its order. Rocks only: no station, deposit or traffic of their own. */
   extraFields: ExtraField[] = [];
@@ -1593,10 +1524,21 @@ export class Sim {
       traffic: this.traffic.map(pilot),
       fighters: this.fighters.map((each) => each.ship),
       fighterRecords: this.fighters.map((each) => each.record),
+      laneHaulers: this.laneHaulers.map((each) => ({
+        ship: each.ship,
+        lane: each.lane,
+        bound: each.bound,
+        items: each.items,
+        paid: each.paid,
+        traded: each.traded,
+        loading: each.loading,
+        waitUntil: each.waitUntil,
+      })),
+      laneLost: this.laneLost,
 
       bases: this.bases.map(
-        ({ id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, away, moved }): BaseState => ({
-          id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, away, moved,
+        ({ id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved }): BaseState => ({
+          id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved,
         }),
       ),
       deposits: this.deposits,
@@ -1679,6 +1621,18 @@ export class Sim {
     this.fighters = data.fighters.map((ship: Ship) => new FighterPilot(fill(ship)));
     const fighterRecords: (TripRecord | null)[] = data.fighterRecords ?? [];
     this.fighters.forEach((pilot, i) => (pilot.record = fighterRecords[i] ?? null));
+    // A save from before lanes had a stand-in hauler at each base: it's dropped, and the lanes spawn theirs fresh.
+    type SavedHauler = Pick<LanePilot, "ship" | "lane" | "bound" | "items" | "paid" | "traded" | "loading" | "waitUntil">;
+    this.laneHaulers = ((data.laneHaulers ?? []) as SavedHauler[]).map((each) => {
+      const made = new LanePilot(fill(each.ship), each.lane, each.bound);
+      made.items = each.items ?? new Map();
+      made.paid = each.paid ?? new Map();
+      made.traded = each.traded ?? false;
+      made.loading = each.loading ?? 0;
+      made.waitUntil = each.waitUntil ?? null;
+      return made;
+    });
+    this.laneLost = data.laneLost ?? [];
     for (const battery of data.batteries as Battery[]) for (const guard of battery.guns) fill(guard.gun);
     const plain = [
       "pointersManual", "deposits", "batteries", "pirateOre",
@@ -1765,6 +1719,8 @@ export class Sim {
     }
     for (const base of this.bases) this.addDefenders(base);
     this.traffic = [];
+    this.laneHaulers = [];
+    this.laneLost = [];
     const models: ShipModel[] = [
       ...Array<ShipModel>(this.tuning.trafficRacers).fill("racer"),
       ...Array<ShipModel>(this.tuning.trafficFloaters).fill("floater"),
@@ -1853,7 +1809,7 @@ export class Sim {
   private layExtraField(extra: ExtraField): void {
     const { poi, spec } = extra;
     const reach = spec.radius + FIELD_WAKE_DISTANCE;
-    const near = [this.viewer(), ...this.pilots.map((pilot) => pilot.ship)].some((at) => Math.hypot(at.x - poi.x, at.y - poi.y) < reach);
+    const near = [this.viewer(), ...this.fieldWakers()].some((at) => Math.hypot(at.x - poi.x, at.y - poi.y) < reach);
     if (near) {
       this.layRocks(poi, spec.radius, spec.rocks, spec.rockDrift);
       return;
@@ -1928,8 +1884,6 @@ export class Sim {
       ore: new Map<PartId, number>(tuning.stationStartOre > 0 ? [[PLAIN_ORE, tuning.stationStartOre]] : []),
       partCarry: 0,
       stock,
-      hauler: null,
-      haulerTimer: tuning.haulerFirst,
       lostTraffic: [],
       blueprints: new Set<BlueprintId>(shop.unlocked.filter((id) => itemDef(id)?.type !== "module")),
       wanted: new Set(shop.wanted),
@@ -1939,7 +1893,6 @@ export class Sim {
       refining: null,
       blocks: [],
       factories: [],
-      away: new Map(),
       moved: { in: 0, out: 0 },
     };
     this.syncFactories(base);
@@ -1956,8 +1909,6 @@ export class Sim {
       ore: saved.ore ?? base.ore,
       partCarry: saved.partCarry ?? 0,
       stock: saved.stock ?? new Map(),
-      hauler: saved.hauler ? { ...saved.hauler, burned: saved.hauler.burned ?? 0, burnTotal: saved.hauler.burnTotal ?? 0 } : null,
-      haulerTimer: saved.haulerTimer ?? base.haulerTimer,
       lostTraffic: saved.lostTraffic ?? [],
       blueprints: saved.blueprints ?? base.blueprints,
       wanted: saved.wanted ?? base.wanted,
@@ -1968,7 +1919,6 @@ export class Sim {
       blocks: saved.blocks ?? [],
       // A save from before factories has none at work.
       factories: saved.factories ?? [],
-      away: saved.away ?? new Map(),
       moved: saved.moved ?? { in: 0, out: 0 },
     });
     // A save from before blueprints were items holds a module's as a flag: it becomes the item.
@@ -2426,7 +2376,7 @@ export class Sim {
    * Keeps a ship's targets true: a rock that broke has handed over to its pieces already, and
    * what's gone from the world, too far off, or without Targeting loaded drops out here.
    */
-  private upkeepTargets(pilots: (DronePilot | FighterPilot)[]): void {
+  private upkeepTargets(pilots: { ship: Ship }[]): void {
     // Almost always nothing is picked; the check costs nothing until something is.
     if (this.ship.targets.length > 0) this.upkeepShipTargets(this.ship);
     for (const pilot of pilots) if (pilot.ship.targets.length > 0) this.upkeepShipTargets(pilot.ship);
@@ -2572,9 +2522,9 @@ export class Sim {
     return setTweakPick(ship.tweaks, programId, tweakId, optionId, mount);
   }
 
-  /** The pilots whose ships are flown tick by tick: a record far off isn't one. */
-  private get pilots(): (DronePilot | FighterPilot)[] {
-    return [...this.drones, ...this.traffic.filter((pilot) => !pilot.record), ...this.fighters.filter((pilot) => !pilot.record)];
+  /** The pilots whose ships are flown tick by tick: a record far off isn't one. Lane haulers are always flown. */
+  private get pilots(): (DronePilot | FighterPilot | LanePilot)[] {
+    return [...this.drones, ...this.traffic.filter((pilot) => !pilot.record), ...this.fighters.filter((pilot) => !pilot.record), ...this.laneHaulers];
   }
 
   /** Every ship in the world, the player's included. */
@@ -2588,7 +2538,8 @@ export class Sim {
       ship === this.ship ||
       this.drones.some((pilot) => pilot.ship === ship) ||
       this.traffic.some((pilot) => pilot.ship === ship) ||
-      this.fighters.some((pilot) => pilot.ship === ship)
+      this.fighters.some((pilot) => pilot.ship === ship) ||
+      this.laneHaulers.some((pilot) => pilot.ship === ship)
     );
   }
 
@@ -2607,313 +2558,6 @@ export class Sim {
     const { ship } = this;
     if (Math.hypot(other.x - ship.x, other.y - ship.y) > this.tuning.visionRange) return false;
     return this.clearSight(ship.x, ship.y, other.x, other.y);
-  }
-
-  /** Where the hauler is in the world, now or as of the previous tick, and which way it points. */
-  haulerSpot(previous: boolean, base: Base): { x: number; y: number; angle: number } | null {
-    const { hauler } = base;
-    if (!hauler) return null;
-    return previous
-      ? { x: hauler.px, y: hauler.py, angle: hauler.prevAngle }
-      : { x: hauler.x, y: hauler.y, angle: hauler.angle };
-  }
-
-  /** The berth: where a docked hauler sits and which way it points, now or a tick ago. */
-  haulerBerth(previous: boolean, base: Base): { x: number; y: number; angle: number } {
-    const station = base.body;
-    const rotation = previous ? station.prevRotation : station.rotation;
-    return { ...onBody(station, padOf(station, "berth") ?? { x: 0, y: 0 }, previous), angle: rotation + Math.PI / 2 };
-  }
-
-  /** Where a hauler stops before sliding into its berth: straight out from it. */
-  haulerStandoff(previous: boolean, base: Base): { x: number; y: number } {
-    const berth = padOf(base.body, "berth") ?? { x: 0, y: 0 };
-    return onBody(base.body, { x: berth.x - HAULER_STANDOFF, y: berth.y }, previous);
-  }
-
-  /**
-   * The point to steer for on the way to a goal: the goal itself, or if the straight line
-   * would pass through the station, a point beside the station on the near side.
-   */
-  private haulerWaypoint(base: Base, fromX: number, fromY: number, toX: number, toY: number): { x: number; y: number; detour: boolean } {
-    const station = base.body;
-    const dx = toX - fromX;
-    const dy = toY - fromY;
-    const length2 = dx * dx + dy * dy || 1;
-    const t = Math.max(0, Math.min(1, ((station.x - fromX) * dx + (station.y - fromY) * dy) / length2));
-    const cx = fromX + dx * t;
-    const cy = fromY + dy * t;
-    if (Math.hypot(cx - station.x, cy - station.y) >= HAULER_CLEARANCE) return { x: toX, y: toY, detour: false };
-    // Go around on the side the line already passes, or the hauler's own side if it's dead on.
-    let ox = cx - station.x;
-    let oy = cy - station.y;
-    if (Math.hypot(ox, oy) < 1) {
-      ox = -dy;
-      oy = dx;
-    }
-    const length = Math.hypot(ox, oy) || 1;
-    const reach = HAULER_CLEARANCE * 1.6;
-    return { x: station.x + (ox / length) * reach, y: station.y + (oy / length) * reach, detour: true };
-  }
-
-  /** The way out and in for a base's haulers: from its station, away from the field it sits by. */
-  private haulerLane(base: Base): { x: number; y: number } {
-    const station = base.body;
-    const field = this.extraFields.length > 0 ? this.baseField(base).poi : NOWHERE;
-    const dx = station.x - field.x;
-    const dy = station.y - field.y;
-    const length = Math.hypot(dx, dy) || 1;
-    return { x: dx / length, y: dy / length };
-  }
-
-  /**
-   * Rough seconds until a hauler is at the berth: 0 while one is there, null if none is coming.
-   * It brakes all the way in, so the time left follows from the distance left.
-   */
-  haulerEta(base: Base): number | null {
-    const { tuning } = this;
-    const { hauler } = base;
-    const inbound = (distance: number) => Math.sqrt((2 * distance) / HAULER_BRAKE) + HAULER_DOCK_SECONDS;
-    const fromLaunch = tuning.haulerInterval + inbound(HAULER_APPROACH);
-    if (!hauler) return tuning.haulers ? base.haulerTimer + inbound(HAULER_APPROACH) : null;
-    switch (hauler.stage) {
-      case "arriving": {
-        const standoff = this.haulerStandoff(false, base);
-        return inbound(Math.hypot(standoff.x - hauler.x, standoff.y - hauler.y));
-      }
-      case "docking":
-        return Math.max(0, HAULER_DOCK_SECONDS - hauler.time);
-      case "loading":
-        return 0;
-      default: {
-        if (!tuning.haulers) return null;
-        // The next one only sets out its interval after this one is out of sight.
-        const left = Math.max(0, HAULER_GONE - Math.hypot(hauler.x - base.body.x, hauler.y - base.body.y));
-        const speed = Math.hypot(hauler.vx, hauler.vy);
-        return (Math.sqrt(speed * speed + 2 * HAULER_LEAVE_ACCEL * left) - speed) / HAULER_LEAVE_ACCEL + fromLaunch;
-      }
-    }
-  }
-
-  /**
-   * A hauler sets out on a schedule. It comes in from beyond the station, braking all the
-   * way, then matches the station's turn and locks on. It loads ore above what the station
-   * keeps back and pays for it, then unlocks, pushes clear, turns away from the field and
-   * leaves slowly. Whatever it fired on the way is metered when the leg is over.
-   */
-  private moveHauler(base: Base, dt: number): void {
-    this.flyHauler(base, dt);
-    const { hauler } = base;
-    if (!hauler || !this.tuning.fuel) return;
-    const fired = Math.abs(hauler.thrust.forward) + Math.abs(hauler.thrust.side) + Math.abs(hauler.thrust.turn);
-    this.spendFuel(hauler, this.fuelBurn(fired, dt));
-  }
-
-  /** Whether haulers come to a base: it sells ore at a trade point and has a berth on its frame. */
-  hauledAt(base: Base): boolean {
-    return trades(base.body, "sells", PLAIN_ORE) && padOf(base.body, "berth") !== null;
-  }
-
-  /** The hauler's legs: coming in, docking, loading, undocking and leaving. */
-  private flyHauler(base: Base, dt: number): void {
-    const { tuning } = this;
-    const station = base.body;
-    // Each base's blueprints come in on its own haulers.
-    if (!base.hauler) {
-      // A hauler comes to what sells it ore at a trade point and has a berth for it.
-      if (!tuning.haulers || !this.hauledAt(base)) {
-        // With no haulers running, nothing would ever bring them.
-        this.deliverBlueprints(base);
-        return;
-      }
-      base.haulerTimer -= dt;
-      if (base.haulerTimer > 0) return;
-      base.haulerTimer = tuning.haulerInterval;
-      const berth = this.haulerBerth(false, base);
-      const lane = this.haulerLane(base);
-      const x = berth.x + lane.x * HAULER_APPROACH;
-      const y = berth.y + lane.y * HAULER_APPROACH;
-      const speed = Math.min(HAULER_MAX_SPEED, Math.sqrt(2 * HAULER_BRAKE * HAULER_APPROACH));
-      const angle = Math.atan2(-lane.y, -lane.x);
-      base.hauler = {
-        stage: "arriving",
-        time: 0,
-        x,
-        y,
-        px: x,
-        py: y,
-        vx: (station.x - station.px) / dt - lane.x * speed,
-        vy: (station.y - station.py) / dt - lane.y * speed,
-        angle,
-        prevAngle: angle,
-        dockOffset: { x: 0, y: 0, angle: 0 },
-        thrust: { forward: 0, side: 0, turn: 0 },
-        items: this.loadFromSupplier(base),
-        earned: 0,
-        burned: 0,
-        burnTotal: 0,
-        idle: 0,
-        loadTimer: 0,
-      };
-      return;
-    }
-    const hauler = base.hauler;
-    hauler.px = hauler.x;
-    hauler.py = hauler.y;
-    hauler.prevAngle = hauler.angle;
-    hauler.time += dt;
-    hauler.thrust = { forward: 0, side: 0, turn: 0 };
-    const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
-    const berth = this.haulerBerth(false, base);
-
-    switch (hauler.stage) {
-      case "arriving": {
-        // Flies its own course to a stop just outside its berth: the station's carrying doesn't touch it.
-        const standoff = this.haulerStandoff(false, base);
-        const standoffBefore = this.haulerStandoff(true, base);
-        const goalVx = (standoff.x - standoffBefore.x) / dt;
-        const goalVy = (standoff.y - standoffBefore.y) / dt;
-        const goal = this.haulerWaypoint(base, hauler.x, hauler.y, standoff.x, standoff.y);
-        const dx = goal.x - hauler.x;
-        const dy = goal.y - hauler.y;
-        const distance = Math.hypot(dx, dy) || 1;
-        const relVx = hauler.vx - goalVx;
-        const relVy = hauler.vy - goalVy;
-        const braking = Math.sqrt(2 * HAULER_BRAKE * distance);
-        const wanted = Math.min(HAULER_MAX_SPEED, goal.detour ? Math.max(HAULER_DETOUR_SPEED, braking) : braking);
-        let ax = ((dx / distance) * wanted - relVx) / dt;
-        let ay = ((dy / distance) * wanted - relVy) / dt;
-        const push = Math.hypot(ax, ay);
-        if (push > HAULER_MAX_ACCEL) {
-          ax *= HAULER_MAX_ACCEL / push;
-          ay *= HAULER_MAX_ACCEL / push;
-        }
-        hauler.vx += ax * dt;
-        hauler.vy += ay * dt;
-        hauler.x += hauler.vx * dt;
-        hauler.y += hauler.vy * dt;
-        this.recordHaulerThrust(hauler, ax, ay);
-        const slow = Math.hypot(relVx, relVy) < HAULER_DOCK_SPEED;
-        const there = !goal.detour && distance < HAULER_DOCK_DISTANCE;
-        if ((there && slow) || hauler.time > HAULER_ARRIVAL_LIMIT) {
-          this.startDocking(base, hauler, berth);
-        }
-        return;
-      }
-      case "docking": {
-        // Rotation and side thrusters ease it onto the berth while matching the station's turn.
-        const share = Math.min(1, hauler.time / HAULER_DOCK_SECONDS);
-        const left = 1 - share * share * (3 - 2 * share);
-        const rotation = station.rotation;
-        const ox = hauler.dockOffset.x * left;
-        const oy = hauler.dockOffset.y * left;
-        hauler.x = berth.x + ox * Math.cos(rotation) - oy * Math.sin(rotation);
-        hauler.y = berth.y + ox * Math.sin(rotation) + oy * Math.cos(rotation);
-        hauler.angle = berth.angle + hauler.dockOffset.angle * left;
-        hauler.vx = (hauler.x - hauler.px) / dt;
-        hauler.vy = (hauler.y - hauler.py) / dt;
-        if (share < 1) {
-          hauler.thrust.side = -Math.sign(hauler.dockOffset.x) || 0;
-          hauler.thrust.turn = -Math.sign(hauler.dockOffset.angle) || 0;
-          return;
-        }
-        hauler.stage = "loading";
-        hauler.time = 0;
-        if (tuning.chatter) this.chatter.haulerBerthed(this, base);
-        this.deliverBlueprints(base);
-        return;
-      }
-      case "loading": {
-        hauler.x = berth.x;
-        hauler.y = berth.y;
-        hauler.angle = berth.angle;
-        hauler.vx = (hauler.x - hauler.px) / dt;
-        hauler.vy = (hauler.y - hauler.py) / dt;
-        const { account } = base;
-        // It takes every ore item the station holds, and sets down the parts it wants, paid in credits.
-        const itemToLoad = () => this.haulerLoads(base, hauler);
-        const itemToUnload = () => this.haulerUnloads(base, hauler);
-        if (itemToLoad() === null && itemToUnload() === null) {
-          hauler.idle += dt;
-        } else {
-          hauler.idle = 0;
-          hauler.loadTimer += dt * tuning.haulerLoadRate;
-          while (hauler.loadTimer >= 1 && (itemToLoad() !== null || itemToUnload() !== null)) {
-            hauler.loadTimer -= 1;
-            const load = itemToLoad();
-            if (load !== null) {
-              const price = this.haulerPays(load);
-              // Its own ore store first, then any ore item in its stock.
-              if ((base.ore.get(load) ?? 0) > 0) this.addTo(base.ore, load, -1);
-              else this.addTo(base.stock, load, -1);
-              this.addTo(hauler.items, load, 1);
-              account.credits += price;
-              hauler.earned += price;
-            }
-            const unload = itemToUnload();
-            if (unload !== null) {
-              // This visit's ore always pays for this visit's parts, even for a station in debt.
-              const price = this.price(HAULER, STATION, unload);
-              this.addTo(hauler.items, unload, -1);
-              this.addTo(base.stock, unload, 1);
-              account.credits -= price;
-              // This visit's ore pays first, ore still to come included: it may run ahead of what's aboard.
-              const fromOre = hauler.earned + this.haulerOreToCome(base, hauler);
-              hauler.earned -= Math.min(price, Math.max(0, fromOre));
-            }
-          }
-        }
-        const full = this.haulerVolumeUsed(hauler) >= tuning.haulerVolume - 1e-9;
-        if ((full && itemToLoad() === null && itemToUnload() === null) || hauler.idle >= HAULER_WAIT_SECONDS) {
-          hauler.stage = "undocking";
-          hauler.time = 0;
-          if (tuning.chatter) this.chatter.haulerLeaving(this, base, this.oreAboard(hauler));
-        }
-        return;
-      }
-      case "undocking": {
-        // Unlocked: it keeps the motion it had, stops its turn and pushes clear of the station.
-        const away = hauler.angle + Math.PI / 2;
-        const ax = Math.cos(away) * HAULER_UNDOCK_PUSH;
-        const ay = Math.sin(away) * HAULER_UNDOCK_PUSH;
-        hauler.vx += ax * dt;
-        hauler.vy += ay * dt;
-        hauler.x += hauler.vx * dt;
-        hauler.y += hauler.vy * dt;
-        hauler.thrust.side = 1;
-        if (hauler.time >= HAULER_UNDOCK_SECONDS) {
-          hauler.stage = "leaving";
-          hauler.time = 0;
-        }
-        return;
-      }
-      case "leaving": {
-        // Turns toward open space, away from the field and around the station, and only then accelerates.
-        const lane = this.haulerLane(base);
-        const far = { x: station.x + lane.x * HAULER_GONE * 2, y: station.y + lane.y * HAULER_GONE * 2 };
-        const goal = this.haulerWaypoint(base, hauler.x, hauler.y, far.x, far.y);
-        const want = Math.atan2(goal.y - hauler.y, goal.x - hauler.x);
-        const off = wrap(want - hauler.angle);
-        const turn = Math.max(-HAULER_TURN_RATE * dt, Math.min(HAULER_TURN_RATE * dt, off));
-        hauler.angle += turn;
-        if (Math.abs(off) > 0.01) hauler.thrust.turn = Math.sign(off);
-        if (Math.abs(off) < 0.35) {
-          const ax = Math.cos(hauler.angle) * HAULER_LEAVE_ACCEL;
-          const ay = Math.sin(hauler.angle) * HAULER_LEAVE_ACCEL;
-          hauler.vx += ax * dt;
-          hauler.vy += ay * dt;
-          hauler.thrust.forward = 1;
-        }
-        hauler.x += hauler.vx * dt;
-        hauler.y += hauler.vy * dt;
-        if (Math.hypot(hauler.x - station.x, hauler.y - station.y) > HAULER_GONE) {
-          // Out of sight, its ore goes to its supplier: the stand-in for a real trip there.
-          this.unloadAtSupplier(base, hauler);
-          base.hauler = null;
-        }
-        return;
-      }
-    }
   }
 
   /**
@@ -2938,28 +2582,9 @@ export class Sim {
     else this.itemFlow.set(id, next);
   }
 
-  /** How many ore items a hauler carries, all told. */
-  private oreAboard(hauler: Hauler): number {
-    let count = 0;
-    for (const [id, held] of hauler.items) if (isOreItem(id)) count += held;
-    return count;
-  }
-
-  /** The room items aboard a hauler take, in volume. */
-  private haulerVolumeUsed(hauler: Hauler): number {
-    let used = 0;
-    for (const [id, count] of hauler.items) used += volumeOf(id) * count;
-    return used;
-  }
-
   /** What a station pays for plain ore: its worth, by the standing ore contract. */
   plainOrePrice(): number {
     return this.price(SHIP, STATION, PLAIN_ORE);
-  }
-
-  /** What a hauler pays a station for an ore item: the item's worth, plus its markup (a contract). */
-  haulerPays(id: PartId): number {
-    return this.price(STATION, HAULER, id);
   }
 
   /** The parts A a base holds. */
@@ -2979,40 +2604,12 @@ export class Sim {
     return recipesFor("workshop").some((recipe) => recipe.inputs.some((each) => each.item === id) && this.unlocked(recipe.makes as PartId, base));
   }
 
-  // The stand-in route (`docs/recipes-factories-plan.md`, step 5), temporary until spec C's
-  // lanes: each base's hauler trades with its supplier, the nearest other station with a factory
-  // that takes ore, and brings blueprints on order from the nearest hole that makes them.
-
   /** Whether a base has a factory that takes ore in: an ore → parts factory, asked by what its recipes take, not by name. */
   hasOreFactory(base: Base): boolean {
     return base.factories.some((factory) => {
       const data = this.factoryData(base, factory);
       return !!data && recipesFor(data.kind).some((recipe) => recipe.inputs.some((each) => isOreItem(each.item)));
     });
-  }
-
-  /** The nearest of some bases to a base, by straight-line distance now. */
-  private nearestOf(base: Base, among: Base[]): Base | null {
-    let best: Base | null = null;
-    let distance = Infinity;
-    for (const each of among) {
-      const d = Math.hypot(each.body.x - base.body.x, each.body.y - base.body.y);
-      if (d < distance) {
-        distance = d;
-        best = each;
-      }
-    }
-    return best;
-  }
-
-  /** Where a base's hauler takes its ore and gets its parts: the nearest other station with an ore factory, or null when there is none. */
-  supplierOf(base: Base): Base | null {
-    return this.nearestOf(base, this.bases.filter((each) => each !== base && this.hasOreFactory(each)));
-  }
-
-  /** The nearest base to this one with a factory that makes an item from nothing: a hole that makes it. */
-  holeFor(base: Base, id: string): Base | null {
-    return this.nearestOf(base, this.bases.filter((each) => this.holeMakes(each, id)));
   }
 
   /** Whether a base has a factory that makes an item from nothing: a hole that makes it. */
@@ -3060,185 +2657,6 @@ export class Sim {
       const add = Math.min(Math.ceil(this.tuning.fuelStationTarget - this.stockOf(base, FUEL)), room);
       if (add > 0) this.addTo(base.stock, FUEL, add);
     }
-  }
-
-  /**
-   * Whether a base keeps its ore at home: it has an ore factory of its own to feed, or there's no
-   * supplier for a hauler to take it to.
-   */
-  private keepsOre(base: Base): boolean {
-    return this.hasOreFactory(base) || this.supplierOf(base) === null;
-  }
-
-  /** Whether a base's own to-stock factories can make an item now: a recipe for it whose inputs it holds. */
-  private makesHere(base: Base, id: PartId): boolean {
-    const store = this.factoryStore(base);
-    return base.factories.some((factory) => {
-      const data = this.factoryData(base, factory);
-      if (!data || data.mode !== "stock") return false;
-      return recipesFor(data.kind).some((recipe) => recipe.makes === id && recipe.inputs.every((each) => store.held(each.item) >= each.n));
-    });
-  }
-
-  /**
-   * What a hauler setting out brings: what was left aboard last time, the blueprints its base has
-   * on order, bought at the nearest hole that holds them, and the parts its base asks for that
-   * its supplier holds (paid to the supplier), as far as its room goes. A part its base can make
-   * itself it leaves alone; with no supplier it brings no parts.
-   */
-  private loadFromSupplier(base: Base): Map<PartId, number> {
-    const { tuning } = this;
-    const items = new Map<PartId, number>(base.away);
-    base.away = new Map();
-    const hauler = { items } as Hauler;
-    const room = (id: PartId) => Math.floor((tuning.haulerVolume - this.haulerVolumeUsed(hauler) + 1e-9) / Math.max(volumeOf(id), 1e-9));
-    // Blueprints first: they're what was paid for.
-    for (const id of base.blueprintsOrdered) {
-      if (itemDef(id)?.type !== "module") continue;
-      const item = blueprintItemId(id) as PartId;
-      if ((items.get(item) ?? 0) > 0 || room(item) < 1) continue;
-      const hole = this.holeFor(base, item);
-      if (!hole) {
-        // A world with no hole that makes it (a test, a layout without one): it comes from
-        // beyond, made from nothing, as it does with haulers off, and the ledger books it.
-        this.flow(item, 1);
-        this.addTo(items, item, 1);
-        continue;
-      }
-      if (this.stockOf(hole, item) < 1) continue;
-      this.addTo(hole.stock, item, -1);
-      hole.account.credits += this.price(STATION, STATION, item);
-      this.addTo(items, item, 1);
-    }
-    // Fuel, with fuel on: bought at the nearest hole that makes it, up to the station's target.
-    // A world with no such hole brings none, as a base with no supplier gets no parts.
-    if (this.needsItem(base, FUEL)) {
-      const hole = this.holeFor(base, FUEL);
-      if (hole) {
-        const need = Math.ceil(tuning.fuelStationTarget - this.stockOf(base, FUEL)) - (items.get(FUEL) ?? 0);
-        const take = Math.min(need, room(FUEL), Math.floor(this.stockOf(hole, FUEL)));
-        if (take > 0) {
-          this.addTo(hole.stock, FUEL, -take);
-          hole.account.credits += this.price(STATION, STATION, FUEL, take);
-          this.addTo(items, FUEL, take);
-        }
-      }
-    }
-    const supplier = this.supplierOf(base);
-    if (!supplier) return items;
-    const wanted = new Set<PartId>([PART_A]);
-    for (const recipe of recipesFor("workshop")) {
-      if (!this.unlocked(recipe.makes as PartId, base)) continue;
-      for (const each of recipe.inputs) wanted.add(each.item as PartId);
-    }
-    for (const id of wanted) {
-      if (this.makesHere(base, id)) continue;
-      const target = id === PART_A ? tuning.stationPartsTarget : tuning.itemTarget;
-      const need = target - this.stockOf(base, id) - (items.get(id) ?? 0);
-      const take = Math.min(need, room(id), this.stockOf(supplier, id));
-      if (take <= 0) continue;
-      this.addTo(supplier.stock, id, -take);
-      supplier.account.credits += this.price(STATION, STATION, id, take);
-      this.addTo(items, id, take);
-    }
-    return items;
-  }
-
-  /**
-   * The ore item a hauler at the berth would load now: any ore the station holds, in its own ore
-   * store or in its stock, needed or not, that it has room for.
-   */
-  private haulerLoads(base: Base, hauler: Hauler): PartId | null {
-    if (this.keepsOre(base)) return null;
-    const room = this.tuning.haulerVolume - this.haulerVolumeUsed(hauler);
-    for (const item of oreItems()) {
-      const id = item.id as PartId;
-      if ((base.ore.get(id) ?? 0) + this.stockOf(base, id) < 1) continue;
-      if (volumeOf(id) > room + 1e-9) continue;
-      return id;
-    }
-    return null;
-  }
-
-  /**
-   * What the ore still waiting for a hauler at the berth will pay: as much of the station's ore as
-   * fits in the room it will have once its parts are off.
-   */
-  private haulerOreToCome(base: Base, hauler: Hauler): number {
-    if (this.keepsOre(base)) return 0;
-    let room = this.tuning.haulerVolume;
-    for (const [id, count] of hauler.items) if (isOreItem(id)) room -= volumeOf(id) * count;
-    let worth = 0;
-    for (const item of oreItems()) {
-      const id = item.id as PartId;
-      const volume = Math.max(volumeOf(id), 1e-9);
-      const takes = Math.min((base.ore.get(id) ?? 0) + this.stockOf(base, id), Math.floor((room + 1e-9) / volume));
-      if (takes <= 0) continue;
-      room -= takes * volume;
-      worth += takes * this.haulerPays(id);
-    }
-    return worth;
-  }
-
-  /**
-   * The part a hauler at the berth would set down now: one the base asks for, paid for out of
-   * credits, or out of this visit's ore: what the hauler has paid so far and the ore still to come.
-   * A hauler that comes in full has no room for that ore until its parts are off, so the ore a
-   * station in debt holds has to count before it's aboard, or the hauler leaves with both.
-   */
-  private haulerUnloads(base: Base, hauler: Hauler): PartId | null {
-    const fromOre = hauler.earned + this.haulerOreToCome(base, hauler);
-    for (const [id, count] of hauler.items) {
-      if (count < 1 || !this.needsItem(base, id)) continue;
-      const price = this.price(HAULER, STATION, id);
-      if (base.account.credits >= price || fromOre >= price) return id;
-    }
-    return null;
-  }
-
-  /**
-   * A hauler gone out of sight sells what it carries to its base's supplier, through the
-   * supplier's trade point and into its storage, as far as its room goes: ore for its factory, and
-   * parts it brought and didn't set down. What doesn't go stays aboard and comes back.
-   */
-  private unloadAtSupplier(base: Base, hauler: Hauler): void {
-    const supplier = this.supplierOf(base);
-    for (const [id, count] of [...hauler.items]) {
-      if (!supplier || !trades(supplier.body, "buys", id)) continue;
-      const sink = this.sinks(supplier);
-      const fits = sink ? count : Math.floor((this.storageFree(supplier) + 1e-9) / Math.max(volumeOf(id), 1e-9));
-      const sold = Math.min(count, fits);
-      if (sold <= 0) continue;
-      this.addTo(hauler.items, id, -sold);
-      if (sink) this.flow(id, -sold);
-      else this.addTo(isOreItem(id) ? supplier.ore : supplier.stock, id, sold);
-      supplier.account.credits -= this.price(HAULER, STATION, id, sold);
-    }
-    base.away = new Map(hauler.items);
-    hauler.items.clear();
-  }
-
-  private startDocking(base: Base, hauler: Hauler, berth: { x: number; y: number; angle: number }): void {
-    const rotation = base.body.rotation;
-    const dx = hauler.x - berth.x;
-    const dy = hauler.y - berth.y;
-    hauler.dockOffset = {
-      x: dx * Math.cos(rotation) + dy * Math.sin(rotation),
-      y: -dx * Math.sin(rotation) + dy * Math.cos(rotation),
-      angle: Math.atan2(Math.sin(hauler.angle - berth.angle), Math.cos(hauler.angle - berth.angle)),
-    };
-    hauler.stage = "docking";
-    hauler.time = 0;
-  }
-
-  /** Which way its thrusters push, in its own axes, for drawing the flames. */
-  private recordHaulerThrust(hauler: Hauler, ax: number, ay: number): void {
-    const cos = Math.cos(hauler.angle);
-    const sin = Math.sin(hauler.angle);
-    const forward = ax * cos + ay * sin;
-    const side = -ax * sin + ay * cos;
-    hauler.thrust.forward = Math.abs(forward) > 0.3 ? Math.sign(forward) : 0;
-    hauler.thrust.side = Math.abs(side) > 0.3 ? Math.sign(side) : 0;
   }
 
   /** Whether the player picks up a radio line: anything in range, and maydays and station news from anywhere. */
@@ -3733,6 +3151,8 @@ export class Sim {
 
   private orderBlueprint(id: BlueprintId, base: Base): void {
     base.blueprintPaid.delete(id);
+    // A module's blueprint a lane hauler will fetch is paid for on delivery: what was saved up for it goes back.
+    if (itemDef(id)?.type === "module" && this.fetchedByLane(base, blueprintItemId(id) as PartId)) base.account.credits += this.blueprintPrice(id);
     base.blueprintsOrdered.add(id);
     if (id === "deposit") this.addDeposit(base, false, this.tuning.depositParts, this.tuning.depositPrice);
     if (id === "stationGuards") this.addBattery(base, id, false, this.tuning.stationGuardParts, this.tuning.stationGuardPrice);
@@ -3741,24 +3161,29 @@ export class Sim {
 
   /**
    * What a base has on order arrives, and its shop can sell it from then on. A module's blueprint
-   * is an item: it comes in its hauler's hold, bought at a hole, and goes into the base's storage.
-   * With no hauler (haulers off), it arrives at once, out of nothing, as it always has. A program's
-   * and the drone's are flags, and come with any hauler.
+   * is an item: a lane hauler buys it at a hole and brings it, and the station pays it the hole's
+   * price and its delivery fee (`docs/lanes-prices-plan.md`). Where nothing could bring it (haulers
+   * off, no lane to this station, no hole in the world) it arrives at once, out of nothing, as it
+   * always has. A program's and the drone's are flags, and come with any lane hauler.
    */
-  private deliverBlueprints(base: Base): void {
-    const aboard = base.hauler?.items ?? null;
+  private deliverBlueprints(base: Base, hauler: LanePilot | null = null): void {
     const arrived: BlueprintId[] = [];
     // A project is built here, not brought in.
     for (const id of [...base.blueprintsOrdered]) {
       if (isProject(id)) continue;
       if (itemDef(id)?.type === "module") {
         const item = blueprintItemId(id) as PartId;
-        if (aboard) {
-          if ((aboard.get(item) ?? 0) < 1) continue;
-          this.addTo(aboard, item, -1);
-        } else this.flow(item, 1);
+        if (hauler) {
+          if ((hauler.items.get(item) ?? 0) < 1) continue;
+          const cost = this.haulerSells(hauler, item);
+          const price = Math.round(cost * (1 + this.tuning.laneDeliveryFee));
+          base.account.credits -= price;
+          this.accountOf(hauler.ship).credits += price;
+        } else if (this.fetchedByLane(base, item)) continue;
+        else this.flow(item, 1);
         this.addTo(base.stock, item, 1);
-      } else base.blueprints.add(id);
+      } else if (!hauler && this.servedByLane(base)) continue;
+      else base.blueprints.add(id);
       base.blueprintsOrdered.delete(id);
       arrived.push(id);
     }
@@ -3769,6 +3194,279 @@ export class Sim {
       base.body,
       arrived.map((id) => (id === "drone" ? "drones" : partOf(id as PartId).label.toLowerCase())),
     );
+  }
+
+  /**
+   * Whether a lane hauler would bring a base's module blueprint: haulers run, a lane with haulers
+   * ends here, and some hole makes it. Otherwise it comes from nothing, as it always has.
+   */
+  fetchedByLane(base: Base, item: PartId): boolean {
+    return this.servedByLane(base) && this.bases.some((each) => this.holeMakes(each, item));
+  }
+
+  /** Whether lane haulers call at a base: haulers run, and a lane with haulers ends here. */
+  servedByLane(base: Base): boolean {
+    return this.tuning.haulers && this.lanes.some((lane) => lane.haulers > 0 && (lane.from === base.id || lane.to === base.id));
+  }
+
+  // Lanes and their haulers (`docs/lanes-prices-plan.md`, step 3): each lane keeps its count of
+  // haulers, each a ship on its own account that trades between the lane's two ends by margin.
+
+  /** A lane's two bases, from and to, or null when either is gone. */
+  laneEnds(hauler: { lane: string }): [Base, Base] | null {
+    const lane = this.lanes.find((each) => each.id === hauler.lane);
+    const from = lane && this.bases.find((base) => base.id === lane.from);
+    const to = lane && this.bases.find((base) => base.id === lane.to);
+    return from && to ? [from, to] : null;
+  }
+
+  /** The lane hauler flying a ship, if it's one. */
+  laneHaulerOf(ship: Ship): LanePilot | null {
+    return this.laneHaulers.find((pilot) => pilot.ship === ship) ?? null;
+  }
+
+  /** The room a lane hauler's items take, in volume. */
+  haulerVolumeUsed(hauler: LanePilot): number {
+    let used = 0;
+    for (const [id, count] of hauler.items) used += volumeOf(id) * count;
+    return used;
+  }
+
+  /** What a lane hauler paid for one of an item it carries, on average. */
+  paidEach(hauler: LanePilot, id: PartId): number {
+    const count = hauler.items.get(id) ?? 0;
+    return count > 0 ? (hauler.paid.get(id) ?? 0) / count : 0;
+  }
+
+  /** Takes one of an item out of a lane hauler's hold, and its share of what was paid. Returns that share. */
+  private haulerSells(hauler: LanePilot, id: PartId): number {
+    const each = this.paidEach(hauler, id);
+    this.addTo(hauler.items, id, -1);
+    const left = (hauler.paid.get(id) ?? 0) - each;
+    if ((hauler.items.get(id) ?? 0) > 0 && left > 1e-9) hauler.paid.set(id, left);
+    else hauler.paid.delete(id);
+    return each;
+  }
+
+  /** How many of an item a station holds: its ore store and storage both. */
+  heldAt(base: Base, id: PartId): number {
+    return this.stockOf(base, id) + (base.ore.get(id) ?? 0);
+  }
+
+  /** Takes one of an item out of a station: from its ore store first, then storage. */
+  private takeFrom(base: Base, id: PartId): void {
+    if ((base.ore.get(id) ?? 0) >= 1) this.addTo(base.ore, id, -1);
+    else this.addTo(base.stock, id, -1);
+  }
+
+  /** Puts one of an item into a station: what a hole's trade point buys leaves the world, ore goes to its ore store, the rest to storage. */
+  private putInto(base: Base, id: PartId): void {
+    if (this.sinks(base)) this.flow(id, -1);
+    else this.addTo(isOreItem(id) ? base.ore : base.stock, id, 1);
+  }
+
+  /**
+   * Whether a station takes one more of an item from a lane hauler: it wants it (a target for it,
+   * or anything at a hole), and there's room (a hole always has). A hauler trades in bulk at the
+   * dock, not over the trade point, which is what miners sell their ore through.
+   */
+  private takesFromHauler(base: Base, id: PartId): boolean {
+    if (!this.buysHere(base, id)) return false;
+    return this.sinks(base) || this.storageFree(base) >= volumeOf(id) - 1e-9;
+  }
+
+  /** A station's side in a trade, with what a hauler's trades will take out (below zero) or put in counted, by item. */
+  private sideWith(base: Base, by: Map<PartId, number>): Side {
+    const market = this.market(base);
+    return { kind: "station", base, market: { ...market, held: (id) => Math.max(0, market.held(id) + (by.get(id) ?? 0)) } };
+  }
+
+  /** What a lane hauler keeps back from buying: a tank of fuel at this end's price, with fuel on. */
+  private laneReserve(hauler: LanePilot, base: Base): number {
+    return this.tuning.fuel ? this.fuelMax(hauler.ship) * this.fuelUnitPrice(base) : 0;
+  }
+
+  /**
+   * The goods worth taking from one end to the other, best margin per cell first: what `from`
+   * holds, less what's been `taken` this stay, and `to` buys, each with what it costs here and
+   * fetches there with what's `aboard` counted in. Read live: a lane hauler knows both its ends now.
+   */
+  laneMargins(from: Base, to: Base, taken = new Map<PartId, number>(), aboard = new Map<PartId, number>()): { id: PartId; buy: number; sell: number; margin: number }[] {
+    const here = this.sideWith(from, taken);
+    const there = this.sideWith(to, aboard);
+    const out: { id: PartId; buy: number; sell: number; margin: number }[] = [];
+    for (const id of new Set<PartId>([...from.stock.keys(), ...from.ore.keys()])) {
+      if (!isGood(id) || this.heldAt(from, id) + (taken.get(id) ?? 0) < 1) continue;
+      if (!this.buysHere(to, id)) continue;
+      const buy = this.price(here, HAULER, id);
+      const sell = this.price(HAULER, there, id);
+      const margin = (sell - buy) / Math.max(volumeOf(id), 1e-9);
+      if (margin > 0) out.push({ id, buy, sell, margin });
+    }
+    return out.sort((a, b) => b.margin - a.margin);
+  }
+
+  /**
+   * A lane hauler docked at one end trades there (`docs/lanes-prices-plan.md`): it hands over the
+   * blueprints this end has on order, sells what it carries where the price beats what it paid,
+   * and buys, from this end, the blueprints the other end has on order and the goods that sell for
+   * more there, best margin per cell first, until its bay is full or its credits are down to its
+   * reserve. Then it goes: with a load that sells there, or over empty for a load the other way.
+   * With nothing worth carrying either way it waits. It never trades at a loss.
+   */
+  laneTrade(hauler: LanePilot, here: Base): "go" | "wait" {
+    const ends = this.laneEnds(hauler);
+    if (!ends) return "wait";
+    const there = ends[0] === here ? ends[1] : ends[0];
+    const { tuning } = this;
+    const account = this.accountOf(hauler.ship);
+    let moved = 0;
+    // What it brought for this end's orders, and the flags that come with any hauler.
+    const before = [...hauler.items.values()].reduce((sum, n) => sum + n, 0);
+    this.deliverBlueprints(here, hauler);
+    moved += before - [...hauler.items.values()].reduce((sum, n) => sum + n, 0);
+    // Sell what pays more than it cost, one at a time, at the price each fetches as it goes in.
+    for (const id of [...hauler.items.keys()]) {
+      if (itemDef(id)?.type === "blueprint") continue;
+      while ((hauler.items.get(id) ?? 0) > 0 && this.takesFromHauler(here, id)) {
+        const price = this.price(HAULER, this.at(here), id);
+        if (price <= this.paidEach(hauler, id)) break;
+        this.haulerSells(hauler, id);
+        this.putInto(here, id);
+        account.credits += price;
+        here.account.credits -= price;
+        moved++;
+      }
+    }
+    // Buy: first the blueprints the other end has on order, if this end has them.
+    const reserve = this.laneReserve(hauler, here);
+    let room = tuning.haulerVolume - this.haulerVolumeUsed(hauler);
+    for (const id of there.blueprintsOrdered) {
+      if (itemDef(id)?.type !== "module") continue;
+      const item = blueprintItemId(id) as PartId;
+      if ((hauler.items.get(item) ?? 0) > 0 || this.stockOf(here, item) < 1 || volumeOf(item) > room + 1e-9) continue;
+      const price = this.price(this.at(here), HAULER, item);
+      if (account.credits - price < reserve) continue;
+      this.addTo(here.stock, item, -1);
+      here.account.credits += price;
+      account.credits -= price;
+      this.addTo(hauler.items, item, 1);
+      hauler.paid.set(item, (hauler.paid.get(item) ?? 0) + price);
+      room -= volumeOf(item);
+      moved++;
+    }
+    // Then goods, one at a time, each time the best margin per cell on the prices as they move.
+    const taken = new Map<PartId, number>();
+    for (let guard = 0; guard < 100000; guard++) {
+      const best = this.laneMargins(here, there, taken, hauler.items).find((each) => volumeOf(each.id) <= room + 1e-9);
+      if (!best || account.credits - best.buy < reserve) break;
+      this.takeFrom(here, best.id);
+      here.account.credits += best.buy;
+      account.credits -= best.buy;
+      this.addTo(hauler.items, best.id, 1);
+      hauler.paid.set(best.id, (hauler.paid.get(best.id) ?? 0) + best.buy);
+      this.addTo(taken, best.id, -1);
+      room -= volumeOf(best.id);
+      moved++;
+    }
+    hauler.loading = moved / Math.max(tuning.haulerLoadRate, 1e-9);
+    // Go with what will sell there for more than it cost, or over empty for a load the other way.
+    const sells = [...hauler.items.keys()].some((id) => {
+      if (itemDef(id)?.type === "blueprint") return true;
+      return this.buysHere(there, id) && this.price(HAULER, this.at(there), id) > this.paidEach(hauler, id);
+    });
+    // A load back only counts if it fits beside what's aboard and it can pay for it.
+    const roomLeft = tuning.haulerVolume - this.haulerVolumeUsed(hauler);
+    const loadBack =
+      this.laneMargins(there, here).some((each) => volumeOf(each.id) <= roomLeft + 1e-9 && account.credits - each.buy >= this.laneReserve(hauler, there)) ||
+      [...here.blueprintsOrdered].some((id) => {
+        const item = blueprintItemId(id) as PartId;
+        return itemDef(id)?.type === "module" && this.stockOf(there, item) > 0 && volumeOf(item) <= roomLeft + 1e-9;
+      });
+    const go = sells || loadBack;
+    if (tuning.chatter && (moved > 0 || !go)) this.chatter.haulerTraded(this, hauler.ship, here, go ? there : null, this.haulerVolumeUsed(hauler));
+    return go ? "go" : "wait";
+  }
+
+  /**
+   * Keeps each lane's count of haulers: a lane short of one gets a new one at its first end, on
+   * its own account with fresh credits, at once at the start or `laneRespawn` after one was lost.
+   * A lane that's gone, or has more than its count, loses the extra, with what they carry. With
+   * haulers off, there are none.
+   */
+  private runLanes(): void {
+    const { tuning } = this;
+    const lanes = tuning.haulers ? this.lanes : [];
+    const counts = new Map(lanes.map((lane) => [lane.id, lane.haulers]));
+    const kept: LanePilot[] = [];
+    for (const hauler of this.laneHaulers) {
+      const left = counts.get(hauler.lane) ?? 0;
+      if (left > 0 && this.laneEnds(hauler)) {
+        counts.set(hauler.lane, left - 1);
+        kept.push(hauler);
+      } else this.dropCargo(hauler);
+    }
+    this.laneHaulers = kept;
+    // A lost one waits out its time, holding its place in the count; the rest come now.
+    this.laneLost = this.laneLost.filter((lost) => {
+      const left = counts.get(lost.lane) ?? 0;
+      if (left <= 0) return false;
+      if (this.clock >= lost.at) return false;
+      counts.set(lost.lane, left - 1);
+      return true;
+    });
+    for (const lane of lanes) {
+      for (let n = counts.get(lane.id) ?? 0; n > 0; n--) this.addLaneHauler(lane);
+    }
+  }
+
+  /** A new lane hauler, docked at its lane's first end with fresh credits from outside the world. */
+  private addLaneHauler(lane: LaneSpec): LanePilot | null {
+    const from = this.bases.find((base) => base.id === lane.from);
+    if (!from) return null;
+    const dock = this.dockPoint(false, from.body);
+    const controls = { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: false };
+    const ship = this.makeShip(dock.x, dock.y, controls, hullsFor("hauler")[0] ?? "racer");
+    ship.home = from.id;
+    ship.credits = this.tuning.laneStartCredits;
+    const pilot = new LanePilot(ship, lane.id, from.id);
+    this.laneHaulers.push(pilot);
+    return pilot;
+  }
+
+  /** What a lane hauler carries leaves the world with it: the ledger books it. */
+  private dropCargo(hauler: LanePilot): void {
+    for (const [id, count] of hauler.items) this.flow(id, -count);
+    hauler.items.clear();
+    hauler.paid.clear();
+  }
+
+  /** A lane hauler is lost: its cargo with it, and its lane gets a new one after `laneRespawn`. */
+  private loseLaneHauler(hauler: LanePilot): void {
+    this.dropCargo(hauler);
+    this.laneHaulers = this.laneHaulers.filter((each) => each !== hauler);
+    this.laneLost.push({ lane: hauler.lane, at: this.clock + this.tuning.laneRespawn });
+    if (this.distress?.ship === hauler.ship) this.distress = null;
+  }
+
+  /** For the dev panel and tests: wrecks a lane hauler where it is, as pirates would. */
+  devWreckHauler(hauler: LanePilot): void {
+    this.wreckShip(hauler.ship, true);
+  }
+
+  /**
+   * Rough seconds until a lane hauler is docked at a base: 0 while one is, the nearest one bound
+   * there by its distance at cruise, or null when none is coming.
+   */
+  haulerEta(base: Base): number | null {
+    let best: number | null = null;
+    for (const hauler of this.laneHaulers) {
+      if (hauler.bound !== base.id || hauler.idle) continue;
+      if (this.dockedAt(hauler.ship) === base.body) return 0;
+      const eta = Math.hypot(hauler.ship.x - base.body.x, hauler.ship.y - base.body.y) / Math.max(this.tuning.laneCruiseSpeed, 1);
+      best = best === null ? eta : Math.min(best, eta);
+    }
+    return best;
   }
 
   /** Whatever each base can spare past its cash buffer finishes paying for its next blueprint. */
@@ -6159,6 +5857,8 @@ export class Sim {
       if (this.distress.age > DISTRESS_SECONDS) this.distress = null;
     }
     this.clickPilot.update(this);
+    // Lane haulers come before anyone thinks, so a new one trades on its first tick.
+    this.runLanes();
     lap?.("other");
     this.recordFighters();
     this.recordTraffic();
@@ -6226,7 +5926,7 @@ export class Sim {
     this.buyBlueprints();
     this.buildProjects(dt);
     this.spendPirateCredits();
-    for (const base of this.bases) this.moveHauler(base, dt);
+    for (const base of this.bases) this.deliverBlueprints(base);
     for (const base of this.bases) this.refineBase(base, dt);
     for (const base of this.bases) this.runFactories(base, dt);
     this.moveBlackMarket(dt);
@@ -6349,7 +6049,6 @@ export class Sim {
       if (at) shift(body, moved(at));
       else if (fieldsBefore.length > 0) shift(body, moved(fieldsBefore[this.fieldAtBefore(fieldsBefore, before, body)].poi));
     }
-    for (const base of this.bases) if (base.hauler) shift(base.hauler, moved(base.body));
     if (this.blackMarket) shift(this.blackMarket, moved(pirateBase ?? this.field));
     // These follow their POIs, and a jump in one of them would carry whatever is inside it.
     this.moveDeposits();
@@ -7590,7 +7289,7 @@ export class Sim {
   private sleepAndWake(): void {
     const fields = this.miningFields();
     const viewer = this.viewer();
-    const ships = this.pilots.map((pilot) => pilot.ship);
+    const ships = this.fieldWakers();
     const near = (field: MiningField, distance: number): boolean => {
       const reach = field.radius + distance;
       const within = (at: { x: number; y: number }) => Math.hypot(at.x - field.poi.x, at.y - field.poi.y) < reach;
@@ -7607,6 +7306,15 @@ export class Sim {
     }
     // Only awake fields have rocks out in the world to sort.
     if (falling.length > 0) this.sleepFields(fields.filter((field) => !this.sleeping.has(field.id)), falling);
+  }
+
+  /**
+   * The flown ships that keep a field awake: all but the lane haulers, which only pass through and
+   * wait at docks, mining nothing. A field they're in sleeps unless the camera or a miner is near,
+   * so four haulers parked at four stations don't keep four fields of rocks moving.
+   */
+  private fieldWakers(): Ship[] {
+    return [...this.drones, ...this.traffic.filter((pilot) => !pilot.record), ...this.fighters.filter((pilot) => !pilot.record)].map((pilot) => pilot.ship);
   }
 
   private sleepFields(fields: MiningField[], falling: MiningField[]): void {
@@ -8783,17 +8491,6 @@ export class Sim {
   }
 
   /**
-   * Burns fuel out of the hauler's own tank: the tank it comes in with, which only it has to
-   * keep. The meters count it and the ledger loses it, as for a ship.
-   */
-  private spendFuel(tank: { burned: number; burnTotal: number }, fuel: number): void {
-    if (fuel <= 0) return;
-    tank.burned += fuel;
-    tank.burnTotal += fuel;
-    this.flow(FUEL, -fuel);
-  }
-
-  /**
    * Fuel a hull burns for each 1000 units of path it flies, at the rate its hull made flown: what
    * a record's trip costs, and what a trip home is worth to a ship deciding whether to go. Only
    * traffic and pirates and defenders run as records (see `recordTraffic` and `recordFighters`).
@@ -9038,6 +8735,12 @@ export class Sim {
     ship.wrecks++;
     this.dropOre(ship);
     this.blowUp(ship);
+    // A lane hauler is lost with its cargo, and its lane gets a new one in time.
+    const hauler = this.laneHaulerOf(ship);
+    if (hauler) {
+      this.loseLaneHauler(hauler);
+      return;
+    }
     const cost = this.hullPrice(ship.model);
     const account = this.accountOf(ship);
     if (player) {
@@ -10333,7 +10036,7 @@ export class Sim {
    * full tank reaches. With nowhere to go, it stays. Drones and fighters never move. A trip
    * record runs the same check at the end of its dock visit (3.3, `dockVisit`).
    */
-  private leaveIfShort(pilot: DronePilot | FighterPilot): void {
+  private leaveIfShort(pilot: DronePilot | FighterPilot | LanePilot): void {
     if (!this.tuning.fuel || !(pilot instanceof DronePilot) || pilot.fuelChecked) return;
     const { ship } = pilot;
     if (ship.home === null || ship.owner || !this.traffic.includes(pilot)) return;

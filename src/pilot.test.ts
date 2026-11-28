@@ -1332,40 +1332,18 @@ describe("pirate and defender", () => {
       expect(sim.bases[0].account.credits).toBe(300);
     });
 
-    it("a paid blueprint waits for the next hauler to berth, and only then stocks", () => {
-      const sim = shopWorld({ haulers: true, haulerFirst: 1, stationPartsTarget: 0, chatter: true });
+    it("a paid blueprint at a station no lane serves arrives at once, out of nothing, and is announced", () => {
+      const sim = shopWorld({ haulers: true, stationPartsTarget: 0, chatter: true });
       sim.ship.credits = 100000;
+      expect(sim.servedByLane(sim.bases[0])).toBe(false);
       expect(sim.fundBlueprint(sim.ship, "tractor")).toBe(true);
-      const paid = sim.ship.credits;
-      expect(sim.unlocked("tractor")).toBe(false);
       expect(sim.bases[0].blueprintsOrdered.has("tractor")).toBe(true);
       expect(sim.blueprintQueue(sim.bases[0])).not.toContain("tractor");
-      expect(buyNow(sim, sim.ship, "tractor")).toBe(false);
-      expect(sim.fundBlueprint(sim.ship, "tractor")).toBe(false);
-      expect(sim.ship.credits).toBe(paid);
-
-      let announced = false;
-      for (let seconds = 0; sim.bases[0].hauler?.stage !== "loading" && seconds < 300; seconds += TICK) {
-        expect(sim.unlocked("tractor")).toBe(false);
-        sim.step();
-        announced ||= sim.events.some((event) => event.type === "chatter" && event.text.includes("tractor"));
-        sim.events.length = 0;
-      }
-      expect(sim.bases[0].hauler?.stage).toBe("loading");
+      sim.step();
       expect(sim.unlocked("tractor")).toBe(true);
       expect(sim.bases[0].blueprintsOrdered.size).toBe(0);
-      expect(announced).toBe(true);
-    }, 30000);
-
-    it("a blueprint paid while a hauler sits at the berth waits for the one after", () => {
-      const sim = shopWorld({ haulers: true, haulerFirst: 1, stationPartsTarget: 0 });
-      for (let seconds = 0; sim.bases[0].hauler?.stage !== "loading" && seconds < 300; seconds += TICK) sim.step();
-      sim.ship.credits = 100000;
-      sim.fundBlueprint(sim.ship, "tractor");
-      for (let seconds = 0; seconds < 5; seconds += TICK) sim.step();
-      expect(sim.unlocked("tractor")).toBe(false);
-      expect(sim.bases[0].blueprintsOrdered.has("tractor")).toBe(true);
-    }, 30000);
+      expect(sim.events.some((event) => event.type === "chatter" && event.text.includes("tractor"))).toBe(true);
+    });
 
     describe("paying for a field deposit", () => {
       function projectWorld(extra: Partial<typeof SOLO & Home> = {}): Sim {
@@ -1479,11 +1457,11 @@ describe("pirate and defender", () => {
         expect(sim.bases[0].account.credits).toBe(300);
       });
 
-      it("doesn't wait for a hauler, and isn't delivered by one", () => {
-        const sim = projectWorld({ haulers: true, haulerFirst: 1, stationPartsTarget: 0, depositBuildRate: 0.1, depositParts: 1000 });
+      it("isn't delivered: it's built", () => {
+        const sim = projectWorld({ haulers: true, stationPartsTarget: 0, depositBuildRate: 0.1, depositParts: 1000 });
         sim.ship.credits = 1000;
         sim.fundBlueprint(sim.ship, "deposit");
-        for (let seconds = 0; sim.bases[0].hauler?.stage !== "loading" && seconds < 300; seconds += TICK) sim.step();
+        for (let seconds = 0; seconds < 5; seconds += TICK) sim.step();
         expect(sim.unlocked("deposit")).toBe(false);
         expect(sim.bases[0].blueprintsOrdered.has("deposit")).toBe(true);
       }, 30000);
@@ -2007,152 +1985,58 @@ describe("pirate and defender", () => {
     }, 30000);
   });
 
-  describe("haulers", () => {
-    function haulerWorld(extra: Partial<typeof SOLO & Home> = {}): Sim {
-      return withSupplier(arena({
-        haulers: true,
-        haulerFirst: 10,
-        haulerInterval: 600,
-        haulerLoadRate: 10,
-        stationReserveParts: 20,
-        stationStartOre: 40,
-        stationStartParts: 100,
-        stationPartsTarget: 100,
-        stationStartCredits: 0,
-        ...extra,
-      }));
+  describe("lane haulers", () => {
+    /** Home and a supplier with an ore factory 20,000 out, a lane between them, and real goods quotes. */
+    function laneWorld(extra: Partial<typeof SOLO & Home> = {}): Sim {
+      const sim = withSupplier(
+        arena({ haulers: true, haulerLoadRate: 10, stationStartOre: 0, stationStartParts: 0, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, ...extra }),
+      );
+      sim.setLanes([{ id: "l1", from: sim.bases[0].id, to: sim.bases[1].id, haulers: 1 }]);
+      return sim;
     }
 
-    /** Runs until the hauler reaches a stage, or the time runs out. Returns the seconds taken. */
-    function until(sim: Sim, stage: string, limit: number): number {
-      let seconds = 0;
-      while (sim.bases[0].hauler?.stage !== stage && seconds < limit) {
-        sim.step();
-        sim.events.length = 0;
-        seconds += TICK;
-      }
-      return seconds;
-    }
-
-    it("comes in from away from the field, slowing all the way, then locks on beside the station", () => {
-      const sim = haulerWorld();
-      until(sim, "arriving", 20);
-      const start = sim.haulerSpot(false, sim.bases[0])!;
-      const fromField = Math.hypot(start.x - sim.field.x, start.y - sim.field.y);
-      expect(fromField).toBeGreaterThan(Math.hypot(sim.station.x - sim.field.x, sim.station.y - sim.field.y));
-      const speeds: number[] = [];
-      let seconds = 0;
-      while (sim.bases[0].hauler?.stage === "arriving" && seconds < 400) {
-        sim.step();
-        sim.events.length = 0;
-        seconds += TICK;
-        const now = sim.haulerSpot(false, sim.bases[0])!;
-        const before = sim.haulerSpot(true, sim.bases[0])!;
-        speeds.push(Math.hypot(now.x - before.x, now.y - before.y) / TICK);
-      }
-      expect(sim.bases[0].hauler?.stage).toBe("docking");
-      expect(speeds[10]).toBeGreaterThan(speeds[Math.floor(speeds.length / 2)]);
-      until(sim, "loading", 40);
-      const spot = sim.haulerSpot(false, sim.bases[0])!;
-      const berth = sim.haulerBerth(false, sim.bases[0]);
-      expect(Math.hypot(spot.x - berth.x, spot.y - berth.y)).toBeLessThan(1);
-      const dock = sim.dockPoint(false, sim.station);
-      expect(Math.hypot(spot.x - dock.x, spot.y - dock.y)).toBeGreaterThan(400);
-    }, 30000);
-
-    it("tells roughly when it'll be at the berth", () => {
-      const sim = haulerWorld();
-      const promised = sim.haulerEta(sim.bases[0])!;
-      const taken = until(sim, "loading", 400);
-      expect(Math.abs(promised - taken)).toBeLessThan(15);
-      expect(sim.haulerEta(sim.bases[0])).toBe(0);
-      const none = haulerWorld({ haulers: false });
-      expect(none.haulerEta(none.bases[0])).toBeNull();
-
-      until(sim, "leaving", 200);
-      const left = sim.haulerEta(sim.bases[0])!;
-      expect(left).toBeGreaterThan(600);
-      let seconds = 0;
-      while (sim.bases[0].hauler && seconds < 400) {
-        sim.step();
-        sim.events.length = 0;
-        seconds += TICK;
-      }
-      expect(sim.bases[0].hauler).toBeNull();
-      expect(Math.abs(left - seconds - sim.haulerEta(sim.bases[0])!)).toBeLessThan(40);
-    }, 30000);
-
-    it("clears the station's ore, pays for it, then leaves and is gone", () => {
-      const sim = haulerWorld();
-      until(sim, "loading", 400);
-      // Fills up with every ore the station holds, at the hauler's markup.
-      for (let i = 0; i < Math.round(60 / TICK) && (sim.bases[0].hauler?.items.get("ore") ?? 0) < 40; i++) sim.step();
-      expect(sim.bases[0].hauler?.items.get("ore") ?? 0).toBe(40);
-      // The station already holds all the parts A it asks for, so the hauler brings none.
-      expect(sim.bases[0].hauler?.items.get("partA") ?? 0).toBe(0);
-      until(sim, "undocking", 60);
-      expect(sim.oreCount(sim.bases[0].ore)).toBe(0);
-      expect(sim.partA(sim.bases[0])).toBe(100);
-      expect(sim.bases[0].account.credits).toBe(40 * 15);
-      until(sim, "leaving", 40);
-      let seconds = 0;
-      while (sim.bases[0].hauler && seconds < 400) {
-        sim.step();
-        sim.events.length = 0;
-        seconds += TICK;
-      }
-      expect(sim.bases[0].hauler).toBeNull();
-    }, 30000);
-
-    it("sells parts as far as this visit's ore pays for them, even to a station in debt", () => {
-      for (const start of [0, -5000]) {
-        const sim = haulerWorld({ stationStartParts: 40, stationStartCredits: start });
-        until(sim, "loading", 400);
-        for (let i = 0; i < Math.round(60 / TICK) && (sim.bases[0].hauler?.items.get("ore") ?? 0) < 40; i++) sim.step();
-        expect(sim.bases[0].hauler?.items.get("ore") ?? 0).toBe(40);
-        until(sim, "undocking", 60);
-        // This visit's ore pays for 37 parts A; the rest go back to its supplier when it leaves.
-        expect(sim.partA(sim.bases[0])).toBe(40 + 37);
-        expect(sim.bases[0].account.credits).toBe(start + 40 * 15 - 37 * 16);
-      }
-    }, 30000);
-
-    it("a station with money buys parts up to what it wants, even with no ore to sell", () => {
-      const sim = haulerWorld({ stationStartOre: 0, stationStartParts: 70, stationStartCredits: 1000 });
-      until(sim, "loading", 400);
-      until(sim, "undocking", 60);
-      expect(sim.partA(sim.bases[0])).toBe(100);
-      expect(sim.bases[0].account.credits).toBe(1000 - 30 * 16);
-    }, 30000);
-
-    it("once it unlocks, the station's turning no longer carries it", () => {
-      const sim = haulerWorld();
-      until(sim, "undocking", 500);
+    it("is a ship of the hauler hull, on its own account, docked at its first end", () => {
+      const sim = laneWorld();
       sim.step();
-      const spot = sim.haulerSpot(false, sim.bases[0])!;
-      const before = sim.haulerSpot(true, sim.bases[0])!;
-      // Undocking: its turn stopped the moment it unlocked.
-      expect(spot.angle).toBeCloseTo(before.angle, 6);
-    }, 30000);
+      expect(sim.laneHaulers).toHaveLength(1);
+      const { ship } = sim.laneHaulers[0];
+      expect(ship.model).toBe("hauler");
+      expect(sim.accountOf(ship)).toBe(ship);
+      expect(sim.dockedAt(ship)).toBe(sim.bases[0].body);
+      expect(sim.ships).toContain(ship);
+    });
 
-    it("leaves straight away once full", () => {
-      const sim = haulerWorld({ stationStartOre: 1000 });
-      until(sim, "loading", 400);
-      // It fills its room with ore while it's at the berth, then turns round at once.
-      for (let i = 0; i < Math.round(60 / TICK) && sim.bases[0].hauler?.stage === "loading"; i++) sim.step();
-      expect(sim.bases[0].hauler?.stage).toBe("undocking");
-      expect(until(sim, "undocking", 60)).toBeGreaterThanOrEqual(0);
-    }, 30000);
+    it("waits at its end with nothing worth carrying either way, and asks again after a while", () => {
+      const sim = laneWorld();
+      sim.step();
+      const hauler = sim.laneHaulers[0];
+      expect(hauler.idle).toBe(true);
+      expect(hauler.task).toBe("waiting");
+      expect(hauler.ship.credits).toBe(DEFAULTS.laneStartCredits);
+      run(sim, DEFAULTS.laneWait / 2);
+      expect(sim.dockedAt(hauler.ship)).toBe(sim.bases[0].body);
+      // Ore piles up at home: worth taking to the supplier's factory now.
+      sim.bases[0].ore.set("ore" as PartId, 3 * DEFAULTS.oreTarget);
+      run(sim, DEFAULTS.laneWait);
+      expect(hauler.idle).toBe(false);
+      expect(hauler.items.get("ore" as PartId) ?? 0).toBeGreaterThan(0);
+    });
 
-    it("says hello at the berth and goodbye when it leaves", () => {
-      const sim = haulerWorld();
-      const lines: string[] = [];
-      run(sim, 220, () => {
-        for (const event of sim.events) if (event.type === "chatter") lines.push(`${event.name}: ${event.text}`);
-      });
-      expect(lines.some((line) => line.startsWith("Long Haul: At your berth"))).toBe(true);
-      expect(lines.some((line) => line.startsWith("Station: Roger, Long Haul"))).toBe(true);
-      expect(lines.some((line) => line.startsWith("Long Haul: 40 ore aboard"))).toBe(true);
+    it("flies its load to the other end, docks there and sells it for more than it paid", () => {
+      const sim = laneWorld();
+      sim.bases[0].ore.set("ore" as PartId, 3 * DEFAULTS.oreTarget);
+      sim.step();
+      const hauler = sim.laneHaulers[0];
+      const paid = DEFAULTS.laneStartCredits - hauler.ship.credits;
+      expect(paid).toBeGreaterThan(0);
+      for (let i = 0; i < 300 / TICK && !(hauler.bound === sim.bases[1].id && hauler.traded); i++) {
+        sim.step();
+        sim.events.length = 0;
+      }
+      expect(sim.dockedAt(hauler.ship)).toBe(sim.bases[1].body);
+      expect(hauler.items.get("ore" as PartId) ?? 0).toBe(0);
+      expect(hauler.ship.credits).toBeGreaterThan(DEFAULTS.laneStartCredits);
+      expect(sim.oreCount(sim.bases[1].ore)).toBeGreaterThan(0);
     }, 30000);
   });
 
@@ -2475,34 +2359,26 @@ describe("pirate and defender", () => {
         expect(sim.partA(sim.bases[0])).toBe(20);
       });
 
-      it("a delivery of ore revives a dead station once the next hauler has traded it for parts", () => {
+      it("a station out of parts is revived once a lane hauler brings it parts", () => {
         const sim = traffic({
           ...STOCK,
           stationStartOre: 0,
           stationStartCredits: -2000,
           haulers: true,
-          haulerFirst: 60,
           haulerLoadRate: 10,
           stationPartsTarget: 100,
+          quoteEmpty: DEFAULTS.quoteEmpty,
+          quoteFull: DEFAULTS.quoteFull,
         });
-        // The parts come from a supplier that has them: a station with an ore factory.
+        // The parts come from a station that has them, over a lane.
         withSupplier(sim);
         sim.stockItem(sim.bases[1], "partA" as PartId, 500);
         wreck(sim, sim.traffic[0].ship);
         placeInDock(sim, sim.ship);
-        // As many loads as the bay holds, over a few stays: the station's ore fills up.
-        let delivered = 0;
-        for (let round = 0; round < 6; round++) {
-          sim.setOre(sim.ship, sim.cargoSpace(sim.ship));
-          delivered += sim.oreIn(sim.ship);
-          run(sim, 3, () => placeInDock(sim, sim.ship));
-        }
-        expect(delivered).toBeGreaterThan(30);
-        expect(sim.oreIn(sim.ship)).toBe(0);
-        expect(sim.oreCount(sim.bases[0].ore)).toBe(delivered);
+        run(sim, 3, () => placeInDock(sim, sim.ship));
         expect(sim.fighters.length).toBe(0);
+        sim.setLanes([{ id: "l1", from: sim.bases[1].id, to: sim.bases[0].id, haulers: 1 }]);
         run(sim, 400, () => placeInDock(sim, sim.ship));
-        expect(sim.oreCount(sim.bases[0].ore)).toBe(0);
         expect(sim.fighters.length).toBe(1);
       }, 30000);
 

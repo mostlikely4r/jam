@@ -2,7 +2,7 @@
  * Times each part of the simulation step, so we can see what grows with what. Dev only:
  * set `sim.profile` to one of these, step, then read `report()`.
  */
-import type { DronePilot, FighterPilot } from "../pilot";
+import type { DronePilot, FighterPilot, LanePilot } from "../pilot";
 
 export class StepProfile {
   /** Milliseconds spent in each part, summed over every step since the last reset. */
@@ -38,8 +38,9 @@ export class StepProfile {
   }
 }
 
-/** What a pilot is, for the profile: traffic, the player's drones, pirates or defenders. */
-export function pilotKind(pilot: DronePilot | FighterPilot): string {
+/** What a pilot is, for the profile: traffic, the player's drones, pirates, defenders or lane haulers. */
+export function pilotKind(pilot: DronePilot | FighterPilot | LanePilot): string {
+  if ("lane" in pilot) return "lane haulers";
   const ship = pilot.ship;
   if (ship.faction) return `${ship.faction}s`;
   return ship.owner ? "player's drones" : "traffic";

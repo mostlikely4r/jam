@@ -543,7 +543,7 @@ class ShipPilot {
     const field = sim.extraFields.length > 0 ? sim.miningFieldAt(ship.x, ship.y) : sim.miningFields()[0];
     const outside = Math.hypot(ship.x - field.poi.x, ship.y - field.poi.y) - field.radius;
     const nearField = tuning.droneFieldSpeed + this.stoppingSpeed(sim, Math.max(0, outside));
-    return Math.min(tuning.droneCruiseSpeed, nearField);
+    return Math.min(this.cruiseSpeed(sim), nearField);
   }
 
   /**
@@ -2768,5 +2768,97 @@ export class FighterPilot extends ShipPilot {
   /** Always looking at its target, or else where it's going, so it sees what's ahead. */
   protected override flightNose(heading: { x: number; y: number }): number | null {
     return this.look ?? Math.atan2(heading.y, heading.x);
+  }
+}
+
+/**
+ * A lane hauler's pilot (`docs/lanes-prices-plan.md`, step 3): a ship on its own account that
+ * shuttles between its lane's two stations and never leaves the lane. Docked at an end it trades
+ * there (`Sim.laneTrade`): it sells what pays, buys what sells for more at the other end, and
+ * flies; with nothing worth carrying either way it waits at the dock and asks again later. The
+ * cargo is counted here, by item, not laid out in its bay.
+ */
+export class LanePilot extends ShipPilot {
+  /** What it's doing, in words for the display. */
+  task = "starting";
+  /** What it carries, by item, and what it paid for each lot, all told, so it never sells at a loss. */
+  items = new Map<PartId, number>();
+  paid = new Map<PartId, number>();
+  /** Whether it has traded on this stay at the end it's bound for. */
+  traded = false;
+  /** Seconds of loading left before it leaves the dock. */
+  loading = 0;
+  /** Waiting at its end with nothing worth carrying: when it asks again, on the clock, or null. */
+  waitUntil: number | null = null;
+
+  /**
+   * @param lane The lane's id.
+   * @param bound The station it's at or flying to, by base id.
+   */
+  constructor(
+    ship: Ship,
+    public lane: string,
+    public bound: string,
+  ) {
+    super(ship);
+  }
+
+  /** Waiting at a dead lane's end. */
+  get idle(): boolean {
+    return this.waitUntil !== null;
+  }
+
+  /** Its cruise between the ends: a hauler's own, faster than traffic's. */
+  protected cruiseSpeed(sim: Sim): number {
+    return sim.tuning.laneCruiseSpeed;
+  }
+
+  update(sim: Sim): void {
+    const { ship } = this;
+    const { controls } = ship;
+    controls.thrust = 0;
+    controls.strafe = 0;
+    controls.turn = 0;
+    controls.fire = false;
+    controls.retro = false;
+    controls.stabilize = false;
+    this.correctingDirectly = false;
+    ship.aim = null;
+    const target = sim.bases.find((base) => base.id === this.bound);
+    if (!target) return;
+    const docked = sim.dockedAt(ship);
+    if (docked === target.body) {
+      this.hold(sim, sim.dockPoint(false, target.body), sim.dockPoint(true, target.body));
+      if (this.waitUntil !== null && sim.now >= this.waitUntil) {
+        this.waitUntil = null;
+        this.traded = false;
+      }
+      if (!this.traded) {
+        this.traded = true;
+        const next = sim.laneTrade(this, target);
+        if (next === "wait") {
+          this.waitUntil = sim.now + sim.tuning.laneWait;
+          this.task = "waiting";
+          return;
+        }
+      }
+      if (this.waitUntil !== null) return;
+      if (this.loading > 0) {
+        this.loading -= TICK;
+        this.task = "loading";
+        return;
+      }
+      // Loaded, or going over empty for a load the other way: off to the other end.
+      const other = sim.laneEnds(this)?.find((base) => base !== target);
+      if (!other) return;
+      this.bound = other.id;
+      this.traded = false;
+      return;
+    }
+    this.waitUntil = null;
+    this.task = `to ${sim.baseName(target.id)}`;
+    const dock = sim.dockPoint(false, target.body);
+    const before = sim.dockPoint(true, target.body);
+    this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
   }
 }

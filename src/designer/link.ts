@@ -57,7 +57,7 @@ export function shipMarks(sim: Sim): ShipMark[] {
   for (const pilot of sim.traffic) marks.push(mark("traffic", pilot.ship));
   for (const pilot of sim.fighters) marks.push(mark(pilot.ship.faction === "defender" ? "defender" : "pirate", pilot.ship));
   for (const pilot of sim.drones) marks.push(mark("drone", pilot.ship));
-  for (const base of sim.bases) if (base.hauler) marks.push(mark("hauler", base.hauler));
+  for (const pilot of sim.laneHaulers) marks.push(mark("hauler", pilot.ship));
   if (sim.blackMarket) marks.push(mark("black market", sim.blackMarket));
   return marks;
 }

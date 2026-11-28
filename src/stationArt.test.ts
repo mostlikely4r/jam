@@ -358,6 +358,6 @@ describe("the things that stand still, as frames", () => {
     expect(framesFor("station")).toEqual([STATION_FRAME]);
     expect(framesFor("pirateBase")).toEqual([PIRATE_BASE_FRAME]);
     expect(framesFor("deposit")).toEqual([DEPOSIT_FRAME]);
-    expect(shipModels().sort()).toEqual(["defender", "drone", "floater", "floaterCopy", "pirate", "racer"]);
+    expect(shipModels().sort()).toEqual(["defender", "drone", "floater", "floaterCopy", "hauler", "pirate", "racer"]);
   });
 });

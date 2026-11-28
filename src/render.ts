@@ -20,8 +20,6 @@ import {
   DEPOSIT_FRAME,
   DEPOSIT_HALF,
   dockOf,
-  HAULER_LENGTH,
-  HAULER_WIDTH,
   PIRATE_BASE_RADIUS,
   Sim,
   SHIP_RADIUS,
@@ -82,14 +80,7 @@ const EDGE_PING_SPREAD = Math.PI / 3;
 const GUARD_RADIUS = 16;
 /** The circle a station's refinery takes a whole rock on: big enough for the biggest rock. */
 const REFINERY_PAD = 72;
-/** A hauler this near the station is parked over the refinery pad, which steps out of its way. */
-const HAULER_PAD_CLEARANCE = HAULER_LENGTH * 4;
 const GUARD_BARREL = 30;
-const HAULER_COLUMNS = 10;
-const HAULER_ROWS = 4;
-const PILE_ORE_PER_LUMP = 5;
-const CRATE_COLOR = "#7f93b5";
-const CRATE_EDGE = "#c4d2ea";
 const DRONE_COLOR = [180, 200, 120];
 const OWNED_DRONE_COLOR = [120, 190, 255];
 const TRAFFIC_COLOR = [150, 155, 165];
@@ -408,7 +399,6 @@ export class Renderer {
     this.drawBlocks(sim, alpha, visible);
     this.drawBlockSite(sim);
     this.drawGuards(sim, alpha);
-    for (const base of sim.bases) this.drawHauler(sim, base, alpha);
     this.drawBlackMarket(sim, alpha);
     this.drawPirateBase(sim, alpha);
     if (tuning.showPoiZones) this.drawPoiZones(sim, alpha);
@@ -1103,7 +1093,7 @@ export class Renderer {
     const y = lerp(was.y, at.y, alpha);
     const refining = base.refining;
 
-    if (sim.ship.tow && !this.haulerOnPad(base)) {
+    if (sim.ship.tow) {
       // How far the catch reaches, while there's a rock to hand over.
       const station = base.body;
       ctx.strokeStyle = "rgba(111, 224, 200, 0.1)";
@@ -1135,13 +1125,6 @@ export class Renderer {
 
     if (!refining) return;
     this.drawRockShape(x, y, refining.angle, refining.radius, refining.shape, refining.tier);
-  }
-
-  /** Whether a station's hauler is close enough to be sitting where the refinery pad is drawn. */
-  private haulerOnPad(base: Base): boolean {
-    const hauler = base.hauler;
-    if (!hauler) return false;
-    return Math.hypot(hauler.x - base.body.x, hauler.y - base.body.y) < HAULER_PAD_CLEARANCE;
   }
 
   /** The words in the world that rise and fade: a refinery's credits coming in. */
@@ -1416,71 +1399,6 @@ export class Renderer {
     ctx.stroke();
     ctx.fillStyle = "#b8483c";
     ctx.fillRect(-half, -4, BLACK_MARKET_LENGTH, 8);
-    ctx.restore();
-  }
-
-  /** A long freighter, its cargo shown as lumps that fill it as it loads. */
-  private drawHauler(sim: Sim, base: Base, alpha: number): void {
-    const now = sim.haulerSpot(false, base);
-    const before = sim.haulerSpot(true, base);
-    const { hauler } = base;
-    if (!now || !before || !hauler) return;
-    const { ctx } = this;
-    const x = lerp(before.x, now.x, alpha);
-    const y = lerp(before.y, now.y, alpha);
-    const half = HAULER_LENGTH / 2;
-    const side = HAULER_WIDTH / 2;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(before.angle + Math.atan2(Math.sin(now.angle - before.angle), Math.cos(now.angle - before.angle)) * alpha);
-
-    // Main engines at the back, braking jets at the front, and side and turning jets along it.
-    const { forward, side: push, turn } = hauler.thrust;
-    if (forward > 0) this.drawFlame(-half - 4, 0, Math.PI, 3, 14);
-    if (forward < 0) this.drawFlame(half + 4, 0, 0, 3, 14);
-    if (push !== 0) {
-      const outward = push > 0 ? -Math.PI / 2 : Math.PI / 2;
-      const y = push > 0 ? -side - 2 : side + 2;
-      this.drawFlame(-half * 0.6, y, outward, 1.5, 6);
-      this.drawFlame(half * 0.6, y, outward, 1.5, 6);
-    }
-    if (turn !== 0) {
-      this.drawFlame(half - 10, turn > 0 ? -side - 2 : side + 2, turn > 0 ? -Math.PI / 2 : Math.PI / 2, 1.2, 5);
-      this.drawFlame(-half + 10, turn > 0 ? side + 2 : -side - 2, turn > 0 ? Math.PI / 2 : -Math.PI / 2, 1.2, 5);
-    }
-
-    ctx.fillStyle = "#59647a";
-    ctx.fillRect(-half, -side, HAULER_LENGTH, HAULER_WIDTH);
-    ctx.strokeStyle = "#aab1bd";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(-half, -side, HAULER_LENGTH, HAULER_WIDTH);
-    ctx.fillStyle = "#3d4556";
-    ctx.fillRect(half - 50, -side + 8, 42, HAULER_WIDTH - 16);
-
-    const aboard = [...hauler.items].filter(([id]) => isOreItem(id)).reduce((sum, [, count]) => sum + count, 0);
-    const lumps = Math.min(HAULER_ROWS * HAULER_COLUMNS, Math.ceil(aboard / PILE_ORE_PER_LUMP));
-    const pitch = (HAULER_LENGTH - 70) / HAULER_COLUMNS;
-    const rowPitch = (HAULER_WIDTH - 20) / HAULER_ROWS;
-    for (let i = 0; i < lumps; i++) {
-      ctx.fillStyle = ORE_COLORS[(i * 7) % ORE_COLORS.length];
-      const lx = -half + 10 + pitch * (i % HAULER_COLUMNS) + pitch * 0.2;
-      const ly = -side + 10 + rowPitch * Math.floor(i / HAULER_COLUMNS) + rowPitch * 0.2;
-      ctx.fillRect(lx, ly, pitch * 0.6, rowPitch * 0.6);
-    }
-    // Crates fill from the other end, so ore and parts visibly trade places.
-    const cells = HAULER_ROWS * HAULER_COLUMNS;
-    const partsAboard = [...hauler.items].filter(([id]) => !isOreItem(id)).reduce((sum, [, count]) => sum + count, 0);
-    const crates = Math.min(cells - lumps, Math.ceil(partsAboard / PILE_ORE_PER_LUMP));
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = CRATE_EDGE;
-    for (let i = 0; i < crates; i++) {
-      const cell = cells - 1 - i;
-      const lx = -half + 10 + pitch * (cell % HAULER_COLUMNS) + pitch * 0.15;
-      const ly = -side + 10 + rowPitch * Math.floor(cell / HAULER_COLUMNS) + rowPitch * 0.15;
-      ctx.fillStyle = CRATE_COLOR;
-      ctx.fillRect(lx, ly, pitch * 0.7, rowPitch * 0.7);
-      ctx.strokeRect(lx, ly, pitch * 0.7, rowPitch * 0.7);
-    }
     ctx.restore();
   }
 

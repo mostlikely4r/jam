@@ -1,7 +1,8 @@
 # Lanes and prices plan (spec C)
 
 Written 2026-11-27, from a product talk with the user (roadmap steps 6–8, `docs/roadmap.md`).
-Nothing here is built yet. Items marked *decided* are the user's calls; the rest is proposal, open
+Slice 1 (steps 1–3) built 2026-11-28; slice 2 (steps 4–6) not yet.
+Items marked *decided* are the user's calls; the rest is proposal, open
 to veto. The words (frame, mount, part, capability, owner, account) are in `docs/framework.md`.
 This plan sits on spec A (`docs/station-frames-plan.md`, Q-51), spec B1
 (`docs/recipes-factories-plan.md`, Q-52 and Q-53) and the pricing plan (`docs/pricing-plan.md`,
@@ -176,7 +177,7 @@ at the other end, the hauler count, add and delete) and drawn on the designer's 
 the selected station's, dashed with no haulers. The layout passes them on (`lanesFor`,
 `Sim.setLanes`), dropping any whose end isn't a station. Lanes aren't saved; the layout has them.
 
-**3. Lane haulers.** A lane spawns its count of haulers at its `from` end, each with its own
+**3. Lane haulers.** *Built 2026-11-28.* A lane spawns its count of haulers at its `from` end, each with its own
 account and starting credits, flown in view like traffic (proposal: a `LanePilot` in
 `src/pilot.ts`, on the hauler's current hull and berth). They trade as under **How a lane hauler
 trades**, refuel and restock ammo like anyone, wait when nothing pays, and are replaced after
@@ -184,6 +185,51 @@ trades**, refuel and restock ammo like anyone, wait when nothing pays, and are r
 route (supplier by capability, the per-base hauler every `haulerInterval`) and the hauler
 contracts it used. Fuel step 3 and the ammo plan, if built by then, keep working: their "the
 hauler brings it" tests now run over a lane. The dev map shows hauler dots and idle marks.
+
+As built (the user's call on 2026-11-28: a real ship, flown all the way, over keeping the old
+freighter with a timed trip between its ends):
+
+- **A ship on a new hull.** `src/hulls.json` gains a "Hauler" hull, used by `hauler` (a new hull
+  use), with two large tanks and a large bay; the game takes the first hull marked for that use. It
+  is ship-sized like every ship (`SHIP_RADIUS`), so it docks at the dock like traffic, not at the
+  berth; the user can reshape it in the hull designer. The old freighter's art, the berth flight
+  and the per-base timer are gone, with `haulerFirst`, `haulerInterval`, `haulerMarkup` and the
+  two hauler contracts.
+- **`LanePilot`** (`src/pilot.ts`) holds at its end's dock while it trades, loads
+  (`haulerLoadRate` items a second) or waits, and otherwise flies to the other end with traffic's
+  route skills, at `laneCruiseSpeed` (1500, new). Its cargo is counted by item, with what it paid
+  for each lot, not laid out in its bay. It refuels and is repaired at its ends like anyone, from
+  its own account (`Sim.accountOf`, so a new owner's account once it has one).
+- **The trade** (`Sim.laneTrade`): blueprints for this end handed over (the station pays the
+  hauler's price plus `laneDeliveryFee`, 20%); goods sold one at a time while the price beats
+  what was paid; then the other end's ordered blueprints bought here, then goods one at a time by
+  the best margin per cell, each on prices with what's moved so far counted, until the bay
+  (`haulerVolume`) is full or its credits are down to the reserve (a tank at this end's fuel price,
+  with fuel on). It goes when what it carries sells there for more than it paid, or the other end
+  has a load worth bringing back; otherwise it waits (`laneWait`, 30 s, new) and asks again.
+  Lane trades go by the station's targets and storage, not its trade point (which lists only ore
+  on the station frame, and is what miners sell through).
+- **Blueprints.** A module's blueprint a lane will fetch (a lane with haulers ends at the station
+  and some hole makes it) is paid for on delivery: what was funded for it goes to the station when
+  it's ordered. A station no lane serves still gets it at once, out of nothing, as before; program
+  and drone blueprints come with any lane hauler there. Ringside's only lane goes to Planet base,
+  which is no hole, so its module blueprints wait until traders (step 4) can bring them.
+- **Lost and replaced.** A wrecked lane hauler is gone with its cargo (booked in the ledger) and
+  its lane gets a new one at its first end after `laneRespawn` with `laneStartCredits`. A lane
+  removed or turned down in the designer drops the extra. Dev panel (Haulers): "Wreck the nearest
+  lane hauler".
+- **Always flown** in this slice (`farside.ts` says so; step 5 makes them records). They don't
+  wake fields: only the camera, traffic, drones and fighters do, so haulers parked at four stations
+  don't keep four fields of rocks moving (that had doubled the step's cost).
+- **Watching.** The dev chart draws a dot per lane hauler, ringed while it's idle; each station's
+  dev card lists its lanes with their haulers and how many are idle. The station's tooltip and the
+  shop's heading show the next lane hauler's arrival.
+- **Saves:** version 16. Lane haulers keep their ship, lane, where they're bound, cargo, what they
+  paid and their wait; lost ones keep their replacement time. An older save drops the stand-in and
+  spawns the lanes' haulers fresh.
+- **Tests** that read the stand-in now run over a lane: `standin.test.ts` (lane haulers: margins,
+  no loss, reserve, loss and replacement, owners, saves), `items.test.ts`, `fuel.test.ts`,
+  `pilot.test.ts`, `stations.test.ts`, `turnaway.test.ts`.
 
 **Stop here for the user to try.** Watch the network for a while on the dev map. Do goods reach
 the home Station? Does a hauler idle where it should, and do the quotes read? The swing, the

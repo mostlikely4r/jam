@@ -2,19 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-57 · Lanes and prices, steps 1–3: prices from stock, lanes, lane haulers · build
-- state: in progress
-- who: strong
-- after: Q-53, Q-23
-- backlog: S-81
-- plan: docs/lanes-prices-plan.md
-- added: 2026-11-27
-
-Slice 1: goods quotes from stock on Q-23's price function, lanes drawn in the system designer,
-lane haulers on their own account trading by margin and waiting when nothing pays; B1's stand-in
-route removed. Stops for the user to watch the network.
-strong: replaces the hauler system, touches prices, the designer and the save format.
-
 ## Q-58 · Lanes and prices, steps 4–6: traders, out of view, the flow log · build
 - state: queued
 - who: strong
@@ -222,6 +209,20 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-57 · Lanes and prices, steps 1–3: prices from stock, lanes, lane haulers · build
+- state: done
+- who: strong
+- after: Q-53, Q-23
+- backlog: S-81
+- plan: docs/lanes-prices-plan.md
+- added: 2026-11-27
+- done: 2026-11-28
+
+Slice 1: goods quotes from stock on Q-23's price function, lanes drawn in the system designer,
+lane haulers on their own account trading by margin and waiting when nothing pays; B1's stand-in
+route removed. Stops for the user to watch the network.
+strong: replaces the hauler system, touches prices, the designer and the save format.
 
 ## Q-23 · Pricing: one price function, then the new rules · build
 - state: done

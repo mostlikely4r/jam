@@ -62,7 +62,9 @@ describe("the designer's ship marks", () => {
     sim.reset(1);
     for (let i = 0; i < 240; i++) sim.step();
     const marks = shipMarks(sim);
-    expect(marks.length).toBe(sim.traffic.length + sim.fighters.length + sim.drones.length + sim.bases.filter((base) => base.hauler).length + (sim.blackMarket ? 1 : 0));
+    expect(marks.length).toBe(sim.traffic.length + sim.fighters.length + sim.drones.length + sim.laneHaulers.length + (sim.blackMarket ? 1 : 0));
+    expect(marks.filter((mark) => mark.kind === "hauler").length).toBe(sim.laneHaulers.length);
+    expect(sim.laneHaulers.length).toBe(4);
     expect(marks.some((mark) => mark.kind === "traffic")).toBe(true);
     for (const mark of marks) expect(Number.isFinite(Math.hypot(mark.vx, mark.vy))).toBe(true);
   });

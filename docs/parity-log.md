@@ -2,6 +2,34 @@
 
 Each entry is one `npm run parity`: the same world played flown and as records, out of view. A **check** is a difference bigger than chance would explain. Look at new entries from time to time, and write under each what it turned out to be.
 
+## 2026-11-28 — fuel step 3.1–3.2 — no-player fuel stock run
+
+Not a parity run: `npx vite-node src/profile/fuelstock.ts 60 5`, the shipped world, seed 2, fuel on, the
+player parked at the home Station (its two miners flown, the rest records). Each station's fuel
+stock against its target, the traffic it's home to, and miners moved in and out.
+
+```
+   0 min  Station 0/200 traffic 2 moved +0/-0  |  Moon port 0/100 traffic 0 moved +0/-0  |  Planet base 0/200 traffic 2 moved +0/-0  |  Ringside 0/200 traffic 2 moved +0/-0
+   5 min  Station 181/200 traffic 2 moved +0/-0  |  Moon port 1/100 traffic 0 moved +0/-0  |  Planet base 198/200 traffic 2 moved +0/-0  |  Ringside 197/200 traffic 2 moved +0/-0
+  10 min  Station 164/200 traffic 2 moved +0/-0  |  Moon port 1/100 traffic 0 moved +0/-0  |  Planet base 190/200 traffic 2 moved +0/-0  |  Ringside 186/200 traffic 2 moved +0/-0
+  15 min  Station 141/200 traffic 2 moved +0/-0  |  Moon port 1/100 traffic 0 moved +0/-0  |  Planet base 186/200 traffic 2 moved +0/-0  |  Ringside 183/200 traffic 2 moved +0/-0
+  20 min  Station 103/200 traffic 2 moved +0/-0  |  Moon port 0/100 traffic 0 moved +0/-0  |  Planet base 178/200 traffic 2 moved +0/-0  |  Ringside 174/200 traffic 2 moved +0/-0
+  25 min  Station 73/200 traffic 2 moved +0/-0  |  Moon port 100/100 traffic 0 moved +0/-0  |  Planet base 179/200 traffic 2 moved +0/-0  |  Ringside 174/200 traffic 2 moved +0/-0
+  30 min  Station 42/200 traffic 2 moved +0/-0  |  Moon port 100/100 traffic 0 moved +0/-0  |  Planet base 179/200 traffic 2 moved +0/-0  |  Ringside 174/200 traffic 2 moved +0/-0
+  35 min  Station 127/200 traffic 2 moved +0/-0  |  Moon port 100/100 traffic 0 moved +0/-0  |  Planet base 200/200 traffic 2 moved +0/-0  |  Ringside 174/200 traffic 2 moved +0/-0
+  40 min  Station 110/200 traffic 2 moved +0/-0  |  Moon port 100/100 traffic 0 moved +0/-0  |  Planet base 200/200 traffic 2 moved +0/-0  |  Ringside 174/200 traffic 2 moved +0/-0
+  45 min  Station 106/200 traffic 2 moved +0/-0  |  Moon port 100/100 traffic 0 moved +0/-0  |  Planet base 200/200 traffic 2 moved +0/-0  |  Ringside 174/200 traffic 2 moved +0/-0
+  50 min  Station 197/200 traffic 2 moved +0/-0  |  Moon port 100/100 traffic 0 moved +0/-0  |  Planet base 200/200 traffic 2 moved +0/-0  |  Ringside 174/200 traffic 2 moved +0/-0
+  55 min  Station 182/200 traffic 2 moved +0/-0  |  Moon port 99/100 traffic 0 moved +0/-0  |  Planet base 200/200 traffic 2 moved +0/-0  |  Ringside 174/200 traffic 2 moved +0/-0
+  60 min  Station 167/200 traffic 2 moved +0/-0  |  Moon port 100/100 traffic 0 moved +0/-0  |  Planet base 200/200 traffic 2 moved +0/-0  |  Ringside 174/200 traffic 2 moved +0/-0
+```
+
+What it turned out to be: no station ran short and nobody moved. The moon port makes every blueprint
+before any fuel, so its first fuel came at about 22 minutes; until then the starting stock carried
+the stations. The home Station, whose miners are flown, burns about 6 a minute and fell to 42 before
+its hauler topped it up; the out-of-view stations burn about 1 a minute. A shortage at default
+numbers needs more traffic, a slower hole or a late hauler: the play item does it by hand.
+
 ## 2026-11-12 13:30 — de4daed — 2 to check
 
 8 seeds × 60 game minutes, camera far away. Took 7 min; flown side 2683 s of work, records 671 s.

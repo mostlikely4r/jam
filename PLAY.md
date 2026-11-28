@@ -3,6 +3,21 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-12 · Fuel stock: the station's tank drains, and its miners move away
+- from: Q-7
+- plan: docs/fuel-plan.md
+- added: 2026-11-28
+
+`npm run dev`, `?dev`, turn on `fuel` in the tab menu, and open the chart (C): every station's
+card has a Fuel bar, and the station's tank art beside its hull is full. Fly near the home
+Station and press "Nearest station's fuel to 5%" in the tab menu's Fuel group (or turn the moon
+port's Hole rate down in the system designer and speed up time). The tank art drains to a sliver.
+As its miners dock, they say they're moving to another station ("Fuel's down to 5% here. I'm
+moving to Ringside."), sometimes one answers that it'll hold out, the station signs them off, and
+its card counts them out one by one. Dock there yourself: "No fuel here". Does the tank read at a
+glance? Do miners leave at a pace that feels like a shortage, not a stampede? Is the chatter clear
+about why? The band (10% to 25%) and the target (200) are the tune's.
+
 ## P-6 · Auto targeting: a stale pick no longer freezes the search
 - from: Q-42
 - plan: docs/auto-targeting-plan.md

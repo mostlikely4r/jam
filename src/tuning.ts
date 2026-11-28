@@ -163,6 +163,17 @@ export const DEFAULTS = {
    */
   fuelLeak: 0.01,
   /**
+   * The fuel a station keeps in stock, and starts with once fuel is on: its hauler brings fuel
+   * from the nearest hole that makes it up to this, and its dock sells only what it holds.
+   */
+  fuelStationTarget: 200,
+  /**
+   * The band a traffic miner's own line falls in, as shares of its station's fuel target: each
+   * miner's place in it is rolled once, and below its line the miner moves to another station.
+   */
+  fuelLeaveLow: 0.1,
+  fuelLeaveHigh: 0.25,
+  /**
    * The chance each second that a pirate, then a defender, keeping watch as a record starts
    * on a ship in its field it would go after. Then both are flown, and the fight is real.
    * Measured from flown ones (`npm run census`): attacks begun per second spent calm in
@@ -516,6 +527,9 @@ export const GROUPS: Group[] = [
       { key: "fuelPrice", label: "Credits a unit of fuel costs at a dock", min: 0, max: 60, step: 1 },
       { key: "fuelReturn", label: "Go home when fuel is under: times the trip home", min: 0.5, max: 4, step: 0.1 },
       { key: "fuelLeak", label: "A damaged tank leaks a second, of what it holds", min: 0, max: 0.1, step: 0.002 },
+      { key: "fuelStationTarget", label: "Fuel a station keeps in stock (and starts with)", min: 0, max: 1000, step: 10 },
+      { key: "fuelLeaveLow", label: "Miners move away below: the most patient one's line", min: 0, max: 1, step: 0.01 },
+      { key: "fuelLeaveHigh", label: "Miners move away below: the most nervous one's line", min: 0, max: 1, step: 0.01 },
       { key: "recordFuelRacer", label: "A racer record burns this much per 1000 flown", min: 0, max: 5, step: 0.01 },
       { key: "recordFuelFloater", label: "A floater record burns this much per 1000 flown", min: 0, max: 5, step: 0.01 },
       { key: "recordFuelPirate", label: "A pirate record burns this much per 1000 flown", min: 0, max: 5, step: 0.01 },

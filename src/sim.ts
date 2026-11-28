@@ -6,7 +6,7 @@ import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMount
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LOW_HULL, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
-import { newFactory, orderJobs, progressOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
+import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
 import { frameMountSpot, partOn, partSpot, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
 import { closestApproach as closestMeeting, type Motion } from "./relative";
 import { addParts, constructionFromOld, finishConstruction, isBuilt, placeBlock as setBlockIn, startConstruction, type Construction } from "./construction";
@@ -857,6 +857,11 @@ export interface Base {
    * else it brought and didn't set down. It comes back on the next hauler.
    */
   away: Map<PartId, number>;
+  /**
+   * Traffic miners that moved here for good, and away from here, because a station ran short
+   * (`Sim.moveHome`): for the dev card.
+   */
+  moved: { in: number; out: number };
 }
 
 /**
@@ -879,6 +884,9 @@ export interface Refining {
   owner: Ship | null;
 }
 
+/** What a station ran short of, that made a miner move away (`Sim.moveHome`). */
+export type ShortOf = "fuel" | "ammo";
+
 /** What a base holds, as saved. */
 type BaseState = Pick<
   Base,
@@ -899,6 +907,7 @@ type BaseState = Pick<
   | "blocks"
   | "factories"
   | "away"
+  | "moved"
 >;
 
 /**
@@ -1444,6 +1453,11 @@ export class Sim {
   blackMarket: BlackMarket | null = null;
   /** Seconds until the black market next sets out. */
   blackMarketTimer = 0;
+  /**
+   * Whether the stations have had their starting fuel: once, the first time the world runs with
+   * fuel on, so a switch turned on part-way through finds them stocked as a fresh world would.
+   */
+  fuelStocked = false;
   /** The ship most recently hit by a shot, if that was recent. */
   distress: { ship: Ship; age: number } | null = null;
   /**
@@ -1552,6 +1566,8 @@ export class Sim {
       habit: each.habit,
       record: each.record,
       towShip: each.towShip,
+      fuelLine: each.fuelLine,
+      movedFrom: each.movedFrom,
     });
     return {
       // Only what differs from the defaults, so a default changed since reaches an old save.
@@ -1565,8 +1581,8 @@ export class Sim {
       fighterRecords: this.fighters.map((each) => each.record),
 
       bases: this.bases.map(
-        ({ id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, away }): BaseState => ({
-          id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, away,
+        ({ id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, away, moved }): BaseState => ({
+          id, account, ore, partCarry, stock, hauler, haulerTimer, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, away, moved,
         }),
       ),
       deposits: this.deposits,
@@ -1592,6 +1608,7 @@ export class Sim {
       randomState: this.randomState,
       lookState: this.lookState,
       seed: this.seed,
+      fuelStocked: this.fuelStocked,
     };
   }
 
@@ -1629,7 +1646,7 @@ export class Sim {
     };
     this.controls = data.controls;
     this.ship = fill(data.ship);
-    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean }) => {
+    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[] }) => {
       const made = new DronePilot(fill(each.ship));
       made.buys = each.buys;
       made.flees = each.flees;
@@ -1638,6 +1655,9 @@ export class Sim {
       made.habit = each.habit ?? null;
       made.record = each.record ?? null;
       made.towShip = each.towShip ?? false;
+      // A save from before fuel lines rolls each one the first time it's needed.
+      made.fuelLine = each.fuelLine ?? null;
+      made.movedFrom = each.movedFrom ?? [];
       return made;
     };
     this.drones = data.drones.map(pilot);
@@ -1649,7 +1669,7 @@ export class Sim {
     const plain = [
       "pointersManual", "deposits", "batteries", "pirateOre",
       "pirateCredits", "pirateCap", "blackMarket", "blackMarketTimer", "distress", "clock", "rocks",
-      "shots", "ores", "loot", "down", "stats", "randomState", "lookState", "seed",
+      "shots", "ores", "loot", "down", "stats", "randomState", "lookState", "seed", "fuelStocked",
     ] as const;
     for (const key of plain) if (key in data) Object.assign(this, { [key]: data[key] });
     // A save from before construction was generic keeps its projects' parts, funding and blocks.
@@ -1723,6 +1743,7 @@ export class Sim {
     this.pirateCap = this.tuning.pirateLimit;
     this.blackMarket = null;
     this.blackMarketTimer = this.tuning.blackMarketFirst;
+    this.fuelStocked = false;
     this.fighters = [];
     // Pirates start at their base, so a world without one has none.
     if (this.pirateBase) {
@@ -1905,6 +1926,7 @@ export class Sim {
       blocks: [],
       factories: [],
       away: new Map(),
+      moved: { in: 0, out: 0 },
     };
     this.syncFactories(base);
     return base;
@@ -1933,6 +1955,7 @@ export class Sim {
       // A save from before factories has none at work.
       factories: saved.factories ?? [],
       away: saved.away ?? new Map(),
+      moved: saved.moved ?? { in: 0, out: 0 },
     });
     // A save from before blueprints were items holds a module's as a flag: it becomes the item.
     for (const id of [...base.blueprints]) {
@@ -2935,6 +2958,8 @@ export class Sim {
    * A, which its repairs and projects use. It asks while it holds fewer than its target.
    */
   needsItem(base: Base, id: PartId): boolean {
+    // Fuel, with fuel on, at a station that doesn't make its own: up to its stock target.
+    if (id === FUEL && this.tuning.fuel) return !this.makesFuel(base) && this.stockOf(base, FUEL) < this.tuning.fuelStationTarget;
     if (id === PART_A) return this.partA(base) < this.tuning.stationPartsTarget;
     if (this.stockOf(base, id) >= this.tuning.itemTarget) return false;
     return recipesFor("workshop").some((recipe) => recipe.inputs.some((each) => each.item === id) && this.unlocked(recipe.makes as PartId, base));
@@ -2973,12 +2998,54 @@ export class Sim {
 
   /** The nearest base to this one with a factory that makes an item from nothing: a hole that makes it. */
   holeFor(base: Base, id: string): Base | null {
-    const makes = (each: Base) =>
-      each.factories.some((factory) => {
-        const data = this.factoryData(each, factory);
-        return !!data && recipesFor(data.kind).some((recipe) => recipe.makes === id && recipe.inputs.length === 0);
-      });
-    return this.nearestOf(base, this.bases.filter(makes));
+    return this.nearestOf(base, this.bases.filter((each) => this.holeMakes(each, id)));
+  }
+
+  /** Whether a base has a factory that makes an item from nothing: a hole that makes it. */
+  private holeMakes(base: Base, id: string): boolean {
+    return base.factories.some((factory) => {
+      const data = this.factoryData(base, factory);
+      return !!data && recipesFor(data.kind).some((recipe) => recipe.makes === id && recipe.inputs.length === 0);
+    });
+  }
+
+  /** Whether a base makes its own fuel, so it never asks a hauler for any: the moon port's hole. */
+  makesFuel(base: Base): boolean {
+    return this.holeMakes(base, FUEL);
+  }
+
+  /** The fuel a base keeps in stock: its hole's own target for it, or a station's `fuelStationTarget`. */
+  fuelTarget(base: Base): number {
+    for (const factory of base.factories) {
+      const data = this.factoryData(base, factory);
+      if (!data || !recipesFor(data.kind).some((recipe) => recipe.makes === FUEL && recipe.inputs.length === 0)) continue;
+      const target = targetOf(data, FUEL);
+      if (Number.isFinite(target)) return target;
+    }
+    return this.tuning.fuelStationTarget;
+  }
+
+  /** How full a base's fuel stock is, against its target: what its tank art shows. */
+  fuelShare(base: Base): number {
+    const target = this.fuelTarget(base);
+    const held = this.stockOf(base, FUEL);
+    return target > 0 ? Math.min(1, held / target) : held > 0 ? 1 : 0;
+  }
+
+  /**
+   * The first time the world runs with fuel on, every station that doesn't make its own gets its
+   * stock target of fuel, as far as its storage has room. Like the items a station starts with
+   * (`makeBase`), it comes from nowhere: a listed hole in the item ledger.
+   */
+  private stockFuel(): void {
+    if (this.fuelStocked || !this.tuning.fuel) return;
+    this.fuelStocked = true;
+    for (const base of this.bases) {
+      if (this.makesFuel(base)) continue;
+      const room = Math.floor((this.storageFree(base) + 1e-9) / Math.max(volumeOf(FUEL), 1e-9));
+      const add = Math.min(Math.ceil(this.tuning.fuelStationTarget - this.stockOf(base, FUEL)), room);
+      if (add > 0) this.addTo(base.stock, FUEL, add);
+    }
   }
 
   /**
@@ -3028,6 +3095,20 @@ export class Sim {
       this.addTo(hole.stock, item, -1);
       hole.account.credits += partOf(item).price;
       this.addTo(items, item, 1);
+    }
+    // Fuel, with fuel on: bought at the nearest hole that makes it, up to the station's target.
+    // A world with no such hole brings none, as a base with no supplier gets no parts.
+    if (this.needsItem(base, FUEL)) {
+      const hole = this.holeFor(base, FUEL);
+      if (hole) {
+        const need = Math.ceil(tuning.fuelStationTarget - this.stockOf(base, FUEL)) - (items.get(FUEL) ?? 0);
+        const take = Math.min(need, room(FUEL), Math.floor(this.stockOf(hole, FUEL)));
+        if (take > 0) {
+          this.addTo(hole.stock, FUEL, -take);
+          hole.account.credits += partOf(FUEL).price * take;
+          this.addTo(items, FUEL, take);
+        }
+      }
     }
     const supplier = this.supplierOf(base);
     if (!supplier) return items;
@@ -5902,6 +5983,23 @@ export class Sim {
     return this.baseName(near.id);
   }
 
+  /**
+   * For the dev panel: sets the fuel stock of the station nearest the player to a share of its
+   * target, to try a shortage without waiting one out. The change is booked in the ledger.
+   * Returns the station's name.
+   */
+  devFuelStock(share: number): string | null {
+    const ship = this.ship;
+    const near = [...this.bases].sort((a, b) => Math.hypot(a.body.x - ship.x, a.body.y - ship.y) - Math.hypot(b.body.x - ship.x, b.body.y - ship.y))[0];
+    if (!near) return null;
+    const before = this.stockOf(near, FUEL);
+    const after = Math.round(this.fuelTarget(near) * share);
+    near.stock.delete(FUEL);
+    if (after > 0) near.stock.set(FUEL, after);
+    if (after !== before) this.flow(FUEL, after - before);
+    return this.baseName(near.id);
+  }
+
   /** A rock, shaped by the world's dice, or by `roll` when given (a fresh field's own). */
   makeRock(tier: number, x: number, y: number, vx: number, vy: number, roll: () => number = this.random): Rock {
     const points = 8 + Math.floor(roll() * 4);
@@ -5932,6 +6030,7 @@ export class Sim {
     const dt = TICK;
     const lap = this.profile ? this.profile.begin() : null;
     this.clock += dt;
+    this.stockFuel();
     if (this.note) {
       this.note.left -= dt;
       if (this.note.left <= 0) this.note = null;
@@ -6000,6 +6099,7 @@ export class Sim {
       this.unloadOre(pilot.ship, dt);
       this.repairHull(pilot.ship, dt);
       this.refuel(pilot.ship);
+      this.leaveIfShort(pilot);
       this.swapNews(pilot.ship);
     }
     lap?.("fire, collect, unload");
@@ -10090,28 +10190,101 @@ export class Sim {
     if (lost > 0) this.flow(FUEL, -lost);
   }
 
-  /** Whether the dock this ship is at would sell it any fuel right now. */
+  /** Whether the dock this ship is at would sell it any fuel right now: it has some, and the ship can pay. */
   private canRefuel(ship: Ship): boolean {
     const { fuelPrice } = this.tuning;
     if (!this.tuning.fuel || ship.fuel >= this.fuelMax(ship)) return false;
+    if (ship.faction !== "pirate" && this.fuelHere(ship) <= 1e-9) return false;
     if (fuelPrice <= 0) return true;
     const purse = ship.faction === "pirate" ? this.pirateCredits : this.accountOf(ship).credits;
     return purse >= fuelPrice;
   }
 
   /**
+   * Fuel step 3.2 (`docs/fuel-plan.md`): once a stay, after the dock has filled its tank as far as
+   * it will, a traffic miner docked at its own station checks the station's fuel stock against
+   * its own line. Below it, it moves for good to the nearest other station above its line that a
+   * full tank reaches. With nowhere to go, it stays. Drones and fighters never move.
+   */
+  private leaveIfShort(pilot: DronePilot | FighterPilot): void {
+    if (!this.tuning.fuel || !(pilot instanceof DronePilot) || pilot.fuelChecked) return;
+    const { ship } = pilot;
+    if (ship.home === null || ship.owner || !this.traffic.includes(pilot)) return;
+    const home = this.baseAt(ship);
+    if (!home || home.id !== ship.home || this.canRefuel(ship)) return;
+    pilot.fuelChecked = true;
+    const line = this.fuelLineOf(pilot);
+    const share = this.fuelShare(home);
+    if (share >= line) return;
+    const to = this.fuelRefuge(pilot, home, line);
+    if (to) this.moveHome(pilot, to, "fuel", share);
+  }
+
+  /** A traffic miner's own line, as a share of a station's fuel target: rolled into the band once. */
+  fuelLineOf(pilot: DronePilot): number {
+    pilot.fuelLine ??= this.random();
+    const { fuelLeaveLow, fuelLeaveHigh } = this.tuning;
+    return fuelLeaveLow + pilot.fuelLine * (fuelLeaveHigh - fuelLeaveLow);
+  }
+
+  /**
+   * Where a miner short of fuel would move: the nearest other station that fields ships, holds
+   * fuel above the miner's line and that its tank reaches, and that it hasn't moved away from
+   * before. Null when there's none.
+   */
+  private fuelRefuge(pilot: DronePilot, home: Base, line: number): Base | null {
+    const { ship } = pilot;
+    const away = (each: Base) => Math.hypot(each.body.x - home.body.x, each.body.y - home.body.y);
+    const options = this.bases
+      .filter((each) => each !== home && this.fieldsShips(each) && !pilot.movedFrom.includes(each.id) && this.fuelShare(each) > line)
+      .sort((a, b) => away(a) - away(b));
+    for (const each of options) {
+      const dock = this.dockPoint(false, each.body);
+      if (pilot.burnTo(this, dock.x, dock.y) <= ship.fuel) return each;
+    }
+    return null;
+  }
+
+  /**
+   * A traffic miner moves home for good, because its station ran short: its home and the field
+   * it works become the new station's, and it never moves back to the old one on its own. The
+   * radio says why, with the share of the stock that was left. Shared by every shortage (fuel
+   * here, ammo in `docs/ammo-plan.md`), so all of them move ships the same way.
+   */
+  moveHome(pilot: DronePilot, to: Base, reason: ShortOf, share = 0): void {
+    const { ship } = pilot;
+    const from = this.homeBaseOf(ship);
+    if (from === to) return;
+    ship.home = to.id;
+    if (!pilot.movedFrom.includes(from.id)) pilot.movedFrom.push(from.id);
+    if (this.extraFields.length > 0) pilot.working = this.ownField(ship).id;
+    from.moved.out++;
+    to.moved.in++;
+    if (this.tuning.chatter) this.chatter.movedHome(this, ship, from, to, reason, share);
+  }
+
+  /** The fuel the dock a ship is at holds for sale: its station's stock, or none away from a station. */
+  fuelHere(ship: Ship = this.ship): number {
+    const base = this.baseAt(ship);
+    return base ? this.stockOf(base, FUEL) : 0;
+  }
+
+  /**
    * A dock fills a ship's tank at what a unit costs, as far as it can pay: its own credits, its
-   * owner's, its base's for a defender, or the pirate base's for a pirate. In this step the fuel
-   * comes from nowhere and the base it's docked at keeps the money; step 3 brings it in by hauler.
+   * owner's, its base's for a defender, or the pirate base's for a pirate. The fuel comes out of
+   * the station's stock and stops at none; the base it's docked at keeps the money. The pirate
+   * base's fuel comes from nothing for now (S-86), booked in the ledger.
    */
   private refuel(ship: Ship): void {
     const { tuning } = this;
     if (!this.isHome(ship) || !this.canRefuel(ship)) return;
     // A tank that's come off has taken nothing with it, and one just fitted starts empty.
     this.settleTanks(ship);
+    const pirate = ship.faction === "pirate";
     const room = this.fuelMax(ship) - ship.fuel;
-    const purse = ship.faction === "pirate" ? this.pirateCredits : this.accountOf(ship).credits;
-    const units = tuning.fuelPrice > 0 ? Math.min(room, Math.floor(purse / tuning.fuelPrice)) : room;
+    const purse = pirate ? this.pirateCredits : this.accountOf(ship).credits;
+    const held = pirate ? Infinity : this.fuelHere(ship);
+    const units = Math.min(held, tuning.fuelPrice > 0 ? Math.min(room, Math.floor(purse / tuning.fuelPrice)) : room);
     const cost = Math.round(units * tuning.fuelPrice);
     if (ship.faction === "pirate") this.pirateCredits -= cost;
     else this.accountOf(ship).credits -= cost;
@@ -10124,8 +10297,11 @@ export class Sim {
       ship.tankFuel[tank.mount.id] = held + fill;
       left -= fill;
     }
-    ship.fuel += units - Math.max(0, left);
+    const filled = units - Math.max(0, left);
+    ship.fuel += filled;
     const base = this.baseAt(ship);
+    if (pirate) this.flow(FUEL, filled);
+    else if (base) this.addTo(base.stock, FUEL, -filled);
     if (base) base.account.credits += cost;
   }
 

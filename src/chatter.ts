@@ -4,7 +4,7 @@ import type { Mood, Voice } from "./faces";
 // has an opinion about, and anything missing falls back to the shared list.
 import packFile from "./voices.json";
 import type { TurnAway } from "./pilot";
-import type { Base, Ore, Poi, Report, Ship, Sim, Target } from "./sim";
+import type { Base, Ore, Poi, Report, ShortOf, Ship, Sim, Target } from "./sim";
 
 /** What a line is about. A voice pack writes its own lines for the kinds it cares to. */
 export type LineKind =
@@ -174,6 +174,9 @@ const MAYDAY_COOLDOWN = 30;
 const THANKS_COOLDOWN = 180;
 const GREETING_COOLDOWN = 120;
 const STATION_REPLY_DELAY = 1.5;
+/** The chance a miner staying on answers one who moves away because its station ran short. */
+const STAY_ANSWER_CHANCE = 0.5;
+const HOLD_OUT = ["I'll hold out a while longer."];
 /** Long enough for the wreck to play out on screen first. */
 const PLAYER_REBUILT_DELAY = 2.6;
 const FIELD_CHATTER_MIN = 150;
@@ -458,6 +461,27 @@ export class Chatter {
 
   trafficReplaced(sim: Sim, ship: Ship, from: Poi): void {
     this.stationSays(sim, `${this.nameOf(sim, ship)}, you're cleared for departure. Welcome back.`, false, from);
+  }
+
+  /**
+   * A miner moving away for good, because its station ran short, says why and where, with the
+   * real share left and the station it's going to. Now and then a miner staying on at the same
+   * station answers, and the station signs it off.
+   */
+  movedHome(sim: Sim, ship: Ship, from: Base, to: Base, reason: ShortOf, share: number): void {
+    const where = sim.baseName(to.id);
+    const text = reason === "fuel" ? `Fuel's down to ${Math.round(share * 100)}% here. I'm moving to ${where}.` : `No rounds left here. I'm off to ${where}.`;
+    this.sayText(sim, ship, text, "tired", false, { poi: to.body });
+    if (this.random() < STAY_ANSWER_CHANCE) {
+      const stays = sim.traffic.find(({ ship: other }) => {
+        if (other === ship || other.home !== from.id) return false;
+        if (sim.dockedAt(other) === from.body) return true;
+        const field = sim.ownField(other);
+        return Math.hypot(other.x - field.poi.x, other.y - field.poi.y) < field.radius;
+      });
+      if (stays) this.sayText(sim, stays.ship, this.pick(HOLD_OUT), "neutral");
+    }
+    this.reply("Copy, safe flight.", STATION_REPLY_DELAY, from.body);
   }
 
   /** Traffic turned away at a full store says what it'll do instead, and why, with where it's going. */

@@ -446,9 +446,14 @@ class ShipPilot {
    * hull's burn for each 1000 units.
    */
   burnHome(sim: Sim): number {
+    const home = sim.homeOf(this.ship);
+    return this.burnTo(sim, home.x, home.y);
+  }
+
+  /** Fuel it would burn getting from where it is to a spot: the route planner's path, at its hull's burn per 1000. */
+  burnTo(sim: Sim, x: number, y: number): number {
     const { ship } = this;
-    const home = sim.homeOf(ship);
-    const { world } = this.plan(sim, () => ({ x: ship.x, y: ship.y }), () => ({ x: home.x, y: home.y }));
+    const { world } = this.plan(sim, () => ({ x: ship.x, y: ship.y }), () => ({ x, y }));
     return (pathLength(world.path) / 1000) * sim.fuelPerLength(ship);
   }
 
@@ -975,6 +980,16 @@ export class DronePilot extends ShipPilot {
   private backToRocks = false;
   /** What it chose the last time it was turned away, for the tests. */
   lastTurnAway: TurnAway | null = null;
+  /**
+   * Traffic's own line for a fuel shortage: its place, 0 to 1, in the band `fuelLeaveLow` to
+   * `fuelLeaveHigh` of its station's fuel target. Rolled once, the first time it's needed, and
+   * saved. Null: not rolled yet.
+   */
+  fuelLine: number | null = null;
+  /** The stations it has moved away from for good, by id: it never moves back to one on its own. */
+  movedFrom: string[] = [];
+  /** Whether this stay at the dock has had its fuel-line check (`Sim.leaveIfShort`). */
+  fuelChecked = false;
   /** Running from danger or home to report: it stays a ship until that's over. */
   get busy(): boolean {
     return this.fleeing || this.reporting !== null;
@@ -1036,6 +1051,7 @@ export class DronePilot extends ShipPilot {
     }
     // Out of the dock, the next dock is a new stop.
     if (!sim.isDocked(ship)) {
+      this.fuelChecked = false;
       this.turnedFor = 0;
       this.waitsHere = false;
       this.leftStop = false;

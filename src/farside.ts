@@ -76,7 +76,12 @@ export const STEP_PARTS: Record<string, FarSide> = {
   collectOre: { out: "in view only", far: "Records collect at the end of a mining stay, all at once (`takeOre`)." },
   unloadOre: { out: "in view only", far: "Records unload during their dock or home visit, run all at once." },
   repairHull: { out: "in view only", far: "As for unloading." },
-  refuel: { out: "in view only", far: "As for unloading: a record fills its tank during its dock or home visit, run all at once (`dockVisit`, `fighterArrived`). A record's tank never runs dry out there, since it only burns what its legs were charged." },
+  refuel: { out: "in view only", far: "As for unloading: a record fills its tank during its dock or home visit, run all at once (`dockVisit`, `fighterArrived`), from the station's real stock as a flown one does. A record's tank never runs dry out there, since it only burns what its legs were charged." },
+  leaveIfShort: {
+    out: "in view only",
+    far: "Fuel step 3.3 brings it to records: a record refuels from the station's real stock at its dock visit already, but doesn't move yet.",
+  },
+  stockFuel: { out: "everywhere", note: "Once, the first tick with fuel on: every station's starting fuel stock." },
   fireGuards: { out: "in view only", far: "Turrets only fire at flown pirates; a pirate record keeps its watch out of turret range only by luck." },
   spendStationParts: { out: "everywhere", note: "Base economy." },
   buyBlueprints: { out: "everywhere", note: "Base economy." },

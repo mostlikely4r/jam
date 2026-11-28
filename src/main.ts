@@ -988,7 +988,7 @@ function updateShop(): void {
   const locker = base ? sim.lockerAt(base) : null;
   fillShopBars();
   const orders = base ? sim.ordersAt(base).map((order) => `${order.makes}${order.progress >= 1 ? "!" : ""}`).join() : "";
-  const state = `${shopOpen} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""}`;
+  const state = `${shopOpen} ${tuning.fuel} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""}`;
   if (state === shopState) return;
   shopState = state;
   shop.hidden = !docked || !shopOpen;
@@ -1022,6 +1022,14 @@ function updateShop(): void {
     pin.blur();
   });
   shop.append(pin);
+  // With fuel on, what this dock can still fill a tank from.
+  if (tuning.fuel) {
+    const held = Math.floor(sim.fuelHere(ship));
+    const fuel = document.createElement("p");
+    fuel.className = "fuel-stock";
+    fuel.textContent = held > 0 ? `Fuel here: ${held} of ${sim.fuelTarget(base)}` : "No fuel here";
+    shop.append(fuel);
+  }
 
   // The grid: one cell per item, no text, under category headers in the plan's order.
   const grid = document.createElement("div");
@@ -1470,6 +1478,16 @@ function buildPanel(): void {
         fill.blur();
       });
       body.append(fuelReadout, fill);
+      // Step 3: a shortage at the nearest station, or its stock back, without waiting it out.
+      for (const [label, share] of [["Nearest station's fuel to 5%", 0.05], ["Nearest station's fuel to full", 1]] as const) {
+        const stock = document.createElement("button");
+        stock.textContent = label;
+        stock.addEventListener("click", () => {
+          sim.devFuelStock(share);
+          stock.blur();
+        });
+        body.append(stock);
+      }
     }
 
     if (group.title === "Parts") {

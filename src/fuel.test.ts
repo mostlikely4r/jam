@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { newFitting, tankCapacity } from "./fitting";
-import { homeSim } from "./home";
+import { devCard } from "./chart";
+import { MOON_PORT_PARTS } from "./designer/recipes";
+import { placeParts } from "./frameParts";
+import { homeSim, homeStations } from "./home";
 import type { PartId, ShipModel } from "./parts";
 import { roundTrip } from "./save";
-import { type Poi, type Sim, TICK } from "./sim";
+import { type Base, type Poi, type Sim, type StationSpec, TICK } from "./sim";
 import { DEFAULTS } from "./tuning";
 
 // Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
@@ -323,4 +326,239 @@ describe("the hauler", () => {
     expect(hauler!.burnTotal).toBeGreaterThan(0);
     expect(sim.itemFlow.get(FUEL)).toBeCloseTo(-hauler!.burnTotal, 9);
   }, 60000);
+});
+
+// Step 3 (`docs/fuel-plan.md`): stations sell fuel only from the stock their hauler brings from the
+// moon port's hole, and traffic moves away for good when its station runs low.
+
+/** Home, a second station with a shop a little way round the orbit, and a moon port past it. */
+function supplyWorld(tuning: Partial<typeof QUIET> = {}): { sim: Sim; other: Base; port: Base } {
+  const sim = homeSim(1, { ...QUIET, trafficRacers: 1, trafficFloaters: 0, trafficRecords: false, fieldOrbitRadius: 60000, fieldOrbitPeriod: 10800, ...tuning });
+  const home = Math.atan2(sim.field.y, sim.field.x) - (2 * Math.PI * sim.now) / 10800;
+  const station = (id: string, name: string, apart: number, parts: StationSpec["parts"]): StationSpec => ({
+    id,
+    name,
+    rotationPeriod: 300,
+    orbits: [{ radius: 60000, period: 10800, phase: home + apart, sign: 1 }],
+    carryFull: 2000,
+    carryNone: 6000,
+    parts,
+  });
+  const port = JSON.parse(JSON.stringify(MOON_PORT_PARTS));
+  port.storage.cells = 100000;
+  sim.applyLayout(undefined, homeStations(sim, station("other:0", "Ringside", 0.05, placeParts({ shipyard: true })), station("port:0", "Moon port", 0.1, port)));
+  return { sim, other: sim.bases[1], port: sim.bases[2] };
+}
+
+/** The radio lines said since the last call, by text. */
+function said(sim: Sim): string[] {
+  const texts = sim.events.flatMap((event) => (event.type === "chatter" ? [event.text] : []));
+  sim.events.length = 0;
+  return texts;
+}
+
+/** Steps a sim, keeping its events. */
+function steps(sim: Sim, seconds: number): void {
+  for (let i = 0; i < Math.round(seconds / TICK); i++) sim.step();
+}
+
+describe("the supply chain: real stock", () => {
+  it("stocks every station but a fuel-making one once fuel is on, and nothing with it off", () => {
+    const { sim, other, port } = supplyWorld();
+    const home = sim.bases[0];
+    expect(sim.stockOf(home, FUEL)).toBe(0);
+    sim.step();
+    expect(sim.stockOf(home, FUEL)).toBe(200);
+    expect(sim.stockOf(other, FUEL)).toBe(200);
+    expect(sim.makesFuel(port)).toBe(true);
+    expect(sim.stockOf(port, FUEL)).toBeLessThan(1);
+    // Once only: what's sold since isn't topped up from nowhere.
+    home.stock.set(FUEL, 30);
+    sim.step();
+    expect(sim.stockOf(home, FUEL)).toBe(30);
+    expect(sim.fuelShare(home)).toBeCloseTo(0.15, 9);
+    // A switch turned on later finds the stations stocked as a fresh world would.
+    const off = supplyWorld({ fuel: false }).sim;
+    run(off, 1);
+    expect(off.needsItem(off.bases[0], FUEL)).toBe(false);
+    expect(off.stockOf(off.bases[0], FUEL)).toBe(0);
+    off.tuning.fuel = true;
+    off.step();
+    expect(off.stockOf(off.bases[0], FUEL)).toBe(200);
+  });
+
+  it("fills a tank from the station's stock, takes it out of storage, and stops at none", () => {
+    const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, fuelPrice: 5 });
+    const base = sim.bases[0];
+    sim.step();
+    base.stock.set(FUEL, 26);
+    sim.ship.fuel = 0;
+    sim.ship.credits = 1000;
+    dockAt(sim, sim.ship, sim.station);
+    run(sim, 0.1);
+    expect(sim.ship.fuel).toBe(20);
+    expect(sim.stockOf(base, FUEL)).toBe(6);
+    expect(sim.ship.credits).toBe(1000 - 20 * 5);
+    // Six left: the next fill takes them, and then the ship waits short.
+    sim.ship.fuel = 0;
+    run(sim, 0.1);
+    expect(sim.ship.fuel).toBe(6);
+    expect(sim.stockOf(base, FUEL)).toBe(0);
+    expect(sim.fuelHere()).toBe(0);
+    run(sim, 1);
+    expect(sim.ship.fuel).toBe(6);
+    expect(sim.ship.credits).toBe(1000 - 26 * 5);
+  });
+
+  it("brings fuel from the moon port on the hauler, up to the station's target, as far as the hole holds", () => {
+    const { sim, port } = supplyWorld({ haulers: true, haulerFirst: 2, haulerInterval: 100000, stationStartCredits: 10000 });
+    const home = sim.bases[0];
+    sim.step();
+    home.stock.set(FUEL, 50);
+    port.stock.set(FUEL, 120);
+    const credits = port.account.credits;
+    run(sim, 10, () => home.hauler !== null);
+    // All the hole held: what it had, and the one or two it made meanwhile.
+    const brought = home.hauler!.items.get(FUEL)!;
+    expect(brought).toBeGreaterThanOrEqual(120);
+    expect(brought).toBeLessThanOrEqual(122);
+    expect(sim.stockOf(port, FUEL)).toBeLessThan(1);
+    expect(port.account.credits).toBe(credits + brought * 5);
+    run(sim, 900, () => sim.stockOf(home, FUEL) >= 50 + brought);
+    expect(sim.stockOf(home, FUEL)).toBe(50 + brought);
+    // A full station asks for none, and the port never does.
+    home.stock.set(FUEL, 200);
+    expect(sim.needsItem(home, FUEL)).toBe(false);
+    expect(sim.needsItem(port, FUEL)).toBe(false);
+  }, 120000);
+
+  it("fuels pirates at their base from nothing, booked in the ledger", () => {
+    const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, pirates: 1, fuelPrice: 0 });
+    const pirate = sim.fighters.find((pilot) => pilot.ship.faction === "pirate")!.ship;
+    // The player by the pirate base, so its pirate is flown and fills at its dock.
+    sim.ship.x = sim.ship.px = pirate.x + 600;
+    sim.ship.y = sim.ship.py = pirate.y;
+    sim.step();
+    pirate.fuel = 0;
+    pirate.tankFuel = {};
+    const flow = sim.itemFlow.get(FUEL) ?? 0;
+    const burned = pirate.burnTotal;
+    sim.step();
+    expect(sim.isHome(pirate)).toBe(true);
+    expect(pirate.fuel).toBeGreaterThan(19);
+    expect((sim.itemFlow.get(FUEL) ?? 0) - flow).toBeCloseTo(pirate.fuel + pirate.burnTotal - burned, 9);
+  });
+
+  it("draws the station's tank at its share of the target, and the dev card has a fuel bar", () => {
+    const { sim } = supplyWorld();
+    const home = sim.bases[0];
+    sim.step();
+    home.stock.set(FUEL, 50);
+    expect(sim.fuelShare(home)).toBe(0.25);
+    expect(devCard(sim, home)!.storage).toContainEqual({ label: "Fuel", held: 50, target: 200 });
+  });
+});
+
+describe("the supply chain: traffic leaving", () => {
+  /** Home's one miner docked there, its line at the top of the band and home's stock at `stock`. */
+  function shortWorld(stock: number, tuning: Partial<typeof QUIET> = {}) {
+    const made = supplyWorld({ chatter: true, ...tuning });
+    const { sim } = made;
+    const home = sim.bases[0];
+    const pilot = sim.traffic[0];
+    sim.step();
+    said(sim);
+    home.stock.set(FUEL, stock);
+    pilot.fuelLine = 1;
+    pilot.fuelChecked = false;
+    dockAt(sim, pilot.ship, home.body);
+    return { ...made, home, pilot };
+  }
+
+  it("rolls each miner's line in the band, once, and keeps it in a save", () => {
+    const { sim } = supplyWorld({ trafficRacers: 4 });
+    const rolled = sim.traffic.map((pilot) => sim.fuelLineOf(pilot));
+    for (const line of rolled) {
+      expect(line).toBeGreaterThanOrEqual(0.1);
+      expect(line).toBeLessThanOrEqual(0.25);
+    }
+    expect(new Set(rolled).size).toBe(rolled.length);
+    expect(sim.traffic.map((pilot) => sim.fuelLineOf(pilot))).toEqual(rolled);
+    const loaded = supplyWorld({ trafficRacers: 4 }).sim;
+    roundTrip(sim, loaded);
+    expect(loaded.traffic.map((pilot) => pilot.fuelLine)).toEqual(sim.traffic.map((pilot) => pilot.fuelLine));
+    // A save from before lines rolls one the first time it's needed.
+    loaded.traffic[0].fuelLine = null;
+    const line = loaded.fuelLineOf(loaded.traffic[0]);
+    expect(line).toBeGreaterThanOrEqual(0.1);
+    expect(line).toBeLessThanOrEqual(0.25);
+  });
+
+  it("moves a miner whose line is above the stock to the nearest station above its line, and says so", () => {
+    const { sim, home, other, pilot } = shortWorld(10);
+    sim.step();
+    expect(pilot.ship.home).toBe(other.id);
+    expect(pilot.working).toBe(sim.ownField(pilot.ship).id);
+    expect(pilot.movedFrom).toEqual([home.id]);
+    expect(home.moved).toEqual({ in: 0, out: 1 });
+    expect(other.moved).toEqual({ in: 1, out: 0 });
+    expect(said(sim)).toContain("Fuel's down to 5% here. I'm moving to Ringside.");
+    steps(sim, 2);
+    expect(sim.events.some((event) => event.type === "chatter" && event.text === "Copy, safe flight." && event.speaker === null)).toBe(true);
+    expect(devCard(sim, home)!.notes).toContain("Miners moved: 0 in, 1 out");
+    // The move is in a save.
+    const loaded = supplyWorld({ chatter: true }).sim;
+    roundTrip(sim, loaded);
+    expect(loaded.traffic[0].movedFrom).toEqual([home.id]);
+    expect(loaded.bases[0].moved).toEqual({ in: 0, out: 1 });
+  });
+
+  it("keeps a miner whose line is below the stock, and one with nowhere to go", () => {
+    const above = shortWorld(60);
+    above.sim.step();
+    expect(above.pilot.ship.home).toBe(above.home.id);
+    const nowhere = shortWorld(10);
+    nowhere.other.stock.set(FUEL, 20);
+    nowhere.sim.step();
+    expect(nowhere.pilot.ship.home).toBe(nowhere.home.id);
+    expect(nowhere.home.moved.out).toBe(0);
+    // Once a stay: it doesn't ask again until it has left the dock.
+    nowhere.other.stock.set(FUEL, 200);
+    nowhere.sim.step();
+    expect(nowhere.pilot.ship.home).toBe(nowhere.home.id);
+  });
+
+  it("never moves back to a station it left, nor anywhere its tank can't reach", () => {
+    const { sim, home, other, pilot } = shortWorld(10);
+    sim.step();
+    expect(pilot.ship.home).toBe(other.id);
+    // Its new home runs low too, and the only one above its line is the one it left.
+    home.stock.set(FUEL, 200);
+    other.stock.set(FUEL, 10);
+    dockAt(sim, pilot.ship, other.body);
+    pilot.fuelChecked = false;
+    sim.step();
+    expect(pilot.ship.home).toBe(other.id);
+    // A miner whose tank can't reach the next station, and can't buy more, stays.
+    const far = shortWorld(10);
+    far.pilot.ship.fuel = 0.01;
+    far.pilot.ship.credits = 0;
+    far.sim.step();
+    expect(far.pilot.ship.home).toBe(far.home.id);
+  });
+
+  it("never moves drones or defenders, and does nothing with fuel off", () => {
+    const { sim, home } = shortWorld(10, { testDrones: 1, defenders: 1 });
+    const drone = sim.drones[0];
+    const defender = sim.fighters.find((pilot) => pilot.ship.faction === "defender")!;
+    const homes = [drone.ship.home, defender.ship.home];
+    dockAt(sim, drone.ship, home.body);
+    dockAt(sim, defender.ship, home.body);
+    run(sim, 0.5);
+    expect([drone.ship.home, defender.ship.home]).toEqual(homes);
+    const off = shortWorld(10);
+    off.sim.tuning.fuel = false;
+    off.sim.step();
+    expect(off.pilot.ship.home).toBe(off.home.id);
+  });
 });

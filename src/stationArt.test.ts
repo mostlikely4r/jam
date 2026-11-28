@@ -300,7 +300,7 @@ describe("the things that stand still, as frames", () => {
           ore: station.ore,
           parts: station.parts,
           half: STATION_HALF,
-          tank: station.fuel,
+          tank: station.fuel ? 1 : null,
         });
         ctx.restore();
       });

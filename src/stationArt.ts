@@ -152,8 +152,8 @@ export interface StationLook {
   ore: number;
   parts: number;
   half: number;
-  /** Its own tank, where fuel is on: full, out on the side away from the dock. */
-  tank: boolean;
+  /** Its own tank, where fuel is on, out on the side away from the dock: how full its stock is, or null for none. */
+  tank: number | null;
 }
 
 /** A station: its dock, its frame, the ore and crates it stores, and its tank. */
@@ -162,7 +162,7 @@ export function drawStationArt(ctx: CanvasRenderingContext2D, look: StationLook)
   drawFrame(ctx, look.frame);
   drawOrePile(ctx, look.ore, look.half);
   drawCrates(ctx, look.parts, look.half);
-  if (look.tank) drawTankGauge(ctx, -look.half - 12, 0, 1, 10, look.half * 1.2);
+  if (look.tank !== null) drawTankGauge(ctx, -look.half - 12, 0, look.tank, 10, look.half * 1.2);
 }
 
 /** What a deposit shows: its frame, how built it is, its trading ring, and the ore it holds. */

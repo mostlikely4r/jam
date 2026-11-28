@@ -649,9 +649,13 @@ export function devCard(sim: Sim, base: Base): DevCard | null {
     const supplier = sim.supplierOf(base);
     const own = sim.hasOreFactory(base);
     notes.push(supplier ? `Hauler: parts from ${sim.baseName(supplier.id)}${own ? " (what it can't make)" : ""}` : own ? "Hauler: makes its own parts" : "Hauler: no supplier");
+    // With fuel on: the miners who moved here, and away, because a station ran short.
+    if (sim.tuning.fuel) notes.push(`Miners moved: ${base.moved.in} in, ${base.moved.out} out`);
   }
   const factories: DevCard["factories"] = [];
   const targets = new Map<PartId, number>();
+  // With fuel on, a station that doesn't make its own keeps a stock of it: a bar even at none.
+  if (sim.tuning.fuel && !sim.makesFuel(base)) targets.set("fuel" as PartId, sim.tuning.fuelStationTarget);
   const label = (id: string) => partOf(id as PartId)?.label ?? id;
   for (const factory of base.factories) {
     const data = sim.factoryData(base, factory);
@@ -688,7 +692,7 @@ export function devCard(sim: Sim, base: Base): DevCard | null {
     }
     // Ore has no target: it's what it holds, for its factory or its next hauler.
     const target = targets.get(id) ?? (isOreItem(id) ? held : id === "partA" ? sim.tuning.stationPartsTarget : sim.tuning.itemTarget);
-    storage.push({ label: label(id), held, target });
+    storage.push({ label: label(id), held: Math.floor(held), target });
   }
   if (blueprints > 0 || blueprintTarget > 0) storage.push({ label: "Blueprints", held: blueprints, target: blueprintTarget || blueprints });
   return { title: sim.baseName(base.id), notes, factories, storage };

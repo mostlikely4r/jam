@@ -1,7 +1,8 @@
 # Fuel plan
 
-Written 2026-11-20. Steps 1, 2 and 2b are built, 2026-11-23. Steps 3 and 4 are not built. Step 3
-was rewritten 2026-11-27 on top of spec B1 (`docs/recipes-factories-plan.md`).
+Written 2026-11-20. Steps 1, 2 and 2b are built, 2026-11-23. Step 3 was rewritten 2026-11-27 on
+top of spec B1 (`docs/recipes-factories-plan.md`); its parts 3.1 and 3.2 are built, 2026-11-28.
+Step 3.3 and step 4 are not built.
 
 This is an experiment. Every ship and station gets a visible fuel tank, and thrusters burn fuel.
 Fuel costs credits and flows from the haulers that bring it to stations, then to ships, then
@@ -387,12 +388,12 @@ first writes it, and the other reuses it.
 
 ### The build
 
-**3.1. Real stock.** With `fuel` on: `refuel` takes from the station's `fuel` storage and stops at
+**3.1. Real stock.** *Built 2026-11-28.* With `fuel` on: `refuel` takes from the station's `fuel` storage and stops at
 none. Add the station fuel target through B1's targets, so the stand-in hauler brings fuel from
 the moon port. The station's tank art draws its real fill. The dock screen says "No fuel here" at
 zero. The pirate base's fuel comes from nothing, booked in `itemFlow`.
 
-**3.2. Leaving, and the chatter.** Each traffic pilot rolls its line (saved). At a dock visit,
+**3.2. Leaving, and the chatter.** *Built 2026-11-28.* Each traffic pilot rolls its line (saved). At a dock visit,
 after refuelling: the line check, the choice of new home, the move (`ship.home`, the pilot's
 `working` field) and the chatter. Write the move as one function shared with the ammo plan's step
 5 (proposal: `Sim.moveHome(pilot, reason)`), so both shortages move ships the same way. The dev
@@ -402,6 +403,67 @@ out.
 **Stop here for the user to try.** Does the station's tank read at a glance? Do miners leave at
 a pace that feels like a shortage and not a stampede? Is the chatter clear about why? The band
 (10% to 25%) and the target get tuned here.
+
+**What changed from the plan in 3.1–3.2** (built 2026-11-28):
+
+- **Stations start with fuel.** The plan didn't say where a station's first fuel comes from, and
+  at ×1 the moon port's hole makes every blueprint before any fuel (about 20 minutes), so a
+  station starting empty would have sold nothing for that long. The first tick the world runs with
+  fuel on, every station that doesn't make its own gets its target of fuel, from nowhere, like the
+  items a station starts with (`stockFuel`, a listed hole in the ledger, not booked). A switch
+  turned on part-way through a game finds the stations stocked the same way, once (`fuelStocked`,
+  saved). The moon port starts with none and makes its own.
+- **The target is `fuelStationTarget`** (200) in the tab menu's Fuel group, with the band as
+  two sliders, `fuelLeaveLow` 0.10 and `fuelLeaveHigh` 0.25. What's rolled and saved is each
+  miner's place in the band (0 to 1, `fuelLine` on the pilot), so moving the sliders moves every
+  line at once. It's rolled the first time it's needed, not when the pilot is made: rolling at the
+  start would have changed the world's dice for every game, fuel off included. That also covers
+  "an older save rolls a line on load".
+- **The hauler fetches fuel before parts**, from the nearest hole that makes it, after any
+  blueprints on order, up to the target less what's held and aboard, as far as the hole holds.
+  The hole is paid the item's price (5), and the station pays the hauler the same as for parts:
+  what its credits or this visit's ore cover, the rest staying aboard (`away`) for next time. A
+  world with no hole that makes fuel brings none.
+- **Fuel stock is fractional.** A tank fills by what it's short, so a station's stock is 183.6
+  rather than whole units; the dock screen and the dev card show it rounded down.
+- **The moon port sells fuel too**, from its own stock, to anyone who docks there: the dock is
+  generic. Its tank art shows its stock against its hole's own target (100).
+- **The dock screen's line** reads "Fuel here: 143 of 200", or "No fuel here" at none, under the
+  pin button, only with fuel on.
+- **The check runs once a stay**, after the dock has filled the tank as far as it will (full, out
+  of stock, or out of money), only for traffic docked at its own station. A miner moved away
+  remembers the stations it left (`movedFrom`, saved) and never picks one of them again;
+  "nearest" is straight-line distance between the stations, and "reach" is the route planner's
+  path to that dock at the hull's burn against what's in the tank.
+- **`Sim.moveHome(pilot, to, reason, share)`** is the shared move, with `reason` "fuel" or
+  "ammo" (`ShortOf`) for the ammo plan's step 5 to call. The ammo line is written in the chatter
+  already, unused until then.
+- **The chatter:** "Fuel's down to 5% here. I'm moving to Ringside." (the station's stock, and the
+  link on the line points at the new station), a staying miner of the same station, docked or in
+  its field, answers "I'll hold out a while longer." one time in two, and the old station says
+  "Copy, safe flight."
+- **Dev card:** a Fuel bar against the target, even at none, and "Miners moved: 1 in, 2 out" on
+  every station with traffic, with fuel on. **Dev tools:** two buttons in the tab menu's Fuel
+  group, "Nearest station's fuel to 5%" and "to full", to try a shortage without waiting one out.
+- **Saves are version 15.**
+- **A record's dock visit already refuels from the real stock**, since it runs the same `refuel`.
+  It doesn't move yet: that, and only sending the chatter in earshot, is 3.3.
+
+**Tests:** ten in `src/fuel.test.ts`'s "the supply chain": stations stocked once fuel is on (and
+on a switch turned on later), a dock filling from stock and stopping at none, the hauler bringing
+fuel from the moon port as far as the hole holds, pirates fuelled from nothing and booked, the
+tank's share and the dev card's bar; lines rolled in the band and saved, a move with its chatter,
+sign-off, dev card count and save, a miner staying above its line or with nowhere to go, never
+moving back or beyond its tank's reach, and drones and defenders never moving.
+
+**No-player run:** `npx vite-node src/profile/fuelstock.ts [minutes] [every]` prints each
+station's stock, traffic and moves; its first hour is in `docs/parity-log.md`. At default numbers
+nobody ran short: the home Station fell to 42 of 200 before its hauler came, the far ones barely
+moved. A shortage needs the play item's dev button or a slower hole.
+
+**To watch in the tune:** fuel is the hauler's first unload, so it spends the station's credits
+before parts do; a station short of money now buys fuel and goes without part A. Spec C's prices
+are where that gets settled.
 
 **3.3. Out of view.** Trip records refuel at their dock visit (`dockVisit`, `fighterArrived` in
 `src/sim.ts`) from the station's real stock, run the same line check and move, and send the

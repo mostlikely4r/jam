@@ -27,20 +27,6 @@ Slice 2: traffic trades by earnings and news, boards post goods prices, miners p
 lane trip records, the no-player flow log and a warm start with lanes in motion.
 strong: traffic decisions, out-of-view records and the news format.
 
-## Q-7 · Fuel step 3, parts 3.1–3.2: real station stock, and traffic leaving · build
-- state: queued
-- who: strong
-- after: Q-53
-- backlog: S-13
-- plan: docs/fuel-plan.md
-- added: 2026-11-23
-
-Step 3 rewritten 2026-11-27 on top of spec B1: stations sell fuel only from real stock the
-stand-in hauler brings from the moon port; the station's tank shows its fill; each miner leaves
-for good when the stock falls below its own line (10–25%), with chatter shared with the ammo plan.
-Stops for the user to try.
-strong: touches refuelling, traffic's homes, chatter and the save format.
-
 ## Q-56 · Fuel step 3, part 3.3: out of view · build
 - state: queued
 - who: strong
@@ -261,6 +247,21 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-7 · Fuel step 3, parts 3.1–3.2: real station stock, and traffic leaving · build
+- state: done
+- who: strong
+- after: Q-53
+- backlog: S-13
+- plan: docs/fuel-plan.md
+- added: 2026-11-23
+- done: 2026-11-28
+
+Step 3 rewritten 2026-11-27 on top of spec B1: stations sell fuel only from real stock the
+stand-in hauler brings from the moon port; the station's tank shows its fill; each miner leaves
+for good when the stock falls below its own line (10–25%), with chatter shared with the ammo plan.
+Stops for the user to try.
+strong: touches refuelling, traffic's homes, chatter and the save format.
 
 ## Q-53 · Recipes and factories, steps 3–6: blueprint items, holes, the hub gone · build
 - state: done

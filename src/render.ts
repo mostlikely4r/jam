@@ -647,8 +647,8 @@ export class Renderer {
       ore: sim.oreCount(base.ore),
       parts: sim.partA(base),
       half: STATION_HALF,
-      // This step's stations never run dry, so it shows full.
-      tank: sim.tuning.fuel,
+      // Its fuel stock against its target: it drains as ships fill up and the hauler is late.
+      tank: sim.tuning.fuel ? sim.fuelShare(base) : null,
     });
     setArtTime(null);
     setArtState(null);

@@ -461,6 +461,14 @@ station's stock, traffic and moves; its first hour is in `docs/parity-log.md`. A
 nobody ran short: the home Station fell to 42 of 200 before its hauler came, the far ones barely
 moved. A shortage needs the play item's dev button or a slower hole.
 
+**Played 2026-11-28** (P-12): the mechanics are approved as built. Nobody moved, and that's the
+world, not the rule: a tank of 20 reaches about 77,000 (floater) to 95,000 (racer), and the nearest
+station with traffic is Planet base, 173,000 from the home Station (the moon port, 51,600 out, takes
+no miners; Ringside is 4.5 million). A miner with nowhere in reach stays, and at an empty station it
+waits docked for the hauler. The user's call: the move stays a real flight that needs range, and a
+more populated world, stations within a tank of each other, is the motivation for what comes next
+(S-37). `src/profile/fuelshort.ts` replays it: the home Station at 5%, its miners watched.
+
 **To watch in the tune:** fuel is the hauler's first unload, so it spends the station's credits
 before parts do; a station short of money now buys fuel and goes without part A. Spec C's prices
 are where that gets settled.

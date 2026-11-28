@@ -286,6 +286,11 @@ Rocks colliding with each other in the live field (2026-11-12): affordable once 
 - status: parked
 - area: Raised 2026-11-11
 
+Motivation found 2026-11-28 (fuel step 3, P-12): miners leave a station short of fuel only for
+another within a tank's reach (about 80,000 on 20 fuel), and today's nearest one with traffic is
+173,000 away, so nobody can. The user: "we need a more populated world", and that's the kind of
+motivation future features want.
+
 Expansion as a sim (2026-11-13, "that's then, this is now"): the start is one planet; ships (haulers or a new kind) take off and become stations; special stations make traffic and populate nearby fields; ore flows back to the planet to fund the next station further out; maybe the traffic-making bases spread too. The real question behind "where does traffic come from and how does it flow", and the same for bases. Also: a short pre-game simulation so traffic is already en route when the player joins.
 
 ## S-38 · Tractor tweak: drag all or targets

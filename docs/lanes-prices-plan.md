@@ -150,11 +150,19 @@ Two slices, every step committed on its own.
 
 ### Slice 1: prices, lanes, lane haulers
 
-**1. Prices from stock.** In Q-23's `price`: the goods quote, the spread, holes fixed, a station
+**1. Prices from stock.** *Built 2026-11-28.* In Q-23's `price`: the goods quote, the spread, holes fixed, a station
 not buying what it doesn't want, ore from miners at the quote. The dock and shop show the quotes.
 B1's station dev cards add each good's quote. Tuning lines (tab menu): the three swing points and
 `goodsBuyShare`. Today's hauler contracts (`haulerMarkup`, "station buys from its hauler") stay
 until step 3 removes the stand-in.
+
+As built: a station side carries its `Market` (`Sim.at(base)`); a station's target for a good
+(`Sim.goodsTarget`) is the largest that applies of `oreTarget` (new, 200, where its trade point buys
+ore), `stationPartsTarget` for part A, its fuel target (fuel on, not a fuel maker), `itemTarget` for
+its workshop's inputs, and its to-stock factories' targets. A station is a hole when it has a hole
+factory. Refuelling at a dock costs `fuelPrice` times the fuel factor, so the slider stays. The
+dock's ore offer quotes each ore on the stock with the ones before it in. Tests that read a fixed
+ore or fuel price now run with flat quotes (`quoteEmpty` and `quoteFull` at 1).
 
 **2. Lanes in the designer.** The `lane` node in `src/designer/world.ts` and `world.json` (with
 `npm run world` after), its page and its line on the designer's map (`src/designer/designer.ts`),

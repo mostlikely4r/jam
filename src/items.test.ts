@@ -243,6 +243,9 @@ describe("the programs file", () => {
 
 const WORLD = {
   ...DEFAULTS,
+  // Flat goods quotes (`docs/lanes-prices-plan.md`): these tests read ore and parts at worth.
+  quoteEmpty: 1,
+  quoteFull: 1,
   floaterStart: false,
   trafficRacers: 0,
   trafficFloaters: 0,

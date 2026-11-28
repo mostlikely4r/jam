@@ -225,10 +225,10 @@ export class Inventory {
       const placed = place.at === "hold" ? ship.hold[place.index] : sim.lockerAt(sim.baseAt()!).items[place.index];
       const turned: Spot = { x: placed.x, y: placed.y, turned: !placed.turned };
       out.push(act("Turn", () => (place.at === "hold" ? sim.toHold(ship, place, turned) : sim.toLocker(ship, place, turned))));
-      if (this.docked) out.push(this.button(`Sell ${sim.moduleValue(item)}`, () => this.sellAt(place, item)));
+      if (this.docked) out.push(this.button(`Sell ${sim.moduleValue(item, sim.baseAt())}`, () => this.sellAt(place, item)));
       // In flight a bay item can still be thrown out to drift.
       else if (place.at === "hold") out.push(act("Drop", () => sim.dropItem(ship, place.index)));
-    } else if (this.docked && !partOf(item.part).builtIn) out.push(act(`Sell ${sim.moduleValue(item)}`, () => sim.sellPart(ship, item.part)));
+    } else if (this.docked && !partOf(item.part).builtIn) out.push(act(`Sell ${sim.moduleValue(item, sim.baseAt())}`, () => sim.sellPart(ship, item.part)));
     return out;
   }
 
@@ -552,7 +552,7 @@ export class Inventory {
       tile.append(partIcon(part, tileIconSize(w, h)));
       setTip(tile, () => {
         const lines = [`${part.label}${condition(item.module)}`];
-        if (this.docked) lines.push(`Sell value ${this.sim.moduleValue(item.module)} credits. Shift click sells it`);
+        if (this.docked) lines.push(`Sell value ${this.sim.moduleValue(item.module, this.sim.baseAt())} credits. Shift click sells it`);
         return lines.join("\n");
       });
       if (this.isSelected(place)) tile.classList.add("selected");

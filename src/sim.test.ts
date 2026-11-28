@@ -38,6 +38,9 @@ function carrying(full: number, none: number) {
 /** The flight tests below are about the quick ship. The new ship has its own tests. */
 const DEFAULTS = {
   ...GAME_DEFAULTS,
+  // Flat goods quotes (`docs/lanes-prices-plan.md`): these tests read ore and parts at worth.
+  quoteEmpty: 1,
+  quoteFull: 1,
   floaterStart: false,
   trafficRacers: 0,
   trafficFloaters: 0,

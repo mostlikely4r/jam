@@ -7,6 +7,11 @@
  * and otherwise the default rule: a station sells at full worth and buys at a share of it
  * (`stationBuyShare`). A module carries its wear: a damaged one goes for half, a destroyed one for
  * nothing, whoever buys it.
+ *
+ * Goods (ore, parts, fuel, ammo and blocks) float at a station with a market
+ * (`docs/lanes-prices-plan.md`, step 1): its quote is worth times a factor of its stock against its
+ * target, it sells at the quote and buys at the quote times `goodsBuyShare`, and it doesn't buy a
+ * good it has no target for. A hole's market is fixed: it trades every good at worth.
  */
 import { DAMAGED_AT, hullDefaults, hullInfo, type Module } from "./fitting";
 import { isOreItem, itemDef } from "./items";
@@ -14,13 +19,23 @@ import { isProgram, partOf, type PartId, type ShipModel } from "./parts";
 import type { Tuning } from "./tuning";
 
 /**
+ * What a station's goods quotes read: how much of a good it holds and its target for it. A fixed
+ * market (a hole) trades every good at worth, whatever it holds.
+ */
+export interface Market {
+  fixed: boolean;
+  held(id: PartId): number;
+  target(id: PartId): number;
+}
+
+/**
  * The parties that trade: a ship (the player or an AI, paying from its account), a station, a
  * station's hauler, a deposit, the pirate base, and the black market ship that buys its ore. A
- * station side may name its base, for rules that read the station (none yet).
+ * station side may carry its market, for goods quotes; without one its goods go at worth.
  */
 export type Side =
   | { kind: "ship" }
-  | { kind: "station"; base?: unknown }
+  | { kind: "station"; base?: unknown; market?: Market }
   | { kind: "hauler" }
   | { kind: "deposit" }
   | { kind: "pirates" }
@@ -68,8 +83,6 @@ const anything = (): boolean => true;
 
 /** The contracts in force, in code for now. The first that matches a trade sets its price. */
 export const CONTRACTS: readonly Contract[] = [
-  // Keeps mining income where it is: ore sold at the dock or cut at the refinery pad pays in full.
-  { name: "standing ore contract", seller: "ship", buyer: "station", covers: isOre, terms: () => ({ share: 1 }) },
   { name: "hauler buys ore", seller: "station", buyer: "hauler", covers: isOre, terms: (tuning) => ({ share: tuning.haulerMarkup }) },
   { name: "station buys from its hauler", seller: "hauler", buyer: "station", covers: anything, terms: () => ({ share: 1 }) },
   { name: "deposit buys ore", seller: "ship", buyer: "deposit", covers: isOre, terms: (tuning) => ({ flat: tuning.depositPays }) },
@@ -84,6 +97,55 @@ export function contractFor(seller: Side, buyer: Side, item: Priced): Contract |
     if ((each.seller === "any" || each.seller === seller.kind) && (each.buyer === "any" || each.buyer === buyer.kind) && each.covers(item)) return each;
   }
   return undefined;
+}
+
+/** Whether a thing is a good, whose price floats with a station's stock: an ore, part or ammo item (fuel and blocks are parts). */
+export function isGood(item: Priced): boolean {
+  const id = idOf(item);
+  const type: string | undefined = id === null ? undefined : itemDef(id)?.type;
+  return type === "ore" || type === "part" || type === "ammo";
+}
+
+/**
+ * The factor a station's stock puts on a good's worth: `quoteEmpty` with none, 1 at its target,
+ * `quoteFull` at `quoteFullAt` times its target or more, in straight lines between. With no
+ * target, anything it holds is above it.
+ */
+export function stockFactor(held: number, target: number, tuning: Tuning): number {
+  const { quoteEmpty, quoteFull, quoteFullAt } = tuning;
+  if (target <= 0) return held > 0 ? quoteFull : quoteEmpty;
+  const share = Math.max(0, held) / target;
+  if (share <= 1) return quoteEmpty + (1 - quoteEmpty) * share;
+  const top = Math.max(1 + 1e-9, quoteFullAt);
+  if (share >= top) return quoteFull;
+  return 1 + (quoteFull - 1) * ((share - 1) / (top - 1));
+}
+
+/** A station's quote for one of a good: what it sells it at. Its worth, by its stock against its target unless the market is fixed. */
+export function quote(market: Market, id: PartId, tuning: Tuning): number {
+  const each = worth(id, tuning);
+  return market.fixed ? each : each * stockFactor(market.held(id), market.target(id), tuning);
+}
+
+/** Whether a station buys a good: a fixed market buys anything, any other only what it has a target for. */
+export function buysGood(market: Market, id: PartId): boolean {
+  return market.fixed || market.target(id) > 0;
+}
+
+/**
+ * One of a good between two sides, before wear and amount: a station with a market sells at its
+ * quote, and buys at the quote times `goodsBuyShare`, except ore from a ship, which is paid in full
+ * (the standing ore contract, now at the quote). A fixed market trades at worth both ways. A
+ * station without a market goes at worth, and buys ore in full and other goods at its buy share.
+ */
+function goodsEach(seller: Side, buyer: Side, id: PartId, tuning: Tuning): number {
+  if (seller.kind === "station") return seller.market ? quote(seller.market, id, tuning) : worth(id, tuning);
+  if (buyer.kind !== "station") return worth(id, tuning);
+  const fromMiner = seller.kind === "ship" && isOreItem(id);
+  const market = buyer.market;
+  if (!market) return worth(id, tuning) * (fromMiner ? 1 : tuning.stationBuyShare);
+  if (market.fixed) return worth(id, tuning);
+  return quote(market, id, tuning) * (fromMiner ? 1 : tuning.goodsBuyShare);
 }
 
 /** What a part, item or program sells for as a whole (a set as the set): items and programs as they say, other parts by the price scale. */
@@ -127,13 +189,15 @@ export function wearShare(wear: number): number {
 
 /**
  * What `amount` of a thing goes for from `seller` to `buyer`, rounded once at the end. A
- * contract's terms if one covers it; otherwise a station buying from anyone but a station pays
- * its buy share, and every other trade is at full worth.
+ * contract's terms if one covers it; then a good to or from a station by its quote (`goodsEach`);
+ * otherwise a station buying from anyone but a station pays its buy share, and every other trade
+ * is at full worth.
  */
 export function price(seller: Side, buyer: Side, item: Priced, amount: number, tuning: Tuning): number {
   const terms = contractFor(seller, buyer, item)?.terms(tuning);
   let each: number;
   if (terms && "flat" in terms) each = terms.flat;
+  else if (!terms && isGood(item) && (seller.kind === "station" || buyer.kind === "station")) each = goodsEach(seller, buyer, idOf(item)!, tuning);
   else {
     const share = terms ? terms.share : buyer.kind === "station" && seller.kind !== "station" ? tuning.stationBuyShare : 1;
     each = worth(item, tuning) * share;

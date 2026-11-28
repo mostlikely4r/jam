@@ -17,6 +17,9 @@ afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 const WORLD = {
   ...DEFAULTS,
   floaterStart: true,
+  // Flat goods quotes: these tests read ore at its flat price.
+  quoteEmpty: 1,
+  quoteFull: 1,
   trafficRacers: 0,
   trafficFloaters: 0,
   pirates: 0,

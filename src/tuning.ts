@@ -53,6 +53,18 @@ export const DEFAULTS = {
   rebuildCost: 300,
   /** What a station pays for what it buys back (parts, programs, hulls): a share of its worth. Ore has its own contract. */
   stationBuyShare: 0.6,
+  /**
+   * Goods quotes (`docs/lanes-prices-plan.md`): a station's price for a good is its worth times a
+   * factor of its stock against its target: `quoteEmpty` with none, 1 at target, `quoteFull` at
+   * `quoteFullAt` times the target or more, straight between. It buys at its quote times
+   * `goodsBuyShare`; ore from miners is paid the quote in full.
+   */
+  quoteEmpty: 2,
+  quoteFull: 0.5,
+  quoteFullAt: 2,
+  goodsBuyShare: 0.9,
+  /** The ore a station that buys ore keeps as its target, for its ore quote. */
+  oreTarget: 200,
 
   safeImpactSpeed: 90,
   /** Hull lost each second for every unit/s a ship goes past a body's burn speed in its air. */
@@ -458,6 +470,11 @@ export const GROUPS: Group[] = [
     sliders: [
       { key: "partPriceScale", label: "Part A a module is made from: share of its price", min: 0, max: 5, step: 0.1 },
       { key: "stationBuyShare", label: "A station buys back at: share of worth", min: 0, max: 1, step: 0.05 },
+      { key: "quoteEmpty", label: "Goods: price with none in stock, times worth", min: 1, max: 5, step: 0.1 },
+      { key: "quoteFull", label: "Goods: price well above target, times worth", min: 0.05, max: 1, step: 0.05 },
+      { key: "quoteFullAt", label: "Goods: stock (times target) where the low price starts", min: 1.1, max: 5, step: 0.1 },
+      { key: "goodsBuyShare", label: "Goods: a station buys at its price times", min: 0.5, max: 1, step: 0.01 },
+      { key: "oreTarget", label: "Goods: ore a station keeps as its target", min: 0, max: 2000, step: 10 },
       { key: "partWeightScale", label: "Weight scale", min: 0, max: 5, step: 0.1 },
     ],
     switches: [{ key: "fitAnywhere", label: "Fit anywhere: the ship screen works in flight, the bay standing in for the locker" }],

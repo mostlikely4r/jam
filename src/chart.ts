@@ -1,6 +1,7 @@
 import { orbitEllipse } from "./kepler";
 import { progressOf, targetOf } from "./factories";
-import { isOreItem, itemDef, recipesFor } from "./items";
+import { isOreItem, itemDef, oreItems, recipesFor } from "./items";
+import { isGood } from "./pricing";
 import { partOf, type PartId } from "./parts";
 import { bodyAt, DEPOSIT_REACH, orbitsAt, type Base, type OrbitRing, type Sim, type Target } from "./sim";
 
@@ -527,7 +528,7 @@ export class Chart {
     ctx.font = "11px system-ui, sans-serif";
     ctx.textAlign = "left";
     const row = 14;
-    const width = 230;
+    const width = 262;
     const height = 20 + (card.notes.length + card.factories.length + card.storage.length) * row + 6;
     const x = at.x / dpr + 14;
     const y = at.y / dpr - height / 2;
@@ -567,9 +568,9 @@ export class Chart {
     for (const item of card.storage) {
       line += row;
       ctx.fillStyle = "rgba(220, 224, 232, 0.75)";
-      ctx.fillText(`${item.label} ${item.held}/${item.target}`, x + 6, line);
-      const bx = x + 130;
-      const bw = width - 138;
+      ctx.fillText(`${item.label} ${item.held}/${item.target}${item.quote === undefined ? "" : ` · ${item.quote} cr`}`, x + 6, line);
+      const bx = x + 172;
+      const bw = width - 180;
       ctx.fillStyle = "rgba(120, 140, 180, 0.25)";
       ctx.fillRect(bx, line - 8, bw, 6);
       ctx.fillStyle = item.held >= item.target ? "#9ee8a0" : "#f0c060";
@@ -630,7 +631,8 @@ export interface DevCard {
   /** Lines under the title: its hauler's supplier, a hole's rates. */
   notes: string[];
   factories: { text: string; state: "idle" | "working" | "waiting"; progress: number | null }[];
-  storage: { label: string; held: number; target: number }[];
+  /** Each item it holds or keeps a target for, and for a good its quote now: what it sells one for. */
+  storage: { label: string; held: number; target: number; quote?: number }[];
 }
 
 /** What the dev card calls a factory of a kind. */
@@ -683,6 +685,8 @@ export function devCard(sim: Sim, base: Base): DevCard | null {
   const storage: DevCard["storage"] = [];
   let blueprints = 0;
   let blueprintTarget = 0;
+  // Every good it keeps a target for is on the card, with its quote, even at none.
+  for (const item of oreItems()) if (sim.goodsTarget(base, item.id as PartId) > 0) targets.set(item.id as PartId, sim.goodsTarget(base, item.id as PartId));
   for (const id of new Set<PartId>([...base.stock.keys(), ...base.ore.keys(), ...targets.keys()])) {
     const held = sim.stockOf(base, id) + (base.ore.get(id) ?? 0);
     if (itemDef(id)?.type === "blueprint") {
@@ -690,9 +694,11 @@ export function devCard(sim: Sim, base: Base): DevCard | null {
       blueprintTarget += targets.has(id) ? 1 : 0;
       continue;
     }
-    // Ore has no target: it's what it holds, for its factory or its next hauler.
-    const target = targets.get(id) ?? (isOreItem(id) ? held : id === "partA" ? sim.tuning.stationPartsTarget : sim.tuning.itemTarget);
-    storage.push({ label: label(id), held: Math.floor(held), target });
+    // A good's target is the one its quote reads; anything else, what it holds.
+    const target = targets.get(id) ?? (sim.goodsTarget(base, id) || (isOreItem(id) ? held : id === "partA" ? sim.tuning.stationPartsTarget : sim.tuning.itemTarget));
+    const row: DevCard["storage"][number] = { label: label(id), held: Math.floor(held), target };
+    if (isGood(id)) row.quote = Math.round(sim.quote(base, id));
+    storage.push(row);
   }
   if (blueprints > 0 || blueprintTarget > 0) storage.push({ label: "Blueprints", held: blueprints, target: blueprintTarget || blueprints });
   return { title: sim.baseName(base.id), notes, factories, storage };

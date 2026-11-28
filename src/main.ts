@@ -1332,7 +1332,7 @@ function appendNews(): void {
  */
 function partLine(part: Part): ShopLine | null {
   const { ship } = sim;
-  const price = sim.partPrice(part.id);
+  const price = sim.partPrice(part.id, sim.baseAt());
   if (isProgram(part.id)) {
     if (ship.software.has(part.id)) {
       const loaded = ship.programs.includes(part.id);
@@ -1344,7 +1344,7 @@ function partLine(part: Part): ShopLine | null {
     }
   } else if (sellsHere(part)) {
     if (part.builtIn) return null;
-    const value = mountsHolding(ship, part.id).reduce((sum, mount) => sum + sim.moduleValue(ship.fit[mount]!), 0);
+    const value = mountsHolding(ship, part.id).reduce((sum, mount) => sum + sim.moduleValue(ship.fit[mount]!, sim.baseAt()), 0);
     return { tag: "sell", style: "sell", label: part.label, icon: part.icon, text: `Sell for ${value} credits, -${(part.weight * tuning.partWeightScale).toFixed(2)} weight`, enabled: true };
   }
   if (part.held && !sim.unlocked(part.id)) return null;

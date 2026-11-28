@@ -57,6 +57,9 @@ afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 /** One drone that stays bare unless a test says otherwise. */
 const SOLO = {
   ...DEFAULTS,
+  // Flat goods quotes (`docs/lanes-prices-plan.md`): these tests read ore and parts at worth.
+  quoteEmpty: 1,
+  quoteFull: 1,
   floaterStart: false,
   trafficRacers: 0,
   trafficFloaters: 0,

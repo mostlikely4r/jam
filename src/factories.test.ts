@@ -331,7 +331,7 @@ describe("the workshop", () => {
     const card = devCard(sim, base)!;
     expect(card.factories[0]).toMatchObject({ text: "Workshop ×20: making Gun 1", state: "working" });
     expect(card.factories[0].progress).toBeGreaterThan(0.2);
-    expect(card.storage.find((item) => item.label === "Part A")).toEqual({ label: "Part A", held: sim.partA(base), target: WORLD.stationPartsTarget });
+    expect(card.storage.find((item) => item.label === "Part A")).toMatchObject({ label: "Part A", held: sim.partA(base), target: WORLD.stationPartsTarget });
     run(sim, 3);
     expect(devCard(sim, base)!.factories[0].state).toBe("idle");
   });

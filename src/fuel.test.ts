@@ -17,6 +17,9 @@ const FUEL = "fuel" as PartId;
 const QUIET = {
   ...DEFAULTS,
   trafficPatience: 1e9,
+  // Flat goods quotes: these tests read fuel at its flat price.
+  quoteEmpty: 1,
+  quoteFull: 1,
   pirates: 0,
   defenders: 0,
   testDrones: 0,
@@ -455,7 +458,7 @@ describe("the supply chain: real stock", () => {
     sim.step();
     home.stock.set(FUEL, 50);
     expect(sim.fuelShare(home)).toBe(0.25);
-    expect(devCard(sim, home)!.storage).toContainEqual({ label: "Fuel", held: 50, target: 200 });
+    expect(devCard(sim, home)!.storage).toContainEqual({ label: "Fuel", held: 50, target: 200, quote: Math.round(sim.quote(home, FUEL)) });
   });
 });
 

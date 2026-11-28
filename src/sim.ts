@@ -15,7 +15,7 @@ import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
-import { DEPOSIT, HAULER, MARKET, PIRATES, price as priceOf, type Priced, SHIP, type Side, STATION, worth as worthOf } from "./pricing";
+import { buysGood, DEPOSIT, HAULER, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
 
 export const TICK = 1 / 120;
 /**
@@ -1622,7 +1622,7 @@ export class Sim {
     const loop = ownerLoop(ownedIn(data.bases ?? [], data.deposits ?? [], data.batteries ?? []));
     if (loop) throw new Error(`Save refused: ${loop} ends up owning itself`);
     // A save's own tweaks go on top of these. An older save kept every value, stale defaults and
-    // all, under \`tuning\`: that's left unread, and the tweaks in play stand.
+    // all, under `tuning`: that's left unread, and the tweaks in play stand.
     if (data.tweaks) applyTuning(this.tuning, data.tweaks);
     const template = this.makeShip(0, 0, this.controls);
     const fill = (ship: Ship): Ship => {
@@ -3498,9 +3498,72 @@ export class Sim {
     return worthOf(item, this.tuning);
   }
 
-  /** What the shop asks for a part, item or program: a whole one, or a whole set. */
-  partPrice(id: PartId): number {
-    return this.price(STATION, SHIP, id, partOf(id).set ?? 1);
+  /**
+   * A station's market, for its goods quotes (`docs/lanes-prices-plan.md`): what it holds, ore
+   * store and storage both, and its targets. A hole's is fixed: it trades every good at worth.
+   */
+  market(base: Base): Market {
+    return {
+      fixed: this.isHole(base),
+      held: (id) => this.stockOf(base, id) + (base.ore.get(id) ?? 0),
+      target: (id) => this.goodsTarget(base, id),
+    };
+  }
+
+  /** A station as a side in a trade, carrying its market. */
+  at(base: Base): Side {
+    return { kind: "station", base, market: this.market(base) };
+  }
+
+  /** What a station asks for one of a good now, unrounded: its quote. */
+  quote(base: Base, id: PartId): number {
+    return quoteOf(this.market(base), id, this.tuning);
+  }
+
+  /** Whether a station buys a good: a hole buys anything, any other station only what it has a target for. Anything else isn't a good, and goes by its own rules. */
+  buysHere(base: Base, id: PartId): boolean {
+    return !isGood(id) || buysGood(this.market(base), id);
+  }
+
+  /** Whether a station is a hole: it has a factory of the hole kind, whose recipes take nothing in. */
+  isHole(base: Base): boolean {
+    return base.factories.some((factory) => this.factoryData(base, factory)?.kind === "hole");
+  }
+
+  /**
+   * How many of a good a station wants to hold, for its quote: ore where its trade point buys it
+   * (`oreTarget`), part A (`stationPartsTarget`), fuel where it doesn't make its own, with fuel on,
+   * the inputs its workshop's unlocked recipes take (`itemTarget`), and what its to-stock factories
+   * keep. The largest that applies; none, and it doesn't buy the good.
+   */
+  goodsTarget(base: Base, id: PartId): number {
+    const { tuning } = this;
+    let target = 0;
+    if (isOreItem(id) && trades(base.body, "buys", id)) target = tuning.oreTarget;
+    if (id === PART_A) target = Math.max(target, tuning.stationPartsTarget);
+    if (id === FUEL && tuning.fuel && !this.makesFuel(base)) target = Math.max(target, this.fuelTarget(base));
+    if (recipesFor("workshop").some((recipe) => recipe.inputs.some((each) => each.item === id) && this.unlocked(recipe.makes as PartId, base))) {
+      target = Math.max(target, tuning.itemTarget);
+    }
+    for (const factory of base.factories) {
+      const data = this.factoryData(base, factory);
+      if (!data || data.mode !== "stock" || !recipesFor(data.kind).some((recipe) => recipe.makes === id)) continue;
+      const each = targetOf(data, id);
+      if (Number.isFinite(each)) target = Math.max(target, each);
+    }
+    return target;
+  }
+
+  /** What a unit of fuel costs at a dock: `fuelPrice`, by the station's fuel stock against its target like any good. A hole's, or none, is the flat price. */
+  fuelUnitPrice(base: Base | null): number {
+    const { fuelPrice } = this.tuning;
+    if (!base || this.isHole(base)) return fuelPrice;
+    return fuelPrice * stockFactor(this.market(base).held(FUEL), this.goodsTarget(base, FUEL), this.tuning);
+  }
+
+  /** What the shop asks for a part, item or program: a whole one, or a whole set. At a station, a good goes by its quote. */
+  partPrice(id: PartId, base?: Base | null): number {
+    return this.price(base ? this.at(base) : STATION, SHIP, id, partOf(id).set ?? 1);
   }
 
   /** What a hull of this model costs from a yard: its frame and the parts it comes with. */
@@ -4584,8 +4647,8 @@ export class Sim {
   }
 
   /** What a station pays for a module sold back to it, by its wear. */
-  moduleValue(module: { part: PartId; wear: number }): number {
-    return this.price(SHIP, STATION, module);
+  moduleValue(module: { part: PartId; wear: number }, base?: Base | null): number {
+    return this.price(SHIP, base ? this.at(base) : STATION, module);
   }
 
   /** How many whole modules of a part a base has in its store. */
@@ -4601,7 +4664,7 @@ export class Sim {
   canSupply(base: Base, id: PartId): boolean {
     if (this.stockOf(base, id) >= (partOf(id).set ?? 1)) return true;
     if (this.saleRecipe(id)) return this.hasInputsFor(base, id);
-    return this.hasStockFor(this.partPrice(id), base);
+    return this.hasStockFor(this.partPrice(id, base), base);
   }
 
   /** The recipe a station runs to make a module when it sells one that isn't in its store as a whole: the module's own. */
@@ -4635,7 +4698,7 @@ export class Sim {
 
   /** The buyer pays for a part: out of the base's store if it has a set's worth, or made from its parts. */
   private supply(buyer: { credits: number }, id: PartId, base: Base, count = partOf(id).set ?? 1): void {
-    const price = this.price(STATION, SHIP, id, count);
+    const price = this.price(this.at(base), SHIP, id, count);
     const stocked = this.stockOf(base, id);
     if (stocked >= count) {
       base.stock.set(id, stocked - count);
@@ -4730,7 +4793,7 @@ export class Sim {
     const recipe = this.saleRecipe(id);
     const factory = recipe ? this.factoryFor(base, recipe.conditions.factory) : null;
     if (!recipe || !factory) return false;
-    const paid = this.partPrice(id);
+    const paid = this.partPrice(id, base);
     account.credits -= paid;
     base.account.credits += paid;
     // A recipe runs whole times, as a sale at once does: the inputs of every run go now.
@@ -4912,7 +4975,7 @@ export class Sim {
    * as it is, if its storage has room; a damaged one is broken down into its parts.
    */
   private takeBack(seller: { credits: number }, module: Module, base: Base): void {
-    const value = this.moduleValue(module);
+    const value = this.moduleValue(module, base);
     // With no room in its storage, a whole one is broken down too.
     if (module.wear < DAMAGED_AT && this.storageFree(base) >= volumeOf(module.part)) {
       base.stock.set(module.part, this.stockOf(base, module.part) + 1);
@@ -4974,6 +5037,10 @@ export class Sim {
     if (total === 0) return { sold: 0, total, credits: 0, takes: room >= volumeOf(PLAIN_ORE) };
     let sold = 0;
     let credits = 0;
+    // Each ore sold goes into its store, so the next is quoted on the stock with it in.
+    const market = this.market(base);
+    const added = new Map<PartId, number>();
+    const side: Side = { kind: "station", base, market: { ...market, held: (id) => market.held(id) + (added.get(id) ?? 0) } };
     for (;;) {
       // The one the dock takes next: the first ore aboard that isn't holding something up.
       const at = hold.findIndex((placed, index) => isOreItem(placed.module.part) && this.floatingIn(ship, hold, index).length === 0);
@@ -4983,7 +5050,8 @@ export class Sim {
       if (size > room + 1e-9) break;
       room -= size;
       sold++;
-      credits += this.price(SHIP, STATION, id);
+      credits += this.price(SHIP, side, id);
+      if (!this.sinks(base)) added.set(id, (added.get(id) ?? 0) + 1);
       hold.splice(at, 1);
     }
     return { sold, total, credits, takes: sold > 0 };
@@ -5432,9 +5500,9 @@ export class Sim {
       if (player) this.buyRefused = why;
       return false;
     };
-    const price = this.partPrice(id);
-    const part = partOf(id);
     const base = this.serviceBase(ship);
+    const price = this.partPrice(id, base);
+    const part = partOf(id);
     if (!this.atShop(ship)) return refuse("Only in a dock");
     if (!this.canBuy(ship, id) || !this.unlocked(id, base)) return refuse("Not sold here");
     const account = this.accountOf(ship);
@@ -5820,6 +5888,11 @@ export class Sim {
     const base = this.baseAt(ship);
     if (!base || from.at === "mount" || !this.canTake(ship, from)) return false;
     const item = this.itemAt(ship, from);
+    if (item && !this.buysHere(base, item.part)) {
+      // A good the station has no target for, it doesn't buy (`docs/lanes-prices-plan.md`).
+      this.sellRefused = `The station doesn't buy ${partOf(item.part).label}`;
+      return false;
+    }
     if (item && isItem(item.part) && this.storageFree(base) < volumeOf(item.part)) {
       // An item isn't broken down for parts when the store is full: the sale is turned down.
       this.sellRefused = `The station has no room for ${partOf(item.part).label}`;
@@ -6614,7 +6687,7 @@ export class Sim {
     ];
     // A whole rock in its refinery: what's left of it, what each ore pays, and whether there's room.
     if (base.refining) {
-      const left = `${base.refining.left} ore at ${this.price(SHIP, STATION, PLAIN_ORE)} each`;
+      const left = `${base.refining.left} ore at ${this.price(SHIP, this.at(base), PLAIN_ORE)} each`;
       lines.push(this.storageFree(base) < volumeOf(PLAIN_ORE) ? `Refinery: ${left}, no room` : `Refinery: ${left}`);
     }
     return { text: lines.join("\n"), full: !sale.takes };
@@ -8306,7 +8379,7 @@ export class Sim {
       refining.timer = 0;
       return;
     }
-    const price = this.price(SHIP, STATION, PLAIN_ORE);
+    const price = this.price(SHIP, this.at(base), PLAIN_ORE);
     refining.timer += this.tuning.refineSeconds;
     refining.left -= 1;
     refining.radius *= Math.sqrt(Math.max(0, refining.left) / (refining.left + 1));
@@ -10030,7 +10103,7 @@ export class Sim {
     const own: Report[] = PARTS.filter((part) => this.unlocked(part.id, base) && this.bases.length > 1 && sellers(part.id) === 1).map((part) => ({
       base: base.id,
       item: part.id,
-      price: this.partPrice(part.id),
+      price: this.partPrice(part.id, base),
       seen: this.clock,
     }));
     const newest = new Map<string, Report>();
@@ -10072,10 +10145,11 @@ export class Sim {
       if (at < 0) break;
       const placed = ship.hold[at];
       ship.unloadTimer -= UNLOAD_SECONDS;
-      const price = this.price(SHIP, STATION, placed.module.part);
       // Only a trade point that buys it takes it; one with no room for it stops buying, and it stays aboard.
       const buyer = ship.faction === "pirate" ? this.pirateBase : this.serviceBase(ship).body;
       if (!buyer || !trades(buyer, "buys", placed.module.part)) break;
+      // A station pays its ore quote for each, by its stock as the ore goes in.
+      const price = this.price(SHIP, ship.faction === "pirate" ? STATION : this.at(this.serviceBase(ship)), placed.module.part);
       if (ship.faction !== "pirate") {
         const base = this.serviceBase(ship);
         // What a hole's trade point buys leaves the world: it needs no room.
@@ -10218,10 +10292,15 @@ export class Sim {
     if (lost > 0) this.flow(FUEL, -lost);
   }
 
+  /** What a unit of fuel costs this ship at its dock: the flat price for a pirate at its base, else its station's fuel price by stock. */
+  fuelPriceFor(ship: Ship): number {
+    return ship.faction === "pirate" ? this.tuning.fuelPrice : this.fuelUnitPrice(this.serviceBase(ship));
+  }
+
   /** Whether the dock this ship is at would sell it any fuel right now: it has some, and the ship can pay. */
   private canRefuel(ship: Ship): boolean {
-    const { fuelPrice } = this.tuning;
     if (!this.tuning.fuel || ship.fuel >= this.fuelMax(ship)) return false;
+    const fuelPrice = this.fuelPriceFor(ship);
     if (ship.faction !== "pirate" && this.fuelHere(ship) <= 1e-9) return false;
     if (fuelPrice <= 0) return true;
     const purse = ship.faction === "pirate" ? this.pirateCredits : this.accountOf(ship).credits;
@@ -10307,7 +10386,6 @@ export class Sim {
    * base's fuel comes from nothing for now (S-86), booked in the ledger.
    */
   private refuel(ship: Ship): void {
-    const { tuning } = this;
     if (!this.isHome(ship) || !this.canRefuel(ship)) return;
     // A tank that's come off has taken nothing with it, and one just fitted starts empty.
     this.settleTanks(ship);
@@ -10315,8 +10393,9 @@ export class Sim {
     const room = this.fuelMax(ship) - ship.fuel;
     const purse = pirate ? this.pirateCredits : this.accountOf(ship).credits;
     const held = pirate ? Infinity : this.fuelHere(ship);
-    const units = Math.min(held, tuning.fuelPrice > 0 ? Math.min(room, Math.floor(purse / tuning.fuelPrice)) : room);
-    const cost = Math.round(units * tuning.fuelPrice);
+    const each = this.fuelPriceFor(ship);
+    const units = Math.min(held, each > 0 ? Math.min(room, Math.floor(purse / each)) : room);
+    const cost = Math.round(units * each);
     if (ship.faction === "pirate") this.pirateCredits -= cost;
     else this.accountOf(ship).credits -= cost;
     // Into the tanks, each filling its own room: a big one beside a full small one takes it all.

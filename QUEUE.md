@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-57 · Lanes and prices, steps 1–3: prices from stock, lanes, lane haulers · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-53, Q-23
 - backlog: S-81

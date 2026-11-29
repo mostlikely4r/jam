@@ -51,7 +51,7 @@ Knobs read by chatter, the new situation line kinds, the cast dealt to every bas
 Bumps `SAVE_VERSION`. Stops for the user to play.
 strong: changes the save format and widens Q-10's regulars record.
 
-## Q-32 · Blueprints for programs and hulls · build
+## Q-32 · Blueprints for programs and hulls, step 1: hulls · build
 - state: queued
 - who: strong
 - backlog: S-65
@@ -59,9 +59,20 @@ strong: changes the save format and widens Q-10's regulars record.
 - added: 2026-11-25
 - after: Q-53
 
-Rewritten by `docs/recipes-factories-plan.md` (see Rewrites there): rewrite this plan before building.
-Hulls first, then programs; stops after hulls for the user to fund one. Bumps `SAVE_VERSION`.
+Plan rewritten 2026-11-29 to the item model. Hull blueprint items, one `wanted` list, 1.5× default
+price with a hull-page field. Stops for the user to fund a hull. Bumps `SAVE_VERSION`.
 strong: changes the save format (bumps SAVE_VERSION).
+
+## Q-61 · Blueprints for programs and hulls, step 2: programs · build
+- state: queued
+- who: strong
+- backlog: S-65
+- plan: docs/blueprints-plan.md
+- added: 2026-11-29
+- after: Q-32
+
+Program blueprint items, the station list as starting items, the tier rule gone, old flags migrated.
+strong: migrates saved program flags to items.
 
 ## Q-19 · AI hulls: templates and spawn points · build
 - state: queued

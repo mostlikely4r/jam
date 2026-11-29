@@ -115,6 +115,8 @@ const TRADE_STOP_SECONDS = 30;
 const FULL_CROSS = "\u2715";
 const STILL = { vx: 0, vy: 0 };
 const UNLOAD_SECONDS = 0.1;
+/** Seconds a miner with no ammo waits at home before it asks again what to do instead (ammo step 5). */
+const AMMO_RECHECK = 5;
 /** How far outside the field a drifting-in rock starts, and how fast it comes. */
 const INFLOW_START_DISTANCE = 1500;
 const INFLOW_SPEED = 25;
@@ -6425,6 +6427,7 @@ export class Sim {
       this.repairHull(pilot.ship, dt);
       this.refuel(pilot.ship);
       this.restockAmmo(pilot.ship);
+      this.shortOfAmmo(pilot);
       this.leaveIfShort(pilot);
       this.swapNews(pilot.ship);
     }
@@ -7410,6 +7413,15 @@ export class Sim {
     // Its boxes topped up from the dock's real stock, once the ore is sold.
     this.restockAmmo(ship);
     pilot.cameHome();
+    // Still dry, it waits at home as a flown one does (`FighterPilot.goHome`), and comes back to
+    // this visit a few seconds on to try the store again (ammo step 6).
+    if (this.outOfAmmo(ship)) {
+      const at = { x: ship.x, y: ship.y };
+      const back = due + ticks * TICK + AMMO_RECHECK;
+      pilot.task = "at home";
+      pilot.record = { goal: "home", target: record.target, stage: "travel", depart: this.clock, arrive: Math.max(this.clock, back), path: [at], aim: at };
+      return;
+    }
     this.nextLegAfter(pilot, due + ticks * TICK, false);
   }
 
@@ -7506,6 +7518,25 @@ export class Sim {
   /** Sets off for the next stop, the way its pilot would: a buying run, home to sell, or to its field. */
   private nextLeg(pilot: DronePilot): void {
     const { ship } = pilot;
+    // Dry with nothing to do that needs no gun (ammo step 6): it waits at its home's dock and
+    // visits it again a few seconds on, or goes there from wherever it is.
+    if (pilot.dryAndIdle(this)) {
+      const home = this.homeBaseOf(ship);
+      const at = { x: ship.x, y: ship.y };
+      if (this.baseAt(ship) === home) {
+        pilot.task = "waiting for ammo";
+        pilot.record = { goal: "dock", target: home.id, stage: "travel", depart: this.clock, arrive: this.clock + AMMO_RECHECK, path: [at], aim: at };
+        return;
+      }
+      const record: TripRecord = { goal: "dock", target: home.id, stage: "travel", depart: this.clock, arrive: this.clock, path: [at], aim: at };
+      const { route, world } = pilot.plan(this, () => at, (t) => this.recordTargetAt(record, t));
+      record.arrive = route.arrive;
+      record.path = world.path;
+      record.aim = world.aim;
+      pilot.task = "to station";
+      pilot.record = record;
+      return;
+    }
     if (pilot.towShip && this.nextTowLeg(pilot)) return;
     let goal: TripRecord["goal"];
     let target: string;
@@ -7810,8 +7841,10 @@ export class Sim {
       this.refuel(ship);
       ticks++;
     } while ((this.oreIn(ship) > 0 || this.canRepair(ship) || this.canRefuel(ship)) && ticks < most && !pilot.leavesStop);
-    // Its boxes topped up from the dock's real stock, once the ore is sold.
+    // Its boxes topped up from the dock's real stock, once the ore is sold. Still dry, it looks for
+    // what to do instead, as a flown one does (ammo step 6): a job here, a move, or a wait.
     this.restockAmmo(ship);
+    this.shortOfAmmo(pilot);
     // The tank is as full as the dock will make it: the same line check as a flown miner's, so a
     // move picks the next field from the new home.
     this.leaveIfShort(pilot);
@@ -7856,7 +7889,22 @@ export class Sim {
     if (given > 0) ship.oreField = fieldId;
     const placed = this.placeInBay(ship, PLAIN_ORE, Math.floor(given + 1e-9));
     if (placed > 0) this.flow(PLAIN_ORE, placed);
+    this.chargeMining(ship, placed);
     return placed;
+  }
+
+  /**
+   * Ammo step 6 (`docs/ammo-plan.md`): a record's mining stay is charged the rounds flown traffic
+   * fires for that much ore (`recordShotsPerOre`), the guns' own boxes first, then the bay's. It
+   * never runs dry out there, as its tank doesn't: it pays what it has, and its dock visit restocks.
+   */
+  private chargeMining(ship: Ship, ore: number): void {
+    const rounds = Math.round(ore * this.tuning.recordShotsPerOre);
+    if (rounds <= 0) return;
+    for (const id of this.consumedBy(ship)) {
+      const take = Math.min(rounds, Math.floor(this.chargesAboard(ship, id) + 1e-9));
+      if (take > 0) this.useCharges(ship, id, take);
+    }
   }
 
   /**
@@ -10797,6 +10845,60 @@ export class Sim {
   }
 
   /**
+   * Ammo step 5 (`docs/ammo-plan.md`): a miner docked with no rounds aboard after the dock's
+   * restock, and nothing aboard, looks for what to do instead, in this order:
+   * 1. another job here that needs no gun: a block job for a tow ship, else a trade run (traffic
+   *    only); it keeps its home;
+   * 2. at its own station, a move for good to the nearest other station with ammo in storage that
+   *    its fuel reaches (traffic only), by the same `moveHome` as fuel;
+   * 3. a wait: at home it asks again every `AMMO_RECHECK` seconds; at a dock elsewhere it leaves
+   *    for home (the pilot's `dryAndIdle`).
+   * Drones never move, and fighters wait at their base (`FighterPilot.goHome`). A trip record runs
+   * the same at the end of its dock visit (step 6, `dockVisit`).
+   */
+  private shortOfAmmo(pilot: DronePilot | FighterPilot | LanePilot): void {
+    if (!(pilot instanceof DronePilot)) return;
+    const { ship } = pilot;
+    if (!this.isDocked(ship) || !pilot.dryAndIdle(this)) return;
+    if (pilot.ammoCheckAt !== null && this.clock < pilot.ammoCheckAt) return;
+    pilot.ammoCheckAt = this.clock + AMMO_RECHECK;
+    if (pilot.towShip && this.hasClamp(ship) && ship.parts.has("towControl") && this.takeBlockJob(ship, this.tuning.trafficBuffer)) return;
+    if (!ship.owner && pilot.buys === "upgrades") {
+      const plan = this.bestTrade(pilot);
+      if (plan) {
+        pilot.trading = plan;
+        return;
+      }
+    }
+    if (ship.owner || ship.home === null || !this.traffic.includes(pilot)) return;
+    const home = this.baseAt(ship);
+    if (!home || home.id !== ship.home) return;
+    const to = this.ammoRefuge(pilot, home);
+    if (to) this.moveHome(pilot, to, "ammo");
+  }
+
+  /**
+   * Where a miner with no ammo would move: the nearest other station that fields ships, holds a
+   * round of everything its guns use and that its tank reaches (with fuel on), and that it hasn't
+   * moved away from before. Null when there's none.
+   */
+  private ammoRefuge(pilot: DronePilot, home: Base): Base | null {
+    const { ship } = pilot;
+    const items = this.consumedBy(ship);
+    const holds = (base: Base) => items.every((id) => this.stockOf(base, id) * Math.max(1, fullCharges(id, this.tuning)) >= 1 - 1e-9);
+    const away = (each: Base) => Math.hypot(each.body.x - home.body.x, each.body.y - home.body.y);
+    const options = this.bases
+      .filter((each) => each !== home && this.fieldsShips(each) && !pilot.movedFrom.includes(each.id) && holds(each))
+      .sort((a, b) => away(a) - away(b));
+    for (const each of options) {
+      if (!this.tuning.fuel) return each;
+      const dock = this.dockPoint(false, each.body);
+      if (pilot.burnTo(this, dock.x, dock.y) <= ship.fuel) return each;
+    }
+    return null;
+  }
+
+  /**
    * A traffic miner moves home for good, because its station ran short: its home and the field
    * it works become the new station's, and it never moves back to the old one on its own. The
    * radio says why, with the share of the stock that was left. Shared by every shortage (fuel
@@ -11271,7 +11373,6 @@ export class Sim {
     }
   }
 
-  /** For the dev panel: tops the ship up to its Keep ammo boxes (three when it keeps fewer) with full boxes, free. Returns the rounds added. */
   /**
    * Dev: every regular with a ship meets the player once more, now, without flying near them or
    * waiting out the meeting window. Returns them, for the panel to show their meetings.
@@ -11288,6 +11389,7 @@ export class Sim {
     return this.regulars ?? [];
   }
 
+  /** For the dev panel: tops the ship up to its Keep ammo boxes (three when it keeps fewer) with full boxes, free. Returns the rounds added. */
   devAmmo(ship: Ship): number {
     const before = this.chargesAboard(ship);
     const keep = Math.max(3, this.keepBoxes(ship));

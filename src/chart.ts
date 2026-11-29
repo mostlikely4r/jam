@@ -699,8 +699,9 @@ export function devCard(sim: Sim, base: Base): DevCard | null {
     notes.push(`Lane to ${sim.baseName(other)}: ${on.length} of ${lane.haulers} hauler${lane.haulers === 1 ? "" : "s"}${idle > 0 ? `, ${idle} idle` : ""}${moved > 0 ? `, ${moved} moved this hour` : ""}`);
   }
   if (!sim.lanes.some((lane) => lane.from === base.id || lane.to === base.id)) notes.push("No lane");
-  // With fuel on: the miners who moved here, and away, because a station ran short.
-  if (sim.tuning.fuel && sim.fieldsShips(base)) notes.push(`Miners moved: ${base.moved.in} in, ${base.moved.out} out`);
+  // The miners who moved here, and away, because a station ran short: with fuel on, or once one
+  // has moved for want of ammo (`docs/ammo-plan.md`, step 5).
+  if ((sim.tuning.fuel || base.moved.in + base.moved.out > 0) && sim.fieldsShips(base)) notes.push(`Miners moved: ${base.moved.in} in, ${base.moved.out} out`);
   const factories: DevCard["factories"] = [];
   const targets = new Map<PartId, number>();
   // With fuel on, a station that doesn't make its own keeps a stock of it: a bar even at none.

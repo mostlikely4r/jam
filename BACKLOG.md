@@ -781,7 +781,7 @@ are holes: they take and give anything at a fixed price. First goods: ore → pa
 parts → guns or thrusters. Spec B1 (Q-48); reshapes Q-7 and Q-32.
 
 ## S-80 · Ammo for gun 1
-- status: building
+- status: built
 - area: Ships and gear
 - effort: M
 - plan: docs/ammo-plan.md

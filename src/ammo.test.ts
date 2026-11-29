@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { homeSim } from "./home";
+import { devCard } from "./chart";
+import { placeParts } from "./frameParts";
+import { homeSim, homeStations } from "./home";
 import { fullCharges, recipeFor } from "./items";
 import { partOf, type PartId } from "./parts";
 import { roundTrip } from "./save";
-import { type Poi, type Ship, type Sim, TICK } from "./sim";
+import { SHIP } from "./pricing";
+import { type Base, type Poi, type Report, type Ship, type Sim, type StationSpec, TICK } from "./sim";
 import { DEFAULTS } from "./tuning";
 import { withoutAmmo } from "./testing";
 
@@ -587,4 +590,303 @@ describe("saves", () => {
     expect(guns(again)).toEqual([0]);
     expect(boxes(again)).toEqual([5]);
   });
+});
+
+// Slice 2 (`docs/ammo-plan.md`, steps 5 and 6): a miner that gets no ammo at its dock takes another
+// job, else moves for good to a station that has some, else waits; records the same, out of view.
+
+/** Parks the player's ship, and so the camera, far out from the field. */
+function parkAway(sim: Sim): void {
+  const out = Math.hypot(sim.field.x, sim.field.y) || 1;
+  sim.ship.x = sim.ship.px = sim.field.x + (sim.field.x / out) * 40000;
+  sim.ship.y = sim.ship.py = sim.field.y + (sim.field.y / out) * 40000;
+  sim.ship.vx = sim.ship.vy = 0;
+}
+
+/** The radio lines said since the last call, by text. */
+function said(sim: Sim): string[] {
+  const texts = sim.events.flatMap((event) => (event.type === "chatter" ? [event.text] : []));
+  sim.events.length = 0;
+  return texts;
+}
+
+/** A dock stop due now, for a record at the ship's place. */
+function dockStop(sim: Sim, ship: Ship, base: Base): NonNullable<Sim["traffic"][number]["record"]> {
+  const at = { x: ship.x, y: ship.y };
+  return { goal: "dock", target: base.id, stage: "travel", depart: sim.now, arrive: sim.now, path: [at], aim: at };
+}
+
+/**
+ * Home and Ringside a little way round the orbit, each with a shop, and home's one racer docked
+ * at home, dry, with credits. Home holds no ammo; Ringside holds `elsewhere` boxes.
+ */
+function shortage(elsewhere = 30, tuning: Partial<typeof QUIET> = {}): { sim: Sim; home: Base; other: Base; pilot: Sim["traffic"][number] } {
+  const sim = homeSim(1, { ...QUIET, trafficRacers: 1, chatter: true, fieldOrbitRadius: 60000, fieldOrbitPeriod: 10800, ...tuning });
+  const phase = Math.atan2(sim.field.y, sim.field.x) - (2 * Math.PI * sim.now) / 10800;
+  const ringside: StationSpec = {
+    id: "other:0",
+    name: "Ringside",
+    rotationPeriod: 300,
+    orbits: [{ radius: 60000, period: 10800, phase: phase + 0.05, sign: 1 }],
+    carryFull: 2000,
+    carryNone: 6000,
+    parts: placeParts({ shipyard: true }),
+  };
+  sim.applyLayout(undefined, homeStations(sim, ringside));
+  const [home, other] = sim.bases;
+  home.stock.set(AMMO, 0);
+  other.stock.set(AMMO, elsewhere);
+  const pilot = sim.traffic[0];
+  const { ship } = pilot;
+  ship.credits = 2000;
+  sim.devDrainAmmo(ship, 0);
+  sim.setOre(ship, 0);
+  dockAt(sim, ship, home.body);
+  // The player beside it, so it's flown.
+  sim.ship.x = sim.ship.px = ship.x + 300;
+  sim.ship.y = sim.ship.py = ship.y;
+  sim.events.length = 0;
+  return { sim, home, other, pilot };
+}
+
+/** Steps the sim with the player kept beside `ship`, so it stays flown. */
+function besideIt(sim: Sim, ship: Ship, seconds: number, until?: () => boolean): void {
+  for (let i = 0; i < Math.round(seconds / TICK); i++) {
+    sim.ship.x = sim.ship.px = ship.x + 300;
+    sim.ship.y = sim.ship.py = ship.y;
+    sim.ship.vx = ship.vx;
+    sim.ship.vy = ship.vy;
+    sim.step();
+    if (until?.()) return;
+  }
+}
+
+describe("no ammo at the dock", () => {
+  it("takes a trade run first, and keeps its home", () => {
+    // Quotes from stock, so a glut and a shortage make a margin.
+    const { sim, home, other, pilot } = shortage(30, { quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull });
+    // Ringside glutted with part A, home without: a trade its news knows of.
+    const PART_A = "partA" as PartId;
+    other.stock.set(PART_A, 300);
+    home.stock.set(PART_A, 0);
+    const news = (base: Base): Report => ({
+      base: base.id,
+      item: PART_A,
+      price: sim.price(sim.at(base), SHIP, PART_A),
+      buys: sim.buysHere(base, PART_A) ? sim.price(SHIP, sim.at(base), PART_A) : 0,
+      seen: sim.now,
+    });
+    pilot.ship.news = [news(other), news(home)];
+    expect(sim.bestTrade(pilot)).not.toBeNull();
+    sim.step();
+    expect(pilot.trading).not.toBeNull();
+    expect(pilot.ship.home).toBe(home.id);
+    expect(home.moved.out).toBe(0);
+    // A trade needs no gun: dry, it sets off on it rather than heading home or waiting.
+    besideIt(sim, pilot.ship, 5);
+    expect(sim.isDocked(pilot.ship)).toBe(false);
+    expect(pilot.trading).not.toBeNull();
+  });
+
+  it("with no job, moves for good to the nearest station with ammo, says so, and restocks there", () => {
+    const { sim, home, other, pilot } = shortage();
+    sim.step();
+    expect(pilot.ship.home).toBe(other.id);
+    expect(pilot.movedFrom).toEqual([home.id]);
+    expect(pilot.working).toBe(sim.ownField(pilot.ship).id);
+    expect([home.moved, other.moved]).toEqual([
+      { in: 0, out: 1 },
+      { in: 1, out: 0 },
+    ]);
+    expect(said(sim)).toContain("No rounds left here. I'm off to Ringside.");
+    expect(devCard(sim, home)!.notes).toContain("Miners moved: 0 in, 1 out");
+    // It flies to its new home, where the dock fills its gun and its bay.
+    besideIt(sim, pilot.ship, 300, () => sim.dockedAt(pilot.ship) === other.body && !sim.outOfAmmo(pilot.ship));
+    expect(sim.dockedAt(pilot.ship)).toBe(other.body);
+    expect(guns(sim, pilot.ship)).toEqual([20]);
+    expect(boxes(sim, pilot.ship)).toEqual([20, 20]);
+    expect(pilot.ship.home).toBe(other.id);
+  }, 60000);
+
+  it("waits at home with nowhere to go, asking again, and moves once a station has some", () => {
+    const { sim, home, other, pilot } = shortage(0);
+    besideIt(sim, pilot.ship, 2);
+    expect(pilot.ship.home).toBe(home.id);
+    expect(sim.dockedAt(pilot.ship)).toBe(home.body);
+    expect(pilot.task).toBe("waiting for ammo");
+    // Not every tick: a few seconds on.
+    other.stock.set(AMMO, 10);
+    besideIt(sim, pilot.ship, 1);
+    expect(pilot.ship.home).toBe(home.id);
+    besideIt(sim, pilot.ship, 5);
+    expect(pilot.ship.home).toBe(other.id);
+  });
+
+  it("never moves beyond its tank's reach, nor back to a station it left", () => {
+    const far = shortage(30, { fuel: true });
+    far.pilot.ship.fuel = 0.001;
+    far.pilot.ship.tankFuel = {};
+    far.pilot.ship.credits = 0;
+    far.sim.step();
+    expect(far.pilot.ship.home).toBe(far.home.id);
+    const back = shortage();
+    back.pilot.movedFrom = [back.other.id];
+    back.sim.step();
+    expect(back.pilot.ship.home).toBe(back.home.id);
+  });
+
+  it("gives a tow ship a block job first, which needs no gun", () => {
+    const { sim, home, pilot } = shortage(30, { depositPrice: 1000, depositParts: 20, depositBuildRate: 100, depositGap: 300, stationStartParts: 1000, stationReserveParts: 0, stationStorage: 100000 });
+    // A funded deposit, its first blocks waiting at home's pad.
+    const away = { x: sim.ship.x, y: sim.ship.y };
+    dockAt(sim, sim.ship, home.body);
+    sim.ship.credits = 100000;
+    expect(sim.fundBlueprint(sim.ship, "deposit")).toBe(true);
+    // Armed meanwhile, so nothing moves it yet.
+    sim.devAmmo(pilot.ship);
+    run(sim, 1);
+    expect(pilot.ship.home).toBe(home.id);
+    expect(home.blocks.length).toBeGreaterThan(0);
+    sim.ship.x = sim.ship.px = away.x;
+    sim.ship.y = sim.ship.py = away.y;
+    pilot.towShip = true;
+    sim.devSet(pilot.ship, "towControl", true);
+    sim.devSet(pilot.ship, "clamp", true);
+    sim.devDrainAmmo(pilot.ship, 0);
+    sim.setOre(pilot.ship, 0);
+    dockAt(sim, pilot.ship, home.body);
+    pilot.ammoCheckAt = null;
+    sim.step();
+    expect(sim.blockJobFor(pilot.ship)).not.toBeNull();
+    expect(pilot.ship.home).toBe(home.id);
+    expect(home.moved.out).toBe(0);
+  });
+
+  it("never moves a drone or a defender: they wait", () => {
+    const { sim, home } = shortage(30, { testDrones: 1, defenders: 1 });
+    const drone = sim.drones[0];
+    const defender = sim.fighters.find((each) => each.ship.faction === "defender")!;
+    for (const ship of [drone.ship, defender.ship]) {
+      sim.devDrainAmmo(ship, 0);
+      sim.setOre(ship, 0);
+      dockAt(sim, ship, home.body);
+    }
+    const homes = [drone.ship.home, defender.ship.home];
+    for (let i = 0; i < Math.round(8 / TICK); i++) {
+      sim.ship.x = sim.ship.px = drone.ship.x + 300;
+      sim.ship.y = sim.ship.py = drone.ship.y;
+      sim.step();
+    }
+    expect([drone.ship.home, defender.ship.home]).toEqual(homes);
+    expect(drone.task).toBe("waiting for ammo");
+    expect(sim.dockedAt(drone.ship)).toBe(home.body);
+  });
+});
+
+describe("ammo out of view", () => {
+  it("charges a record's mining stay the rounds flown traffic fires for that ore", () => {
+    const sim = homeSim(1, { ...QUIET, trafficRacers: 1, rockCount: 40, trafficRecords: true });
+    const pilot = sim.traffic[0];
+    const { ship } = pilot;
+    parkAway(sim);
+    for (let i = 0; i < Math.round(600 / TICK) && pilot.record?.stage !== "mining"; i++) {
+      parkAway(sim);
+      sim.step();
+    }
+    expect(pilot.record?.stage).toBe("mining");
+    const ore = sim.oreIn(ship);
+    const rounds = sim.chargesAboard(ship);
+    const loaded = guns(sim, ship)[0];
+    const flow = sim.itemFlow.get(AMMO) ?? 0;
+    pilot.record!.arrive = sim.now;
+    parkAway(sim);
+    sim.step();
+    const mined = sim.oreIn(ship) - ore;
+    expect(mined).toBeGreaterThan(0);
+    const spent = Math.min(rounds, Math.round(mined * DEFAULTS.recordShotsPerOre));
+    expect(rounds - sim.chargesAboard(ship)).toBe(spent);
+    // The gun's own box first.
+    expect(guns(sim, ship)[0]).toBe(Math.max(0, loaded - spent));
+    expect((sim.itemFlow.get(AMMO) ?? 0) - flow).toBeCloseTo(-spent / 20, 9);
+  }, 60000);
+
+  it("restocks a record at its dock visit from real boxes, and a dry one there moves by the same rule", () => {
+    const { sim, home, other, pilot } = shortage(30, { trafficRecords: true });
+    // Armed while it becomes a record, so nothing moves it yet.
+    sim.devAmmo(pilot.ship);
+    parkAway(sim);
+    run(sim, 2, () => parkAway(sim));
+    expect(pilot.ship.home).toBe(home.id);
+    expect(pilot.record).not.toBeNull();
+    sim.devDrainAmmo(pilot.ship, 0);
+    sim.setOre(pilot.ship, 0);
+    pilot.record = dockStop(sim, pilot.ship, home);
+    home.stock.set(AMMO, 1);
+    sim.events.length = 0;
+    parkAway(sim);
+    sim.step();
+    // It took home's last box, really: 20 rounds into its gun, none left in the store, and back to work.
+    expect(guns(sim, pilot.ship)).toEqual([20]);
+    expect(sim.stockOf(home, AMMO)).toBeCloseTo(0, 9);
+    expect(pilot.ship.home).toBe(home.id);
+    expect(pilot.task).not.toBe("waiting for ammo");
+    // Dry again, at a home with none: it moves to Ringside, saying nothing out of earshot, and flies there.
+    sim.devDrainAmmo(pilot.ship, 0);
+    pilot.record = dockStop(sim, pilot.ship, home);
+    parkAway(sim);
+    sim.step();
+    expect(pilot.ship.home).toBe(other.id);
+    expect(home.moved.out).toBe(1);
+    expect(said(sim).filter((line) => line.includes("Ringside") || line === "Copy, safe flight.")).toEqual([]);
+    expect(pilot.record!.goal).toBe("dock");
+    expect(pilot.record!.target).toBe(other.id);
+  }, 60000);
+
+  it("keeps a dry defender record at its station until the store has some", () => {
+    const sim = homeSim(1, { ...QUIET, defenders: 1 });
+    const pilot = sim.fighters.find((each) => each.ship.faction === "defender")!;
+    const { ship } = pilot;
+    const home = sim.bases[0];
+    parkAway(sim);
+    run(sim, 2, () => parkAway(sim));
+    expect(pilot.record).not.toBeNull();
+    home.stock.set(AMMO, 0);
+    sim.devDrainAmmo(ship, 0);
+    const at = { x: ship.x, y: ship.y };
+    pilot.record = { goal: "home", target: home.id, stage: "travel", depart: sim.now, arrive: sim.now, path: [at], aim: at };
+    parkAway(sim);
+    sim.step();
+    expect(pilot.record!.goal).toBe("home");
+    expect(pilot.task).toBe("at home");
+    expect(pilot.record!.arrive - sim.now).toBeGreaterThan(1);
+    // A few visits on, still none: still home.
+    run(sim, 12, () => parkAway(sim));
+    expect(pilot.record!.goal).toBe("home");
+    // Once the store has some, its next visit restocks it and it goes back out.
+    home.stock.set(AMMO, 10);
+    run(sim, 6, () => parkAway(sim));
+    expect(guns(sim, ship)).toEqual([20]);
+    expect(pilot.task).not.toBe("at home");
+  }, 60000);
+
+  it("keeps a dry record with nowhere to go waiting at its home's dock, visiting again", () => {
+    const { sim, home, pilot } = shortage(0, { trafficRecords: true });
+    parkAway(sim);
+    run(sim, 2, () => parkAway(sim));
+    sim.devDrainAmmo(pilot.ship, 0);
+    sim.setOre(pilot.ship, 0);
+    pilot.record = dockStop(sim, pilot.ship, home);
+    parkAway(sim);
+    sim.step();
+    expect(pilot.task).toBe("waiting for ammo");
+    expect(pilot.record!.goal).toBe("dock");
+    expect(pilot.record!.target).toBe(home.id);
+    expect(pilot.record!.arrive - sim.now).toBeGreaterThan(1);
+    expect(pilot.record!.arrive - sim.now).toBeLessThan(10);
+    // Once home has some, its next visit restocks it and it goes back to work.
+    home.stock.set(AMMO, 5);
+    run(sim, 10, () => parkAway(sim));
+    expect(sim.chargesAboard(pilot.ship)).toBeGreaterThan(0);
+    expect(pilot.task).not.toBe("waiting for ammo");
+  }, 60000);
 });

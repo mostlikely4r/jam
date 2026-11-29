@@ -83,7 +83,11 @@ export const STEP_PARTS: Record<string, FarSide> = {
   refuel: { out: "in view only", far: "As for unloading: a record fills its tank during its dock or home visit, run all at once (`dockVisit`, `fighterArrived`), from the station's real stock as a flown one does. A record's tank never runs dry out there, since it only burns what its legs were charged." },
   restockAmmo: {
     out: "in view only",
-    far: "A record tops up its ammo once at the end of its dock or home visit (`dockVisit`, `fighterArrived`), from the station's real stock as a flown one does: its guns' own boxes first, then the bay (`docs/gun-box-plan.md`). It fires no rounds out there yet, so it only brings back what flown play spent; being charged rounds per mining stay comes with ammo step 6 (`docs/ammo-plan.md`).",
+    far: "A record tops up its ammo once at the end of its dock or home visit (`dockVisit`, `fighterArrived`), from the station's real stock as a flown one does: its guns' own boxes first, then the bay (`docs/gun-box-plan.md`). Its mining stay is charged the rounds flown traffic fires for that ore (`chargeMining`, `recordShotsPerOre`), and it never runs dry out there, as its tank doesn't (ammo step 6, `docs/ammo-plan.md`). A fighter record still dry after its home visit stays home and visits again a few seconds on.",
+  },
+  shortOfAmmo: {
+    out: "in view only",
+    far: "A record still dry after its dock visit's restock makes the same choice there (`dockVisit`): a job here, a move by `moveHome` (its radio lines only in earshot), or a wait, which `nextLeg` keeps as a stay at its home's dock, visited again every few seconds (ammo step 6). Fighters wait at their base.",
   },
   leaveIfShort: {
     out: "in view only",

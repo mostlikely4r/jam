@@ -7,7 +7,7 @@ The words (frame, mount, part, capability) are in `docs/framework.md`. This plan
 Q-53): station storage, trade points, owners and accounts, factory parts, and the stand-in hauler
 route.
 
-**Slice 1 (steps 1–4) built 2026-11-28 (Q-54).** Slice 2 (steps 5–6) is Q-55. Since this plan was
+**Slice 1 (steps 1–4) built 2026-11-28 (Q-54).** Slice 2 (steps 5–6) built 2026-11-29 (Q-55). Since this plan was
 written, spec C's lanes (Q-57) replaced the stand-in hauler: ammo reaches the home Station on a
 lane hauler, by price, like any good.
 
@@ -239,7 +239,7 @@ bay feel fair? The numbers get tuned here, before slice 2 leans on them.
 
 ### Slice 2: the shortage
 
-**5. No ammo at the dock.** For traffic, the three choices under **Everyone follows the same
+**5. No ammo at the dock.** *Built 2026-11-29.* For traffic, the three choices under **Everyone follows the same
 rule**: a job here, else a move, else a wait. Drones and defenders take a job or wait. The move
 changes `ship.home` and the pilot's `working` field (`ownField`), with the chatter. The move and
 the chatter are one function shared with fuel step 3 (`docs/fuel-plan.md`, proposal:
@@ -247,9 +247,51 @@ the chatter are one function shared with fuel step 3 (`docs/fuel-plan.md`, propo
 card on the chart (B1's, `src/chart.ts`, `?dev`) adds each station's ammo bar (it's an item in
 storage, so the bar comes with B1's card) and a count of miners moved in and out.
 
-**6. Out of view.** Trip records are charged rounds per mining stay. Restocking at `dockVisit` and
+**6. Out of view.** *Built 2026-11-29.* Trip records are charged rounds per mining stay. Restocking at `dockVisit` and
 `fighterArrived` takes real boxes. A record that gets none runs step 5's choices there. The
 `farside.ts` lines say so.
+
+**What changed from the plan in slice 2** (built 2026-11-29):
+
+- **One function, `Sim.shortOfAmmo`,** runs the choices once the dock's restock is done, for a
+  flown miner in the dock loop (beside `leaveIfShort`) and for a record at the end of `dockVisit`.
+  It applies to a miner with no rounds aboard, nothing in its bay, and no job that needs no gun
+  (`DronePilot.dryAndIdle`: no trade, no parts to sell, no block, nothing in the clamp).
+- **The job here** is a block job (`takeBlockJob`, keeping `trafficBuffer`) for a tow ship with its
+  clamp and Tow control, else any trade `bestTrade` finds. The trade doesn't have to beat mining by
+  `tradeEdge` as `chooseTrade`'s does, since a dry miner mines nothing. A dry miner on a trade run
+  carries on with it rather than turning for home.
+- **The move** happens only at its own station, to the nearest other station that fields ships,
+  holds at least a round of every item its guns use, and that it hasn't left before; with fuel on,
+  also one its tank reaches (`burnTo`, as fuel's move). With fuel off there's no reach limit, which
+  is what lets the Try it's miners reach Ringside. It's fuel's `moveHome`, reason "ammo": the line
+  is "No rounds left here. I'm off to Ringside."
+- **The wait** asks again every 5 seconds (`AMMO_RECHECK`), so a trade that shows up, or a
+  station that gets ammo, ends it. Dry at a dock away from home, once it has asked there, a miner
+  flies home instead of waiting; dry and empty out in space, it flies home too, not to the nearest
+  dock as before.
+- **A record that waits** is a dock stop at its home, due 5 seconds on, so its next visit restocks
+  it or asks again (`nextLeg`). Dry and away from home, its next leg is home.
+- **A fighter record still dry after its home visit** stays home, its visit due again 5 seconds
+  on, as a flown defender waits (`fighterArrived`); it goes back out once the store restocks it.
+- **Records are charged** `recordShotsPerOre` rounds an ore (2.9, the gun box probe's flown
+  measure; tab menu, Ammo), at the end of each mining stay (`chargeMining`, in `takeOre`), the guns'
+  own boxes first. It pays what it has and never runs dry out there, pirates' mining stays included.
+- **The dev card's "Miners moved"** line shows with fuel off too once a miner has moved, so ammo
+  moves are counted.
+- No dev tool was added: the tab menu's Ammo group already empties a ship's ammo, and a station's
+  stock is set in the system designer.
+- **Tests:** ten in `src/ammo.test.ts` ("no ammo at the dock", "ammo out of view"): the trade
+  first, the tow ship's block job, a move with its chatter and dev card count and the restock at
+  the new home, a wait that asks again and moves once a station has some, no move beyond the
+  tank's reach or back, drones and defenders waiting, a record charged per mining stay, a record
+  restocked from real boxes and moved at its dock visit (silent out of earshot), and a record
+  waiting at its home's dock; and a tenth, a dry defender record waiting at its station.
+
+Review (codex) raised two findings. Fixed: a dry fighter record went back on patrol after its
+home visit (it now waits there, the tenth test). Dismissed: charging pirates' mining stays was
+said to strand them dry, but the pirate base tops their boxes up from nothing at each home visit
+(S-86), so they're charged and restocked like everyone.
 
 ### Saves
 

@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-25 · Ammo shortage: miners take trade runs, then move away
+- from: Q-55
+- plan: docs/ammo-plan.md
+- added: 2026-11-29
+
+`?dev`, open the chart (C). In the system designer, turn Planet base's ammo factory off and speed up
+time. The home Station's ammo bar falls. Its miners take trade runs, then move to Ringside one by
+one, saying so on the radio, and the Station's card counts them out. (A miner moves to the nearest
+station holding ammo, so while Planet base still has its stock they may go there first. With fuel
+on, only within a tank's reach.)
+
 ## Passed
 
 ## P-24 · Program blueprints: fund the star map at Planet base

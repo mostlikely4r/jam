@@ -1009,6 +1009,12 @@ export class DronePilot extends ShipPilot {
   movedFrom: string[] = [];
   /** Whether this stay at the dock has had its fuel-line check (`Sim.leaveIfShort`). */
   fuelChecked = false;
+  /**
+   * Dry at a dock, when it next asks what to do instead (`Sim.shortOfAmmo`): null until it has
+   * asked this stay. Asked and with nothing found, it waits at home and asks again then, or
+   * leaves a dock away from home for home.
+   */
+  ammoCheckAt: number | null = null;
   /** Running from danger or home to report: it stays a ship until that's over. */
   get busy(): boolean {
     return this.fleeing || this.reporting !== null;
@@ -1031,6 +1037,7 @@ export class DronePilot extends ShipPilot {
     this.leftStop = false;
     // A record's stay checks its station's fuel afresh, as a flown one does at each new dock.
     this.fuelChecked = false;
+    this.ammoCheckAt = null;
     // A record's stay decides its tow work afresh, as a flown one does on undocking.
     this.towDecided = false;
     this.towRolled = false;
@@ -1087,6 +1094,7 @@ export class DronePilot extends ShipPilot {
     // Out of the dock, the next dock is a new stop.
     if (!sim.isDocked(ship)) {
       this.fuelChecked = false;
+      this.ammoCheckAt = null;
       this.turnedFor = 0;
       this.waitsHere = false;
       this.leftStop = false;
@@ -1102,8 +1110,9 @@ export class DronePilot extends ShipPilot {
     if ((ship.hull < LOW_HULL || sim.crippled(ship)) && canAffordRepair) this.hauling = true;
     // Low on fuel, it breaks off this trip and takes what it has home, where the dock fills it.
     if (this.fuelLow(sim)) this.hauling = true;
-    // Its guns all dry, the same: home with what it has, where the dock restocks its boxes.
-    if (sim.outOfAmmo(ship) && !sim.isDocked(ship)) this.hauling = true;
+    // Its guns all dry, the same: home with what it has, where the dock restocks its boxes. A
+    // trade run needs no gun, so it carries on.
+    if (sim.outOfAmmo(ship) && !sim.isDocked(ship) && !this.trading) this.hauling = true;
 
     // Repairs come before shopping, so it never spends its repair money on parts.
     if (sim.oreIn(ship) === 0 && sim.canRepair(ship)) {
@@ -1113,12 +1122,21 @@ export class DronePilot extends ShipPilot {
       return;
     }
     if (sim.oreIn(ship) === 0 && sim.atShop(ship)) this.shop(sim);
-    // Docked with no rounds for its guns, after the dock's restock: it waits here and checks
-    // again (`docs/ammo-plan.md`; another job or a move come with step 5).
-    if (sim.oreIn(ship) === 0 && sim.isDocked(ship) && sim.outOfAmmo(ship) && !this.trading) {
-      this.task = "waiting for ammo";
-      const dock = sim.dockedAt(ship) ?? sim.homeBaseOf(ship).body;
-      this.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
+    // Dry with nothing aboard and no job that needs no gun: the dock has asked what it does
+    // instead (`Sim.shortOfAmmo`, ammo step 5). It waits at home, asking again now and then, and
+    // leaves a dock elsewhere for home once it has asked there.
+    if (this.dryAndIdle(sim)) {
+      const home = sim.homeBaseOf(ship).body;
+      const docked = sim.dockedAt(ship);
+      if (docked && (docked === home || this.ammoCheckAt === null)) {
+        this.task = "waiting for ammo";
+        this.hold(sim, sim.dockPoint(false, docked), sim.dockPoint(true, docked));
+        return;
+      }
+      this.task = "to station";
+      const dock = sim.dockPoint(false, home);
+      const before = sim.dockPoint(true, home);
+      this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
       return;
     }
     // A tow ship's own work comes before mining: a block job, or a whole rock home.
@@ -1134,6 +1152,12 @@ export class DronePilot extends ShipPilot {
     }
     if (this.hauling) this.haul(sim);
     else this.mine(sim);
+  }
+
+  /** Its guns all dry, nothing aboard, and no job that needs no gun: a trade, parts to sell, a block. */
+  dryAndIdle(sim: Sim): boolean {
+    const { ship } = this;
+    return sim.oreIn(ship) === 0 && sim.outOfAmmo(ship) && !this.trading && !this.carrying && !ship.tow && !sim.blockJobFor(ship);
   }
 
   /**

@@ -301,6 +301,12 @@ export const DEFAULTS = {
   reloadSeconds: 1.5,
   /** Ammo boxes every station keeps as its target, so its price rises as its stock falls and haulers bring more. */
   ammoTarget: 30,
+  /**
+   * Rounds a trip record is charged for each ore its mining stay takes, out of view (ammo step 6,
+   * `docs/ammo-plan.md`): what flown traffic fires, measured at 2.9 shots an ore with both guns
+   * firing from boxes (`docs/parity-log.md`, 2026-11-29).
+   */
+  recordShotsPerOre: 2.9,
   chatterRange: 1500,
   /** Meetings before a regular knows the player as a regular, and talks like it (`docs/chatter-faces-plan.md`). */
   regularMeetings: 3,
@@ -571,6 +577,7 @@ export const GROUPS: Group[] = [
       { key: "ammoRounds", label: "Rounds in a full ammo box", min: 1, max: 200, step: 1 },
       { key: "reloadSeconds", label: "Seconds a gun takes to reload a box", min: 0, max: 10, step: 0.1 },
       { key: "ammoTarget", label: "Ammo boxes a station keeps as its target", min: 0, max: 200, step: 1 },
+      { key: "recordShotsPerOre", label: "Rounds out of view per ore mined", min: 0, max: 10, step: 0.1 },
     ],
   },
   {

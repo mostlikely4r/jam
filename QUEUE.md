@@ -13,18 +13,6 @@ Make `npm test` exit 0: every test passes, but the run ends on `[vitest-worker]:
 it's fixed no build can pass the full check as AGENTS.md writes it.
 cheap: config and measuring, no game code.
 
-## Q-55 · Ammo, steps 5–6: no ammo at the dock, and out of view · build
-- state: queued
-- who: strong
-- after: Q-54, Q-64
-- backlog: S-80
-- plan: docs/ammo-plan.md
-- added: 2026-11-27
-
-Slice 2: a miner that gets no ammo takes another job, else moves home for good, else waits;
-drones and defenders wait. Trip records are charged rounds and restock at their dock visit.
-strong: changes traffic's decisions and the out-of-view records.
-
 ## Q-40 · Face cast: first interviews · other
 - state: queued
 - who: pair
@@ -139,6 +127,19 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-55 · Ammo, steps 5–6: no ammo at the dock, and out of view · build
+- state: done
+- done: 2026-11-29
+- who: strong
+- after: Q-54, Q-64
+- backlog: S-80
+- plan: docs/ammo-plan.md
+- added: 2026-11-27
+
+Slice 2: a miner that gets no ammo takes another job, else moves home for good, else waits;
+drones and defenders wait. Trip records are charged rounds and restock at their dock visit.
+strong: changes traffic's decisions and the out-of-view records.
 
 ## Q-61 · Blueprints for programs and hulls, step 2: programs · build
 - state: done

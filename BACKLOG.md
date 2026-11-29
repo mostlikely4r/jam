@@ -915,3 +915,16 @@ On this Windows machine the agent's Bash tool (Git Bash, `bash -c`) sometimes re
 - added: 2026-11-29
 
 `npm test` passes every test (1219 on 2026-11-29) but exits 1 on one unhandled error, `[vitest-worker]: Timeout calling "onTaskUpdate"`, so the full check can't pass as written. It happens on a clean checkout of HEAD too, three runs out of three, near the end of the run after the long conservation tests (seeds 1–4, about a minute each). Likely the busy workers miss vitest's RPC deadline under load. Try, in order: give the slow suites their own pool or fewer threads (`poolOptions`, `maxWorkers` in `vite.config.ts`'s `test` block), raise the RPC timeout if vitest exposes one, or split the slowest tests out to a background check like `npm run parity`. Done when `npm test` exits 0 three runs in a row, without dropping any test from the run.
+
+## S-93 · Ammo: Gun 2 consumes too, and each gun holds a box of its own
+- status: idea
+- area: Ships and gear
+- effort: M
+- from: inbox I-1, playing P-16, 2026-11-29
+
+Gun 2 uses ammo as Gun 1 does. Each gun holds one box itself, so a new ship starts with 1 box in
+the gun and 2 in the bay. Why (the user's): with every box in the bay, a full hold of ore means
+emptying the ammo first; playing P-16 they found themselves firing the gun just to make room for a
+last ore. The gun's own box keeps a ship armed with no ammo taking cells. Open for the spec:
+reloading from the bay (when, how long), a dry gun with no box aboard, what the dock refills first,
+how it shows, and Q-55's no-ammo-at-the-dock and out-of-view rules with magazines in them.

@@ -25,6 +25,17 @@ Slice 2: traffic trades by earnings and news, boards post goods prices, miners p
 lane trip records, the no-player flow log and a warm start with lanes in motion.
 strong: traffic decisions, out-of-view records and the news format.
 
+## Q-63 · Ammo: Gun 2 consumes, and a box in each gun · spec
+- state: queued
+- who: strong
+- backlog: S-93
+- added: 2026-11-29
+
+From inbox I-1 (P-16). The gun's own box is so a full hold of ore doesn't mean emptying the ammo:
+the user caught themselves shooting just to pick up a last ore. Spec before Q-55, which builds
+no-ammo-at-the-dock and out-of-view ammo on top of this.
+strong: changes the ammo model that traffic, fighters and records all read.
+
 ## Q-55 · Ammo, steps 5–6: no ammo at the dock, and out of view · build
 - state: queued
 - who: strong

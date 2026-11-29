@@ -590,7 +590,7 @@ A Targeting tweak for which target becomes main next (order, nearest, in front, 
 an Auto targeting program with a max range, so idle mining doesn't stop when the queue runs dry.
 
 ## S-64 · Nothing vanishes in view
-- status: building
+- status: built
 - area: World
 - effort: M
 - plan: docs/in-view-plan.md
@@ -865,3 +865,33 @@ and money as one loop).
 gets bought: a station buys a broke hauler, a station buys another broke station, a planet buys a
 station and later auctions it to a new actor. Spec C keeps owners as data that can change hands.
 Later factions and operations grow from this; see S-37 (expansion as a sim).
+
+## S-88 · Restore test:fast speed by excluding newer sim-heavy suites
+- status: idea
+- area: Testing
+- priority: P2
+- effort: S
+- risk: Low
+- added: 2026-11-29
+
+`npm run test:fast` is documented as ~1.5s for pure-logic suites, but currently runs 42 files (639 tests) in **14.08s** (44.42s worker CPU time). Newer simulation-heavy suites were never added to the `--exclude` glob in `package.json`: `src/fuel.test.ts` (12.1s), `src/ammo.test.ts` (10.5s), `src/tow.test.ts` (6.9s), `src/face-pool.test.ts` (3.6s), and `src/designer/homepair.test.ts` (2.6s). Adding them to the `test:fast` exclude list will restore ~1–2s iteration speed.
+
+## S-89 · Fix pilot.test.ts 30s timeouts and Vitest worker RPC starvation
+- status: idea
+- area: Testing
+- priority: P1
+- effort: S
+- risk: Low
+- added: 2026-11-29
+
+In a full `npm test` run (56 files, 1,173 tests, 395.56s wall time), `src/pilot.test.ts` timed out at `30000ms` on `drone > still completes trips with reverse` and `drone > still completes trips with strafe`, even though both pass in isolation (`13,020ms` and `16,426ms`). The run also hit an unhandled `[vitest-worker]: Timeout calling "onTaskUpdate"` error. Long synchronous `run(sim, ...)` loops (420s+ of 60Hz ticks; 141 tests across 21 files have custom `>= 1000ms` timeouts) block the worker event loop and starve Vitest RPC heartbeats under full-suite CPU contention. Needs a look at yielding between simulation chunks, shortening the 420s trip horizon where possible, or bumping/splitting the affected tests.
+
+## S-90 · Split multi-hour conservation and parity runs out of npm test
+- status: idea
+- area: Testing
+- priority: P2
+- effort: M
+- risk: Low
+- added: 2026-11-29
+
+`npm test` currently takes **395.56s** (~6.6 min wall time, 1,261.20s worker CPU time) rather than ~2.5 min, dominated by a few long-horizon simulation tests: `src/items.test.ts` (**393.7s** across 4 two-game-hour `conservation` tests taking 68s–102s each) and `src/records.test.ts` (**142.6s**, with `sells about as much ore as flown traffic does` taking **126.0s**), followed by `src/sim.test.ts` (104.9s), `src/chart.test.ts` (54.1s), and `src/turnaway.test.ts` (49.8s). Moving or gating the multi-hour conservation and 20-minute parity runs (e.g. to `test:long` or `src/profile/`) would bring `npm test` back toward ~2 minutes without losing the invariant checks.

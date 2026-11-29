@@ -123,7 +123,7 @@ export interface HullInfo {
  * `parts.ts`. Only the ones that differ from the code's are kept. A module's shape, price and
  * icon are its item's, so they aren't here: the item designer owns those.
  */
-export type PartStats = Partial<Pick<Part, "weight" | "tier" | "bay" | "slots" | "set" | "explosive" | "shape" | "icon">>;
+export type PartStats = Partial<Pick<Part, "weight" | "tier" | "bay" | "slots" | "set" | "explosive" | "damagedAt" | "brokenAt" | "shape" | "icon">>;
 
 /**
  * How a part draws, over the code's own art in `shipArt.ts`: its drawing stretched, faded, or in
@@ -306,7 +306,7 @@ export interface ArtShape {
   open?: boolean;
   /** A gradient from its own role's colour. Without one the shape is one flat colour. */
   fade?: ShapeFade;
-  /** Drawn only while the part it's on works: under `DAMAGED_AT` of wear. A hull has no wear. */
+  /** Drawn only while the part it's on works: under its broken at. A hull has no wear. */
   working?: boolean;
   /** The colour change it blinks or pulses to. Without one it keeps its role's colour. */
   blink?: ShapeBlink;
@@ -347,7 +347,7 @@ export interface Hull {
 /** One fitted part: what it is and how worn. */
 export interface Module {
   part: PartId;
-  /** 0 is as new. From `DAMAGED_AT` it stops working, and at 1 it's destroyed. */
+  /** 0 is as new. From its part's damaged at it works worse, from broken at it stops, and at 1 it's destroyed. */
   wear: number;
   /** An item that holds charges (an ammo box): the rounds left in it. Without one, it's full. */
   charges?: number;
@@ -372,7 +372,38 @@ export interface Fitting {
   decals?: Partial<Record<MountId, PartId>>;
 }
 
-export const DAMAGED_AT = 0.5;
+/** Where a part stops working, as wear, unless it sets its own `brokenAt`. */
+export const DEFAULT_BROKEN_AT = 0.5;
+/** Where a part starts working worse, as wear, unless it sets its own `damagedAt`. */
+export const DEFAULT_DAMAGED_AT = 0.25;
+/** The share of its push a damaged thruster still gives. A tuning value. */
+export const DAMAGED_THRUST = 0.6;
+
+/** A module's damage level: as new or worn a little, damaged (works, but worse), broken (stops) or destroyed. */
+export type WearLevel = "fine" | "damaged" | "broken" | "destroyed";
+
+/** The wear at which this part stops working. */
+export function brokenAt(id: PartId): number {
+  return partOf(id)?.brokenAt ?? DEFAULT_BROKEN_AT;
+}
+
+/** The wear at which this part starts working worse: never past where it breaks. */
+export function damagedAt(id: PartId): number {
+  return Math.min(partOf(id)?.damagedAt ?? DEFAULT_DAMAGED_AT, brokenAt(id));
+}
+
+/** How damaged a part is at this wear. */
+export function wearLevel(id: PartId, wear: number): WearLevel {
+  if (wear >= 1) return "destroyed";
+  if (wear >= brokenAt(id)) return "broken";
+  if (wear >= damagedAt(id)) return "damaged";
+  return "fine";
+}
+
+/** Whether a pair of thresholds can go on a part: both within 0 and 1, damaged at no later than broken at. */
+export function validThresholds(damaged: number, broken: number): boolean {
+  return Number.isFinite(damaged) && Number.isFinite(broken) && damaged >= 0 && broken <= 1 && damaged <= broken && broken > 0;
+}
 
 export const THRUSTER_ROLES: ThrusterRole[] = ["thrusterMain", "thrusterReverse", "thrusterStrafeLeft", "thrusterStrafeRight", "thrusterRotateLeft", "thrusterRotateRight"];
 
@@ -452,6 +483,8 @@ const BASE_STATS = new Map(
       ...(part.slots !== undefined ? { slots: part.slots } : {}),
       ...(part.set !== undefined ? { set: part.set } : {}),
       ...(part.explosive !== undefined ? { explosive: part.explosive } : {}),
+      ...(part.damagedAt !== undefined ? { damagedAt: part.damagedAt } : {}),
+      ...(part.brokenAt !== undefined ? { brokenAt: part.brokenAt } : {}),
       ...(part.icon !== undefined ? { icon: { ...part.icon } } : {}),
     },
   ]),
@@ -462,7 +495,7 @@ export function resetPartStats(id: PartId): void {
   const part = PARTS.find((each) => each.id === id);
   const base = BASE_STATS.get(id);
   if (!part || !base || part.kind === "program") return;
-  for (const key of ["slots", "set", "explosive"] as const) {
+  for (const key of ["slots", "set", "explosive", "damagedAt", "brokenAt"] as const) {
     if (base[key] === undefined) delete part[key];
     else part[key] = base[key];
   }
@@ -496,6 +529,7 @@ function applyPartStats(id: PartId, stats: PartStats): void {
     const value = stats[key];
     if (value !== undefined && Number.isFinite(value) && value >= 0) part[key] = value;
   }
+  applyThresholds(part, stats);
   // A module's shape and icon are its item's: the item designer owns them.
   if (itemOwned(id)) {
     if (stats.set !== undefined && Number.isFinite(stats.set) && stats.set >= 1) part.set = Math.round(stats.set);
@@ -515,6 +549,16 @@ function applyPartStats(id: PartId, stats: PartStats): void {
   applyIcon(part, stats.icon);
 }
 
+/** Sits a file's damage thresholds over the part's own, as a pair, and only if they make sense together. */
+function applyThresholds(part: Part, stats: PartStats): void {
+  if (stats.damagedAt === undefined && stats.brokenAt === undefined) return;
+  const damaged = stats.damagedAt ?? part.damagedAt ?? DEFAULT_DAMAGED_AT;
+  const broken = stats.brokenAt ?? part.brokenAt ?? DEFAULT_BROKEN_AT;
+  if (!validThresholds(damaged, broken)) return;
+  if (stats.damagedAt !== undefined) part.damagedAt = damaged;
+  if (stats.brokenAt !== undefined) part.brokenAt = broken;
+}
+
 /** Sits a designed icon over the code's own, skipping anything invalid. */
 function applyIcon(part: Part, icon: PartIcon | undefined): void {
   if (!icon || typeof icon !== "object" || !hasGlyph(String(icon.glyph))) return;
@@ -531,7 +575,7 @@ function partStatsNow(): NonNullable<ShipFile["partStats"]> {
     if (part.kind === "program") continue;
     const base = BASE_STATS.get(part.id)!;
     const diff: PartStats = {};
-    for (const key of ["weight", "slots", "set", "explosive"] as const) {
+    for (const key of ["weight", "slots", "set", "explosive", "damagedAt", "brokenAt"] as const) {
       if (part[key] !== base[key]) diff[key] = part[key];
     }
     // A module's shape and icon are its item's: they aren't the ship file's to keep.
@@ -1171,7 +1215,11 @@ export function thrustOf(ship: Fitting & { model: ShipModel }): Thrust {
     if (!role) continue;
     const module = ship.fit[mount.id];
     if (!works(module) || partOf(module.part).kind !== "thruster") continue;
-    const { push, turn } = mountThrust(mount);
+    const full = mountThrust(mount);
+    // A damaged thruster still fires, at a share of its push.
+    const share = damaged(module) ? DAMAGED_THRUST : 1;
+    const push = { x: full.push.x * share, y: full.push.y * share };
+    const turn = full.turn * share;
     thrust.has.add(role);
     if (role === "thrusterRotateLeft" || role === "thrusterRotateRight") thrust.turn[role] += turn;
     else {
@@ -1269,8 +1317,19 @@ export function tweakMounts(ship: Fitting & { model: ShipModel }, tweak: Pick<Pr
   });
 }
 
+/** Below its part's broken at: it does its job, if perhaps worse (`damaged`). */
 export function works(module: Module | undefined): module is Module {
-  return module !== undefined && module.wear < DAMAGED_AT;
+  return module !== undefined && module.wear < brokenAt(module.part);
+}
+
+/** Damaged: it still works, but worse. */
+export function damaged(module: Module | undefined): boolean {
+  return module !== undefined && wearLevel(module.part, module.wear) === "damaged";
+}
+
+/** Broken: it stops working, but isn't destroyed. Repaired at a station. */
+export function broken(module: Module | undefined): boolean {
+  return module !== undefined && wearLevel(module.part, module.wear) === "broken";
 }
 
 export function destroyed(module: Module | undefined): boolean {

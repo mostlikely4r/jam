@@ -137,6 +137,13 @@ export interface Part {
   /** When the ship it's on explodes, it goes up too, wearing every other module by this many hull points. */
   explosive?: number;
   /**
+   * Damage levels (docs/damage-levels-plan.md), as wear from 0 to 1. From `damagedAt` it still
+   * works, but worse; from `brokenAt` it stops; at 1 it's destroyed. Without them, the defaults
+   * in `fitting.ts`.
+   */
+  damagedAt?: number;
+  brokenAt?: number;
+  /**
    * What it uses up as it works, from where its ship stores it: Gun 1 one round of ammo a shot,
    * from the boxes in the bay (`docs/ammo-plan.md`). Its item in src/items.json says so; this is
    * the default before that file is read.

@@ -27,7 +27,7 @@ function world(extra: Partial<Tuning> & Partial<Home> = {}): Sim {
   });
 }
 
-/** Wears every module of a kind to a share of its life: past `DAMAGED_AT` it stops working. */
+/** Wears every module of a kind to a share of its life: past its broken at it stops working. */
 function wear(sim: Sim, kind: string, amount: number): void {
   for (const module of Object.values(sim.ship.fit)) {
     if (!module || partOf(module.part).kind !== kind) continue;

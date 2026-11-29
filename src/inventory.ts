@@ -1,4 +1,4 @@
-import { computerSize, DAMAGED_AT, isTurretGun, mountsOf, programSlots, tankCapacity, tweakMounts, type Module, type Mount, type MountId } from "./fitting";
+import { computerSize, isTurretGun, wearLevel, mountsOf, programSlots, tankCapacity, tweakMounts, type Module, type Mount, type MountId } from "./fitting";
 import { canPlace, entryCells, fits, footprint, reachable, sticks, type GridSpec, type Placed } from "./grid";
 import { isItem, partOf, PARTS, type PartId } from "./parts";
 import { pickOf, PROGRAM_PARTS, tweaksOf, type ProgramTweak } from "./programs";
@@ -19,8 +19,10 @@ const ART_R = 12;
 const PORT_GAP = 26;
 
 function condition(module: Module): string {
-  if (module.wear >= 1) return " (destroyed)";
-  if (module.wear >= DAMAGED_AT) return " (damaged, not working)";
+  const level = wearLevel(module.part, module.wear);
+  if (level === "destroyed") return " (destroyed)";
+  if (level === "broken") return " (broken, not working)";
+  if (level === "damaged") return ` (damaged, ${Math.round(module.wear * 100)}% worn)`;
   if (module.wear > 0) return ` (${Math.round(module.wear * 100)}% worn)`;
   return "";
 }
@@ -30,9 +32,10 @@ function tileIconSize(w: number, h: number): number {
   return Math.max(14, Math.min(w, h) * CELL - 8);
 }
 
-/** A module's look on screen: its class for damaged and destroyed. */
+/** A module's look on screen: its class for damaged, broken and destroyed. */
 function wearClass(module: Module): string {
-  return module.wear >= 1 ? " destroyed" : module.wear >= DAMAGED_AT ? " damaged" : "";
+  const level = wearLevel(module.part, module.wear);
+  return level === "fine" ? "" : ` ${level}`;
 }
 
 type Selected = { kind: "item"; place: ItemPlace } | null;
@@ -373,7 +376,7 @@ export class Inventory {
     for (let i = 0; i < Math.max(size, ship.programs.length); i++) {
       const id = ship.programs[i];
       const slot = document.createElement("div");
-      slot.className = `slot${id ? "" : " empty"}${id && !ship.parts.has(id) ? " damaged" : ""}`;
+      slot.className = `slot${id ? "" : " empty"}${id && !ship.parts.has(id) ? " broken" : ""}`;
       if (id) {
         const part = partOf(id);
         slot.append(partIcon(part, 20));

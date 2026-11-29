@@ -65,6 +65,10 @@ import {
   onGrid,
   PART_MOUNTS,
   resetPartStats,
+  brokenAt,
+  damagedAt,
+  validThresholds,
+  wearLevel,
   PART_ART,
   resetPartArt,
   SHIPPED_SHIPS,
@@ -295,6 +299,8 @@ export class HullDesigner {
   private preview: Partial<Record<string, PartId | "none">> = {};
   /** The parts page's blueprint hull: null shows just the part, no hull. */
   private showOn: ShipModel | null = null;
+  /** The wear the parts page draws the selected part at, from the wear slider: looks only. */
+  private partWear = 0;
   /** The sections the user has opened: every section starts collapsed. */
   private opened = new Set<string>();
   private drag: { kind: "move" | "turn"; moved: boolean } | { kind: "point" | "centre"; index: number; moved: boolean } | { kind: "handle"; handle: ShapeHandle; moved: boolean } | null = null;
@@ -1231,6 +1237,7 @@ export class HullDesigner {
         (value) => {
           this.part = value as PartId;
           this.shape = null;
+          this.partWear = 0;
           this.rebuild();
         },
       ),
@@ -1325,6 +1332,43 @@ export class HullDesigner {
         },
       ),
     );
+    // Damage levels: wear, from 0 (new) to 1 (destroyed). Damaged at can't come after broken at.
+    const threshold = (key: "damagedAt" | "brokenAt", label: string, now: number) => {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.step = "0.05";
+      input.min = "0";
+      input.max = "1";
+      input.value = String(now);
+      input.addEventListener("change", () => {
+        const value = Number(input.value);
+        const next = { damaged: damagedAt(part.id), broken: brokenAt(part.id), [key === "damagedAt" ? "damaged" : "broken"]: value };
+        if (!validThresholds(next.damaged, next.broken)) {
+          input.value = String(now);
+          input.title = "Damaged at has to be from 0 up to broken at, and broken at no more than 1.";
+          return;
+        }
+        part[key] = value;
+        this.changed();
+      });
+      return this.labelled(label, input);
+    };
+    const wearValue = document.createElement("span");
+    const showWear = () => (wearValue.textContent = ` ${Math.round(this.partWear * 100)}%: ${wearLevel(part.id, this.partWear)}`);
+    const wearSlider = document.createElement("input");
+    wearSlider.type = "range";
+    wearSlider.min = "0";
+    wearSlider.max = "1";
+    wearSlider.step = "0.01";
+    wearSlider.value = String(this.partWear);
+    wearSlider.addEventListener("input", () => {
+      this.partWear = Number(wearSlider.value);
+      showWear();
+      this.draw();
+    });
+    showWear();
+    const wearRow = this.labelled("Draw it worn (looks only)", wearSlider);
+    wearRow.append(wearValue);
     const statsNote = document.createElement("p");
     statsNote.textContent = itemOwned(part.id)
       ? "Kept in src/hulls.json, and in the game at once. This module's shape, price, blueprint price and icon are its item's: edit them on the Items page."
@@ -1349,6 +1393,9 @@ export class HullDesigner {
       ...(part.slots !== undefined ? [stat("slots", "Programs it runs at once", 1)] : []),
       ...(part.set !== undefined ? [stat("set", "Comes as a set of", 1)] : []),
       ...(part.explosive !== undefined ? [stat("explosive", "Explosive (hull points)", 5)] : []),
+      threshold("damagedAt", "Damaged at (wear 0 to 1: works, but worse)", damagedAt(part.id)),
+      threshold("brokenAt", "Broken at (wear 0 to 1: stops working)", brokenAt(part.id)),
+      wearRow,
       tier,
       this.button("Back to coded stats", () => {
         resetPartStats(part.id);
@@ -3501,7 +3548,7 @@ export class HullDesigner {
       ctx.translate(this.cx, this.cy);
       ctx.scale(this.zoom, this.zoom);
       if (isDecal(part.id) || part.kind === "cockpit") drawDecal(ctx, part.id);
-      else drawPartArt(ctx, part.id, 0, part.engine !== undefined);
+      else drawPartArt(ctx, part.id, this.partWear, part.engine !== undefined);
       ctx.restore();
       this.drawShapeHandles();
       ctx.fillStyle = "#7f8ba0";
@@ -3677,7 +3724,8 @@ export class HullDesigner {
     if ((mount.alpha ?? 1) < 1) ctx.globalAlpha = mount.alpha!;
     // Its lights read its own mount, as in game: its thruster's firing, its gun's shots.
     const was = setArtMount({ id: mount.id, role: mount.role, gun: part.kind === "gun" });
-    drawPartArt(ctx, id, 0, part.engine !== undefined);
+    // On the parts page the selected part shows at the wear slider's wear.
+    drawPartArt(ctx, id, this.page === "parts" && id === this.part ? this.partWear : 0, part.engine !== undefined);
     setArtMount(was);
     ctx.restore();
   }

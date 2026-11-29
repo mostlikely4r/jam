@@ -1,6 +1,6 @@
 import type { FighterPilot, DronePilot } from "./pilot";
 import type { ThrusterId } from "./tuning";
-import { DAMAGED_AT, facing, hullMax, hullMounts, tankCapacity, tractorMounts, turretGunId, turretMounts, works, type Module } from "./fitting";
+import { DEFAULT_BROKEN_AT, facing, hullMax, hullMounts, tankCapacity, tractorMounts, turretGunId, turretMounts, works, type Module } from "./fitting";
 import { footprint, gridRect, type Rect } from "./grid";
 import { builtShare, isBuilt } from "./construction";
 import { isItem, partOf } from "./parts";
@@ -38,6 +38,8 @@ import {
   type CloudSpec,
 } from "./sim";
 
+/** How often a damaged part sparks, as the share of frames it does. A broken one sparks every frame. */
+const DAMAGED_SPARKS = 0.08;
 const ORE_COLORS = ["#ff9d5c", "#6fe0c8", "#e9d36a"];
 /** Each cloud's puffs or specks, worked out once: the same cloud looks the same every frame. */
 const cloudInsides = new Map<string, CloudPuff[]>();
@@ -1214,7 +1216,7 @@ export class Renderer {
         ctx.stroke();
         continue;
       }
-      ctx.fillStyle = loot.wear >= 0.5 ? "#8a5a3a" : "#8d99ad";
+      ctx.fillStyle = loot.wear >= DEFAULT_BROKEN_AT ? "#8a5a3a" : "#8d99ad";
       ctx.fillRect(x - 5, y - 4, 10, 8);
       ctx.strokeStyle = "#e6f0ff";
       ctx.lineWidth = 1;
@@ -1511,8 +1513,9 @@ export class Renderer {
     const now = performance.now() / 1000;
     setArtTime(now + this.phaseOf(ship));
     setArtState(this.artStateOf(ship, now));
-    const broken = drawVectorShip(ctx, ship, tint, this.tankFill(ship));
-    for (const [bx, by] of broken) this.drawSparks(bx, by);
+    const hurt = drawVectorShip(ctx, ship, tint, this.tankFill(ship));
+    // A broken part sparks all the time; a damaged one now and then.
+    for (const { at: [bx, by], broken } of hurt) if (broken || Math.random() < DAMAGED_SPARKS) this.drawSparks(bx, by);
     this.drawCargo(ship);
     // Critical: it's coming apart.
     if (ship.critical > 0) for (let i = 0; i < 3; i++) this.drawSparks((Math.random() - 0.5) * r * 2, (Math.random() - 0.5) * r * 1.6);
@@ -1657,10 +1660,10 @@ export class Renderer {
     const box = bayBox(ship);
     const grid = sim.bayGrid(ship);
     if (!grid || ship.hold.length === 0) return;
-    const cells: { rect: Rect; ore: boolean; wear: number }[] = [];
+    const cells: { rect: Rect; ore: boolean; broken: boolean }[] = [];
     for (const item of ship.hold) {
       const { w, h } = footprint(item);
-      cells.push({ rect: gridRect(box, grid, item.x, item.y, w, h), ore: isOreItem(item.module.part), wear: item.module.wear });
+      cells.push({ rect: gridRect(box, grid, item.x, item.y, w, h), ore: isOreItem(item.module.part), broken: !isOreItem(item.module.part) && !works(item.module) });
     }
     // The bay's transparency covers what rides in it too.
     this.ctx.save();
@@ -1671,7 +1674,7 @@ export class Renderer {
     ctx.rotate(box.angle);
     for (const cell of cells) {
       const { rect } = cell;
-      ctx.fillStyle = cell.ore ? ORE_COLORS[0] : cell.wear >= DAMAGED_AT ? "rgba(140, 100, 70, 0.85)" : "rgba(70, 120, 140, 0.85)";
+      ctx.fillStyle = cell.ore ? ORE_COLORS[0] : cell.broken ? "rgba(140, 100, 70, 0.85)" : "rgba(70, 120, 140, 0.85)";
       ctx.strokeStyle = "rgba(160, 220, 230, 0.9)";
       ctx.lineWidth = 0.25;
       ctx.fillRect(rect.x + 0.1, rect.y + 0.1, rect.w - 0.2, rect.h - 0.2);
@@ -1916,6 +1919,6 @@ function onStation(spot: { base: Base; x: number; y: number; rotation: number },
 /** A module's colour: its own while it works, orange once damaged, near black once destroyed. */
 function moduleColor(module: Module, working: string): string {
   if (module.wear >= 1) return "#2e2a28";
-  if (module.wear >= DAMAGED_AT) return "#ff8a3a";
+  if (!works(module)) return "#ff8a3a";
   return working;
 }

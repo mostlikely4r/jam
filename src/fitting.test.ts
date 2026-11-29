@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { homeSim } from "./home";
-import { copyHull, decalChoices, decalOf, HULL_INFO, HULL_MOUNTS, HULL_USES, hullDefaults, hullMax, isDecal, MAX_HULL, mountOf, mountsFor, mountTakes, newFitting, PART_ART, refresh, removeHull, resetPartArt, SHIPPED_SHIPS, resetPartStats, shipFileNow, shipModels, thrustOf, topUpShipFile, unfit, useShipFile, type HullInfo, type Mount, type PartArt } from "./fitting";
+import { broken, brokenAt, damaged, damagedAt, DAMAGED_THRUST, DEFAULT_BROKEN_AT, DEFAULT_DAMAGED_AT, destroyed, validThresholds, wearLevel, works, copyHull, decalChoices, decalOf, HULL_INFO, HULL_MOUNTS, HULL_USES, hullDefaults, hullMax, isDecal, MAX_HULL, mountOf, mountsFor, mountTakes, newFitting, PART_ART, refresh, removeHull, resetPartArt, SHIPPED_SHIPS, resetPartStats, shipFileNow, shipModels, thrustOf, topUpShipFile, unfit, useShipFile, type HullInfo, type Mount, type PartArt } from "./fitting";
 import { SHIP_MODELS, type PartId, type ThrusterRole } from "./parts";
 import { bayBox, drawBay, drawTanks, drawTurret, drawVectorShip, hullTint, tankBoxes } from "./shipArt";
 import { DEFAULTS } from "./tuning";
@@ -164,6 +164,115 @@ describe("the computer", () => {
     expect(ship.fit.computer!.part).toBe("basicComputer");
     expect(ship.programs.length).toBe(2);
     expect(ship.software.size).toBe(3);
+  });
+});
+
+describe("damage levels", () => {
+  function withFile(change: () => void, body: () => void): void {
+    const was = shipFileNow();
+    try {
+      change();
+      body();
+    } finally {
+      useShipFile(was);
+    }
+  }
+  const at = (wear: number) => ({ part: "racerMain" as PartId, wear });
+
+  it("falls back on the defaults: damaged at a quarter, broken at half, as today", () => {
+    expect(damagedAt("racerMain")).toBe(DEFAULT_DAMAGED_AT);
+    expect(brokenAt("racerMain")).toBe(DEFAULT_BROKEN_AT);
+    expect(DEFAULT_BROKEN_AT).toBe(0.5);
+  });
+
+  it("reads each level at its edges", () => {
+    const below = (edge: number) => edge - 1e-9;
+    expect(wearLevel("racerMain", 0)).toBe("fine");
+    expect(wearLevel("racerMain", below(DEFAULT_DAMAGED_AT))).toBe("fine");
+    expect(wearLevel("racerMain", DEFAULT_DAMAGED_AT)).toBe("damaged");
+    expect(wearLevel("racerMain", below(DEFAULT_BROKEN_AT))).toBe("damaged");
+    expect(wearLevel("racerMain", DEFAULT_BROKEN_AT)).toBe("broken");
+    expect(wearLevel("racerMain", below(1))).toBe("broken");
+    expect(wearLevel("racerMain", 1)).toBe("destroyed");
+    // Works below broken at, damaged or not; broken and destroyed don't.
+    expect([works(at(0)), works(at(DEFAULT_DAMAGED_AT)), works(at(below(DEFAULT_BROKEN_AT))), works(at(DEFAULT_BROKEN_AT)), works(at(1))]).toEqual([true, true, true, false, false]);
+    expect([damaged(at(below(DEFAULT_DAMAGED_AT))), damaged(at(DEFAULT_DAMAGED_AT)), damaged(at(DEFAULT_BROKEN_AT))]).toEqual([false, true, false]);
+    expect([broken(at(below(DEFAULT_BROKEN_AT))), broken(at(DEFAULT_BROKEN_AT)), broken(at(1))]).toEqual([false, true, false]);
+    expect(destroyed(at(1))).toBe(true);
+  });
+
+  it("keeps a part's own thresholds in the ship file, and reads works and damaged by them", () => {
+    withFile(
+      () => {
+        partOfForTest("racerMain").damagedAt = 0.1;
+        partOfForTest("racerMain").brokenAt = 0.8;
+      },
+      () => {
+        const file = shipFileNow();
+        expect(file.partStats!.racerMain).toEqual({ damagedAt: 0.1, brokenAt: 0.8 });
+        resetPartStats("racerMain");
+        expect(brokenAt("racerMain")).toBe(DEFAULT_BROKEN_AT);
+        useShipFile(file);
+        expect([damagedAt("racerMain"), brokenAt("racerMain")]).toEqual([0.1, 0.8]);
+        expect(works(at(0.7))).toBe(true);
+        expect(damaged(at(0.7))).toBe(true);
+        expect(works(at(0.8))).toBe(false);
+        // Other parts keep the defaults.
+        expect(brokenAt("gun1")).toBe(DEFAULT_BROKEN_AT);
+      },
+    );
+    expect(shipFileNow().partStats!.racerMain).toBeUndefined();
+  });
+
+  it("refuses damaged at above broken at, from the file and in the designer's check", () => {
+    expect(validThresholds(0.25, 0.5)).toBe(true);
+    expect(validThresholds(0.5, 0.5)).toBe(true);
+    expect(validThresholds(0.6, 0.5)).toBe(false);
+    expect(validThresholds(-0.1, 0.5)).toBe(false);
+    expect(validThresholds(0.2, 1.2)).toBe(false);
+    const was = shipFileNow();
+    try {
+      useShipFile({ ...was, partStats: { ...was.partStats, racerMain: { damagedAt: 0.7, brokenAt: 0.4 } } });
+      expect([damagedAt("racerMain"), brokenAt("racerMain")]).toEqual([DEFAULT_DAMAGED_AT, DEFAULT_BROKEN_AT]);
+      // Broken at alone, under the default damaged at: refused too.
+      useShipFile({ ...was, partStats: { ...was.partStats, racerMain: { brokenAt: 0.1 } } });
+      expect(brokenAt("racerMain")).toBe(DEFAULT_BROKEN_AT);
+    } finally {
+      useShipFile(was);
+    }
+  });
+
+  it("a damaged thruster gives a share of its push, a broken one nothing", () => {
+    const sim = docked("racer");
+    const ship = sim.ship;
+    const full = thrustOf(ship).push.thrusterMain!;
+    ship.fit.thrusterMain!.wear = DEFAULT_DAMAGED_AT;
+    refresh(ship);
+    const weak = thrustOf(ship).push.thrusterMain!;
+    expect(weak.x).toBeCloseTo(full.x * DAMAGED_THRUST, 9);
+    expect(weak.y).toBeCloseTo(full.y * DAMAGED_THRUST, 9);
+    expect(thrustOf(ship).has.has("thrusterMain")).toBe(true);
+    ship.fit.thrusterMain!.wear = DEFAULT_BROKEN_AT;
+    refresh(ship);
+    expect(thrustOf(ship).push.thrusterMain).toBeUndefined();
+  });
+
+  it("a damaged main thruster still pushes the ship, more weakly", () => {
+    const speedAfter = (wear: number) => {
+      const sim = docked("racer");
+      sim.ship.x += 2000;
+      sim.ship.vx = 0;
+      sim.ship.vy = 0;
+      sim.ship.fit.thrusterMain!.wear = wear;
+      refresh(sim.ship);
+      sim.controls.thrust = 1;
+      for (let i = 0; i < 10; i++) sim.step();
+      return Math.hypot(sim.ship.vx, sim.ship.vy);
+    };
+    const fresh = speedAfter(0);
+    const hurt = speedAfter(DEFAULT_DAMAGED_AT);
+    expect(hurt).toBeGreaterThan(0);
+    expect(hurt).toBeLessThan(fresh * 0.8);
   });
 });
 

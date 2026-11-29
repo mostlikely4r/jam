@@ -2,7 +2,7 @@ import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
 import { blueprintItemId, CARGO_TWEAKS, fullCharges, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
+import { computerSize, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
@@ -4883,7 +4883,7 @@ export class Sim {
   private takeBack(seller: { credits: number }, module: Module, base: Base): void {
     const value = this.moduleValue(module, base);
     // With no room in its storage, a whole one is broken down too.
-    if (module.wear < DAMAGED_AT && this.storageFree(base) >= volumeOf(module.part)) {
+    if (works(module) && this.storageFree(base) >= volumeOf(module.part)) {
       // A box with rounds left goes into the store as the share of a full one it is.
       base.stock.set(module.part, this.stockOf(base, module.part) + chargeShare(module.part, module.charges, this.tuning));
       seller.credits += value;
@@ -8653,7 +8653,7 @@ export class Sim {
     const rate = this.tuning.fuelLeak;
     if (!this.tuning.fuel || rate <= 0) return;
     for (const tank of tankMounts(ship)) {
-      if (tank.wear < DAMAGED_AT) continue;
+      if (works(ship.fit[tank.mount.id])) continue;
       const held = ship.tankFuel[tank.mount.id] ?? 0;
       const leak = Math.min(held, tank.capacity * rate * dt);
       if (leak <= 0) continue;
@@ -10701,7 +10701,8 @@ export class Sim {
     const module = ship.fit[mount]!;
     const before = module.wear;
     module.wear = Math.min(1, module.wear + damage / this.moduleToughness(module));
-    if (before < DAMAGED_AT === module.wear < DAMAGED_AT && before < 1 === module.wear < 1) return;
+    // Only a change of level matters: a damaged one works worse, a broken one stops.
+    if (wearLevel(module.part, before) === wearLevel(module.part, module.wear)) return;
     refresh(ship);
     // A destroyed bay loses what it held beyond the room that's left.
     if (module.wear >= 1) {

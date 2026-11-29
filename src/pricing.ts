@@ -13,7 +13,7 @@
  * target, it sells at the quote and buys at the quote times `goodsBuyShare`, and it doesn't buy a
  * good it has no target for. A hole's market is fixed: it trades every good at worth.
  */
-import { DAMAGED_AT, hullDefaults, hullInfo, type Module } from "./fitting";
+import { brokenAt, DEFAULT_BROKEN_AT, hullDefaults, hullInfo, type Module } from "./fitting";
 import { fullCharges, hullBlueprintFor, isOreItem, itemDef } from "./items";
 import { isProgram, partOf, type PartId, type ShipModel } from "./parts";
 import type { Tuning } from "./tuning";
@@ -189,9 +189,10 @@ export function worth(item: Priced, tuning: Tuning): number {
   return moduleWorth(item.part, tuning);
 }
 
-/** A module's wear in a trade: working full, damaged half, destroyed nothing. */
-export function wearShare(wear: number): number {
-  return wear < DAMAGED_AT ? 1 : wear < 1 ? 0.5 : 0;
+/** A module's wear in a trade: working full (damaged too), broken half, destroyed nothing. */
+export function wearShare(wear: number, part?: PartId): number {
+  const broken = part ? brokenAt(part) : DEFAULT_BROKEN_AT;
+  return wear < broken ? 1 : wear < 1 ? 0.5 : 0;
 }
 
 /**
@@ -209,7 +210,7 @@ export function price(seller: Side, buyer: Side, item: Priced, amount: number, t
     const share = terms ? terms.share : buyer.kind === "station" && seller.kind !== "station" ? tuning.stationBuyShare : 1;
     each = worth(item, tuning) * share;
   }
-  if (typeof item === "object" && "wear" in item) each *= wearShare(item.wear);
+  if (typeof item === "object" && "wear" in item) each *= wearShare(item.wear, "part" in item ? item.part : undefined);
   // A box with charges goes for the rounds left in it.
   if (typeof item === "object" && "part" in item && item.charges !== undefined) each *= chargeShare(item.part, item.charges, tuning);
   return Math.round(each * amount);

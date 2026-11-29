@@ -1,7 +1,7 @@
 # Damage levels plan: damaged, broken, destroyed
 
 Written 2026-11-24. Fifth of five plans from one talk about reworking the hull designer (see
-`docs/designer-comforts-plan.md` for the list). It stands alone. Nothing here is built yet.
+`docs/designer-comforts-plan.md` for the list). It stands alone. Step 1 *built* 2026-11-29 (Q-20); step 2 waits on the user trying step 1.
 
 ## Why
 
@@ -43,7 +43,7 @@ Items marked *decided* are the user's calls; the rest is my proposal, open to ve
 
 ## The build
 
-### 1. Thresholds, looks and a weaker thruster (stop here for the user to try)
+### 1. Thresholds, looks and a weaker thruster (stop here for the user to try) — *built* 2026-11-29
 
 The two stats on parts, read and written with the ship file and edited on the Parts page; the
 global `DAMAGED_AT` replaced by the part's own; `damaged()`; the look per level in
@@ -51,6 +51,25 @@ global `DAMAGED_AT` replaced by the part's own; `damaged()`; the look per level 
 
 *Stop here for the user to try:* take hits until a thruster is damaged and feel the ship get
 lazier before it stops.
+
+As built:
+- `Part.damagedAt` / `Part.brokenAt`, kept in `partStats` only where they differ. Defaults
+  `DEFAULT_DAMAGED_AT = 0.25` and `DEFAULT_BROKEN_AT = 0.5` in `src/fitting.ts`; the global
+  `DAMAGED_AT` is gone. `wearLevel(part, wear)` gives fine, damaged, broken or destroyed;
+  `works()` reads the part's broken at, `damaged()` and `broken()` are new. A pair from the file
+  that doesn't make sense together (`validThresholds`: damaged at above broken at, outside 0 to 1)
+  is skipped, and the Parts page puts a refused value back.
+- `DAMAGED_THRUST = 0.6`: a damaged thruster's push and turn in `thrustOf`, so the player's ship
+  and the AI pilots' plans both see it.
+- Looks (`src/shipArt.ts`): damaged darkens 22% toward scorched and sparks now and then (8% of
+  frames, `DAMAGED_SPARKS` in `src/render.ts`); broken is today's hot tint, smoke and sparks;
+  destroyed today's dark stub. Shapes marked "only while working" still show on a damaged part.
+- The Parts page: "Damaged at" and "Broken at" under Stats, and a "Draw it worn" slider that draws
+  the selected part at that wear, alone or on the hull, naming the level.
+- What the player reads: the bay and lockers say "(damaged, N% worn)" and "(broken, not working)",
+  with their own styles in `index.html`. A trade pays full for a damaged module, half for a
+  broken one, as before for "not working". The bot log already said "Broken".
+- Repairs, leaks (a broken tank leaks) and repair order are unchanged.
 
 ### 2. "Worse" for the other kinds
 

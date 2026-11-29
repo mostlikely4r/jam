@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   addPoint,
   copyHull,
-  DAMAGED_AT,
+  DEFAULT_BROKEN_AT,
   dragPoint,
   HULL_EDGE,
   HULL_SHAPES,
@@ -716,7 +716,7 @@ describe("reading the shapes the new kinds are stored as", () => {
         drawPartArt(whole.ctx, "gun1", 0);
         expect(ofKind(whole.painted, "fill")).toHaveLength(2);
         const damaged = painter();
-        drawPartArt(damaged.ctx, "gun1", DAMAGED_AT);
+        drawPartArt(damaged.ctx, "gun1", DEFAULT_BROKEN_AT);
         // The body is still there, scorched; the glow has gone out.
         expect(ofKind(damaged.painted, "fill")).toHaveLength(1);
       },
@@ -750,7 +750,7 @@ function codedArt(ctx: CanvasRenderingContext2D, id: PartId, wear = 0): void {
   const glint = "rgba(160,215,255,0.7)";
   const hot: [number, number, number] = [255, 138, 58];
   const dead: [number, number, number] = [46, 42, 40];
-  const worn = (base: [number, number, number]) => (wear >= 1 ? dead : wear >= DAMAGED_AT ? mix(base, hot, 0.75) : base);
+  const worn = (base: [number, number, number]) => (wear >= 1 ? dead : wear >= DEFAULT_BROKEN_AT ? mix(base, hot, 0.75) : base);
   const rgb = (c: [number, number, number]) => `rgb(${c[0]},${c[1]},${c[2]})`;
   const path = (points: [number, number][]) => {
     ctx.beginPath();
@@ -796,7 +796,7 @@ function codedArt(ctx: CanvasRenderingContext2D, id: PartId, wear = 0): void {
     ctx.beginPath();
     ctx.arc(-0.4, 0, 1.9, -1.1, 1.1);
     ctx.stroke();
-    if (wear < DAMAGED_AT) {
+    if (wear < DEFAULT_BROKEN_AT) {
       ctx.fillStyle = "rgba(170,255,230,0.9)";
       ctx.beginPath();
       ctx.arc(0.4, 0, 0.55, 0, Math.PI * 2);
@@ -819,7 +819,7 @@ describe("the art the file now draws for the cockpits and the tractor", () => {
   });
 
   it("draws the tractor as the code did, at rest and damaged", () => {
-    for (const wear of [0, DAMAGED_AT, 1]) {
+    for (const wear of [0, DEFAULT_BROKEN_AT, 1]) {
       const was = painter();
       codedArt(was.ctx, "tractor", wear);
       const now = painter();
@@ -946,7 +946,7 @@ describe("live shapes: a colour change and a glow", () => {
         ]);
         const damaged = painter();
         setArtTime(0);
-        drawPartArt(damaged.ctx, "gun1", DAMAGED_AT);
+        drawPartArt(damaged.ctx, "gun1", DEFAULT_BROKEN_AT);
         setArtTime(null);
         // The light dims to the part's hot colour, and the one that only works while it does is gone.
         expect(damaged.painted).toHaveLength(1);

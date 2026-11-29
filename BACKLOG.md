@@ -435,7 +435,7 @@ first; minimal and complex cargo; today's AI moved onto templates.
 Later step (from S-26, 2026-11-26): traffic buys a turret and uses it.
 
 ## S-50 · Damage levels: damaged, broken, destroyed
-- status: specced
+- status: building
 - area: Ships and gear
 - effort: M
 - plan: docs/damage-levels-plan.md

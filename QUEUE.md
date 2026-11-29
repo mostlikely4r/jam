@@ -62,16 +62,6 @@ strong: changes the save format and widens Q-10's regulars record.
 Program blueprint items, the station list as starting items, the tier rule gone, old flags migrated.
 strong: migrates saved program flags to items.
 
-## Q-20 · Damage levels · build
-- state: queued
-- who: cheap
-- backlog: S-50
-- plan: docs/damage-levels-plan.md
-- added: 2026-11-24
-
-Stands alone. Step 1 (thresholds, looks, weaker thruster) stops for the user to try.
-cheap: stands alone and the plan is precise.
-
 ## Q-12 · Clouds, step 2: dampening, nanites and the arc · build
 - state: queued
 - who: cheap
@@ -161,6 +151,17 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-20 · Damage levels · build
+- state: done
+- done: 2026-11-29
+- who: cheap
+- backlog: S-50
+- plan: docs/damage-levels-plan.md
+- added: 2026-11-24
+
+Stands alone. Step 1 (thresholds, looks, weaker thruster) stops for the user to try.
+cheap: stands alone and the plan is precise.
 
 ## Q-10 · Faces: familiarity · build
 - state: done

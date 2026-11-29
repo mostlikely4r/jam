@@ -5,7 +5,7 @@
  * the hull (computer, bay) doesn't show. Damaged parts are handed back so the caller can spark them.
  */
 import { firedLit, isLow, quietState, type ArtState } from "./artState";
-import { APPROACH_RANGE, DAMAGED_AT, decalOf, facing, hullEdge, hullMounts, hullShapes, isTurretGun, LOW_SHARE, PART_ART, spinPivot, type ArtShape, type HullPoint, type Module, type Mount, type MountId, type ShapeBlink, type ShapeDrive } from "./fitting";
+import { APPROACH_RANGE, DEFAULT_BROKEN_AT, DEFAULT_DAMAGED_AT, decalOf, wearLevel, type WearLevel, facing, hullEdge, hullMounts, hullShapes, isTurretGun, LOW_SHARE, PART_ART, spinPivot, type ArtShape, type HullPoint, type Module, type Mount, type MountId, type ShapeBlink, type ShapeDrive } from "./fitting";
 import { partOf, type PartId, type PartKind, type ShipModel, type ThrusterRole } from "./parts";
 import type { Box } from "./grid";
 
@@ -416,10 +416,10 @@ export function drawShape(ctx: CanvasRenderingContext2D, shape: ArtShape, palett
 /**
  * Shapes drawn as a hull draws them: the ones that aren't lit edges first, in order, then the
  * rim ones, which are lit edges and go over everything. `edge` is there so clipped shapes can clip;
- * `wear` skips the shapes that only show while the part works.
+ * `working` false skips the shapes that only show while the part works.
  */
-export function drawShapes(ctx: CanvasRenderingContext2D, shapes: ArtShape[], palette: ShapePalette, edge?: HullPoint[], wear = 0): void {
-  const shown = shapes.filter((each) => !(each.working === true && wear >= DAMAGED_AT));
+export function drawShapes(ctx: CanvasRenderingContext2D, shapes: ArtShape[], palette: ShapePalette, edge?: HullPoint[], working = true): void {
+  const shown = shapes.filter((each) => !(each.working === true && !working));
   for (const shape of shown.filter((each) => each.role !== "rim").sort(byOrder)) drawShape(ctx, shape, palette, edge);
   for (const shape of shown.filter((each) => each.role === "rim").sort(byOrder)) drawShape(ctx, shape, palette, edge);
 }
@@ -467,7 +467,13 @@ const hex = (c: Color) => `#${c.map((each) => each.toString(16).padStart(2, "0")
 /** The shade and glass a part's art starts from, mixed from its metal: the pickers show these. */
 export const SHADE_HEX = hex(partPalette().shade);
 export const GLASS_HEX = hex(partPalette().glass);
-const partColor = (wear: number, base: Color): Color => (wear >= 1 ? DEAD : wear >= DAMAGED_AT ? mix(base, HOT, 0.75) : base);
+/** How much a damaged part darkens towards scorched: a little, so it reads as hurt before it glows hot. */
+const DAMAGED_DARKEN = 0.22;
+/** A part's colour at its damage level: its own, a little darker damaged, hot broken, dark destroyed. */
+const partColor = (level: WearLevel, base: Color): Color =>
+  level === "destroyed" ? DEAD : level === "broken" ? mix(base, HOT, 0.75) : level === "damaged" ? mix(base, DEAD, DAMAGED_DARKEN) : base;
+/** A damage level from wear alone, at the default thresholds: for art drawn without a part. */
+const levelAt = (wear: number): WearLevel => (wear >= 1 ? "destroyed" : wear >= DEFAULT_BROKEN_AT ? "broken" : wear >= DEFAULT_DAMAGED_AT ? "damaged" : "fine");
 
 function path(ctx: CanvasRenderingContext2D, points: Point[]): void {
   ctx.beginPath();
@@ -505,9 +511,9 @@ export interface PartColors {
  * One part, drawn at the origin facing +x: a thruster's flame and a gun's shot go that way.
  * `main`: the big engine bell rather than a nozzle nub. `colours`: the part's own, where its art has some.
  */
-export function drawPart(ctx: CanvasRenderingContext2D, kind: PartKind, wear: number, main = false, colours: PartColors = {}): void {
-  const c = partColor(wear, colours.metal ?? METAL);
-  const rim = partColor(wear, colours.rim ?? RIM);
+export function drawPart(ctx: CanvasRenderingContext2D, kind: PartKind, wear: number, main = false, colours: PartColors = {}, level: WearLevel = levelAt(wear)): void {
+  const c = partColor(level, colours.metal ?? METAL);
+  const rim = partColor(level, colours.rim ?? RIM);
   ctx.lineJoin = "round";
   if (kind === "thruster" && main) {
     const front = -2.5;
@@ -539,7 +545,7 @@ export function drawPart(ctx: CanvasRenderingContext2D, kind: PartKind, wear: nu
     ctx.lineWidth = 0.45;
     ctx.stroke();
   } else if (kind === "gun") {
-    ctx.fillStyle = rgb(partColor(wear, colours.metal ?? [90, 98, 114]));
+    ctx.fillStyle = rgb(partColor(level, colours.metal ?? [90, 98, 114]));
     ctx.fillRect(-2, -1.6, 3.4, 3.2);
     ctx.strokeStyle = rgb(c);
     ctx.lineWidth = 1.3;
@@ -590,19 +596,20 @@ export function drawPartArt(ctx: CanvasRenderingContext2D, id: PartId, wear: num
   if (art?.scaleX !== undefined || art?.scaleY !== undefined) ctx.scale(art.scaleX ?? 1, art.scaleY ?? 1);
   if (art?.alpha !== undefined) ctx.globalAlpha *= art.alpha;
   const colours = artColours(id) ?? {};
+  const level = wearLevel(id, wear);
   // A part with shapes of its own drawn in the file uses those, worn and scorched as the code's art is.
   if (art?.shapes && art.shapes.length > 0) {
     const palette = partPalette(colours);
     const worn: ShapePalette = {
-      body: partColor(wear, palette.body),
-      shade: partColor(wear, palette.shade),
-      rim: partColor(wear, palette.rim),
-      glass: partColor(wear, palette.glass),
+      body: partColor(level, palette.body),
+      shade: partColor(level, palette.shade),
+      rim: partColor(level, palette.rim),
+      glass: partColor(level, palette.glass),
       // A light's own colours dim with the part they sit on, as the roles do.
-      worn: (colour: Color) => partColor(wear, colour),
+      worn: (colour: Color) => partColor(level, colour),
     };
-    drawShapes(ctx, art.shapes, worn, undefined, wear);
-  } else drawPart(ctx, part.kind, wear, main, colours);
+    drawShapes(ctx, art.shapes, worn, undefined, level === "fine" || level === "damaged");
+  } else drawPart(ctx, part.kind, wear, main, colours, level);
   ctx.restore();
 }
 
@@ -865,10 +872,16 @@ export function drawTanks(ctx: CanvasRenderingContext2D, boxes: TankBox[]): void
   }
 }
 
-/** Draws a ship. Returns where broken-but-not-gone parts are, for sparks and smoke. */
-export function drawVectorShip(ctx: CanvasRenderingContext2D, ship: ArtShip, hull: Color, tankFill: TankFill = null): Point[] {
+/** Where a hurt part sits on a drawn ship, for sparks: `broken` smokes and sparks, otherwise it's damaged and sparks now and then. */
+export interface HurtSpot {
+  at: Point;
+  broken: boolean;
+}
+
+/** Draws a ship. Returns where damaged and broken parts are (not destroyed ones), for sparks; the broken ones smoke here. */
+export function drawVectorShip(ctx: CanvasRenderingContext2D, ship: ArtShip, hull: Color, tankFill: TankFill = null): HurtSpot[] {
   const parts = outsideParts(ship);
-  const drawn: Point[] = [];
+  const drawn: HurtSpot[] = [];
   // What sits under the hull itself, then the hull, then everything at the hull level and above,
   // in draw order, so what sticks out past the hull's edge is all that shows of the layers below.
   drawDecals(ctx, ship.model, (mount) => decalOf(ship, mount), "below");
@@ -886,7 +899,7 @@ export function drawVectorShip(ctx: CanvasRenderingContext2D, ship: ArtShip, hul
   }
   // Thin smoke from what's broken, drifting off behind.
   const t = performance.now() / 1000;
-  for (const [x, y] of drawn) {
+  for (const { at: [x, y] } of drawn.filter((each) => each.broken)) {
     for (let i = 0; i < 3; i++) {
       const p = (t * 0.7 + i / 3) % 1;
       ctx.fillStyle = `rgba(150,150,160,${0.28 * (1 - p)})`;
@@ -898,8 +911,8 @@ export function drawVectorShip(ctx: CanvasRenderingContext2D, ship: ArtShip, hul
   return drawn;
 }
 
-/** One fitted module at its mount, with its transparency, and where it sits if it's broken. */
-function drawFitted(ctx: CanvasRenderingContext2D, part: { id: MountId; part: PartId; x: number; y: number; angle: number; scale: number; kind: PartKind; wear: number; alpha: number; main: boolean; role?: ThrusterRole }): Point | null {
+/** One fitted module at its mount, with its transparency, and where it sits if it's damaged or broken. */
+function drawFitted(ctx: CanvasRenderingContext2D, part: { id: MountId; part: PartId; x: number; y: number; angle: number; scale: number; kind: PartKind; wear: number; alpha: number; main: boolean; role?: ThrusterRole }): HurtSpot | null {
   ctx.save();
   ctx.translate(part.x, part.y);
   ctx.rotate(part.angle);
@@ -910,10 +923,12 @@ function drawFitted(ctx: CanvasRenderingContext2D, part: { id: MountId; part: Pa
   drawPartArt(ctx, part.part, part.wear, part.main);
   setArtMount(was);
   ctx.restore();
-  if (part.wear < DAMAGED_AT) return null;
+  const level = wearLevel(part.part, part.wear);
+  if (level === "fine") return null;
   const x = part.x;
   const y = part.y;
-  if (part.wear >= 1) {
+  if (level === "damaged") return { at: [x, y], broken: false };
+  if (level === "destroyed") {
     // Scorched round where it was.
     const reach = 3.4 * part.scale;
     ctx.save();
@@ -928,5 +943,5 @@ function drawFitted(ctx: CanvasRenderingContext2D, part: { id: MountId; part: Pa
     ctx.restore();
     return null;
   }
-  return [x, y];
+  return { at: [x, y], broken: true };
 }

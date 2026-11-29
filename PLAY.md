@@ -14,10 +14,13 @@ undock and wait for the hauler from the moon port (the time speed-up helps); doc
 map is for sale. Every other station still sells every program. In the world designer, Planet
 base's Blueprints group has the new "Wanted programs" list.
 
+## Passed
+
 ## P-22 · Traders: miners chase the quotes, prices on the boards, the flow log
 - from: Q-58
 - plan: docs/lanes-prices-plan.md
 - added: 2026-11-29
+- passed: 2026-11-29
 
 `npm run dev` with `?dev`, open the chart (C), and let it run a while (or speed up time). Some
 miners stop mining and run goods between stations, chasing the quotes (Tab menu, traffic: "Traffic
@@ -26,8 +29,6 @@ hour, and each station card says how much. Dock and read the news board: goods p
 stations, what each sells and buys at, with how old they are. Then start `npm run flow` in the
 background and read the hours in `docs/parity-log.md`. Do traders show up, and do they help the
 station that's short?
-
-## Passed
 
 ## P-21 · Damage levels: a damaged thruster pushes weaker before it stops
 - from: Q-20

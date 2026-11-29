@@ -895,3 +895,13 @@ In a full `npm test` run (56 files, 1,173 tests, 395.56s wall time), `src/pilot.
 - added: 2026-11-29
 
 `npm test` currently takes **395.56s** (~6.6 min wall time, 1,261.20s worker CPU time) rather than ~2.5 min, dominated by a few long-horizon simulation tests: `src/items.test.ts` (**393.7s** across 4 two-game-hour `conservation` tests taking 68s–102s each) and `src/records.test.ts` (**142.6s**, with `sells about as much ore as flown traffic does` taking **126.0s**), followed by `src/sim.test.ts` (104.9s), `src/chart.test.ts` (54.1s), and `src/turnaway.test.ts` (49.8s). Moving or gating the multi-hour conservation and 20-minute parity runs (e.g. to `test:long` or `src/profile/`) would bring `npm test` back toward ~2 minutes without losing the invariant checks.
+
+## S-91 · Agent tooling: long scripts never go through shell quoting
+- status: idea
+- area: Tooling
+- priority: P2
+- effort: S
+- risk: Low
+- added: 2026-11-29
+
+On this Windows machine the agent's Bash tool (Git Bash, `bash -c`) sometimes rejects a long quoted heredoc with "unexpected EOF while looking for matching `''", although quotes inside `<<'EOF'` are plain text. Short heredocs with the same characters (apostrophes, backticks, `${`) pass, so the cause is still unknown: maybe how the tool hands a long multi-line command to bash. Research a structural fix rather than a habit: bisect a failing script to find the trigger, then pick one: a rule in the shared AGENTS block (`~/Desktop/vibeview`) that file contents go through the Write tool and are run by a one-line command, a small edit helper script kept in the repo (`scripts/`), or a hook that flags long heredocs. Done when the cause is known and the chosen fix is in the shared prompts.

@@ -13,17 +13,6 @@ Make `npm test` exit 0: every test passes, but the run ends on `[vitest-worker]:
 it's fixed no build can pass the full check as AGENTS.md writes it.
 cheap: config and measuring, no game code.
 
-## Q-64 · Gun box: a box in each gun, reloading, Gun 2 consumes · build
-- state: queued
-- who: strong
-- backlog: S-93
-- plan: docs/gun-box-plan.md
-- added: 2026-11-29
-
-Each consuming gun holds one box and reloads from the bay after a pause; Gun 2 uses the same box;
-Keep ammo boxes counts the bay only (default 2); save version 21. One slice, then a play item.
-strong: changes the ammo model, the save format and what traffic and records read.
-
 ## Q-55 · Ammo, steps 5–6: no ammo at the dock, and out of view · build
 - state: queued
 - who: strong
@@ -161,6 +150,18 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-64 · Gun box: a box in each gun, reloading, Gun 2 consumes · build
+- state: done
+- who: strong
+- backlog: S-93
+- plan: docs/gun-box-plan.md
+- added: 2026-11-29
+- done: 2026-11-29
+
+Each consuming gun holds one box and reloads from the bay after a pause; Gun 2 uses the same box;
+Keep ammo boxes counts the bay only (default 2); save version 21. One slice, then a play item.
+strong: changes the ammo model, the save format and what traffic and records read.
 
 ## Q-63 · Ammo: Gun 2 consumes, and a box in each gun · spec
 - state: done

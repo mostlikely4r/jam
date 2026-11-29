@@ -281,6 +281,10 @@
           "factory": "workshop"
         },
         "time": 156
+      },
+      "consumes": {
+        "item": "ammo",
+        "each": 1
       }
     },
     {
@@ -482,7 +486,7 @@
               "name": "8"
             }
           ],
-          "default": "3"
+          "default": "2"
         }
       ]
     },
@@ -561,7 +565,7 @@
               "name": "8"
             }
           ],
-          "default": "3"
+          "default": "2"
         }
       ]
     },
@@ -640,7 +644,7 @@
               "name": "8"
             }
           ],
-          "default": "3"
+          "default": "2"
         }
       ]
     },

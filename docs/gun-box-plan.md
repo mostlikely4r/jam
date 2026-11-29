@@ -1,7 +1,7 @@
 # Gun box plan
 
 Written 2026-11-29, from a product talk with the user (queue Q-63, backlog S-93, inbox I-1 from
-playing P-16). Nothing here is built yet. Items marked *decided* are the user's calls; the rest is
+playing P-16). Built 2026-11-29 (Q-64), steps 1 to 5; step 6 runs in the background. Items marked *decided* are the user's calls; the rest is
 proposal, open to veto. It changes the ammo model of `docs/ammo-plan.md` (slice 1 built, Q-54) and
 comes before that plan's slice 2 (Q-55), which builds on it.
 
@@ -110,7 +110,7 @@ the build stops for the user to try before Q-55 leans on it.
 
 One slice, committed in steps.
 
-**1. The gun's box and reloading.** `Module.loaded`, saved. `fireGun` takes its round from the
+**1. The gun's box and reloading.** *built* `Module.loaded`, saved. `fireGun` takes its round from the
 gun's box. A new per-mount reload timer (on the ship, beside the gun cooldowns) starts when a gun
 that consumes is empty and a box is in the bay; when it ends, the lowest bay box moves into the
 gun. `hasRounds`, `outOfAmmo` and `chargesAboard` as under **Running dry**. `useCharges` keeps its
@@ -118,18 +118,18 @@ role for records (Q-55), drawing guns first. The `reload` event and its sound. N
 box per consuming gun plus the bay's Keep count. `reloadSeconds` in `src/tuning.ts`, in the tab
 menu's Ammo group.
 
-**2. Gun 2 consumes.** The item data and the part default. Suites that assume Gun 2 fires forever
+**2. Gun 2 consumes.** *built* The item data and the part default. Suites that assume Gun 2 fires forever
 (the floater, auto-mine, targeting, the bot) get boxes or run with `gunsFireFreely`
 (`src/testing.ts`), changing only where they assume that.
 
-**3. The dock, the shop, the bay setting.** `restockAmmo` and `buyRounds` fill guns first. Keep
+**3. The dock, the shop, the bay setting.** *built* `restockAmmo` and `buyRounds` fill guns first. Keep
 ammo boxes counts the bay only, default 2. Gun worth includes its rounds. `shipArtState`'s supply
 is rounds aboard over (guns' full boxes + Keep count's rounds).
 
-**4. How it shows.** The gun icon's rounds, tooltip, reload sweep and dry grey in
+**4. How it shows.** *built* The gun icon's rounds, tooltip, reload sweep and dry grey in
 `src/inventory.ts`; the dev panel's counts.
 
-**5. Saves.** `SAVE_VERSION` goes from 20 to 21. Loading an older save: each gun that consumes
+**5. Saves.** *built* `SAVE_VERSION` goes from 20 to 21. Loading an older save: each gun that consumes
 ammo (Gun 1 and now Gun 2) takes the lowest box from its ship's bay into itself, so nothing is
 created or lost; a ship with no box left over has an empty gun that fills at its next dock. A stored
 Keep ammo boxes pick stays as it was; a missing one reads as the new default 2.
@@ -137,6 +137,22 @@ Keep ammo boxes pick stays as it was; a missing one reads as the new default 2.
 **6. Probe.** Rerun `src/profile/ammo-probe.ts` in the background after step 5, logged to
 `docs/parity-log.md`: per trip, how it ended, now with Gun 2's ships firing from boxes. Never gates
 done.
+
+**What changed from the plan in the build:**
+
+- The bay box leaves the bay when the reload *starts*, not when it ends: the gun holds it at once
+  but doesn't fire until `reloadSeconds` are up. Its cell frees a beat sooner, and two empty guns
+  can't both count on the last box: the second is dry at once, as the plan wants.
+- A gun with a few rounds left that drops below one shot's worth takes the box with what it has;
+  with `each: 1` that only ever happens at 0.
+- The shop's Ammo cell says what the next click fills ("Fills a gun's box", "Tops up your
+  lowest box", "A new full box"), from `Sim.nextRoundsBuy`.
+- A "Reloading" word floats over the ship for a second, with the sound, so the beat is visible
+  outside the ship screen too.
+- The dev panel's Ammo group: "Down to 3 rounds" now takes each gun's box to 3 and leaves the
+  bay alone (a few shots to a reload); the old drain is "Down to 3 rounds aboard".
+- Tests that read a bay's room with the floater (deposit sales) clear its boxes first, since its
+  Gun 2 now carries some.
 
 **Stop here for the user to try** (a play item). Does the gun's box free the bay the way you
 wanted? Is a 1.5 s reload a fair beat, and is it audible and visible enough? Does a box in Gun 2

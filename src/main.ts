@@ -1073,15 +1073,20 @@ function ammoCells(): HTMLButtonElement[] {
     const part = partOf(id);
     const full = fullCharges(id, tuning);
     const box = sim.partPrice(id, sim.baseAt());
-    const lowest = Math.min(full, ...ship.hold.filter((placed) => placed.module.part === id).map((placed) => sim.chargesIn(placed.module)));
-    const topping = lowest < full;
-    const rounds = topping ? full - lowest : full;
+    // The guns' own boxes fill first, then the bay's lowest, then a new box (`docs/gun-box-plan.md`).
+    const next = sim.nextRoundsBuy(ship, id);
+    const topping = next !== null && next.into !== "new box";
+    const rounds = next ? next.rounds : full;
     const cost = Math.round(sim.roundPrice(ship, id) * rounds);
     const stocked = sim.stockOf(base, id);
+    const fills =
+      next?.into === "gun" ? `Fills a gun's box: ${rounds} rounds for ${cost} credits`
+      : next?.into === "box" ? `Tops up your lowest box: ${rounds} rounds for ${cost} credits`
+      : `A new full box for ${cost} credits`;
     const detail = [
       `${box} credits a full box of ${full} rounds`,
       part.description,
-      topping ? `Tops up your lowest box: ${rounds} rounds for ${cost} credits` : `A new full box for ${cost} credits`,
+      fills,
       `${sim.chargesAboard(ship, id)} rounds aboard`,
       stocked >= 1 ? `${Math.floor(stocked)} boxes in the store` : stocked > 0 ? "Less than a box in the store" : "",
     ].filter((line) => line !== "");
@@ -1588,11 +1593,19 @@ function buildPanel(): void {
       const drain = document.createElement("button");
       drain.textContent = "Down to 3 rounds";
       drain.addEventListener("click", () => {
-        sim.devDrainAmmo(sim.ship, 3);
-        said.textContent = `${sim.chargesAboard(sim.ship)} rounds aboard`;
+        // Each gun's box down to 3, the bay untouched: a few shots to a reload (`docs/gun-box-plan.md`).
+        sim.devDrainGuns(sim.ship, 3);
+        said.textContent = `Guns at 3 rounds each: ${sim.chargesAboard(sim.ship)} rounds aboard, ${sim.bayCharges(sim.ship)} in the bay`;
         drain.blur();
       });
-      body.append(fill, drain, said);
+      const dry = document.createElement("button");
+      dry.textContent = "Down to 3 rounds aboard";
+      dry.addEventListener("click", () => {
+        sim.devDrainAmmo(sim.ship, 3);
+        said.textContent = `${sim.chargesAboard(sim.ship)} rounds aboard`;
+        dry.blur();
+      });
+      body.append(fill, drain, dry, said);
     }
 
     if (group.title === "Parts") {

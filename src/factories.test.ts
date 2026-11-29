@@ -215,7 +215,8 @@ describe("the workshop", () => {
     run(sim, seconds / 2);
     expect(sim.ordersAt(base)[0].progress).toBeCloseTo(0.5, 1);
     run(sim, seconds / 2 + 0.1);
-    expect(ship.fit.gun).toEqual({ part: "gun1", wear: 0 });
+    // It comes empty; the dock fills its box (`docs/gun-box-plan.md`).
+    expect(ship.fit.gun).toMatchObject({ part: "gun1", wear: 0 });
     expect(sim.ordersAt(base)).toEqual([]);
     // Made, and counted as made.
     expect(sim.itemFlow.get("gun1" as PartId)).toBe(1);

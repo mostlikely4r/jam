@@ -351,6 +351,11 @@ export interface Module {
   wear: number;
   /** An item that holds charges (an ammo box): the rounds left in it. Without one, it's full. */
   charges?: number;
+  /**
+   * A gun that consumes ammo: the rounds in the box it holds itself (`docs/gun-box-plan.md`). It
+   * takes no bay cell. Without one, the gun holds no box: 0 rounds.
+   */
+  loaded?: number;
 }
 
 /** Everything a ship carries that isn't ore: its fitted modules and its pilot's programs. */

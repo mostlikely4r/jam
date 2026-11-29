@@ -29,7 +29,7 @@ const QUIET = {
   trafficFloaters: 0,
   rockCount: 0,
   ammoRounds: 20,
-  // The racer, with Gun 1: the floater's Gun 2 consumes nothing.
+  // The racer, with Gun 1.
   floaterStart: false,
 };
 
@@ -75,97 +75,175 @@ function docked(stock = 100, tuning: Partial<typeof QUIET> = {}): Sim {
   return sim;
 }
 
+/** The rounds in each of a ship's guns' own boxes, in mount order (`docs/gun-box-plan.md`). */
+function guns(sim: Sim, ship: Ship = sim.ship): number[] {
+  return sim.gunsUsing(ship, AMMO).map(({ module }) => sim.loadedIn(module));
+}
+
+/** Steps the sim, collecting the player's events by type. */
+function watch(sim: Sim, seconds: number): string[] {
+  const events: string[] = [];
+  for (let i = 0; i < Math.round(seconds / TICK); i++) {
+    sim.step();
+    for (const event of sim.events) if (event.type !== "chatter") events.push(event.type);
+    sim.events.length = 0;
+  }
+  return events;
+}
+
+const count = (events: string[], type: string): number => events.filter((each) => each === type).length;
+
 describe("the ammo box", () => {
-  it("is an item with charges, and Gun 1 says it consumes it", () => {
+  it("is an item with charges, and both guns consume it", () => {
     expect(partOf("gun1").consumes).toEqual({ item: "ammo", each: 1 });
-    expect(partOf("gun2").consumes).toBeUndefined();
+    expect(partOf("gun2").consumes).toEqual({ item: "ammo", each: 1 });
     expect(fullCharges(AMMO, DEFAULTS)).toBe(DEFAULTS.ammoRounds);
     expect(fullCharges(ORE, DEFAULTS)).toBe(0);
   });
 
-  it("comes three full boxes to a new ship, its keep count, in the bay", () => {
+  it("comes to a new ship as a full box in each gun and two in the bay, its keep count", () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 1, defenders: 1, pirates: 1 });
-    expect(boxes(sim)).toEqual([20, 20, 20]);
-    expect(sim.keepBoxes(sim.ship)).toBe(3);
+    expect(guns(sim)).toEqual([20]);
+    expect(boxes(sim)).toEqual([20, 20]);
+    expect(sim.keepBoxes(sim.ship)).toBe(2);
     expect(sim.sellsOre(sim.ship)).toBe(true);
+    expect(sim.chargesAboard(sim.ship)).toBe(60);
+    expect(sim.bayCharges(sim.ship)).toBe(40);
     for (const ship of [sim.traffic[0].ship, ...sim.fighters.map((pilot) => pilot.ship)]) {
-      if (sim.consumedBy(ship).length > 0) expect(boxes(sim, ship)).toEqual([20, 20, 20]);
+      if (sim.consumedBy(ship).length === 0) continue;
+      expect(guns(sim, ship).every((rounds) => rounds === 20)).toBe(true);
+      expect(boxes(sim, ship)).toEqual([20, 20]);
     }
-    // Each box takes a cell from the ore's room.
+    // Each bay box takes a cell from the ore's room; the gun's own takes none.
     const room = sim.cargoSpace(sim.ship);
     withoutAmmo(sim);
-    expect(sim.cargoSpace(sim.ship)).toBe(room + 3);
+    expect(sim.cargoSpace(sim.ship)).toBe(room + 2);
   });
 });
 
-describe("Gun 1 consumes", () => {
-  it("takes a round a shot from the lowest box, and a box at 0 leaves the bay", () => {
+describe("the gun's own box", () => {
+  it("gives each shot a round from the gun's box, never from the bay", () => {
     const sim = outThere();
-    sim.ship.hold.find((placed) => placed.module.part === AMMO)!.module.charges = 2;
-    expect(boxes(sim)).toEqual([2, 20, 20]);
     sim.controls.fire = true;
     sim.step();
     expect(sim.shots.length).toBe(1);
-    expect(boxes(sim)).toEqual([1, 20, 20]);
+    expect(guns(sim)).toEqual([19]);
+    expect(boxes(sim)).toEqual([20, 20]);
     run(sim, 0.3);
-    // The low box ran out first and is gone; the next was drawn from.
-    expect(boxes(sim).length).toBe(2);
-    expect(sim.chargesAboard(sim.ship)).toBeLessThan(40);
+    expect(boxes(sim)).toEqual([20, 20]);
+    expect(guns(sim)[0]).toBeLessThan(19);
     // Fired rounds leave the world, counted in boxes.
-    expect(sim.itemFlow.get(AMMO)!).toBeCloseTo(-(42 - sim.chargesAboard(sim.ship)) / 20, 9);
+    expect(sim.itemFlow.get(AMMO)!).toBeCloseTo(-(60 - sim.chargesAboard(sim.ship)) / 20, 9);
   });
 
-  it("doesn't fire with no rounds: a dry click at most at the gun's rate, and Out of ammo once as the last goes", () => {
+  it("reloads an empty gun from the bay's lowest box after a pause: no shot and no dry click meanwhile", () => {
     const sim = outThere();
-    sim.devDrainAmmo(sim.ship, 1);
-    expect(boxes(sim)).toEqual([1]);
+    const gun = sim.ship.fit.gun!;
+    gun.loaded = 1;
+    sim.ship.hold.find((placed) => placed.module.part === AMMO)!.module.charges = 5;
+    const room = sim.cargoSpace(sim.ship);
     sim.controls.fire = true;
-    const events: string[] = [];
-    for (let i = 0; i < Math.round(1 / TICK); i++) {
-      sim.step();
-      for (const event of sim.events) if (event.type !== "chatter") events.push(event.type);
-      sim.events.length = 0;
-    }
-    expect(events.filter((type) => type === "shot").length).toBe(1);
-    expect(events.filter((type) => type === "outOfAmmo").length).toBe(1);
-    const dry = events.filter((type) => type === "dry").length;
+    // The last round goes, and the gun takes the box of 5 at once.
+    const first = watch(sim, 2 * TICK);
+    expect(count(first, "shot")).toBe(1);
+    expect(count(first, "reload")).toBe(1);
+    expect(sim.loadedIn(gun)).toBe(5);
+    expect(boxes(sim)).toEqual([20]);
+    expect(sim.cargoSpace(sim.ship)).toBe(room + 1);
+    expect(sim.outOfAmmo(sim.ship)).toBe(false);
+    // Through the reload it neither fires nor clicks.
+    const meanwhile = watch(sim, DEFAULTS.reloadSeconds - 4 * TICK);
+    expect(count(meanwhile, "shot")).toBe(0);
+    expect(count(meanwhile, "dry")).toBe(0);
+    expect(sim.reloadShare(sim.ship, "gun")).not.toBeNull();
+    // Then it fires again from the box it took.
+    const after = watch(sim, 0.3);
+    expect(count(after, "shot")).toBeGreaterThan(0);
+    expect(sim.reloadShare(sim.ship, "gun")).toBeNull();
+    expect(sim.loadedIn(gun)).toBeLessThan(5);
+  });
+
+  it("gives the last box to the first gun to ask: the other is dry", () => {
+    const sim = outThere();
+    // A second gun, on the tractor's mount for the test's sake.
+    sim.ship.fit.tractor = { part: "gun2" as PartId, wear: 0 };
+    withoutAmmo(sim);
+    sim.placeInBay(sim.ship, AMMO);
+    sim.ship.fit.gun!.loaded = 0;
+    sim.ship.fit.tractor.loaded = 0;
+    sim.step();
+    expect(guns(sim)).toEqual([20, 0]);
+    expect(boxes(sim)).toEqual([]);
+    const mounts = sim.gunsUsing(sim.ship, AMMO).map(({ mount }) => mount);
+    expect(sim.reloadShare(sim.ship, mounts[0])).not.toBeNull();
+    expect(sim.reloadShare(sim.ship, mounts[1])).toBeNull();
+  });
+
+  it("doesn't fire with no rounds in the gun or the bay: a dry click at most at the gun's rate, and Out of ammo once as the last goes", () => {
+    const sim = outThere();
+    withoutAmmo(sim);
+    sim.ship.fit.gun!.loaded = 1;
+    sim.controls.fire = true;
+    const events = watch(sim, 1);
+    expect(count(events, "shot")).toBe(1);
+    expect(count(events, "outOfAmmo")).toBe(1);
+    expect(count(events, "reload")).toBe(0);
+    const dry = count(events, "dry");
     // A second's worth of the gun's own rate, less the one real shot.
     expect(dry).toBeGreaterThan(DEFAULTS.shotsPerSecond - 3);
     expect(dry).toBeLessThanOrEqual(DEFAULTS.shotsPerSecond);
-    expect(sim.ship.hold.some((placed) => placed.module.part === AMMO)).toBe(false);
     // Dry isn't damaged: the gun still works, it just has nothing to fire.
     expect(sim.ship.parts.has("gun1")).toBe(true);
     expect(sim.outOfAmmo(sim.ship)).toBe(true);
-    const gun = sim.ship.fit.gun!;
-    expect(gun.wear).toBe(0);
+    expect(sim.ship.fit.gun!.wear).toBe(0);
   });
 
-  it("never stops a gun that consumes nothing", () => {
+  it("makes Gun 2 consume a round a shot too", () => {
     const sim = outThere({ floaterStart: true });
     expect(sim.ship.fit.gun!.part).toBe("gun2");
-    expect(sim.consumedBy(sim.ship)).toEqual([]);
-    expect(boxes(sim)).toEqual([]);
-    expect(sim.outOfAmmo(sim.ship)).toBe(false);
+    expect(sim.consumedBy(sim.ship)).toEqual([AMMO]);
+    expect(guns(sim)).toEqual([20]);
     sim.controls.fire = true;
     sim.step();
     expect(sim.shots.length).toBe(1);
+    expect(guns(sim)).toEqual([19]);
+  });
+
+  it("never stops a gun that consumes nothing", () => {
+    const was = partOf("gun1").consumes;
+    delete partOf("gun1").consumes;
+    try {
+      const sim = outThere();
+      expect(sim.consumedBy(sim.ship)).toEqual([]);
+      expect(boxes(sim)).toEqual([]);
+      expect(sim.outOfAmmo(sim.ship)).toBe(false);
+      sim.controls.fire = true;
+      sim.step();
+      expect(sim.shots.length).toBe(1);
+    } finally {
+      partOf("gun1").consumes = was;
+    }
   });
 });
 
 describe("buying rounds", () => {
-  it("tops up the lowest box first, then adds a full one, and stops at the bay's room and the purse", () => {
+  it("fills the gun's box first, then the lowest box in the bay, then adds a full one, and stops at the bay's room and the purse", () => {
     const sim = docked();
-    const [low] = sim.ship.hold.filter((placed) => placed.module.part === AMMO);
-    low.module.charges = 12;
+    sim.ship.fit.gun!.loaded = 12;
+    sim.ship.hold.find((placed) => placed.module.part === AMMO)!.module.charges = 12;
     const credits = sim.ship.credits;
-    expect(sim.buyRounds(sim.ship)).toBe(true);
     // 8 rounds of a box of 20 that costs 5: 2 credits.
-    expect(boxes(sim)).toEqual([20, 20, 20]);
+    expect(sim.nextRoundsBuy(sim.ship, AMMO)).toEqual({ into: "gun", rounds: 8 });
+    expect(sim.buyRounds(sim.ship)).toBe(true);
+    expect(guns(sim)).toEqual([20]);
+    expect(boxes(sim)).toEqual([12, 20]);
     expect(sim.ship.credits).toBe(credits - 2);
     expect(sim.stockOf(sim.bases[0], AMMO)).toBeCloseTo(100 - 8 / 20, 9);
     expect(sim.buyRounds(sim.ship)).toBe(true);
-    expect(boxes(sim)).toEqual([20, 20, 20, 20]);
-    expect(sim.ship.credits).toBe(credits - 7);
+    expect(boxes(sim)).toEqual([20, 20]);
+    expect(sim.buyRounds(sim.ship)).toBe(true);
+    expect(boxes(sim)).toEqual([20, 20, 20]);
+    expect(sim.ship.credits).toBe(credits - 9);
     // The bay fills up, and then there's no more room.
     while (sim.buyRounds(sim.ship));
     expect(sim.buyRefused).toBe("No room in your bay");
@@ -191,39 +269,56 @@ describe("buying rounds", () => {
     expect(sim.ship.credits - credits).toBe(Math.round(5 * DEFAULTS.goodsBuyShare * 0.5));
     expect(sim.stockOf(sim.bases[0], AMMO)).toBeCloseTo(0.5, 9);
   });
+
+  it("sells a gun with the rounds in its box: paid for them, and they go into the store", () => {
+    const sim = docked(0);
+    const empty = sim.moduleValue({ part: "gun2" as PartId, wear: 0 }, sim.bases[0]);
+    const half = sim.moduleValue({ part: AMMO, wear: 0, charges: 10 }, sim.bases[0]);
+    expect(sim.moduleValue({ part: "gun2" as PartId, wear: 0, loaded: 10 }, sim.bases[0])).toBe(empty + half);
+    const spot = sim.holdSpotFor(sim.ship, { part: "gun2" as PartId, wear: 0, loaded: 10 })!;
+    sim.ship.hold.push(spot);
+    const credits = sim.ship.credits;
+    expect(sim.sellItem(sim.ship, { at: "hold", index: sim.ship.hold.length - 1 })).toBe(true);
+    expect(sim.ship.credits - credits).toBe(empty + half);
+    expect(sim.stockOf(sim.bases[0], AMMO)).toBeCloseTo(0.5, 9);
+  });
 });
 
 describe("the bay's settings and the dock", () => {
-  it("keeps the ore aboard with Sell ore off, and restocks the boxes anyway", () => {
+  it("keeps the ore aboard with Sell ore off, and restocks the gun and the boxes anyway", () => {
     const sim = docked();
     sim.devDrainAmmo(sim.ship, 30);
     expect(sim.setCargoTweak(sim.ship, "sellOre", "off")).toBe(true);
     sim.placeInBay(sim.ship, ORE, 2);
     run(sim, 1);
     expect(sim.oreIn(sim.ship)).toBe(2);
-    expect(boxes(sim)).toEqual([20, 20, 20]);
+    expect(guns(sim)).toEqual([20]);
+    expect(boxes(sim)).toEqual([20, 20]);
   });
 
-  it("tops a ship with boxes at 4 and 20 up to three full boxes, and never sells a fourth", () => {
+  it("tops a part-used gun up first, then the bay to its keep count, and never sells an extra box", () => {
     const sim = docked();
-    sim.devDrainAmmo(sim.ship, 24);
-    expect(boxes(sim)).toEqual([4, 20]);
+    sim.ship.fit.gun!.loaded = 4;
+    sim.ship.hold = sim.ship.hold.filter((placed, i, all) => placed.module.part !== AMMO || all.findIndex((each) => each.module.part === AMMO) === i);
+    expect(boxes(sim)).toEqual([20]);
     const credits = sim.ship.credits;
     run(sim, 0.2);
-    expect(boxes(sim)).toEqual([20, 20, 20]);
+    expect(guns(sim)).toEqual([20]);
+    expect(boxes(sim)).toEqual([20, 20]);
     // 16 + 20 rounds at a quarter credit each.
     expect(sim.ship.credits).toBe(credits - 9);
     expect(sim.stockOf(sim.bases[0], AMMO)).toBeCloseTo(100 - 36 / 20, 9);
-    sim.devAmmo(sim.ship);
     sim.placeInBay(sim.ship, AMMO);
-    expect(boxes(sim)).toEqual([20, 20, 20, 20]);
+    expect(boxes(sim)).toEqual([20, 20, 20]);
     run(sim, 0.2);
-    expect(boxes(sim)).toEqual([20, 20, 20, 20]);
-    // Keep 0: it takes none, and keeps what it has.
+    expect(boxes(sim)).toEqual([20, 20, 20]);
+    // Keep 0: the guns fill and the bay stays free for ore.
     expect(sim.setCargoTweak(sim.ship, "keepAmmo", "0")).toBe(true);
-    sim.devDrainAmmo(sim.ship, 5);
+    withoutAmmo(sim);
+    sim.ship.fit.gun!.loaded = 5;
     run(sim, 0.2);
-    expect(boxes(sim)).toEqual([5]);
+    expect(guns(sim)).toEqual([20]);
+    expect(boxes(sim)).toEqual([]);
     expect(sim.setCargoTweak(sim.ship, "keepAmmo", "4")).toBe(false);
   });
 
@@ -234,24 +329,28 @@ describe("the bay's settings and the dock", () => {
     // The first tick sells a little of the ore; the boxes wait for the rest.
     sim.step();
     expect(sim.oreIn(sim.ship)).toBeGreaterThan(0);
+    expect(guns(sim)).toEqual([0]);
     expect(boxes(sim)).toEqual([]);
     run(sim, 2);
     expect(sim.oreIn(sim.ship)).toBe(0);
-    expect(boxes(sim)).toEqual([20, 20, 20]);
+    expect(guns(sim)).toEqual([20]);
+    expect(boxes(sim)).toEqual([20, 20]);
   });
 
-  it("restocks only what the store holds and the purse pays for", () => {
+  it("restocks only what the store holds and the purse pays for, the gun first", () => {
     const sim = docked(1.5);
     sim.devDrainAmmo(sim.ship, 0);
     run(sim, 0.2);
     expect(sim.chargesAboard(sim.ship)).toBe(30);
+    expect(guns(sim)).toEqual([20]);
     expect(sim.stockOf(sim.bases[0], AMMO)).toBeCloseTo(0, 9);
     const poor = docked();
     poor.devDrainAmmo(poor.ship, 0);
     poor.ship.credits = 3;
     run(poor, 0.2);
-    // 3 credits at a quarter a round.
-    expect(poor.chargesAboard(poor.ship)).toBe(12);
+    // 3 credits at a quarter a round, all into the gun.
+    expect(guns(poor)).toEqual([12]);
+    expect(boxes(poor)).toEqual([]);
     expect(poor.ship.credits).toBe(0);
   });
 
@@ -274,22 +373,25 @@ describe("the bay's settings and the dock", () => {
       sim.devDrainAmmo(ship, 0);
     }
     sim.devDrainAmmo(pirate, 0);
+    // A full ship: a box in each gun and two in the bay, a quarter credit a round.
+    const rounds = (ship: Ship): number => (guns(sim, ship).length + 2) * 20;
     const before = { player: sim.ship.credits, drone: drone.credits, station: home.account.credits, pirates: sim.pirateCredits, flow: sim.itemFlow.get(AMMO) ?? 0 };
     sim.restockAmmo(drone);
     sim.restockAmmo(defender);
     sim.restockAmmo(pirate);
-    expect(boxes(sim, drone)).toEqual([20, 20, 20]);
-    expect(boxes(sim, defender)).toEqual([20, 20, 20]);
-    expect(boxes(sim, pirate)).toEqual([20, 20, 20]);
-    // The drone's owner paid 15; its own purse stayed shut.
-    expect(sim.ship.credits).toBe(before.player - 15);
+    for (const ship of [drone, defender, pirate]) {
+      expect(guns(sim, ship).every((each) => each === 20)).toBe(true);
+      expect(boxes(sim, ship)).toEqual([20, 20]);
+    }
+    // The drone's owner paid; its own purse stayed shut.
+    expect(sim.ship.credits).toBe(before.player - rounds(drone) / 4);
     expect(drone.credits).toBe(before.drone);
-    // The defender's station paid itself: its account only gained the drone's 15.
-    expect(home.account.credits).toBe(before.station + 15);
-    expect(home.stock.get(AMMO)).toBeCloseTo(100 - 6, 9);
+    // The defender's station paid itself: its account only gained the drone's.
+    expect(home.account.credits).toBe(before.station + rounds(drone) / 4);
+    expect(home.stock.get(AMMO)).toBeCloseTo(100 - (rounds(drone) + rounds(defender)) / 20, 9);
     // The pirate base's from nothing, booked in the ledger.
-    expect(sim.pirateCredits).toBe(before.pirates - 15);
-    expect((sim.itemFlow.get(AMMO) ?? 0) - before.flow).toBeCloseTo(3, 9);
+    expect(sim.pirateCredits).toBe(before.pirates - rounds(pirate) / 4);
+    expect((sim.itemFlow.get(AMMO) ?? 0) - before.flow).toBeCloseTo(rounds(pirate) / 20, 9);
   });
 });
 
@@ -360,8 +462,24 @@ describe("traffic and ammo", () => {
     // Once the store has some, it's restocked and goes back to work.
     sim.bases[0].stock.set(AMMO, 10);
     run(sim, 5);
-    expect(boxes(sim, ship)).toEqual([20, 20, 20]);
+    expect(guns(sim, ship)).toEqual([20]);
+    expect(boxes(sim, ship)).toEqual([20, 20]);
     expect(pilot.task).not.toBe("waiting for ammo");
+  });
+
+  it("keeps a miner that's only reloading at its work", () => {
+    const sim = homeSim(1, { ...QUIET, trafficRacers: 1, rockCount: 40 });
+    const pilot = sim.traffic[0];
+    const { ship } = pilot;
+    ship.x = ship.px = sim.field.x;
+    ship.y = ship.py = sim.field.y;
+    sim.ship.x = sim.ship.px = ship.x + 300;
+    sim.ship.y = sim.ship.py = ship.y;
+    ship.fit.gun!.loaded = 0;
+    sim.step();
+    expect(sim.reloadShare(ship, "gun")).not.toBeNull();
+    expect(sim.outOfAmmo(ship)).toBe(false);
+    expect(pilot.isHauling).toBe(false);
   });
 });
 
@@ -381,7 +499,8 @@ describe("fighters and wrecks", () => {
     expect(pilot.task).toBe("at home");
     sim.bases[0].stock.set(AMMO, 10);
     run(sim, 1);
-    expect(boxes(sim, ship)).toEqual([20, 20, 20]);
+    expect(guns(sim, ship).every((each) => each === 20)).toBe(true);
+    expect(boxes(sim, ship)).toEqual([20, 20]);
   });
 
   it("gives a ship rebuilt at the yard its full boxes, whatever it owes", () => {
@@ -393,44 +512,79 @@ describe("fighters and wrecks", () => {
     (sim as unknown as { wreckShip(ship: Ship, now: boolean): void }).wreckShip(sim.ship, true);
     run(sim, 120);
     expect(sim.down).toBeNull();
-    expect(boxes(sim)).toEqual([20, 20, 20]);
+    expect(guns(sim)).toEqual([20]);
+    expect(boxes(sim)).toEqual([20, 20]);
   });
 });
 
+/** A sim whose snapshot leaves out the given flags, as a save from before them would. */
+function olderSave(sim: Sim, ...flags: string[]): Sim {
+  const snapshot = sim.snapshot.bind(sim);
+  return Object.assign(Object.create(Object.getPrototypeOf(sim)) as Sim, sim, {
+    snapshot: () => {
+      const data = snapshot() as Record<string, unknown>;
+      for (const flag of flags) delete data[flag];
+      return data;
+    },
+  });
+}
+
 describe("saves", () => {
-  it("keeps a box's rounds and the bay's settings", () => {
+  it("keeps a gun's rounds, a box's rounds and the bay's settings", () => {
     const sim = docked();
-    sim.devDrainAmmo(sim.ship, 27);
+    sim.ship.fit.gun!.loaded = 7;
+    sim.ship.hold.find((placed) => placed.module.part === AMMO)!.module.charges = 12;
     sim.setCargoTweak(sim.ship, "keepAmmo", "5");
     sim.setCargoTweak(sim.ship, "sellOre", "off");
     const loaded = homeSim(1, { ...QUIET });
     roundTrip(sim, loaded);
-    expect(boxes(loaded)).toEqual([7, 20]);
+    expect(guns(loaded)).toEqual([7]);
+    expect(boxes(loaded)).toEqual([12, 20]);
     expect(loaded.keepBoxes(loaded.ship)).toBe(5);
     expect(loaded.sellsOre(loaded.ship)).toBe(false);
   });
 
-  it("gives every Gun 1 ship its full boxes when a save from before ammo loads", () => {
+  it("moves the lowest bay box into each gun when a save from before guns held boxes loads", () => {
+    const sim = homeSim(1, { ...QUIET, trafficRacers: 1 });
+    // A version 20 save: no gun holds a box, three in the bay, the lowest part used.
+    for (const ship of [sim.ship, sim.traffic[0].ship]) {
+      delete ship.fit.gun!.loaded;
+      ship.hold.push(sim.holdSpotFor(ship, { part: AMMO, wear: 0, charges: 9 })!);
+    }
+    expect(boxes(sim)).toEqual([9, 20, 20]);
+    const into = homeSim(1, { ...QUIET, trafficRacers: 1 });
+    roundTrip(olderSave(sim, "gunBoxes"), into);
+    expect(guns(into)).toEqual([9]);
+    expect(boxes(into)).toEqual([20, 20]);
+    expect(guns(into, into.traffic[0].ship)).toEqual([9]);
+    expect(boxes(into, into.traffic[0].ship)).toEqual([20, 20]);
+    // A ship with no box left over has an empty gun, until its next dock.
+    withoutAmmo(sim);
+    const bare = homeSim(1, { ...QUIET, trafficRacers: 1 });
+    roundTrip(olderSave(sim, "gunBoxes"), bare);
+    expect(guns(bare)).toEqual([0]);
+    expect(sim.chargesAboard(sim.ship)).toBe(0);
+  });
+
+  it("gives every ship with a gun that consumes its full boxes when a save from before ammo loads", () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 1 });
     // A save from before ammo: nobody carries boxes, and it says nothing of them.
-    for (const ship of [sim.ship, sim.traffic[0].ship]) ship.hold = ship.hold.filter((placed) => placed.module.part !== AMMO);
-    const snapshot = sim.snapshot.bind(sim);
-    const old = Object.assign(Object.create(Object.getPrototypeOf(sim)) as Sim, sim, {
-      snapshot: () => {
-        const data = snapshot() as Record<string, unknown>;
-        delete data.ammoStocked;
-        return data;
-      },
-    });
+    for (const ship of [sim.ship, sim.traffic[0].ship]) {
+      ship.hold = ship.hold.filter((placed) => placed.module.part !== AMMO);
+      delete ship.fit.gun!.loaded;
+    }
     const into = homeSim(1, { ...QUIET, trafficRacers: 1 });
-    roundTrip(old, into);
-    expect(boxes(into)).toEqual([20, 20, 20]);
-    expect(boxes(into, into.traffic[0].ship)).toEqual([20, 20, 20]);
+    roundTrip(olderSave(sim, "ammoStocked", "gunBoxes"), into);
+    expect(guns(into)).toEqual([20]);
+    expect(boxes(into)).toEqual([20, 20]);
+    expect(guns(into, into.traffic[0].ship)).toEqual([20]);
+    expect(boxes(into, into.traffic[0].ship)).toEqual([20, 20]);
     // A save that has them leaves them as they are.
     sim.devAmmo(sim.ship);
     sim.devDrainAmmo(sim.ship, 5);
     const again = homeSim(1, { ...QUIET, trafficRacers: 1 });
     roundTrip(sim, again);
+    expect(guns(again)).toEqual([0]);
     expect(boxes(again)).toEqual([5]);
   });
 });

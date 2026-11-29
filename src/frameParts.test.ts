@@ -4,6 +4,7 @@ import { hullMounts } from "./fitting";
 import { homeSim } from "./home";
 import { dockOf, hasPart, padOf, shopData, type Sim } from "./sim";
 import { DEFAULTS } from "./tuning";
+import { withoutAmmo } from "./testing";
 import { changeStation, parseWorld, stationSettings, stringifyWorld, walk } from "./designer/world";
 
 /** A quiet home: no traffic, pirates or haulers, the deposit and its turrets free to have. */
@@ -98,6 +99,8 @@ describe("capabilities", () => {
   it("a deposit buys ore from a miner and sells it to a ship through its trade point, at today's prices", () => {
     const sim = quiet({ depositFree: true });
     sim.step();
+    // Ten ore and no ammo boxes: the floater carries them since Gun 2 consumes.
+    withoutAmmo(sim);
     const deposit = sim.deposits[0];
     expect(hasPart(deposit, "trade")).toBe(true);
     moveTo(sim, deposit.x, deposit.y);

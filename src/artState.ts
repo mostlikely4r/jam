@@ -152,9 +152,10 @@ export function shipArtState(sim: Sim, ship: Ship): ArtState {
     const capacity = tankCapacity(ship);
     if (capacity > 0) supply.fuel = Math.max(0, Math.min(1, ship.fuel / capacity));
   }
-  // Each item its parts consume from boxes (ammo): the rounds held as a share of what its bay keeps.
+  // Each item its parts consume from boxes (ammo): the rounds held as a share of the guns' full
+  // boxes and what its bay keeps (`docs/gun-box-plan.md`).
   for (const id of sim.consumedBy(ship)) {
-    const keep = sim.keepBoxes(ship) * fullCharges(id, sim.tuning);
+    const keep = (sim.gunsUsing(ship, id).length + sim.keepBoxes(ship)) * fullCharges(id, sim.tuning);
     if (keep > 0) supply[id] = Math.max(0, Math.min(1, sim.chargesAboard(ship, id) / keep));
   }
   const shotAgo: ArtState["shotAgo"] = {};

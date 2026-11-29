@@ -83,7 +83,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   refuel: { out: "in view only", far: "As for unloading: a record fills its tank during its dock or home visit, run all at once (`dockVisit`, `fighterArrived`), from the station's real stock as a flown one does. A record's tank never runs dry out there, since it only burns what its legs were charged." },
   restockAmmo: {
     out: "in view only",
-    far: "A record tops up its ammo boxes once at the end of its dock or home visit (`dockVisit`, `fighterArrived`), from the station's real stock as a flown one does. It fires no rounds out there yet, so it only brings back what flown play spent; being charged rounds per mining stay comes with ammo step 6 (`docs/ammo-plan.md`).",
+    far: "A record tops up its ammo once at the end of its dock or home visit (`dockVisit`, `fighterArrived`), from the station's real stock as a flown one does: its guns' own boxes first, then the bay (`docs/gun-box-plan.md`). It fires no rounds out there yet, so it only brings back what flown play spent; being charged rounds per mining stay comes with ammo step 6 (`docs/ammo-plan.md`).",
   },
   leaveIfShort: {
     out: "in view only",

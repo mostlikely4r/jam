@@ -3,6 +3,21 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-23 · Gun box: a box in each gun, the reload, Gun 2 consumes
+- from: Q-64
+- plan: docs/gun-box-plan.md
+- added: 2026-11-29
+
+`npm run dev`, new game in the racer. Open the ship screen (I): the gun shows 20 rounds, the bay
+holds 2 boxes. Hold Space at nothing until the gun's box runs out: a short reload ("Reloading" over
+the ship, a clack, the gun's icon dims and clears), then the gun shows 20 again and the bay has one
+box less, with its cell free. Fill the bay with ore and keep mining: the gun still fires. Dock: the
+ore sells, the gun's box tops up, then the bay goes back to 2 boxes. Right click the bay and set
+Keep ammo boxes to 0: the next dock leaves the bay empty for ore with the gun full. Try the floater
+too: Gun 2 now uses the same boxes. With `?dev`, the Tab menu's Ammo group has "Down to 3 rounds"
+(each gun's box to 3, a few shots to a reload) and the reload time to tune. Is 1.5 s a fair beat,
+audible and visible enough? Does a box in Gun 2 last long enough?
+
 ## P-22 · Traders: miners chase the quotes, prices on the boards, the flow log
 - from: Q-58
 - plan: docs/lanes-prices-plan.md

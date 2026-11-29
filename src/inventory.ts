@@ -113,6 +113,8 @@ export class Inventory {
           this.message,
           base?.id,
           ship.fit,
+          // A gun starting or ending a reload shows it.
+          [...ship.reloads.keys()],
           ship.hold,
           ship.programs,
           [...ship.software],
@@ -338,17 +340,30 @@ export class Inventory {
     if (module) {
       const part = partOf(module.part);
       port.append(partIcon(part, 18));
-      // A gun that consumes something shows it's dry: greyed, with a 0, while none is aboard.
+      // A gun with a box of its own shows its rounds as a box tile does (`docs/gun-box-plan.md`),
+      // dims while it reloads, and greys out with a 0 only when it's dry: none in it, none to load.
+      const boxed = part.consumes !== undefined && hasCharges(part.consumes.item);
       const dry = part.consumes !== undefined && !this.sim.hasRounds(this.sim.ship, mount);
-      if (dry) {
-        port.classList.add("dry");
-        const zero = document.createElement("span");
-        zero.className = "rounds";
-        zero.textContent = "0";
-        port.append(zero);
+      const share = this.sim.reloadShare(this.sim.ship, mount.id);
+      const reloading = share !== null;
+      if (dry) port.classList.add("dry");
+      if (reloading) {
+        // A sweep that clears as the box seats, picked up where the reload already is.
+        const total = Math.max(0.01, this.sim.tuning.reloadSeconds);
+        port.classList.add("reloading");
+        port.style.setProperty("--reload", `${total}s`);
+        port.style.setProperty("--reload-done", `${-share * total}s`);
       }
+      if (boxed || dry) {
+        const rounds = document.createElement("span");
+        rounds.className = "rounds";
+        rounds.textContent = String(this.sim.loadedIn(module));
+        port.append(rounds);
+      }
+      const full = boxed ? fullCharges(part.consumes!.item, this.sim.tuning) : 0;
+      const ammoLine = dry ? "\nOut of ammo" : reloading ? "\nReloading from the bay" : boxed ? `\n${this.sim.loadedIn(module)} of ${full} rounds` : "";
       const bay = part.bay !== undefined;
-      setTip(port, () => `${mount.name}: ${part.label}${condition(module)}${dry ? "\nOut of ammo" : ""}${bay ? "\nRight click for the bay's settings" : ""}`);
+      setTip(port, () => `${mount.name}: ${part.label}${condition(module)}${ammoLine}${bay ? "\nRight click for the bay's settings" : ""}`);
       if (bay) this.cargoMenuOn(port);
     } else {
       port.textContent = "+";
@@ -511,7 +526,8 @@ export class Inventory {
     const column = document.createElement("div");
     column.className = "column";
     const grid = sim.bayGrid(ship);
-    const rounds = sim.chargesAboard(ship);
+    // The bay's own boxes: the guns show theirs on their ports.
+    const rounds = sim.bayCharges(ship);
     const ammo = rounds > 0 || sim.consumedBy(ship).length > 0 ? `, ${rounds} rounds` : "";
     const bayHeading = this.heading(grid ? `Bay - ${sim.oreIn(ship)} ore, room for ${sim.cargoSpace(ship)}${ammo}` : "Bay - none fitted");
     setTip(bayHeading, () => "Right click for the bay's settings: Sell ore and Keep ammo boxes");

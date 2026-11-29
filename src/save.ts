@@ -4,7 +4,7 @@ import type { Sim } from "./sim";
  * Bump this whenever what a save holds changes shape, so an old save is turned away
  * rather than loaded into a world it no longer fits.
  */
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 21;
 /**
  * The oldest save that still loads: `Sim.restore` reads saves from here on into today's shape.
  * Version 11 kept a project's parts and funding loose on it, before construction was generic.
@@ -25,6 +25,8 @@ export const SAVE_VERSION = 20;
  * Version 19 had no traders, goods prices on the boards or lane records (`docs/lanes-prices-plan.md`,
  * steps 4 and 5): traffic carries nothing bought and has no mining rate yet, so it mines first;
  * boards post prices at the next dock; lane haulers are flown, wherever they are.
+ * Version 20 kept every ammo box in the bay and Gun 2 consumed nothing (`docs/gun-box-plan.md`):
+ * each gun that consumes takes the lowest box from its ship's bay into itself.
  */
 export const OLDEST_SAVE = 11;
 

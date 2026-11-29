@@ -1,9 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { refresh, type MountId } from "./fitting";
 import { homeSim } from "./home";
 import type { PartId } from "./parts";
 import { type Rock, type Ship, Sim, TICK } from "./sim";
 import { DEFAULTS as GAME_DEFAULTS, type Tuning } from "./tuning";
+import { gunsFireFreely } from "./testing";
+
+// About aim, not ammo: the guns fitted here hold no box, so they fire freely (`docs/gun-box-plan.md`).
+let restore: () => void = () => {};
+beforeAll(() => {
+  restore = gunsFireFreely();
+});
+afterAll(() => restore());
 
 /** A quiet world: no traffic, no rocks of its own, nothing drifting in. */
 const QUIET = {

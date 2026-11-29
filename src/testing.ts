@@ -27,16 +27,18 @@ export function withoutAmmo(sim: Sim): Sim {
 }
 
 /**
- * For a suite written before ammo that reads a bay's room or an AI ship's load: Gun 1 consumes
- * nothing while it runs, so new ships carry no boxes and every gun fires freely. Call before the
- * sim is made; the returned function puts it back.
+ * For a suite written before ammo that reads a bay's room or an AI ship's load: Gun 1 and Gun 2
+ * consume nothing while it runs, so new ships carry no boxes and every gun fires freely. Call
+ * before the sim is made; the returned function puts it back.
  */
 export function gunsFireFreely(): () => void {
-  const gun = partOf("gun1");
-  const was = gun.consumes;
-  delete gun.consumes;
+  const guns = (["gun1", "gun2"] as PartId[]).map((id) => partOf(id));
+  const was = guns.map((gun) => gun.consumes);
+  for (const gun of guns) delete gun.consumes;
   return () => {
-    if (was) gun.consumes = was;
+    guns.forEach((gun, i) => {
+      if (was[i]) gun.consumes = was[i];
+    });
   };
 }
 

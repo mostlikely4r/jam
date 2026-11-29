@@ -162,6 +162,8 @@ describe("selling back", () => {
 
   it("a part sold from the locker pays 60%", () => {
     const sim = docked();
+    // An empty gun: one with rounds also pays for them (`docs/gun-box-plan.md`).
+    sim.ship.fit.gun!.loaded = 0;
     expect(sim.toLocker(sim.ship, { at: "mount", mount: "gun" })).toBe(true);
     const before = sim.ship.credits;
     expect(sim.sellItem(sim.ship, { at: "locker", index: 0 })).toBe(true);

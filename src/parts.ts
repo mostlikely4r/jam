@@ -205,6 +205,7 @@ export const PARTS: Part[] = [
     description: "A slower gun that hits free ore that stays with the rock. No flung ore",
     tier: 0,
     icon: { ...GUN_COLORS, glyph: "gun", mark: "2" },
+    consumes: { item: "ammo", each: 1 },
   },
   {
     id: "tractor",

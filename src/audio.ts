@@ -85,6 +85,11 @@ export class Audio {
         case "outOfAmmo":
           this.tone(330, 220, 0.12, 0.08, "square");
           break;
+        case "reload":
+          // A box going into a gun: a short low clack, then a higher one as it seats.
+          this.burst(900, 0.04, 0.1);
+          this.tone(520, 880, 0.06, 0.05, "triangle");
+          break;
         case "hit":
           this.burst(1800, 0.05, 0.16);
           break;

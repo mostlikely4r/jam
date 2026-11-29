@@ -115,9 +115,12 @@ describe("the shop fits what it sells", () => {
     ship.y = ship.py = sim.station.y;
     ship.credits = 1000;
     const base = sim.baseAt(ship)!;
+    // What its Gun 1 fetches, with the rounds in its box, before the store takes them.
+    const sold = sim.moduleValue({ ...ship.fit.gun! }, base);
+    expect(ship.fit.gun!.loaded).toBe(20);
     expect(buyNow(sim, ship, "gun2")).toBe(true);
     expect(sim.stockOf(base, "gun1")).toBe(1);
-    expect(ship.credits).toBe(1000 - sim.partPrice("gun2") + sim.moduleValue({ part: "gun1", wear: 0 }));
+    expect(ship.credits).toBe(1000 - sim.partPrice("gun2") + sold);
     expect(sim.lockers.size).toBe(0);
   });
 
@@ -681,7 +684,7 @@ describe("turned mounts", () => {
       () => HULL_MOUNTS.racer.push({ ...mountOf("racer", "gun")!, id: "gunTwo", name: "Second gun", y: 0.4 }),
       () => {
         const sim = flying();
-        sim.ship.fit.gunTwo = { part: "gun1", wear: 0 };
+        sim.ship.fit.gunTwo = { part: "gun1", wear: 0, loaded: 20 };
         refresh(sim.ship);
         sim.controls.fire = true;
         sim.step();

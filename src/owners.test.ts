@@ -3,6 +3,7 @@ import { homeSim } from "./home";
 import { accountOf, ownerLoop, type Owned } from "./owners";
 import { roundTrip } from "./save";
 import { depositId, PIRATE_BASE_ID, type Sim } from "./sim";
+import { withoutAmmo } from "./testing";
 import { DEFAULTS } from "./tuning";
 
 const QUIET = {
@@ -56,6 +57,8 @@ describe("owners in the world", () => {
     const sim = quiet({ depositFree: true });
     sim.step();
     const base = sim.bases[0];
+    // Ten ore and no ammo boxes: the floater carries them since Gun 2 consumes.
+    withoutAmmo(sim);
     const deposit = sim.deposits[0];
     expect(deposit.owner).toBe(base.id);
     expect(sim.accountFor(deposit)).toBe(base.account);

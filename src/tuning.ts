@@ -297,6 +297,8 @@ export const DEFAULTS = {
    * boxes last about 1.5 full loads, and less than a full tank's worth of mining fires.
    */
   ammoRounds: 20,
+  /** Seconds an empty gun takes to load a box from the bay (`docs/gun-box-plan.md`). A guess, for the user to tune. */
+  reloadSeconds: 1.5,
   /** Ammo boxes every station keeps as its target, so its price rises as its stock falls and haulers bring more. */
   ammoTarget: 30,
   chatterRange: 1500,
@@ -567,6 +569,7 @@ export const GROUPS: Group[] = [
     title: "Ammo",
     sliders: [
       { key: "ammoRounds", label: "Rounds in a full ammo box", min: 1, max: 200, step: 1 },
+      { key: "reloadSeconds", label: "Seconds a gun takes to reload a box", min: 0, max: 10, step: 0.1 },
       { key: "ammoTarget", label: "Ammo boxes a station keeps as its target", min: 0, max: 200, step: 1 },
     ],
   },

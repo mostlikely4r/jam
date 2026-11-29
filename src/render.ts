@@ -319,6 +319,12 @@ export class Renderer {
         }
         case "dry":
           break;
+        case "reload": {
+          // A short word over the ship while a gun takes a box from the bay (`docs/gun-box-plan.md`).
+          const life = 1;
+          this.floats.push({ x: event.x, y: event.y, text: "Reloading", life, maxLife: life, color: "#9aa6bd" });
+          break;
+        }
         case "impact":
           this.burst(event.x, event.y, 10, "#ff7a5c", 200, 0.4, 2);
           if (event.player) this.flash = Math.min(0.5, this.flash + event.damage / 50);

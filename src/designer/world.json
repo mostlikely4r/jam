@@ -551,7 +551,8 @@
                       "racerMain",
                       "floaterMain",
                       "turnThrusters",
-                      "basicComputer"
+                      "basicComputer",
+                      "hull:floater"
                     ],
                     "items": [
                       {

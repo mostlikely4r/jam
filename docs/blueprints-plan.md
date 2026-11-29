@@ -1,8 +1,8 @@
 # Blueprints for programs and hulls plan
 
 Written 2026-11-25, from an inbox note (I-12). Rewritten 2026-11-29 after Q-53 made a module's
-blueprint an item (`docs/recipes-factories-plan.md`, step 3 and its Rewrites section). Nothing
-here is built yet.
+blueprint an item (`docs/recipes-factories-plan.md`, step 3 and its Rewrites section). Step 1
+(hulls) built 2026-11-29 (Q-32); step 2 (programs) is Q-61.
 
 ## Why
 
@@ -75,7 +75,7 @@ fund comes to sell what you paid for).
 
 ## The build
 
-### 1. Hulls
+### 1. Hulls (*built* 2026-11-29)
 
 - `src/items.ts`: hull blueprint items, worked out from the hull file (the build picks where the
   derivation runs so items don't import the fitting code in a loop), with the id helpers.
@@ -91,6 +91,38 @@ fund comes to sell what you paid for).
 - A test world (or `world.json` by hand, then `npm run world`) puts one wanted hull at Planet base.
 
 Stop here for the user to try: fund a hull at a station and fly it once the hauler has been.
+
+**As built**, and where it differs from the above:
+
+- Ids: a station saves up for `hull:<model>` (`hullBlueprintId`, in `wanted`, `blueprintsOrdered` and
+  `blueprintPaid` beside module ids, type `HullBlueprintId`); its item is `blueprint:hull:<model>`.
+  `hullOfBlueprintId` and `hullBlueprintFor` read them back; `blueprintFor` answers only for modules.
+- The items are worked out in `src/items.ts` from a hull list that `src/fitting.ts` hands over
+  (`useHulls`, called by `hullsChanged` whenever the hull file is loaded, a hull is copied, removed
+  or renamed), so items never import the fitting code. One for every hull, frames included.
+- A new glyph, `blueprint` (a gridded sheet), is every hull blueprint's icon: hulls have none.
+- The price is `hullBlueprintWorth` in `src/pricing.ts` (it reads the tuning and the hull's gear):
+  `worth` answers it for the item, so the item's own `price` field is a 0 that isn't read. The hull
+  page's field is "Blueprint price", its placeholder the 1.5× figure at the default tuning.
+- **The station pays the hole** (*decided* 2026-11-29, in the build thread): a new lane hauler has
+  2,000 credits and every hull blueprint costs more (racer 2,055, floater 2,655), so the hauler could
+  never buy one. Now the station that ordered a blueprint, module or hull, pays the hole's price when
+  the hauler takes it on, out of what was funded (which went back to the station when it was
+  ordered, as before), and pays only the delivery fee on arrival. Its total is the same as before.
+- A station's own queue holds a hull back while any module or program is still to fund or on
+  order. With `stationUnlocks` on every program on its list can still be funded until step 2, so in
+  practice a station buys a hull itself only once it has every program too.
+- The shop's Hulls category lists `hullsListed`: held, on order or wanted, in the hull file's order.
+  A wanted one shows its blueprint with "fund" (the module blueprint's line), then "Paid, coming with
+  the next hauler".
+- The world designer's station page: "Wanted hulls" in the Blueprints group; the Sells group's hull
+  list reads as what it starts able to sell.
+- Saves: version 18; a save without the `hullBlueprints` mark gets its stations' list hulls as items.
+  A save keeps its stations' `wanted` as saved, as it does for modules, so an older save doesn't take
+  up a want added to the world since: the try below needs a new game.
+- Test world: Planet base wants `hull:floater` in `src/designer/world.json`.
+- Dev tool: the dev panel's dock button (Tab with `?dev`) now has a station picker, "Dock at" any
+  station or the nearest, so the try needn't fly to Planet base.
 
 ### 2. Programs
 
@@ -129,6 +161,7 @@ pricing plan (Q-23) routes prices through `price()`; `hullPrice` already does.
 - A blueprint page of its own in the designer, or a program's blueprint price field: asked about,
   not needed yet.
 - The drone's and projects' blueprints as items.
+- Step 2, programs (Q-61): until then programs keep their flags and the tier rule.
 
 ## Not doing
 

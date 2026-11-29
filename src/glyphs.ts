@@ -146,6 +146,16 @@ export const GLYPHS: readonly { id: string; draw: GlyphDraw }[] = [
       svg.append(el("rect", { x: 6.6, y: 13.8, width: 2.6, height: 2.6, fill: s }));
     },
   },
+  // A plain blueprint: a sheet with a grid and a drawn outline, for what has no icon of its own (a hull's).
+  {
+    id: "blueprint",
+    draw(svg, p, s) {
+      svg.append(el("rect", { x: 4, y: 5, width: 16, height: 14, rx: 1, fill: p, stroke: s, "stroke-width": 1.2 }));
+      for (const x of [8, 12, 16]) svg.append(el("line", { x1: x, y1: 5, x2: x, y2: 19, stroke: s, "stroke-width": 0.5, opacity: 0.5 }));
+      for (const y of [9, 13, 17]) svg.append(el("line", { x1: 4, y1: y, x2: 20, y2: y, stroke: s, "stroke-width": 0.5, opacity: 0.5 }));
+      svg.append(el("path", { d: "M7 12 L11 8.5 H16.5 L17.5 12 L16.5 15.5 H11 Z", fill: "none", stroke: s, "stroke-width": 1.3 }));
+    },
+  },
   // Cargo bays.
   {
     id: "crate",

@@ -3,8 +3,11 @@ import { devCard } from "./chart";
 import { MOON_PORT_PARTS } from "./designer/recipes";
 import { placeParts } from "./frameParts";
 import { homeFields, homeSim, homeStations } from "./home";
-import { blueprintItemId, itemDef, itemsFileNow, moduleIds, useItemsFile, type ItemsFile } from "./items";
-import { type PartId } from "./parts";
+import { blueprintItemId, hullBlueprintFor, hullBlueprintId, itemDef, itemsFileNow, moduleIds, recipeFor, useItemsFile, type ItemsFile } from "./items";
+import { HULL_INFO, shipModels } from "./fitting";
+import { SHIP_MODELS, type PartId } from "./parts";
+import { PROGRAMS } from "./programs";
+import { worth } from "./pricing";
 import { roundTrip } from "./save";
 import { type Base, type FieldSpec, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { type LanePilot } from "./pilot";
@@ -172,6 +175,155 @@ describe("blueprint items", () => {
     expect(base.blueprintsOrdered.has("reverse")).toBe(true);
     expect(sim.unlocked("reverse", base)).toBe(false);
   }, 60000);
+});
+
+// Blueprints for hulls (`docs/blueprints-plan.md`, step 1): a hull is sold where its blueprint item is held.
+describe("hull blueprint items", () => {
+  const FLOATER = hullBlueprintId("floater");
+  const FLOATER_ITEM = blueprintItemId(FLOATER) as PartId;
+
+  it("exist for every hull: 1×1, made by a hole from nothing, and read back to their hull", () => {
+    for (const model of SHIP_MODELS) {
+      const item = itemDef(blueprintItemId(hullBlueprintId(model)))!;
+      expect(item).toBeDefined();
+      expect(item.type).toBe("blueprint");
+      expect(item.shape).toEqual({ w: 1, h: 1 });
+      expect(item.icon.mark).toBe("BP");
+      expect(recipeFor(item.id)).toMatchObject({ inputs: [], conditions: { factory: "hole" } });
+      expect(hullBlueprintFor(item.id)).toBe(model);
+    }
+  });
+
+  it("cost 1.5 times the hull, or the hull page's own blueprint price, and the item is worth the same", () => {
+    const { sim } = world();
+    const was = HULL_INFO.floater.blueprintPrice;
+    try {
+      delete HULL_INFO.floater.blueprintPrice;
+      expect(sim.blueprintPrice(FLOATER)).toBe(Math.round(1.5 * sim.hullPrice("floater")));
+      expect(worth(FLOATER_ITEM, sim.tuning)).toBe(sim.blueprintPrice(FLOATER));
+      HULL_INFO.floater.blueprintPrice = 1234;
+      expect(sim.blueprintPrice(FLOATER)).toBe(1234);
+      expect(worth(FLOATER_ITEM, sim.tuning)).toBe(1234);
+    } finally {
+      if (was === undefined) delete HULL_INFO.floater.blueprintPrice;
+      else HULL_INFO.floater.blueprintPrice = was;
+    }
+  });
+
+  it("are seeded from a station's hull list, and only a held one is sold", () => {
+    const { sim } = world({}, { outpost: { hulls: ["floater"] } });
+    const base = sim.bases[1];
+    expect(sim.holdsBlueprint(base, FLOATER)).toBe(true);
+    expect(sim.hullsSold(base)).toEqual(["floater"]);
+    base.stock.delete(FLOATER_ITEM);
+    expect(sim.hullsSold(base)).toEqual([]);
+  });
+
+  it("a wanted hull isn't for sale but can be funded, and with no lane arrives at once; then it's sold", () => {
+    const { sim, outpost } = world({}, { outpost: { wanted: [FLOATER] } });
+    const base = sim.bases[1];
+    const { ship } = sim;
+    ship.credits = 100000;
+    dockAt(sim, ship, outpost);
+    run(sim, 0.1);
+    expect(sim.hullsSold(base)).toEqual([]);
+    expect(sim.hullsListed(base)).toEqual(["floater"]);
+    expect(sim.planHull(ship, "floater")).toEqual({ refused: "Not sold here" });
+    const credits = ship.credits;
+    expect(sim.fundBlueprint(ship, FLOATER)).toBe(true);
+    expect(ship.credits).toBe(credits - sim.blueprintPrice(FLOATER));
+    run(sim, 0.1);
+    expect(sim.holdsBlueprint(base, FLOATER)).toBe(true);
+    expect(base.blueprintsOrdered.has(FLOATER)).toBe(false);
+    expect(sim.hullsSold(base)).toEqual(["floater"]);
+    expect("refused" in sim.planHull(ship, "floater")).toBe(false);
+  });
+
+  it("a hull neither held nor wanted isn't listed and can't be funded", () => {
+    const { sim, outpost } = world({}, { outpost: { wanted: [FLOATER] } });
+    const base = sim.bases[1];
+    sim.ship.credits = 100000;
+    dockAt(sim, sim.ship, outpost);
+    run(sim, 0.1);
+    expect(sim.hullsListed(base)).not.toContain("racer");
+    expect(sim.fundBlueprint(sim.ship, hullBlueprintId("racer"))).toBe(false);
+    // Nor a hull the hull file doesn't fly.
+    expect(shipModels()).not.toContain("station");
+    base.wanted.add(hullBlueprintId("station"));
+    expect(sim.fundBlueprint(sim.ship, hullBlueprintId("station"))).toBe(false);
+  });
+
+  it("with a lane to a hole, is fetched by its hauler; then the shop sells the hull", () => {
+    const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { wanted: [FLOATER] } });
+    const [, base, port] = sim.bases;
+    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
+    const { ship } = sim;
+    ship.credits = 100000;
+    dockAt(sim, ship, outpost);
+    run(sim, 0.1);
+    expect(sim.fetchedByLane(base, FLOATER_ITEM)).toBe(true);
+    // A hull's blueprint costs more than a new hauler has: the station pays the hole, not the hauler.
+    expect(sim.blueprintPrice(FLOATER)).toBeGreaterThan(sim.tuning.laneStartCredits);
+    expect(sim.fundBlueprint(ship, FLOATER)).toBe(true);
+    expect(base.blueprintsOrdered.has(FLOATER)).toBe(true);
+    // The hole makes it among every other blueprint, so it may take the hauler a trip to come by it.
+    run(sim, 1200, () => (sim.laneHaulers[0]?.items.get(FLOATER_ITEM) ?? 0) > 0);
+    const hauler = sim.laneHaulers[0];
+    expect(hauler.items.get(FLOATER_ITEM)).toBe(1);
+    // Paid at the hole's price, by the station: the hauler alone couldn't have afforded it.
+    expect(hauler.paid.get(FLOATER_ITEM)).toBe(sim.blueprintPrice(FLOATER));
+    expect(sim.hullsSold(base)).toEqual([]);
+    run(sim, 600, () => hauler.bound === base.id && hauler.traded);
+    expect(sim.holdsBlueprint(base, FLOATER)).toBe(true);
+    expect(base.blueprintsOrdered.has(FLOATER)).toBe(false);
+    expect(sim.hullsSold(base)).toEqual(["floater"]);
+  }, 60000);
+
+  it("come last in a station's own queue: only once it holds every module and program it wants", () => {
+    const { sim } = world({}, { outpost: { unlocked: [], wanted: ["reverse", FLOATER] } });
+    const base = sim.bases[1];
+    // Every program it may fund holds the hull back too, so it holds them all.
+    const fundable = sim.blueprintQueue(base).filter((id) => PROGRAMS.some((program) => program.id === id));
+    expect(fundable.length).toBeGreaterThan(0);
+    for (const program of PROGRAMS) base.blueprints.add(program.id as PartId);
+    expect(sim.blueprintQueue(base)).toContain("reverse");
+    expect(sim.blueprintQueue(base)).not.toContain(FLOATER);
+    // On order is not held yet: the hull still waits.
+    base.blueprintsOrdered.add("reverse");
+    expect(sim.blueprintQueue(base)).not.toContain(FLOATER);
+    base.blueprintsOrdered.delete("reverse");
+    base.stock.set(blueprintItemId("reverse") as PartId, 1);
+    expect(sim.blueprintQueue(base)).toContain(FLOATER);
+    // A program still to get holds it back again.
+    base.blueprints.delete(fundable[0]);
+    expect(sim.blueprintQueue(base)).not.toContain(FLOATER);
+  });
+
+  it("a save from version 17 keeps its stations' hulls for sale, and a funded hull not yet delivered survives a save", () => {
+    const { sim } = world({}, { outpost: { hulls: ["floater"], wanted: [hullBlueprintId("racer")] } });
+    const base = sim.bases[1];
+    // A save from before: its stations hold no hull items, and it says nothing of them.
+    base.stock.delete(FLOATER_ITEM);
+    base.blueprintsOrdered.add(hullBlueprintId("racer"));
+    base.blueprintPaid.set(hullBlueprintId("defender"), 10);
+    const snapshot = sim.snapshot.bind(sim);
+    sim.snapshot = () => {
+      const data = snapshot() as Record<string, unknown>;
+      delete data.hullBlueprints;
+      return data as ReturnType<Sim["snapshot"]>;
+    };
+    const { sim: into } = world({}, { outpost: { hulls: ["floater"], wanted: [hullBlueprintId("racer")] } });
+    roundTrip(sim, into);
+    const loaded = into.bases[1];
+    expect(into.hullsSold(loaded)).toEqual(["floater"]);
+    expect(loaded.blueprintsOrdered.has(hullBlueprintId("racer"))).toBe(true);
+    expect(loaded.blueprintPaid.get(hullBlueprintId("defender"))).toBe(10);
+    // A save from now that has dropped a hull keeps it dropped.
+    sim.snapshot = snapshot;
+    const { sim: again } = world({}, { outpost: { hulls: ["floater"] } });
+    roundTrip(sim, again);
+    expect(again.hullsSold(again.bases[1])).toEqual([]);
+  });
 });
 
 describe("the hole", () => {

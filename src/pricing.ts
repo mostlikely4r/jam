@@ -14,7 +14,7 @@
  * good it has no target for. A hole's market is fixed: it trades every good at worth.
  */
 import { DAMAGED_AT, hullDefaults, hullInfo, type Module } from "./fitting";
-import { fullCharges, isOreItem, itemDef } from "./items";
+import { fullCharges, hullBlueprintFor, isOreItem, itemDef } from "./items";
 import { isProgram, partOf, type PartId, type ShipModel } from "./parts";
 import type { Tuning } from "./tuning";
 
@@ -151,14 +151,24 @@ function listPrice(id: PartId, tuning: Tuning): number {
   return itemDef(id) || isProgram(id) ? part.price : Math.round(part.price * tuning.partPriceScale);
 }
 
-/** One module's worth of a part: a set's parts share the set's price. */
+/** One module's worth of a part: a set's parts share the set's price. A hull's blueprint item is worth its blueprint price. */
 function moduleWorth(id: PartId, tuning: Tuning): number {
+  const hull = hullBlueprintFor(id);
+  if (hull !== null) return hullBlueprintWorth(hull, tuning);
   return listPrice(id, tuning) / (partOf(id).set ?? 1);
 }
 
 /** A bare frame's worth: the price set in the hull designer, or the tuning's rebuild cost. */
 export function frameWorth(model: ShipModel, tuning: Tuning): number {
   return hullInfo(model).price ?? tuning.rebuildCost;
+}
+
+/** How many times a hull's own worth its blueprint is, where the hull page sets no blueprint price (*decided*). */
+export const HULL_BLUEPRINT_SHARE = 1.5;
+
+/** What a hull's blueprint costs a station: the hull page's blueprint price, or 1.5 times the hull's worth. */
+export function hullBlueprintWorth(model: ShipModel, tuning: Tuning): number {
+  return hullInfo(model).blueprintPrice ?? Math.round(HULL_BLUEPRINT_SHARE * worth({ hull: model }, tuning));
 }
 
 /** The worth of the parts a hull comes with, one module on each mount. */

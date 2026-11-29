@@ -549,8 +549,14 @@ export const TOW_BUY_ORDER: PartId[] = ["towControl", "clamp"];
 export const PROJECTS = ["deposit", "stationGuards", "depositGuards"] as const;
 export type ProjectId = (typeof PROJECTS)[number];
 
+/** A hull's blueprint, as a station saves up for it: `hull:<model>` (`hullBlueprintId` in `src/items.ts`). */
+export type HullBlueprintId = `hull:${string}`;
+
 /** What the station saves up for in one queue: blueprints for its shop, and projects it builds. */
-export type BlueprintId = PartId | "drone" | ProjectId;
+export type BlueprintId = PartId | "drone" | ProjectId | HullBlueprintId;
+
+/** What a station can want: the modules and the hulls whose blueprints it would buy. */
+export type WantedId = PartId | HullBlueprintId;
 
 export function isProject(id: BlueprintId): id is ProjectId {
   return (PROJECTS as readonly BlueprintId[]).includes(id);

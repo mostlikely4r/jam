@@ -6,7 +6,7 @@ import { BLUEPRINT_TIME, blueprintItemId, itemDef, itemsFileNow, recipeFor, reci
 import { type PartId } from "./parts";
 import { roundTrip } from "./save";
 import { type Base, type Sim, TICK } from "./sim";
-import { buyNow, withoutAmmo } from "./testing";
+import { buyNow, sellsHulls, withoutAmmo } from "./testing";
 import { DEFAULTS } from "./tuning";
 
 // Factories, `docs/recipes-factories-plan.md` steps 1-2: the recipe shape, the factory part and
@@ -278,7 +278,7 @@ describe("the workshop", () => {
   it("builds a hull behind the bar, and swaps it in when it's done", () => {
     const { sim, base } = docked();
     const { ship } = sim;
-    sim.shopBase().body.parts.find((part) => part.kind === "shop")!.data.hulls.push("floater");
+    sellsHulls(sim.shopBase(), ["floater"]);
     expect(sim.buyHull(ship, "floater")).toBe(true);
     expect(ship.model).toBe("racer");
     // One hull at a time.
@@ -294,7 +294,7 @@ describe("the workshop", () => {
   it("keeps a finished hull until you're back in its dock", () => {
     const { sim, base } = docked();
     const { ship } = sim;
-    sim.shopBase().body.parts.find((part) => part.kind === "shop")!.data.hulls.push("floater");
+    sellsHulls(sim.shopBase(), ["floater"]);
     expect(sim.buyHull(ship, "floater")).toBe(true);
     ship.x = ship.px = ship.x + 5000;
     run(sim, sim.hullWorkTime("floater") / 20 + 0.2);

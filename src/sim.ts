@@ -1,8 +1,8 @@
 import { Chatter, type FaceKey } from "./chatter";
-import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel } from "./parts";
-import { blueprintItemId, CARGO_TWEAKS, fullCharges, hasCharges, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
+import { blueprintItemId, CARGO_TWEAKS, fullCharges, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullsFor, install, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
+import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
@@ -15,7 +15,7 @@ import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
-import { buysGood, chargeShare, DEPOSIT, HAULER, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
+import { buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
 
 export const TICK = 1 / 120;
 /**
@@ -789,8 +789,8 @@ export interface Base {
    * blueprint is an item in its storage instead (`blueprint:<module>`, see `holdsBlueprint`).
    */
   blueprints: Set<BlueprintId>;
-  /** The modules it would buy the blueprint for. */
-  wanted: Set<PartId>;
+  /** The modules and hulls (`hull:<model>`) it would buy the blueprint for. */
+  wanted: Set<WantedId>;
   /** Credits paid toward blueprints it doesn't have yet. */
   blueprintPaid: Map<BlueprintId, number>;
   /** Paid in full, waiting for a lane hauler to bring them. Projects wait here while built. */
@@ -1575,6 +1575,8 @@ export class Sim {
       fuelStocked: this.fuelStocked,
       // Ships carry ammo boxes: a save without this is from before, and is stocked on load.
       ammoStocked: true,
+      // Hulls are sold by blueprint items: a save without this is from before, and its stations are seeded from their hull lists.
+      hullBlueprints: true,
     };
   }
 
@@ -1661,6 +1663,8 @@ export class Sim {
     const bases: BaseState[] = data.bases;
     this.savedBases = new Map(bases.map((state) => [state.id, state]));
     for (const base of this.bases) this.takeSaved(base);
+    // A save from before hull blueprints (version 17): each station gets the items for the hulls its list has, so it sells what it sold.
+    if (!data.hullBlueprints) for (const base of this.bases) this.seedHulls(base.stock, shopData(base.body).hulls, (id) => this.holdsBlueprint(base, id));
     // A save from before the hub went (`docs/recipes-factories-plan.md`, step 5): what the hub
     // held goes into the storage of the first station with an ore factory, so nothing is lost.
     const hub: Map<PartId, number> | undefined = data.hub;
@@ -1892,6 +1896,8 @@ export class Sim {
     if (tuning.stationStartParts > 0) this.addTo(stock, PART_A, tuning.stationStartParts);
     // The modules it starts out selling: their blueprint items, in its storage.
     for (const id of shop.unlocked) if (itemDef(id)?.type === "module") this.addTo(stock, blueprintItemId(id) as PartId, 1);
+    // And the hulls it starts out selling: their blueprint items too.
+    this.seedHulls(stock, shop.hulls, (id) => (stock.get(blueprintItemId(id) as PartId) ?? 0) > 0);
     const base: Base = {
       id,
       spec,
@@ -1914,6 +1920,14 @@ export class Sim {
     };
     this.syncFactories(base);
     return base;
+  }
+
+  /** Puts a hull list's blueprint items into a store, one each, skipping any it holds already. */
+  private seedHulls(stock: Map<PartId, number>, hulls: ShipModel[], holds: (id: BlueprintId) => boolean): void {
+    for (const model of hulls) {
+      const id = hullBlueprintId(model);
+      if (!holds(id)) this.addTo(stock, blueprintItemId(id) as PartId, 1);
+    }
   }
 
   /** Gives a base what a loaded save held for it, if the save has it. Returns whether it did. */
@@ -3051,8 +3065,9 @@ export class Sim {
   }
 
   private blueprintTier(id: BlueprintId): number {
+    if (hullOfBlueprintId(id) !== null) return 4;
     if (isProject(id)) return 3;
-    return id === "drone" ? 2 : partOf(id).tier;
+    return id === "drone" ? 2 : partOf(id as PartId).tier;
   }
 
   /**
@@ -3068,7 +3083,7 @@ export class Sim {
     if (isProject(id)) return false;
     // Modules, programs and drones are the shop's: a station without a shop part sells none.
     if (!hasPart(base.body, "shop")) return false;
-    if (itemDef(id)?.type === "module") return this.holdsBlueprint(base, id as PartId);
+    if (this.itemBlueprint(id)) return this.holdsBlueprint(base, id);
     if (base.blueprints.has(id)) return true;
     // A program is sold where the station's list has it; blueprints, where the shop needs them, on top.
     if (isProgram(id as PartId) && !this.sellsProgram(base, id as PartId)) return false;
@@ -3080,9 +3095,14 @@ export class Sim {
     return !!partOn(base.body.parts, "trade")?.data.sink;
   }
 
-  /** Whether a base holds a module's blueprint: its blueprint item, in its storage. Held, never used up. */
-  holdsBlueprint(base: Base, id: PartId): boolean {
+  /** Whether a base holds a module's or a hull's blueprint: its blueprint item, in its storage. Held, never used up. */
+  holdsBlueprint(base: Base, id: BlueprintId): boolean {
     return this.stockOf(base, blueprintItemId(id) as PartId) > 0;
+  }
+
+  /** Whether a blueprint is an item a hauler brings and storage holds: a module's or a hull's. A program's, the drone's and a project's are not. */
+  private itemBlueprint(id: BlueprintId): boolean {
+    return itemDef(id)?.type === "module" || hullOfBlueprintId(id) !== null;
   }
 
   /** Whether a station's list has a program: every program, for a station with no list. */
@@ -3091,9 +3111,19 @@ export class Sim {
     return shop ? (shop.data.programs?.includes(id) ?? true) : false;
   }
 
-  /** The hulls a base sells, by name: those on its list that the hull file has. */
+  /** The hulls a base sells, by name, in the hull file's order: those whose blueprint items it holds. A station without a shop sells none. */
   hullsSold(base: Base = this.shopBase()): ShipModel[] {
-    return shopData(base.body).hulls.filter((model) => shipModels().includes(model));
+    if (!hasPart(base.body, "shop")) return [];
+    return shipModels().filter((model) => this.holdsBlueprint(base, hullBlueprintId(model)));
+  }
+
+  /** The hulls a base's shop shows: those it sells, has on order, or wants, in the hull file's order. */
+  hullsListed(base: Base = this.shopBase()): ShipModel[] {
+    if (!hasPart(base.body, "shop")) return [];
+    return shipModels().filter((model) => {
+      const id = hullBlueprintId(model);
+      return this.holdsBlueprint(base, id) || base.blueprintsOrdered.has(id) || base.wanted.has(id);
+    });
   }
 
   blueprintPrice(id: BlueprintId): number {
@@ -3101,6 +3131,9 @@ export class Sim {
     if (id === "stationGuards") return this.tuning.stationGuardPrice;
     if (id === "depositGuards") return this.tuning.depositGuardPrice;
     if (id === "drone") return this.tuning.dronePrice;
+    // A hull's is 1.5 times the hull's own price, or the hull page's figure (`hullBlueprintWorth`).
+    const hull = hullOfBlueprintId(id);
+    if (hull !== null) return Math.round(hullBlueprintWorth(hull, this.tuning));
     // A module's blueprint price is its item's; a program's is a share of what it sells for.
     const item = itemDef(id);
     if (item?.type === "module") return item.blueprintPrice;
@@ -3116,10 +3149,20 @@ export class Sim {
   blueprintQueue(base: Base): BlueprintId[] {
     if (!this.tuning.stationUnlocks) return [];
     const paid = (id: BlueprintId) => base.blueprintPaid.get(id) ?? 0;
-    // Every module, and every program: a program's blueprint is bought the same way.
-    const ids: BlueprintId[] = [...PARTS.filter(isGear).map((part) => part.id), ...PROGRAMS.map((program) => program.id as PartId), "drone", ...PROJECTS];
-    return ids
-      .filter((id) => this.canOrder(id, base))
+    // Every module, and every program: a program's blueprint is bought the same way. And every hull.
+    const ids: BlueprintId[] = [
+      ...PARTS.filter(isGear).map((part) => part.id),
+      ...PROGRAMS.map((program) => program.id as PartId),
+      "drone",
+      ...PROJECTS,
+      ...shipModels().map(hullBlueprintId),
+    ];
+    const open = ids.filter((id) => this.canOrder(id, base));
+    // A hull comes last: only once it holds every module and program it wants, none left to fund nor on order.
+    const shopFirst = (id: BlueprintId) => itemDef(id)?.type === "module" || isProgram(id as PartId);
+    const waiting = open.some(shopFirst) || [...base.blueprintsOrdered].some(shopFirst);
+    return open
+      .filter((id) => !waiting || hullOfBlueprintId(id) === null)
       .sort(
         (a, b) =>
           paid(b) - paid(a) ||
@@ -3144,7 +3187,10 @@ export class Sim {
     if (id === "stationGuards" && !hasPart(base.body, "battery")) return false;
     if (id === "depositGuards" && !partOn(resolveParts(DEPOSIT_FRAME), "battery")) return false;
     if (this.unlocked(id, base) || base.blueprintsOrdered.has(id)) return false;
-    if (itemDef(id)?.type === "module" && !base.wanted.has(id as PartId)) return false;
+    if (this.itemBlueprint(id) && !base.wanted.has(id as WantedId)) return false;
+    // A hull the hull file no longer flies can't be funded.
+    const hull = hullOfBlueprintId(id);
+    if (hull !== null && !shipModels().includes(hull)) return false;
     // A station doesn't spend its credits on tank blueprints while fuel is off: the game is the
     // game it was (see docs/fuel-plan.md), and the switch is what puts tanks on the boards.
     if (!this.tuning.fuel && itemDef(id)?.type === "module" && partOf(id as PartId).kind === "tank") return false;
@@ -3180,7 +3226,7 @@ export class Sim {
   private orderBlueprint(id: BlueprintId, base: Base): void {
     base.blueprintPaid.delete(id);
     // A module's blueprint a lane hauler will fetch is paid for on delivery: what was saved up for it goes back.
-    if (itemDef(id)?.type === "module" && this.fetchedByLane(base, blueprintItemId(id) as PartId)) base.account.credits += this.blueprintPrice(id);
+    if (this.itemBlueprint(id) && this.fetchedByLane(base, blueprintItemId(id) as PartId)) base.account.credits += this.blueprintPrice(id);
     base.blueprintsOrdered.add(id);
     if (id === "deposit") this.addDeposit(base, false, this.tuning.depositParts, this.tuning.depositPrice);
     if (id === "stationGuards") this.addBattery(base, id, false, this.tuning.stationGuardParts, this.tuning.stationGuardPrice);
@@ -3189,8 +3235,8 @@ export class Sim {
 
   /**
    * What a base has on order arrives, and its shop can sell it from then on. A module's blueprint
-   * is an item: a lane hauler buys it at a hole and brings it, and the station pays it the hole's
-   * price and its delivery fee (`docs/lanes-prices-plan.md`). Where nothing could bring it (haulers
+   * is an item, a module's or a hull's: a lane hauler takes it on at a hole, the station paying the
+   * hole's price there, and brings it for its delivery fee (`docs/lanes-prices-plan.md`, `docs/blueprints-plan.md`). Where nothing could bring it (haulers
    * off, no lane to this station, no hole in the world) it arrives at once, out of nothing, as it
    * always has. A program's and the drone's are flags, and come with any lane hauler.
    */
@@ -3199,14 +3245,15 @@ export class Sim {
     // A project is built here, not brought in.
     for (const id of [...base.blueprintsOrdered]) {
       if (isProject(id)) continue;
-      if (itemDef(id)?.type === "module") {
+      if (this.itemBlueprint(id)) {
         const item = blueprintItemId(id) as PartId;
         if (hauler) {
           if ((hauler.items.get(item) ?? 0) < 1) continue;
+          // The station paid the hole when the hauler took it on: here it pays only the delivery fee.
           const cost = this.haulerSells(hauler, item);
-          const price = Math.round(cost * (1 + this.tuning.laneDeliveryFee));
-          base.account.credits -= price;
-          this.accountOf(hauler.ship).credits += price;
+          const fee = Math.round(cost * this.tuning.laneDeliveryFee);
+          base.account.credits -= fee;
+          this.accountOf(hauler.ship).credits += fee;
         } else if (this.fetchedByLane(base, item)) continue;
         else this.flow(item, 1);
         this.addTo(base.stock, item, 1);
@@ -3220,7 +3267,11 @@ export class Sim {
     this.chatter.unlocked(
       this,
       base.body,
-      arrived.map((id) => (id === "drone" ? "drones" : partOf(id as PartId).label.toLowerCase())),
+      arrived.map((id) => {
+        const hull = hullOfBlueprintId(id);
+        if (hull !== null) return `${hullName(hull).toLowerCase()} hulls`;
+        return id === "drone" ? "drones" : partOf(id as PartId).label.toLowerCase();
+      }),
     );
   }
 
@@ -3366,18 +3417,18 @@ export class Sim {
         moved++;
       }
     }
-    // Buy: first the blueprints the other end has on order, if this end has them.
+    // Buy: first the blueprints the other end has on order, if this end has them. The station that
+    // ordered one pays for it here, from what was funded, so no hauler needs the money for a hull's.
     const reserve = this.laneReserve(hauler, here);
     let room = tuning.haulerVolume - this.haulerVolumeUsed(hauler);
     for (const id of there.blueprintsOrdered) {
-      if (itemDef(id)?.type !== "module") continue;
+      if (!this.itemBlueprint(id)) continue;
       const item = blueprintItemId(id) as PartId;
       if ((hauler.items.get(item) ?? 0) > 0 || this.stockOf(here, item) < 1 || volumeOf(item) > room + 1e-9) continue;
       const price = this.price(this.at(here), HAULER, item);
-      if (account.credits - price < reserve) continue;
       this.addTo(here.stock, item, -1);
       here.account.credits += price;
-      account.credits -= price;
+      there.account.credits -= price;
       this.addTo(hauler.items, item, 1);
       hauler.paid.set(item, (hauler.paid.get(item) ?? 0) + price);
       room -= volumeOf(item);
@@ -3409,7 +3460,7 @@ export class Sim {
       this.laneMargins(there, here).some((each) => volumeOf(each.id) <= roomLeft + 1e-9 && account.credits - each.buy >= this.laneReserve(hauler, there)) ||
       [...here.blueprintsOrdered].some((id) => {
         const item = blueprintItemId(id) as PartId;
-        return itemDef(id)?.type === "module" && this.stockOf(there, item) > 0 && volumeOf(item) <= roomLeft + 1e-9;
+        return this.itemBlueprint(id) && this.stockOf(there, item) > 0 && volumeOf(item) <= roomLeft + 1e-9;
       });
     const go = sells || loadBack;
     if (tuning.chatter && (moved > 0 || !go)) this.chatter.haulerTraded(this, hauler.ship, here, go ? there : null, this.haulerVolumeUsed(hauler));
@@ -5822,10 +5873,12 @@ export class Sim {
     return onBody(station, dockOf(station) ?? { x: 0, y: 0 }, previous);
   }
 
-  /** For the dev panel: the player's ship jumps into the dock of the nearest station, at rest. Returns the station's name. */
-  devDock(): string | null {
+  /** For the dev panel: the player's ship jumps into the dock of a station (the nearest without an id), at rest. Returns the station's name. */
+  devDock(id?: string): string | null {
     const ship = this.ship;
-    const near = [...this.bases].sort((a, b) => Math.hypot(a.body.x - ship.x, a.body.y - ship.y) - Math.hypot(b.body.x - ship.x, b.body.y - ship.y))[0];
+    const near =
+      this.bases.find((base) => base.id === id) ??
+      [...this.bases].sort((a, b) => Math.hypot(a.body.x - ship.x, a.body.y - ship.y) - Math.hypot(b.body.x - ship.x, b.body.y - ship.y))[0];
     if (!near) return null;
     const dock = this.dockPoint(false, near.body);
     ship.x = ship.px = dock.x;

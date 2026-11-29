@@ -1,7 +1,7 @@
 import { isProgram, partOf, PARTS, SHIP_MODELS, type Part, type PartIcon, type PartId, type ShipModel, type ThrusterRole } from "./parts";
 import shipFile from "./hulls.json";
 import { hasGlyph } from "./glyphs";
-import { itemDef } from "./items";
+import { itemDef, useHulls } from "./items";
 import { programDef, type ProgramTweak, type TweakPicks } from "./programs";
 import type { Placed } from "./grid";
 
@@ -107,6 +107,8 @@ export interface HullInfo {
   name?: string;
   /** Credits a bare hull costs at a yard. Without one, the game's own rebuild cost. */
   price?: number;
+  /** Credits a station pays for this hull's blueprint. Without one, 1.5 times what the hull sells for (`hullBlueprintWorth`). */
+  blueprintPrice?: number;
   /** The weight of the bare hull. Without one, the game's base weight. */
   weight?: number;
   /** How many hull points it has. Without one, `MAX_HULL`. */
@@ -401,13 +403,13 @@ function readHullInfo(raw: Partial<HullInfo> | undefined): HullInfo {
   const programs = strings(raw?.programs).filter((id): id is PartId => programDef(id) !== undefined);
   const usedBy = strings(raw?.usedBy).filter((use): use is HullUse => (HULL_USES as readonly string[]).includes(use));
   // The stats are always present as keys, so a file without one clears a value read before.
-  const stat = (key: "price" | "weight" | "hull"): number | undefined => {
+  const stat = (key: "price" | "blueprintPrice" | "weight" | "hull"): number | undefined => {
     const value = raw?.[key];
     return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
   };
   // An empty name is no name: the id's words stand in.
   const name = typeof raw?.name === "string" && raw.name.trim() !== "" ? raw.name.trim() : undefined;
-  return { programs: [...new Set(programs)], loadouts: readLoadouts(raw?.loadouts), usedBy, name, price: stat("price"), weight: stat("weight"), hull: stat("hull") };
+  return { programs: [...new Set(programs)], loadouts: readLoadouts(raw?.loadouts), usedBy, name, price: stat("price"), blueprintPrice: stat("blueprintPrice"), weight: stat("weight"), hull: stat("hull") };
 }
 
 /** A hull's loadouts read from a file: a name, program ids the game knows, and no repeated names. */
@@ -972,6 +974,12 @@ export function useShipFile(file: ShipFile): void {
     (HULL_SHAPES[model] ??= []).splice(0, HULL_SHAPES[model].length, ...readShapes(hull.shapes));
     Object.assign((HULL_INFO[model] ??= { programs: [], loadouts: [], usedBy: [] }), readHullInfo(file.hullInfo?.[model]));
   }
+  hullsChanged();
+}
+
+/** Tells the items the hulls there are now, so each has its blueprint item. Call it after adding, removing or renaming a hull. */
+export function hullsChanged(): void {
+  useHulls(SHIP_MODELS.map((model) => ({ model, name: hullName(model) })));
 }
 useShipFile(SHIPPED_SHIPS);
 
@@ -1491,6 +1499,7 @@ export function removeHull(model: ShipModel): void {
   delete HULL_EDGE[model];
   delete HULL_SHAPES[model];
   delete HULL_INFO[model];
+  hullsChanged();
 }
 
 export function copyHull(from: ShipModel, to: ShipModel): void {
@@ -1505,4 +1514,5 @@ export function copyHull(from: ShipModel, to: ShipModel): void {
   // A copy is its id's words for a name until the designer gives it one of its own.
   delete info.name;
   HULL_INFO[to] = info;
+  hullsChanged();
 }

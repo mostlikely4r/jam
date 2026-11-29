@@ -16,7 +16,7 @@ import { type Base, type Battery, type Deposit, DEPOSIT_REACH, PLAIN_ORE, type H
 import { blocksToGo, isBuilt } from "./construction";
 import { type DragStart, ORDER_RING, Renderer } from "./render";
 import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
-import { fullCharges, ITEMS, itemDef, itemsOf } from "./items";
+import { fullCharges, hullBlueprintId, ITEMS, itemDef, itemsOf } from "./items";
 import { PROGRAM_PARTS } from "./programs";
 import { computerSize, hullMax, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
 import { drawVectorShip } from "./shipArt";
@@ -1161,12 +1161,20 @@ function hullOffers(): string {
     .join(" | ");
 }
 
-/** The Hulls category: what this station sells, the one you fly shown but not for sale. */
+/**
+ * The Hulls category: what this station sells, the one you fly shown but not for sale. A hull it
+ * wants but can't sell yet shows its blueprint, to fund, or that it's on its way.
+ */
 function hullCells(): HTMLButtonElement[] {
   const { ship } = sim;
-  return sim.hullsSold(sim.shopBase()).map((model) => {
+  const sold = sim.hullsSold(sim.shopBase());
+  return sim.hullsListed(sim.shopBase()).map((model) => {
     const label = `${hullName(model)} hull`;
     const art = () => hullArt(model);
+    if (!sold.includes(model)) {
+      const id = hullBlueprintId(model);
+      return shopCell({ ...lockedLine(id, label, undefined, "Not sold here yet: its blueprint"), art }, () => sim.fundBlueprint(ship, id));
+    }
     if (model === ship.model) return shopCell({ tag: "yours", label, art, text: "You fly one", enabled: false }, () => {});
     if (orderOf(model)) return shopCell({ tag: "being built", label, art, text: "Yours, being built", enabled: false }, () => {}, undefined, model);
     const plan = sim.planHull(ship, model);
@@ -1623,11 +1631,20 @@ function buildPanel(): void {
         sim.ship.credits += 1000;
         money.blur();
       });
-      // Straight into the nearest dock, for trying the shop without the trip.
+      // Straight into a dock, the nearest or the one picked, for trying a shop without the trip.
+      const dockPick = document.createElement("select");
+      // Filled when opened, so it lists the stations of the world loaded now.
+      const fillDocks = () => {
+        const picked = dockPick.value;
+        dockPick.replaceChildren(new Option("nearest station", ""), ...sim.bases.map((base) => new Option(sim.baseName(base.id), base.id)));
+        dockPick.value = sim.bases.some((base) => base.id === picked) ? picked : "";
+      };
+      fillDocks();
+      dockPick.addEventListener("focus", fillDocks);
       const dockNow = document.createElement("button");
-      dockNow.textContent = "Dock at nearest station";
+      dockNow.textContent = "Dock at";
       dockNow.addEventListener("click", () => {
-        const where = sim.devDock();
+        const where = sim.devDock(dockPick.value || undefined);
         said.textContent = where ? `Docked at ${where}` : "No station";
         dockNow.blur();
       });
@@ -1640,7 +1657,10 @@ function buildPanel(): void {
         showFast();
         fast.blur();
       });
-      body.append(note, row, programRow, hullRow, said, money, dockNow, fast);
+      const dockRow = document.createElement("div");
+      dockRow.className = "row";
+      dockRow.append(dockNow, dockPick);
+      body.append(note, row, programRow, hullRow, said, money, dockRow, fast);
     }
   }
 

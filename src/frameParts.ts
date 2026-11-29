@@ -16,7 +16,7 @@
 import { FRAME_PART_KINDS, HULL_USE_NAMES, hullInfo, hullMounts, isFrame, type FramePartKind, type FrameUse, type Mount, type MountId } from "./fitting";
 import type { FactoryData } from "./factories";
 import { FACTORY_KINDS, itemDef, type FactoryKind } from "./items";
-import type { PartId, ShipModel } from "./parts";
+import type { PartId, ShipModel, WantedId } from "./parts";
 
 export { FRAME_PART_KINDS, type FramePartKind };
 
@@ -37,7 +37,7 @@ export interface FramePartData {
   /** Turrets once built: how many, the arc they stand in (degrees) and how far out. Without, the tuning's for its host. */
   battery: { count?: number; arc?: number; distance?: number };
   /** The shop's lists, as a station node held them. `programs` missing: every program. */
-  shop: { unlocked: PartId[]; wanted: PartId[]; programs?: PartId[]; hulls: ShipModel[]; items: { item: string; n: number }[] };
+  shop: { unlocked: PartId[]; wanted: WantedId[]; programs?: PartId[]; hulls: ShipModel[]; items: { item: string; n: number }[] };
   refinery: Record<string, never>;
   repair: Record<string, never>;
   shipyard: Record<string, never>;
@@ -107,7 +107,7 @@ export const FRAME_PARTS: { [K in FramePartKind]: FramePartDef<K> } = {
             .filter((each): each is { item: string; n: number } => !!each && typeof (each as { item?: unknown }).item === "string" && typeof (each as { n?: unknown }).n === "number")
             .map((each) => ({ item: each.item, n: each.n }))
         : [];
-      const shop: FramePartData["shop"] = { unlocked: strings(raw.unlocked) as PartId[], wanted: strings(raw.wanted) as PartId[], hulls: strings(raw.hulls), items };
+      const shop: FramePartData["shop"] = { unlocked: strings(raw.unlocked) as PartId[], wanted: strings(raw.wanted) as WantedId[], hulls: strings(raw.hulls), items };
       if (Array.isArray(raw.programs)) shop.programs = strings(raw.programs) as PartId[];
       return shop;
     },
@@ -222,7 +222,7 @@ export function placeParts(
     shipyard?: boolean;
     storage?: number;
     unlocked?: PartId[];
-    wanted?: PartId[];
+    wanted?: WantedId[];
     programs?: PartId[];
     hulls?: ShipModel[];
     items?: { item: string; n: number }[];

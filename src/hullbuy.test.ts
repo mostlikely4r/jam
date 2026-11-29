@@ -6,8 +6,7 @@ import { roundTrip } from "./save";
 import { DEFAULTS } from "./tuning";
 import { type HullPlan, Sim } from "./sim";
 import { frameMountSpot } from "./frameParts";
-import { shopData } from "./sim";
-import { buyHullNow } from "./testing";
+import { buyHullNow, sellsHulls } from "./testing";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -37,7 +36,7 @@ function docked(model: "racer" | "floater", hulls: ShipModel[]): Sim {
   sim.ship.x = sim.ship.px = sim.station.x + DOCK_OFFSET;
   sim.ship.y = sim.ship.py = sim.station.y;
   sim.ship.credits = 10000;
-  shopData(sim.shopBase().body).hulls = hulls;
+  sellsHulls(sim.shopBase(), hulls);
   return sim;
 }
 
@@ -79,7 +78,7 @@ describe("buying a hull", () => {
     expect(sim.ship.credits).toBe(credits - net);
     expect(base.account.credits).toBe(stationCredits + net);
     // Back again: the station keeps its share both ways, so a round trip costs.
-    shopData(base.body).hulls = ["racer"];
+    sellsHulls(base, ["racer"]);
     const back = sim.hullPrice("racer") - sim.hullTradeIn(sim.ship);
     expect(buyHullNow(sim, sim.ship, "racer")).toBe(true);
     expect(sim.ship.credits).toBe(credits - net - back);
@@ -174,7 +173,7 @@ describe("buying a hull", () => {
     // A hull with no bay: the cargo goes to the locker, and with the locker full there's no sale.
     copyHull("racer", "noBay");
     HULL_MOUNTS.noBay.splice(HULL_MOUNTS.noBay.findIndex((mount) => mount.id === "section"), 1);
-    shopData(sim.shopBase().body).hulls = ["noBay"];
+    sellsHulls(sim.shopBase(), ["noBay"]);
     expect(plan(sim, "noBay").locker.filter((each) => each.module.part === "ore")).toHaveLength(3);
     fillLocker(sim);
     expect(buyHullNow(sim, ship, "noBay")).toBe(false);
@@ -249,7 +248,7 @@ describe("buying a hull", () => {
     const sim = docked("racer", []);
     expect(sim.hullsSold()).toEqual([]);
     expect(sim.planHull(sim.ship, "floater")).toEqual({ refused: "Not sold here" });
-    shopData(sim.shopBase().body).hulls = ["floater", "racer"];
+    sellsHulls(sim.shopBase(), ["floater", "racer"]);
     expect(sim.planHull(sim.ship, "racer")).toEqual({ refused: "You fly one already" });
     sim.ship.x += 5000;
     expect(sim.planHull(sim.ship, "floater")).toEqual({ refused: "Only in a dock" });

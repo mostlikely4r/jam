@@ -1329,7 +1329,7 @@ describe("pirate and defender", () => {
     it("goes through the tiers in order, cheapest first", () => {
       const sim = shopWorld();
       const queue = sim.blueprintQueue(sim.bases[0]);
-      const tiers = queue.map((id) => (id === "deposit" || id === "stationGuards" || id === "depositGuards" ? 3 : id === "drone" ? 2 : partOf(id).tier));
+      const tiers = queue.map((id) => (id === "deposit" || id === "stationGuards" || id === "depositGuards" ? 3 : id === "drone" ? 2 : id.startsWith("hull:") ? 4 : partOf(id as PartId).tier));
       expect(tiers).toEqual([...tiers].sort());
       expect(queue).toContain("drone");
       expect(queue.slice(-2)).toEqual(["deposit", "stationGuards"]);

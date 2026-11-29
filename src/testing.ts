@@ -4,8 +4,18 @@
  * order over at once. A test of the wait itself calls `buyPart` and steps the sim.
  */
 import { ORE_FACTORY } from "./designer/world";
-import { partOf } from "./parts";
-import type { Sim, StationSpec } from "./sim";
+import { blueprintItemId, hullBlueprintFor, hullBlueprintId } from "./items";
+import { partOf, type PartId, type ShipModel } from "./parts";
+import type { Base, Sim, StationSpec } from "./sim";
+
+/**
+ * Has a station sell just these hulls: their blueprint items in its storage, and no other hull's
+ * (`docs/blueprints-plan.md`). What a test that sets up a hull sale says instead of a hull list.
+ */
+export function sellsHulls(base: Base, hulls: ShipModel[]): void {
+  for (const id of [...base.stock.keys()]) if (hullBlueprintFor(id) !== null) base.stock.delete(id);
+  for (const model of hulls) base.stock.set(blueprintItemId(hullBlueprintId(model)) as PartId, 1);
+}
 
 /**
  * Takes the player's ammo boxes out of the bay: for a test of the bay's grid that wants it empty,

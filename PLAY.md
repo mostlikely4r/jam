@@ -3,6 +3,19 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-18 · Hull blueprints: fund a hull at Planet base, the hauler brings it
+- from: Q-32
+- plan: docs/blueprints-plan.md
+- added: 2026-11-29
+
+`npm run dev` with `?dev`, a new game (an older save keeps its stations' old wants). Tab opens the
+dev panel: "Dock at" with Planet base picked takes you there. The shop's Hulls row shows the floater
+you can't buy yet: hover it for "Not sold here yet: its blueprint" and its price (1.5 times the
+hull, about 2,655). Give money, click to fund it: "Paid, coming with the next hauler". Undock and
+wait for the hauler to fetch it from the moon port and dock (the dev panel's Time ×30 helps). Dock
+again: the floater is for sale. Is the price right for what a new hull is worth to you, and does
+the wait feel like a trip's worth? The hull page in the designer has a blueprint price field to tune.
+
 ## P-17 · Nothing vanishes in view: every rule asks the screen
 - from: Q-60
 - plan: docs/in-view-plan.md

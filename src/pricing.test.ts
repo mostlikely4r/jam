@@ -5,8 +5,8 @@ import { type BlueprintId, partOf, type PartId, type ShipModel } from "./parts";
 import { DEPOSIT, HAULER, MARKET, PIRATES, SHIP, STATION, worth } from "./pricing";
 import { frameMountSpot } from "./frameParts";
 import { DEFAULTS } from "./tuning";
-import { shopData, type Ship, type Sim } from "./sim";
-import { buyHullNow } from "./testing";
+import { type Ship, type Sim } from "./sim";
+import { buyHullNow, sellsHulls } from "./testing";
 
 // Pricing, `docs/pricing-plan.md`: one price function over a thing's worth. A station sells at
 // full worth and buys back at a share (60%); ore keeps full price by its standing contract.
@@ -40,7 +40,7 @@ function docked(credits = 10000, extra: Partial<typeof WORLD> = {}): Sim {
   const sim = homeSim(1, { ...WORLD, ...extra });
   dock(sim, sim.ship);
   sim.ship.credits = credits;
-  shopData(sim.shopBase().body).hulls = ["racer", "floater"];
+  sellsHulls(sim.shopBase(), ["racer", "floater"]);
   return sim;
 }
 

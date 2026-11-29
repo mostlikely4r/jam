@@ -4,7 +4,8 @@
  * and the locker tiles and the drag ghost, so every part looks the same everywhere.
  */
 import { GLYPH_IDS, glyphOf } from "./glyphs";
-import { isProject, partOf, type BlueprintId, type Part, type PartIcon, type ProjectId } from "./parts";
+import { blueprintItemId, hullOfBlueprintId, itemDef } from "./items";
+import { isProject, partOf, type BlueprintId, type Part, type PartIcon, type PartId, type ProjectId } from "./parts";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -73,7 +74,9 @@ export const STATION_ICONS: Record<"drone" | ProjectId, PartIcon> = {
 /** The icon of anything the shop's blueprint queue can hold: a part's own, or a station item's code-set one. */
 export function blueprintIcon(id: BlueprintId): PartIcon {
   if (id === "drone" || isProject(id)) return STATION_ICONS[id];
-  return partOf(id).icon;
+  // A hull's blueprint draws as its item does.
+  if (hullOfBlueprintId(id) !== null) return itemDef(blueprintItemId(id))?.icon ?? { glyph: "blueprint", primary: "#2f6fb4", secondary: "#e8f1ff", border: "#9cc4ef", mark: "BP" };
+  return partOf(id as PartId).icon;
 }
 
 /** Every glyph id there is a drawing for, for the designer's picker. */

@@ -51,18 +51,6 @@ Knobs read by chatter, the new situation line kinds, the cast dealt to every bas
 Bumps `SAVE_VERSION`. Stops for the user to play.
 strong: changes the save format and widens Q-10's regulars record.
 
-## Q-32 · Blueprints for programs and hulls, step 1: hulls · build
-- state: queued
-- who: strong
-- backlog: S-65
-- plan: docs/blueprints-plan.md
-- added: 2026-11-25
-- after: Q-53
-
-Plan rewritten 2026-11-29 to the item model. Hull blueprint items, one `wanted` list, 1.5× default
-price with a hull-page field. Stops for the user to fund a hull. Bumps `SAVE_VERSION`.
-strong: changes the save format (bumps SAVE_VERSION).
-
 ## Q-61 · Blueprints for programs and hulls, step 2: programs · build
 - state: queued
 - who: strong
@@ -195,6 +183,19 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-32 · Blueprints for programs and hulls, step 1: hulls · build
+- state: done
+- who: strong
+- backlog: S-65
+- plan: docs/blueprints-plan.md
+- added: 2026-11-25
+- done: 2026-11-29
+- after: Q-53
+
+Plan rewritten 2026-11-29 to the item model. Hull blueprint items, one `wanted` list, 1.5× default
+price with a hull-page field. Stops for the user to fund a hull. Bumps `SAVE_VERSION`.
+strong: changes the save format (bumps SAVE_VERSION).
 
 ## Q-60 · Nothing vanishes in view, step 2: the in-view check on every rule · build
 - state: done

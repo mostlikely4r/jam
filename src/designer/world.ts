@@ -7,9 +7,9 @@
  */
 
 import { clampEccentricity, orbitSpeeds, orbitState, type OrbitShape } from "../kepler";
-import { itemDef } from "../items";
+import { hullBlueprintId, hullOfBlueprintId, itemDef } from "../items";
 import { framesFor, hullMounts, newGameHulls, shipModels, type FrameUse, type MountId } from "../fitting";
-import { type PartId, type ShipModel } from "../parts";
+import { type PartId, type ShipModel, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { DEFAULTS } from "../tuning";
 import { frameHas, override, partMount, partOn, readOverrides, resolveParts, type FramePart, type FramePartKind, type PartOverrides } from "../frameParts";
@@ -317,8 +317,8 @@ export interface StationSettings {
   storage: number;
   /** The modules it starts able to sell. None, and it sells no module at all. */
   unlocked: PartId[];
-  /** The modules it buys the blueprint for, when it can afford them. */
-  wanted: PartId[];
+  /** The modules and hulls (`hull:<model>`) whose blueprints it buys when it can afford them, and a player may fund. */
+  wanted: WantedId[];
   /** The programs it sells. A program blueprint it buys later is sold as well. */
   programs: PartId[];
   /** The hulls it sells, by name. None, and it sells no hull. */
@@ -651,7 +651,7 @@ function legacyStation(raw: Record<string, unknown>, frame: ShipModel): PartOver
     shipyard: typeof raw.shipyard === "boolean" ? raw.shipyard : true,
     storage: num("storage", DEFAULTS.stationStorage),
     unlocked: isModuleList(raw.unlocked),
-    wanted: isModuleList(raw.wanted),
+    wanted: isWantedList(raw.wanted),
     // A station saved without a program list sells every program, as it did before it had one.
     programs: "programs" in raw ? isProgramList(raw.programs) : allPrograms(),
     hulls: isHullList(raw.hulls),
@@ -675,7 +675,8 @@ function readParts(kind: NodeKind, raw: Record<string, unknown>, frame: ShipMode
   // A shop's lists hold only what there is: module items, programs, the hulls ships fly, real items.
   for (const entry of Object.values(parts)) {
     if (entry?.part !== "shop") continue;
-    for (const key of ["unlocked", "wanted"]) if (key in entry) entry[key] = isModuleList(entry[key]);
+    if ("unlocked" in entry) entry.unlocked = isModuleList(entry.unlocked);
+    if ("wanted" in entry) entry.wanted = isWantedList(entry.wanted);
     if ("programs" in entry) entry.programs = isProgramList(entry.programs);
     if ("hulls" in entry) entry.hulls = isHullList(entry.hulls);
     if ("items" in entry) entry.items = readItems(entry.items);
@@ -696,6 +697,14 @@ function isModuleList(raw: unknown): PartId[] {
   if (!Array.isArray(raw)) return [];
   const ids = raw.filter((id): id is string => typeof id === "string" && itemDef(id)?.type === "module");
   return [...new Set(ids)] as PartId[];
+}
+
+/** A station's wanted list read from a file: the module items there are, and `hull:<model>` for the hulls ships fly. */
+function isWantedList(raw: unknown): WantedId[] {
+  if (!Array.isArray(raw)) return [];
+  const hulls = shipModels().map(hullBlueprintId) as string[];
+  const ids = raw.filter((id): id is string => typeof id === "string" && (itemDef(id)?.type === "module" || (hullOfBlueprintId(id) !== null && hulls.includes(id))));
+  return [...new Set(ids)] as WantedId[];
 }
 
 /** A station's program list read from a file: the programs there are. */

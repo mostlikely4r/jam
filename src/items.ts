@@ -1,6 +1,6 @@
 import file from "./items.json";
 import { hasGlyph } from "./glyphs";
-import { forgetThing, PARTS, registerThing, volumeOf, type Part, type PartIcon, type PartId, type Shape } from "./parts";
+import { forgetThing, PARTS, registerThing, volumeOf, type HullBlueprintId, type Part, type PartIcon, type PartId, type Shape } from "./parts";
 import { PROGRAMS, registerTweaks, type ProgramTweak } from "./programs";
 import type { Tuning } from "./tuning";
 
@@ -42,14 +42,34 @@ export interface RecipeConditions {
   blueprint?: string;
 }
 
-/** The id of a module's blueprint item. */
+/** The id of a blueprint item: a module's, or a hull's from its `hull:<model>` id. */
 export function blueprintItemId(module: string): string {
   return `blueprint:${module}`;
 }
 
-/** The module a blueprint item is for, or null when the id isn't a blueprint item's. */
+/** The module a blueprint item is for, or null when the id isn't a module's blueprint item. */
 export function blueprintFor(id: string): string | null {
-  return id.startsWith("blueprint:") ? id.slice("blueprint:".length) : null;
+  if (!id.startsWith("blueprint:") || hullBlueprintFor(id) !== null) return null;
+  return id.slice("blueprint:".length);
+}
+
+/**
+ * What a station saves up for to sell a hull: `hull:<model>`, beside module and program ids in its
+ * `wanted`, ordered and paid lists. Its item is `blueprintItemId` of it, `blueprint:hull:<model>`;
+ * the `hull:` part keeps the drone hull apart from the drone's own flag.
+ */
+export function hullBlueprintId(model: string): HullBlueprintId {
+  return `hull:${model}`;
+}
+
+/** The hull a `hull:<model>` id is for, or null when it isn't one. */
+export function hullOfBlueprintId(id: string): string | null {
+  return id.startsWith("hull:") ? id.slice("hull:".length) : null;
+}
+
+/** The hull a blueprint item is for, `blueprint:hull:<model>`, or null when it isn't a hull's. */
+export function hullBlueprintFor(id: string): string | null {
+  return id.startsWith("blueprint:hull:") ? id.slice("blueprint:hull:".length) : null;
 }
 
 /** Seconds of work at speed 1 a hole takes over one blueprint: at speed 1, one a minute, well ahead of the haulers that fetch them. */
@@ -197,8 +217,11 @@ function readRecipe(raw: unknown, type: ItemType, known: (id: string) => boolean
   return { inputs, conditions: { factory }, ...(yields > 1 ? { yields } : {}), time };
 }
 
-/** The blueprint items there are: one for every module, worked out from it, never in the file. */
+/** The blueprint items there are: one for every module and every hull, worked out from them, never in a file. */
 let BLUEPRINT_ITEMS: ItemDef[] = [];
+
+/** The hulls there are, as the hull file has them: what their blueprint items are worked out from. */
+let HULLS: { model: string; name: string }[] = [];
 
 /**
  * A module's blueprint item: 1×1, priced at the module's blueprint price, the module's icon with
@@ -218,7 +241,26 @@ function blueprintItem(module: ItemDef): ItemDef {
   };
 }
 
-/** Every item in play: the file's, and the blueprint items worked out from its modules. */
+/**
+ * A hull's blueprint item: 1×1, the plain blueprint glyph with the blueprint mark, made by a hole
+ * from nothing. Its price is the hull's blueprint price, which reads the tuning and the hull's own
+ * gear, so `worth` in `src/pricing.ts` answers for it (`hullBlueprintWorth`); the 0 here isn't read.
+ */
+function hullBlueprintItem(hull: { model: string; name: string }): ItemDef {
+  return {
+    id: blueprintItemId(hullBlueprintId(hull.model)),
+    name: `${hull.name} hull blueprint`,
+    type: "blueprint",
+    description: `What a station needs to sell the ${hull.name.toLowerCase()} hull. Held, never used up`,
+    shape: { w: 1, h: 1 },
+    price: 0,
+    blueprintPrice: 0,
+    icon: { glyph: "blueprint", primary: "#2f6fb4", secondary: "#e8f1ff", border: "#9cc4ef", mark: "BP" },
+    recipe: { inputs: [], conditions: { factory: "hole" }, time: BLUEPRINT_TIME },
+  };
+}
+
+/** Every item in play: the file's, and the blueprint items worked out from its modules and the hulls. */
 function allItems(): ItemDef[] {
   return [...ITEMS, ...BLUEPRINT_ITEMS];
 }
@@ -322,8 +364,22 @@ export function useItemsFile(data: Partial<ItemsFile> | undefined): void {
   const known = (id: string) => declared.has(id) || PARTS.some((part) => part.id === id);
   const items = raw.map((each) => readItem(each, taken, known)).filter((item): item is ItemDef => item !== null);
   ITEMS.splice(0, ITEMS.length, ...items);
+  itemsChanged();
+}
+
+/**
+ * Puts the hulls there are into play as blueprint items: what the hull file's loader calls each
+ * time its hulls change, so this file needn't read the fitting code.
+ */
+export function useHulls(hulls: { model: string; name: string }[]): void {
+  HULLS = hulls.map((hull) => ({ ...hull }));
+  itemsChanged();
+}
+
+/** Works the blueprint items, recipes and lookups out again from the items and hulls in play. */
+function itemsChanged(): void {
   for (const item of BLUEPRINT_ITEMS) forgetThing(item.id as PartId);
-  BLUEPRINT_ITEMS = ITEMS.filter((item) => item.type === "module").map(blueprintItem);
+  BLUEPRINT_ITEMS = [...ITEMS.filter((item) => item.type === "module").map(blueprintItem), ...HULLS.map(hullBlueprintItem)];
   BY_ID.clear();
   for (const item of allItems()) BY_ID.set(item.id, item);
   for (const item of allItems()) {

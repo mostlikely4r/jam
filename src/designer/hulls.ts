@@ -28,6 +28,7 @@
  */
 import {
   copyHull,
+  hullsChanged,
   removeHull,
   decalChoices,
   DECAL_PARTS,
@@ -86,6 +87,7 @@ import { PROGRAMS, PROGRAM_PARTS, programDef, programsFileNow, SHIPPED_PROGRAMS,
 import type { GlyphId } from "../glyphs";
 import { EVERY_GLYPH, glyphIcon, iconEl } from "../icons";
 import { DEFAULTS } from "../tuning";
+import { HULL_BLUEPRINT_SHARE, worth } from "../pricing";
 import { bayBox, drawBay, drawDecal, drawDecals, drawHull, drawPartArt, drawTanks, drawTurret, GLASS_HEX, METAL_HEX, RIM_HEX, setArtMount, setArtState, setArtTime, SHADE_HEX, tankBoxes } from "../shipArt";
 import { drawFrame } from "../stationArt";
 import { SpinMemory, type ArtState } from "../artState";
@@ -913,6 +915,8 @@ export class HullDesigner {
       const text = named.value.trim();
       if (text === "") delete info.name;
       else info.name = text;
+      // Its blueprint item goes by its name too.
+      hullsChanged();
       this.changed();
     });
     const namedNote = document.createElement("p");
@@ -954,7 +958,7 @@ export class HullDesigner {
 
     // The hull's own stats: what a bare hull costs, weighs and can take. Left empty,
     // the game's own values are used, so the shipped hulls change nothing.
-    const stat = (key: "price" | "weight" | "hull", label: string, fallback: string) => {
+    const stat = (key: "price" | "blueprintPrice" | "weight" | "hull", label: string, fallback: string) => {
       const input = document.createElement("input");
       input.type = "number";
       input.step = "1";
@@ -984,6 +988,8 @@ export class HullDesigner {
         `stats:${this.model}`,
         "Hull stats",
         stat("price", "Price of a bare hull", `${DEFAULTS.rebuildCost} credits`),
+        // Empty: 1.5 times what the hull sells for, with its own gear, at the game's default tuning.
+        stat("blueprintPrice", "Blueprint price (what a station pays to sell it)", `${Math.round(HULL_BLUEPRINT_SHARE * worth({ hull: this.model }, DEFAULTS))} credits`),
         stat("weight", "Bare hull weight", String(DEFAULTS.weight)),
         stat("hull", "Hull points", "100"),
         statsNote,

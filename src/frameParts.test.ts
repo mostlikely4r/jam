@@ -136,7 +136,7 @@ describe("capabilities", () => {
     base.body.parts = base.body.parts.filter((part) => part.kind !== "refinery" && part.kind !== "shop");
     expect(sim.refines(base)).toBe(false);
     expect(shopData(base.body).unlocked).toEqual([]);
-    expect(sim.sellsProgram(base, "retro")).toBe(false);
+    expect(sim.unlocked("retro", base)).toBe(false);
     // What it had unlocked before is no longer for sale either.
     expect(sim.holdsBlueprint(base, "gun2")).toBe(true);
     expect(sim.unlocked("gun2", base)).toBe(false);

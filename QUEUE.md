@@ -50,17 +50,6 @@ Knobs read by chatter, the new situation line kinds, the cast dealt to every bas
 Bumps `SAVE_VERSION`. Stops for the user to play.
 strong: changes the save format and widens Q-10's regulars record.
 
-## Q-61 · Blueprints for programs and hulls, step 2: programs · build
-- state: queued
-- who: strong
-- backlog: S-65
-- plan: docs/blueprints-plan.md
-- added: 2026-11-29
-- after: Q-32
-
-Program blueprint items, the station list as starting items, the tier rule gone, old flags migrated.
-strong: migrates saved program flags to items.
-
 ## Q-12 · Clouds, step 2: dampening, nanites and the arc · build
 - state: queued
 - who: cheap
@@ -150,6 +139,18 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-61 · Blueprints for programs and hulls, step 2: programs · build
+- state: done
+- done: 2026-11-29
+- who: strong
+- backlog: S-65
+- plan: docs/blueprints-plan.md
+- added: 2026-11-29
+- after: Q-32
+
+Program blueprint items, the station list as starting items, the tier rule gone, old flags migrated.
+strong: migrates saved program flags to items.
 
 ## Q-64 · Gun box: a box in each gun, reloading, Gun 2 consumes · build
 - state: done
@@ -332,7 +333,6 @@ strong: touches refuelling, traffic's homes, chatter and the save format.
 Slice 2: blueprints as items, the moon port hole, the hub removed with the stand-in hauler route to
 the nearest ore factory, blocks as items. Watch starving on the dev cards; don't fix it.
 strong: removes the hub and rewires haulers, blueprints and the save format.
-
 
 ## Q-52 · Recipes and factories, steps 1–2: recipe shape, factory part, super factory · build
 - state: done

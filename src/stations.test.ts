@@ -334,7 +334,7 @@ describe("blueprints per base", () => {
     expect(first.blueprintsOrdered.has("reverse")).toBe(false);
   });
 
-  it("sells only the programs on a station's list, every one without a list, and a bought blueprint as well", () => {
+  it("sells only the programs on a station's list, every one without a list, and a blueprint item it comes to hold as well", () => {
     const { sim, outpost } = world({}, { programs: ["spinStabilizer"] });
     const { ship } = sim;
     const [home, second] = sim.bases;
@@ -345,10 +345,10 @@ describe("blueprints per base", () => {
     expect(sim.shopLists("autopilot", second)).toBe(false);
     dockAt(sim, ship, outpost);
     expect(buyNow(sim, ship, "autopilot")).toBe(false);
-    // Nothing to fund while the shop needs no blueprints.
+    // Nothing to fund: the station doesn't want it.
     expect(sim.fundBlueprint(ship, "autopilot")).toBe(false);
     expect(buyNow(sim, ship, "spinStabilizer")).toBe(true);
-    second.blueprints.add("autopilot");
+    sim.stockItem(second, blueprintItemId("autopilot") as never, 1);
     expect(sim.unlocked("autopilot", second)).toBe(true);
   });
 
@@ -374,22 +374,22 @@ describe("blueprints per base", () => {
     const held = (base: Sim["bases"][number]) => moduleIds().filter((id) => sim.holdsBlueprint(base, id));
     for (const id of moduleIds()) sim.bases[0].stock.delete(blueprintItemId(id) as never);
     sim.stockItem(sim.bases[0], blueprintItemId("strafe") as never, 1);
-    sim.bases[0].blueprints = new Set(["autopilot" as never]);
+    sim.bases[0].blueprints = new Set(["drone" as never]);
     sim.bases[1].blueprintPaid.set("reverse", 40);
     const { sim: into } = world();
     roundTrip(sim, into);
     expect(held(into.bases[0])).toEqual(["strafe"]);
-    expect([...into.bases[0].blueprints]).toEqual(["autopilot"]);
+    expect([...into.bases[0].blueprints]).toEqual(["drone"]);
     expect(held(into.bases[1])).toEqual(["gun2"]);
     expect([...into.bases[1].blueprints]).toEqual([]);
     expect([...into.bases[1].wanted]).toEqual(["reverse"]);
     expect(into.bases[1].blueprintPaid.get("reverse")).toBe(40);
   });
 
-  it("turns a module's blueprint held as a flag, as older saves have it, into its item", () => {
-    const { sim } = world({}, { unlocked: ["gun2"] });
+  it("turns a module's or a program's blueprint held as a flag, as older saves have it, into its item", () => {
+    const { sim } = world({}, { unlocked: ["gun2"], programs: ["retro"] });
     sim.bases[1].stock.delete(blueprintItemId("gun2") as never);
-    sim.bases[1].blueprints = new Set(["strafe" as never]);
+    sim.bases[1].blueprints = new Set(["strafe" as never, "autopilot" as never]);
     const { sim: into } = world();
     roundTrip(sim, into);
     const base = into.bases[1];
@@ -397,6 +397,8 @@ describe("blueprints per base", () => {
     expect(into.holdsBlueprint(base, "strafe")).toBe(true);
     expect(into.holdsBlueprint(base, "gun2")).toBe(false);
     expect(into.unlocked("strafe", base)).toBe(true);
+    expect(into.holdsBlueprint(base, "autopilot")).toBe(true);
+    expect(into.unlocked("autopilot", base)).toBe(true);
   });
 });
 

@@ -334,9 +334,9 @@ export interface StationSettings {
   storage: number;
   /** The modules it starts able to sell. None, and it sells no module at all. */
   unlocked: PartId[];
-  /** The modules and hulls (`hull:<model>`) whose blueprints it buys when it can afford them, and a player may fund. */
+  /** The modules, programs and hulls (`hull:<model>`) whose blueprints it buys when it can afford them, and a player may fund. */
   wanted: WantedId[];
-  /** The programs it sells. A program blueprint it buys later is sold as well. */
+  /** The programs it starts able to sell, as blueprint items in its storage. One it buys the blueprint for later is sold as well. */
   programs: PartId[];
   /** The hulls it sells, by name. None, and it sells no hull. */
   hulls: ShipModel[];
@@ -718,11 +718,14 @@ function isModuleList(raw: unknown): PartId[] {
   return [...new Set(ids)] as PartId[];
 }
 
-/** A station's wanted list read from a file: the module items there are, and `hull:<model>` for the hulls ships fly. */
+/** A station's wanted list read from a file: the module items and programs there are, and `hull:<model>` for the hulls ships fly. */
 function isWantedList(raw: unknown): WantedId[] {
   if (!Array.isArray(raw)) return [];
   const hulls = shipModels().map(hullBlueprintId) as string[];
-  const ids = raw.filter((id): id is string => typeof id === "string" && (itemDef(id)?.type === "module" || (hullOfBlueprintId(id) !== null && hulls.includes(id))));
+  const programs = allPrograms() as string[];
+  const ids = raw.filter(
+    (id): id is string => typeof id === "string" && (itemDef(id)?.type === "module" || programs.includes(id) || (hullOfBlueprintId(id) !== null && hulls.includes(id))),
+  );
   return [...new Set(ids)] as WantedId[];
 }
 

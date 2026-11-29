@@ -552,7 +552,8 @@
                       "floaterMain",
                       "turnThrusters",
                       "basicComputer",
-                      "hull:floater"
+                      "hull:floater",
+                      "starmap"
                     ],
                     "items": [
                       {
@@ -563,6 +564,23 @@
                         "item": "ammo",
                         "n": 30
                       }
+                    ],
+                    "programs": [
+                      "spinStabilizer",
+                      "retro",
+                      "targeting",
+                      "relativeLines",
+                      "turretTracking",
+                      "autoMine",
+                      "autoTarget",
+                      "faceTarget",
+                      "autoMine2",
+                      "meters",
+                      "clickMove",
+                      "clickRoute",
+                      "clickTurn",
+                      "towControl",
+                      "autopilot"
                     ]
                   },
                   "factory": {

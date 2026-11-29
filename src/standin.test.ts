@@ -3,7 +3,7 @@ import { devCard } from "./chart";
 import { MOON_PORT_PARTS } from "./designer/recipes";
 import { placeParts } from "./frameParts";
 import { homeFields, homeSim, homeStations } from "./home";
-import { blueprintItemId, hullBlueprintFor, hullBlueprintId, itemDef, itemsFileNow, moduleIds, recipeFor, useItemsFile, type ItemsFile } from "./items";
+import { blueprintFor, blueprintItemId, hullBlueprintFor, hullBlueprintId, itemDef, itemsFileNow, moduleIds, programBlueprintFor, recipeFor, useItemsFile, type ItemsFile } from "./items";
 import { HULL_INFO, shipModels } from "./fitting";
 import { SHIP_MODELS, type PartId } from "./parts";
 import { PROGRAMS } from "./programs";
@@ -178,6 +178,9 @@ describe("blueprint items", () => {
 });
 
 // Blueprints for hulls (`docs/blueprints-plan.md`, step 1): a hull is sold where its blueprint item is held.
+const STARMAP = "starmap" as PartId;
+const STARMAP_ITEM = blueprintItemId(STARMAP) as PartId;
+
 describe("hull blueprint items", () => {
   const FLOATER = hullBlueprintId("floater");
   const FLOATER_ITEM = blueprintItemId(FLOATER) as PartId;
@@ -280,12 +283,13 @@ describe("hull blueprint items", () => {
   }, 60000);
 
   it("come last in a station's own queue: only once it holds every module and program it wants", () => {
-    const { sim } = world({}, { outpost: { unlocked: [], wanted: ["reverse", FLOATER] } });
+    const programs = PROGRAMS.map((program) => program.id as PartId).filter((id) => id !== STARMAP);
+    const { sim } = world({}, { outpost: { unlocked: [], programs, wanted: ["reverse", STARMAP, FLOATER] } });
     const base = sim.bases[1];
-    // Every program it may fund holds the hull back too, so it holds them all.
-    const fundable = sim.blueprintQueue(base).filter((id) => PROGRAMS.some((program) => program.id === id));
-    expect(fundable.length).toBeGreaterThan(0);
-    for (const program of PROGRAMS) base.blueprints.add(program.id as PartId);
+    // A program it wants holds the hull back too, until it holds it.
+    expect(sim.blueprintQueue(base)).toContain(STARMAP);
+    expect(sim.blueprintQueue(base)).not.toContain(FLOATER);
+    base.stock.set(STARMAP_ITEM, 1);
     expect(sim.blueprintQueue(base)).toContain("reverse");
     expect(sim.blueprintQueue(base)).not.toContain(FLOATER);
     // On order is not held yet: the hull still waits.
@@ -295,7 +299,7 @@ describe("hull blueprint items", () => {
     base.stock.set(blueprintItemId("reverse") as PartId, 1);
     expect(sim.blueprintQueue(base)).toContain(FLOATER);
     // A program still to get holds it back again.
-    base.blueprints.delete(fundable[0]);
+    base.stock.delete(STARMAP_ITEM);
     expect(sim.blueprintQueue(base)).not.toContain(FLOATER);
   });
 
@@ -323,6 +327,127 @@ describe("hull blueprint items", () => {
     const { sim: again } = world({}, { outpost: { hulls: ["floater"] } });
     roundTrip(sim, again);
     expect(again.hullsSold(again.bases[1])).toEqual([]);
+  });
+});
+
+// Blueprints for programs (`docs/blueprints-plan.md`, step 2): a program is sold where its blueprint item is held.
+describe("program blueprint items", () => {
+  /** Every program but the star map: the list a station that wants the star map starts with. */
+  const ALL_BUT_STARMAP = () => PROGRAMS.map((program) => program.id as PartId).filter((id) => id !== STARMAP);
+
+  it("exist for every program: 1×1, the program's icon marked, made by a hole, at 75% of its price", () => {
+    for (const program of PROGRAMS) {
+      const item = itemDef(blueprintItemId(program.id))!;
+      expect(item).toBeDefined();
+      expect(item.type).toBe("blueprint");
+      expect(item.shape).toEqual({ w: 1, h: 1 });
+      expect(item.icon).toMatchObject({ glyph: program.icon.glyph, mark: "BP" });
+      expect(recipeFor(item.id)).toMatchObject({ inputs: [], conditions: { factory: "hole" } });
+      expect(programBlueprintFor(item.id)).toBe(program.id);
+      expect(blueprintFor(item.id)).toBeNull();
+      expect(item.price).toBe(Math.round(program.price * 0.75));
+    }
+    const { sim } = world();
+    expect(sim.blueprintPrice(STARMAP)).toBe(Math.round(sim.partPrice(STARMAP) * 0.75));
+    expect(worth(STARMAP_ITEM, sim.tuning)).toBe(sim.blueprintPrice(STARMAP));
+  });
+
+  it("a station with no program list starts with every program's item and sells every program, tiers or not", () => {
+    const { sim } = world();
+    const base = sim.bases[1];
+    for (const program of PROGRAMS) {
+      expect(sim.holdsBlueprint(base, program.id as PartId)).toBe(true);
+      expect(sim.unlocked(program.id as PartId, base)).toBe(true);
+    }
+    // Held, never used up, and nothing else: taken away, it is no longer sold.
+    base.stock.delete(STARMAP_ITEM);
+    expect(sim.unlocked(STARMAP, base)).toBe(false);
+  });
+
+  it("a station with a list starts with just those, and one off it nor wanted isn't listed nor fundable", () => {
+    const { sim, outpost } = world({}, { outpost: { programs: ["retro" as PartId] } });
+    const base = sim.bases[1];
+    expect(sim.unlocked("retro" as PartId, base)).toBe(true);
+    expect(sim.unlocked(STARMAP, base)).toBe(false);
+    expect(sim.holdsBlueprint(base, STARMAP)).toBe(false);
+    sim.ship.credits = 100000;
+    dockAt(sim, sim.ship, outpost);
+    run(sim, 0.1);
+    expect(sim.shopLists(STARMAP, base)).toBe(false);
+    expect(sim.fundBlueprint(sim.ship, STARMAP)).toBe(false);
+    // Nor will the station fund it itself.
+    expect(sim.blueprintQueue(base)).not.toContain(STARMAP);
+  });
+
+  it("a wanted program is listed, not for sale, can be funded with the switch off, and with no lane arrives at once; then it's sold", () => {
+    const { sim, outpost } = world({ stationUnlocks: false }, { outpost: { programs: ALL_BUT_STARMAP(), wanted: [STARMAP] } });
+    const base = sim.bases[1];
+    const { ship } = sim;
+    ship.credits = 100000;
+    dockAt(sim, ship, outpost);
+    run(sim, 0.1);
+    expect(sim.shopLists(STARMAP, base)).toBe(true);
+    expect(sim.unlocked(STARMAP, base)).toBe(false);
+    const credits = ship.credits;
+    expect(sim.fundBlueprint(ship, STARMAP)).toBe(true);
+    expect(ship.credits).toBe(credits - sim.blueprintPrice(STARMAP));
+    run(sim, 0.1);
+    expect(sim.holdsBlueprint(base, STARMAP)).toBe(true);
+    expect(base.blueprints.has(STARMAP)).toBe(false);
+    expect(base.blueprintsOrdered.has(STARMAP)).toBe(false);
+    expect(sim.unlocked(STARMAP, base)).toBe(true);
+  });
+
+  it("with a lane to a hole, is fetched by its hauler; then the shop sells the program", () => {
+    const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { programs: ALL_BUT_STARMAP(), wanted: [STARMAP] } });
+    const [, base, port] = sim.bases;
+    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
+    const { ship } = sim;
+    ship.credits = 100000;
+    dockAt(sim, ship, outpost);
+    run(sim, 0.1);
+    expect(sim.fetchedByLane(base, STARMAP_ITEM)).toBe(true);
+    expect(sim.fundBlueprint(ship, STARMAP)).toBe(true);
+    run(sim, 1200, () => (sim.laneHaulers[0]?.items.get(STARMAP_ITEM) ?? 0) > 0);
+    const hauler = sim.laneHaulers[0];
+    expect(hauler.items.get(STARMAP_ITEM)).toBe(1);
+    expect(sim.unlocked(STARMAP, base)).toBe(false);
+    run(sim, 600, () => hauler.bound === base.id && hauler.traded);
+    expect(sim.holdsBlueprint(base, STARMAP)).toBe(true);
+    expect(sim.unlocked(STARMAP, base)).toBe(true);
+  }, 60000);
+
+  it("a save from version 21 keeps its stations' programs for sale, flags become items, and a funded one survives", () => {
+    const outpost = { programs: ["retro" as PartId, "targeting" as PartId], wanted: [STARMAP, "autopilot" as PartId] };
+    const { sim } = world({}, { outpost });
+    const base = sim.bases[1];
+    // A save from before: no program items, a program bought later held as a flag, one on order, one part-paid.
+    for (const program of PROGRAMS) base.stock.delete(blueprintItemId(program.id) as PartId);
+    base.blueprints.add("meters" as PartId);
+    base.blueprintsOrdered.add(STARMAP);
+    base.blueprintPaid.set("autopilot" as PartId, 10);
+    const snapshot = sim.snapshot.bind(sim);
+    sim.snapshot = () => {
+      const data = snapshot() as Record<string, unknown>;
+      delete data.programBlueprints;
+      return data as ReturnType<Sim["snapshot"]>;
+    };
+    const { sim: into } = world({}, { outpost });
+    roundTrip(sim, into);
+    const loaded = into.bases[1];
+    expect(into.unlocked("retro" as PartId, loaded)).toBe(true);
+    expect(into.unlocked("targeting" as PartId, loaded)).toBe(true);
+    expect(into.unlocked("meters" as PartId, loaded)).toBe(true);
+    expect(loaded.blueprints.has("meters" as PartId)).toBe(false);
+    expect(into.unlocked("autoMine" as PartId, loaded)).toBe(false);
+    expect(loaded.blueprintsOrdered.has(STARMAP)).toBe(true);
+    expect(loaded.blueprintPaid.get("autopilot" as PartId)).toBe(10);
+    // A save from now that has lost a program keeps it lost.
+    sim.snapshot = snapshot;
+    into.bases[1].stock.delete(blueprintItemId("retro") as PartId);
+    const { sim: again } = world({}, { outpost });
+    roundTrip(into, again);
+    expect(again.unlocked("retro" as PartId, again.bases[1])).toBe(false);
   });
 });
 

@@ -45,7 +45,7 @@ import { shippedWorld } from "./shipped";
 import { layoutKey } from "../save";
 import { type Route } from "../route";
 import { FLIGHTS, tripBetween } from "./trips";
-import { type PartId, type WantedId } from "../parts";
+import { isProgram, type PartId, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { multiSelect, withoutPick, withPick } from "./multiselect";
 import { TEMPLATE_ROLE_NAMES, TEMPLATES } from "../templates";
@@ -874,11 +874,21 @@ Layouts: ${layouts.join(", ")}`, "");
             save();
           }),
           this.text("Wanted: the modules it buys the blueprint for when it can afford them, and what a player may pay toward."),
-          this.moduleList(`wanted:${node.id}`, settings.wanted.filter((id) => hullOfBlueprintId(id) === null), (id, on) => {
+          this.moduleList(`wanted:${node.id}`, settings.wanted.filter((id) => hullOfBlueprintId(id) === null && !isProgram(id as PartId)), (id, on) => {
             settings.wanted = on ? withPick(settings.wanted, id as PartId) : withoutPick(settings.wanted, id as PartId);
             save();
           }),
-          this.text("Wanted hulls: the hulls whose blueprint a player may fund here, and the station buys last, once it has every module it wants. Once it arrives the hull is sold here."),
+          this.text("Wanted programs: the programs whose blueprint it buys when it can afford them, and a player may fund here. One it already sells (the Sells group) needs none."),
+          this.pickList(
+            `wantedPrograms:${node.id}`,
+            PROGRAMS.map((program) => ({ id: program.id, label: program.name })),
+            () => settings.wanted.filter((id) => isProgram(id as PartId)),
+            (id, on) => {
+              settings.wanted = on ? withPick(settings.wanted, id as WantedId) : withoutPick(settings.wanted, id as WantedId);
+              save();
+            },
+          ),
+          this.text("Wanted hulls: the hulls whose blueprint a player may fund here, and the station buys last, once it has every module and program it wants. Once it arrives the hull is sold here."),
           this.pickList(
             `wantedHulls:${node.id}`,
             playerHulls().map((model) => ({ id: hullBlueprintId(model), label: hullName(model) })),
@@ -890,7 +900,7 @@ Layouts: ${layouts.join(", ")}`, "");
           ),
         ]),
         ...this.group("Sells", [
-          this.text("Programs: the ones its shop sells. A program blueprint the station buys later is sold as well."),
+          this.text("Programs: the ones it starts able to sell, as blueprints in its storage. A program blueprint the station buys later is sold as well."),
           this.pickList(
             `programs:${node.id}`,
             PROGRAMS.map((program) => ({ id: program.id, label: program.name })),

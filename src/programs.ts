@@ -161,6 +161,15 @@ export function useProgramsFile(data: Partial<ProgramsFile> | undefined): void {
   PROGRAMS.splice(0, PROGRAMS.length, ...programs);
   PROGRAM_PARTS.splice(0, PROGRAM_PARTS.length, ...programs.map(asPart));
   for (const part of PROGRAM_PARTS) registerThing(part);
+  for (const listener of PROGRAM_LISTENERS) listener();
+}
+
+/** What runs each time the programs change: the items file works its program blueprint items out again. */
+const PROGRAM_LISTENERS: (() => void)[] = [];
+
+/** Has `listener` run each time the programs change, so a file that reads them needn't be imported here. */
+export function onProgramsChanged(listener: () => void): void {
+  PROGRAM_LISTENERS.push(listener);
 }
 
 /** The programs file as it is now, to save. */

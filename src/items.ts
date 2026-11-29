@@ -1,7 +1,7 @@
 import file from "./items.json";
 import { hasGlyph } from "./glyphs";
 import { forgetThing, PARTS, registerThing, volumeOf, type HullBlueprintId, type Part, type PartIcon, type PartId, type Shape } from "./parts";
-import { PROGRAMS, registerTweaks, type ProgramTweak } from "./programs";
+import { onProgramsChanged, PROGRAMS, registerTweaks, type ProgramDef, type ProgramTweak } from "./programs";
 import type { Tuning } from "./tuning";
 
 /**
@@ -42,16 +42,26 @@ export interface RecipeConditions {
   blueprint?: string;
 }
 
-/** The id of a blueprint item: a module's, or a hull's from its `hull:<model>` id. */
+/** The id of a blueprint item: a module's or a program's, or a hull's from its `hull:<model>` id. */
 export function blueprintItemId(module: string): string {
   return `blueprint:${module}`;
 }
 
 /** The module a blueprint item is for, or null when the id isn't a module's blueprint item. */
 export function blueprintFor(id: string): string | null {
-  if (!id.startsWith("blueprint:") || hullBlueprintFor(id) !== null) return null;
+  if (!id.startsWith("blueprint:") || hullBlueprintFor(id) !== null || programBlueprintFor(id) !== null) return null;
   return id.slice("blueprint:".length);
 }
+
+/** The program a blueprint item is for, `blueprint:<program>`, or null when it isn't a program's. */
+export function programBlueprintFor(id: string): string | null {
+  if (!id.startsWith("blueprint:")) return null;
+  const program = id.slice("blueprint:".length);
+  return PROGRAMS.some((each) => each.id === program) ? program : null;
+}
+
+/** What share of a program's price its blueprint costs a station. */
+export const PROGRAM_BLUEPRINT_SHARE = 0.75;
 
 /**
  * What a station saves up for to sell a hull: `hull:<model>`, beside module and program ids in its
@@ -217,7 +227,7 @@ function readRecipe(raw: unknown, type: ItemType, known: (id: string) => boolean
   return { inputs, conditions: { factory }, ...(yields > 1 ? { yields } : {}), time };
 }
 
-/** The blueprint items there are: one for every module and every hull, worked out from them, never in a file. */
+/** The blueprint items there are: one for every module, program and hull, worked out from them, never in a file. */
 let BLUEPRINT_ITEMS: ItemDef[] = [];
 
 /** The hulls there are, as the hull file has them: what their blueprint items are worked out from. */
@@ -260,7 +270,25 @@ function hullBlueprintItem(hull: { model: string; name: string }): ItemDef {
   };
 }
 
-/** Every item in play: the file's, and the blueprint items worked out from its modules and the hulls. */
+/**
+ * A program's blueprint item: 1×1, priced at a share of the program's price, the program's icon
+ * with the blueprint mark, made by a hole from nothing.
+ */
+function programBlueprintItem(program: ProgramDef): ItemDef {
+  return {
+    id: blueprintItemId(program.id),
+    name: `${program.name} blueprint`,
+    type: "blueprint",
+    description: `What a station needs to sell the ${program.name.toLowerCase()} program. Held, never used up`,
+    shape: { w: 1, h: 1 },
+    price: Math.round(program.price * PROGRAM_BLUEPRINT_SHARE),
+    blueprintPrice: 0,
+    icon: { ...program.icon, mark: "BP" },
+    recipe: { inputs: [], conditions: { factory: "hole" }, time: BLUEPRINT_TIME },
+  };
+}
+
+/** Every item in play: the file's, and the blueprint items worked out from its modules, the programs and the hulls. */
 function allItems(): ItemDef[] {
   return [...ITEMS, ...BLUEPRINT_ITEMS];
 }
@@ -376,10 +404,14 @@ export function useHulls(hulls: { model: string; name: string }[]): void {
   itemsChanged();
 }
 
-/** Works the blueprint items, recipes and lookups out again from the items and hulls in play. */
+/** Works the blueprint items, recipes and lookups out again from the items, programs and hulls in play. */
 function itemsChanged(): void {
   for (const item of BLUEPRINT_ITEMS) forgetThing(item.id as PartId);
-  BLUEPRINT_ITEMS = [...ITEMS.filter((item) => item.type === "module").map(blueprintItem), ...HULLS.map(hullBlueprintItem)];
+  BLUEPRINT_ITEMS = [
+    ...ITEMS.filter((item) => item.type === "module").map(blueprintItem),
+    ...PROGRAMS.map(programBlueprintItem),
+    ...HULLS.map(hullBlueprintItem),
+  ];
   BY_ID.clear();
   for (const item of allItems()) BY_ID.set(item.id, item);
   for (const item of allItems()) {
@@ -404,6 +436,8 @@ export function itemsFileNow(): ItemsFile {
 /** The items file the game shipped with, as read. */
 export const SHIPPED_ITEMS: ItemsFile = JSON.parse(JSON.stringify(file)) as ItemsFile;
 useItemsFile(SHIPPED_ITEMS);
+// A program's blueprint item is worked out from the program: the program designer changing one changes it.
+onProgramsChanged(itemsChanged);
 
 /** The item with this id, if there is one. */
 export function itemDef(id: string): ItemDef | undefined {

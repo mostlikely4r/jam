@@ -2,7 +2,7 @@
 
 Written 2026-11-25, from an inbox note (I-12). Rewritten 2026-11-29 after Q-53 made a module's
 blueprint an item (`docs/recipes-factories-plan.md`, step 3 and its Rewrites section). Step 1
-(hulls) built 2026-11-29 (Q-32); step 2 (programs) is Q-61.
+(hulls) built 2026-11-29 (Q-32); step 2 (programs) built 2026-11-29 (Q-61).
 
 ## Why
 
@@ -124,11 +124,37 @@ Stop here for the user to try: fund a hull at a station and fly it once the haul
 - Dev tool: the dev panel's dock button (Tab with `?dev`) now has a station picker, "Dock at" any
   station or the nearest, so the try needn't fly to Planet base.
 
-### 2. Programs
+### 2. Programs (*built* 2026-11-29)
 
 The same for programs: items, the list read as the starting items, `wanted` taking programs and
 its designer group, the tier rule gone, the old flags migrated. The shop's program rows show a
 wanted program with "fund".
+
+**As built**, and where it differs from the above:
+
+- Ids: a station saves up for the program's own id (in `wanted`, `blueprintsOrdered`,
+  `blueprintPaid`); its item is `blueprint:<program>`. `programBlueprintFor` reads an item back to
+  its program; `blueprintFor` answers only for modules now.
+- The items are worked out in `src/items.ts` from `PROGRAMS`, again whenever the programs file
+  changes: `src/programs.ts` gained `onProgramsChanged`, which items registers on, so programs
+  never import items. Price `PROGRAM_BLUEPRINT_SHARE` (0.75) × the program's price, on the item;
+  `blueprintPrice` reads the item. Icon: the program's, with the "BP" mark.
+- `unlocked` reads the item for a program, as for a module; `canOrder` lets a program be funded
+  only where it is wanted, with the `stationUnlocks` switch on or off (as a module). The switch
+  still turns on a station's own funding (`blueprintQueue`), the drone's blueprint and projects;
+  the tier rule for programs is gone (tiers still order a station's own queue). `sellsProgram` is
+  gone: the list is only what a station starts with.
+- `shopLists` shows a program held, on order or wanted, as a module.
+- Seeding: a station with a shop starts with the items for its program list, every program's
+  without one (`seedPrograms`); a station without a shop gets none.
+- Saves: version 22 (the version had moved on to 21 since step 1). A save without the
+  `programBlueprints` mark gets its stations' list programs as items; a program's flag in
+  `Base.blueprints` becomes its item on any load (as a module's did). `Base.blueprints` now holds
+  only the drone's flag.
+- World designer: "Wanted programs" in the Blueprints group, between modules and hulls; the Sells
+  group's program list reads as what it starts able to sell.
+- Test world: Planet base sells every program but the star map, and wants the star map, in
+  `src/designer/world.json`.
 
 ## How we'll know
 
@@ -147,6 +173,10 @@ wanted program with "fund".
   Give yourself money from the dev panel (Tab with `?dev`), fund it, undock and wait for the
   hauler to fetch it from the moon port and dock (the dev panel's time speed-up helps). Dock again:
   the hull is for sale.
+- **Try it (step 2):** in a new game, dock at Planet base (the dev panel's "Dock at" picks it):
+  the shop's programs show the star map as a blueprint with "fund" and its price. Fund it, undock
+  and wait for the hauler from the moon port; dock again and the star map is for sale. Every other
+  station still sells every program.
 
 ## Needs first
 
@@ -161,7 +191,7 @@ pricing plan (Q-23) routes prices through `price()`; `hullPrice` already does.
 - A blueprint page of its own in the designer, or a program's blueprint price field: asked about,
   not needed yet.
 - The drone's and projects' blueprints as items.
-- Step 2, programs (Q-61): until then programs keep their flags and the tier rule.
+- A program blueprint's price field on the program page: the 75% share is fixed for now.
 
 ## Not doing
 

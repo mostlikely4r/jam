@@ -1,6 +1,6 @@
 import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
-import { blueprintItemId, CARGO_TWEAKS, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
 import { computerSize, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type TurnAway } from "./pilot";
@@ -111,8 +111,6 @@ const FUEL = "fuel" as PartId;
 const AMMO = "ammo" as PartId;
 /** Seconds a trade spends at its two stops, docking, buying and selling, on top of the flying, when a trader weighs it. */
 const TRADE_STOP_SECONDS = 30;
-/** A program's blueprint, as a share of what the program sells for. */
-const BLUEPRINT_SHARE = 0.75;
 /** Before a full station's name in its tooltip: the store has no room for your ore. */
 const FULL_CROSS = "\u2715";
 const STILL = { vx: 0, vy: 0 };
@@ -825,11 +823,11 @@ export interface Base {
   /** Its traffic gone for good, waiting for it to replace them. */
   lostTraffic: ShipModel[];
   /**
-   * The program and drone blueprints it holds: its programs beyond the first tier. A module's
-   * blueprint is an item in its storage instead (`blueprint:<module>`, see `holdsBlueprint`).
+   * The drone's blueprint, if it holds it. A module's, a program's and a hull's blueprint is an
+   * item in its storage instead (`blueprint:<id>`, see `holdsBlueprint`).
    */
   blueprints: Set<BlueprintId>;
-  /** The modules and hulls (`hull:<model>`) it would buy the blueprint for. */
+  /** The modules, programs and hulls (`hull:<model>`) it would buy the blueprint for. */
   wanted: Set<WantedId>;
   /** Credits paid toward blueprints it doesn't have yet. */
   blueprintPaid: Map<BlueprintId, number>;
@@ -1664,6 +1662,8 @@ export class Sim {
       gunBoxes: true,
       // Hulls are sold by blueprint items: a save without this is from before, and its stations are seeded from their hull lists.
       hullBlueprints: true,
+      // Programs are sold by blueprint items too: a save without this is from before, and its stations are seeded from their program lists.
+      programBlueprints: true,
     };
   }
 
@@ -1761,6 +1761,8 @@ export class Sim {
     for (const base of this.bases) this.takeSaved(base);
     // A save from before hull blueprints (version 17): each station gets the items for the hulls its list has, so it sells what it sold.
     if (!data.hullBlueprints) for (const base of this.bases) this.seedHulls(base.stock, shopData(base.body).hulls, (id) => this.holdsBlueprint(base, id));
+    // And one from before program blueprints (version 18): the programs its list has, every one without a list.
+    if (!data.programBlueprints) for (const base of this.bases) if (hasPart(base.body, "shop")) this.seedPrograms(base.stock, shopData(base.body).programs);
     // A save from before the hub went (`docs/recipes-factories-plan.md`, step 5): what the hub
     // held goes into the storage of the first station with an ore factory, so nothing is lost.
     const hub: Map<PartId, number> | undefined = data.hub;
@@ -2067,7 +2069,8 @@ export class Sim {
     if (tuning.stationStartParts > 0) this.addTo(stock, PART_A, tuning.stationStartParts);
     // The modules it starts out selling: their blueprint items, in its storage.
     for (const id of shop.unlocked) if (itemDef(id)?.type === "module") this.addTo(stock, blueprintItemId(id) as PartId, 1);
-    // And the hulls it starts out selling: their blueprint items too.
+    // And the programs and hulls it starts out selling: their blueprint items too. No shop, none.
+    if (hasPart(body, "shop")) this.seedPrograms(stock, shop.programs);
     this.seedHulls(stock, shop.hulls, (id) => (stock.get(blueprintItemId(id) as PartId) ?? 0) > 0);
     const base: Base = {
       id,
@@ -2091,6 +2094,19 @@ export class Sim {
     };
     this.syncFactories(base);
     return base;
+  }
+
+  /**
+   * Puts a program list's blueprint items into a store, one each, skipping any it holds already: a
+   * station with no list (`undefined`) starts with every program's, so it sells every program.
+   */
+  private seedPrograms(stock: Map<PartId, number>, programs: readonly PartId[] | undefined): void {
+    const ids = programs ?? PROGRAMS.map((program) => program.id as PartId);
+    for (const id of ids) {
+      if (!isProgram(id)) continue;
+      const item = blueprintItemId(id) as PartId;
+      if ((stock.get(item) ?? 0) < 1) this.addTo(stock, item, 1);
+    }
   }
 
   /** Puts a hull list's blueprint items into a store, one each, skipping any it holds already. */
@@ -2124,9 +2140,9 @@ export class Sim {
       factories: saved.factories ?? [],
       moved: saved.moved ?? { in: 0, out: 0 },
     });
-    // A save from before blueprints were items holds a module's as a flag: it becomes the item.
+    // A save from before blueprints were items holds a module's or a program's as a flag: it becomes the item.
     for (const id of [...base.blueprints]) {
-      if (itemDef(id)?.type !== "module") continue;
+      if (itemDef(id)?.type !== "module" && !isProgram(id as PartId)) continue;
       base.blueprints.delete(id);
       if (!this.holdsBlueprint(base, id as PartId)) this.addTo(base.stock, blueprintItemId(id) as PartId, 1);
     }
@@ -3448,8 +3464,7 @@ export class Sim {
     if (!hasPart(base.body, "shop")) return false;
     if (this.itemBlueprint(id)) return this.holdsBlueprint(base, id);
     if (base.blueprints.has(id)) return true;
-    // A program is sold where the station's list has it; blueprints, where the shop needs them, on top.
-    if (isProgram(id as PartId) && !this.sellsProgram(base, id as PartId)) return false;
+    // The drone needs its blueprint once the shop needs them paid for.
     return !this.tuning.stationUnlocks || this.blueprintTier(id) === 0;
   }
 
@@ -3458,20 +3473,14 @@ export class Sim {
     return !!partOn(base.body.parts, "trade")?.data.sink;
   }
 
-  /** Whether a base holds a module's or a hull's blueprint: its blueprint item, in its storage. Held, never used up. */
+  /** Whether a base holds a module's, a program's or a hull's blueprint: its blueprint item, in its storage. Held, never used up. */
   holdsBlueprint(base: Base, id: BlueprintId): boolean {
     return this.stockOf(base, blueprintItemId(id) as PartId) > 0;
   }
 
-  /** Whether a blueprint is an item a hauler brings and storage holds: a module's or a hull's. A program's, the drone's and a project's are not. */
+  /** Whether a blueprint is an item a hauler brings and storage holds: a module's, a program's or a hull's. The drone's and a project's are not. */
   private itemBlueprint(id: BlueprintId): boolean {
-    return itemDef(id)?.type === "module" || hullOfBlueprintId(id) !== null;
-  }
-
-  /** Whether a station's list has a program: every program, for a station with no list. */
-  sellsProgram(base: Base, id: PartId): boolean {
-    const shop = partOn(base.body.parts, "shop");
-    return shop ? (shop.data.programs?.includes(id) ?? true) : false;
+    return itemDef(id)?.type === "module" || isProgram(id as PartId) || hullOfBlueprintId(id) !== null;
   }
 
   /** The hulls a base sells, by name, in the hull file's order: those whose blueprint items it holds. A station without a shop sells none. */
@@ -3497,10 +3506,11 @@ export class Sim {
     // A hull's is 1.5 times the hull's own price, or the hull page's figure (`hullBlueprintWorth`).
     const hull = hullOfBlueprintId(id);
     if (hull !== null) return Math.round(hullBlueprintWorth(hull, this.tuning));
-    // A module's blueprint price is its item's; a program's is a share of what it sells for.
+    // A module's blueprint price is its item's; a program's is its blueprint item's, a share of what it sells for.
     const item = itemDef(id);
     if (item?.type === "module") return item.blueprintPrice;
-    return Math.round(this.partPrice(id as PartId) * BLUEPRINT_SHARE);
+    if (isProgram(id as PartId)) return itemDef(blueprintItemId(id))?.price ?? 0;
+    return Math.round(this.partPrice(id as PartId) * PROGRAM_BLUEPRINT_SHARE);
   }
 
   /** What's still owed on a blueprint. */
@@ -3536,15 +3546,13 @@ export class Sim {
 
   /**
    * Whether a base can pay toward this now. Only a base that builds projects orders them, and
-   * turrets for the deposit need a deposit to stand on. A module is ordered only if the station
-   * wants it: nobody can push one on a station that doesn't.
+   * turrets for the deposit need a deposit to stand on. A module, program or hull is ordered only
+   * if the station wants it: nobody can push one on a station that doesn't.
    */
   private canOrder(id: BlueprintId, base: Base): boolean {
     if (isProject(id) && !hasPart(base.body, "projects")) return false;
     // Modules, programs and drones are for its shop: a station without one funds none.
     if (!isProject(id) && !hasPart(base.body, "shop")) return false;
-    // A program off a station's list can't be funded there while the shop needs no blueprints: there is nothing to fund.
-    if (isProgram(id as PartId) && !this.tuning.stationUnlocks) return false;
     if (id === "depositGuards" && !this.unlocked("deposit", base)) return false;
     // Turrets need a battery part to stand on: the station's own, or the deposit frame's.
     if (id === "stationGuards" && !hasPart(base.body, "battery")) return false;
@@ -3561,12 +3569,11 @@ export class Sim {
   }
 
   /**
-   * Whether a base's shop lists a module at all: one it sells, has on order, or wants. A module it
-   * neither sells nor wants isn't shown, as nobody can fund it there. Anything else is always listed.
+   * Whether a base's shop lists a module or program at all: one it sells, has on order, or wants.
+   * One it neither sells nor wants isn't shown, as nobody can fund it there. Anything else is always listed.
    */
   shopLists(id: PartId, base: Base = this.shopBase()): boolean {
-    // A program off the station's list isn't shown unless it can be funded here.
-    if (isProgram(id)) return this.unlocked(id, base) || base.blueprintsOrdered.has(id) || this.canOrder(id, base);
+    if (isProgram(id)) return this.unlocked(id, base) || base.blueprintsOrdered.has(id) || base.wanted.has(id);
     if (itemDef(id)?.type !== "module") return true;
     // Fuel tanks are the fuel experiment's: off, the shop is the shop it always was.
     if (!this.tuning.fuel && partOf(id).kind === "tank") return false;

@@ -600,7 +600,7 @@ The sim watches the camera, not just the ship, and no sleep, record or forget ru
 the player can see. The guess: it was seen with the camera away from the ship (the pod ride).
 
 ## S-65 · Blueprints for programs and hulls
-- status: building
+- status: built
 - area: World
 - effort: L
 - plan: docs/blueprints-plan.md

@@ -224,11 +224,17 @@ describe("the link between the designer and the game", () => {
     expect(linkedNodes(world).field!.parts).toEqual({});
   });
 
-  it("loads the shipped world with every station with a shop selling every program and no hull", () => {
+  it("loads the shipped world with every station with a shop selling every program and no hull, but Planet base", () => {
     // The moon port, a hole, has its shop taken off.
     const stations = walk(shippedWorld()).filter((entry) => entry.node.kind === "station" && entry.node.parts?.shop !== null);
     expect(stations.length).toBeGreaterThan(0);
     for (const { node } of stations) {
+      // Planet base is the blueprints plan's test station: it wants the star map rather than selling it.
+      if (node.name === "Planet base") {
+        expect(settingsOf(node).programs).toEqual(allPrograms().filter((id) => id !== "starmap"));
+        expect(settingsOf(node).wanted).toContain("starmap");
+        continue;
+      }
       expect(settingsOf(node).programs).toEqual(allPrograms());
       expect(settingsOf(node).hulls).toEqual([]);
     }

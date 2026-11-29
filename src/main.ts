@@ -2178,9 +2178,11 @@ function frame(now: number): void {
     // The base the player is docked at, or the nearest.
     const base = sim.shopBase();
     const speed = Math.hypot(sim.ship.vx, sim.ship.vy);
-    const hullBars = Math.max(0, Math.ceil((sim.ship.hull / hullMax(sim.ship.model)) * 10));
+    // Ten bars, whatever the numbers: a blown-up ship has no tanks left, and fuel over nothing is Infinity.
+    const bars = (share: number) => (Number.isFinite(share) ? Math.max(0, Math.min(10, share)) : 0);
+    const hullBars = bars(Math.ceil((sim.ship.hull / hullMax(sim.ship.model)) * 10));
     // The tank, as a bar and a number, only while fuel is in play.
-    const fuelBars = Math.round((sim.ship.fuel / sim.fuelMax(sim.ship)) * 10);
+    const fuelBars = bars(Math.round((sim.ship.fuel / sim.fuelMax(sim.ship)) * 10));
     const fuelLine = tuning.fuel
       ? [`Fuel  [${"#".repeat(fuelBars)}${".".repeat(10 - fuelBars)}] ${sim.ship.fuel.toFixed(1)}/${sim.fuelMax(sim.ship)}${sim.ship.fuel <= 0 ? "  NO FUEL: drifting" : ""}`]
       : [];

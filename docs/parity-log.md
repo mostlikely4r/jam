@@ -2,6 +2,59 @@
 
 Each entry is one `npm run parity`: the same world played flown and as records, out of view. A **check** is a difference bigger than chance would explain. Look at new entries from time to time, and write under each what it turned out to be.
 
+## 2026-11-29 16:40 — 25c5746 — no-player flow log
+
+Not a parity run: `npm run flow -- 4 2`, the shipped world, seed 2, fuel off,
+the player parked far off, 4 game hours in 867 s. Per station: goods held/target @quote. A station starving is measured, never a failure.
+
+```
+  0 h  trader runs 0, lane waits 0, traffic trading now 0 of 6
+       Station: traffic 2, moved +0/-0; ore 40/200 @18, oreB 0/200 @60, partA 40/100 @26, ammo 30/30 @5
+       Moon port: traffic 0, moved +0/-0; ore 40/200 @10, oreB 0/200 @30, partA 40/100 @16, fuel 0/100 @5, ammo 0/30 @5
+       Planet base: traffic 2, moved +0/-0; ore 40/200 @18, oreB 0/200 @60, partA 40/200 @29, partB 3/20 @167, ammo 30/40 @6
+       Ringside: traffic 2, moved +0/-0; ore 40/200 @18, oreB 0/200 @60, partA 40/200 @29, partB 0/20 @180, ammo 30/40 @6
+       lane Station–Planet base: 0/1 haulers, 0 idle, moved 0 this hour
+       lane Station–Moon port: 0/1 haulers, 0 idle, moved 0 this hour
+       lane Planet base–Moon port: 0/1 haulers, 0 idle, moved 0 this hour
+       lane Ringside–Planet base: 0/1 haulers, 0 idle, moved 0 this hour
+  1 h  trader runs 1, lane waits 268, traffic trading now 0 of 6
+       Station: traffic 2, moved +0/-0; ore 100/200 @15, oreB 0/200 @60, partA 15/100 @30, ammo 24/30 @6
+       Moon port: traffic 0, moved +0/-0; ore 0/200 @10, oreB 0/200 @30, partA 0/100 @16, fuel 100/100 @5, ammo 0/30 @5
+       Planet base: traffic 2, moved +0/-0; ore 0/200 @20, oreB 0/200 @60, partA 154/200 @20, partB 3/20 @167, ammo 40/40 @5
+       Ringside: traffic 2, moved +0/-0; ore 0/200 @20, oreB 0/200 @60, partA 88/200 @25, partB 0/20 @180, ammo 40/40 @5
+       lane Station–Planet base: 1/1 haulers, 0 idle, moved 433 this hour
+       lane Station–Moon port: 1/1 haulers, 1 idle, moved 160 this hour
+       lane Planet base–Moon port: 1/1 haulers, 1 idle, moved 0 this hour
+       lane Ringside–Planet base: 1/1 haulers, 0 idle, moved 0 this hour
+  2 h  trader runs 0, lane waits 240, traffic trading now 1 of 6
+       Station: traffic 2, moved +0/-0; ore 107/200 @15, oreB 0/200 @60, partA 79/100 @19, ammo 24/30 @6
+       Moon port: traffic 0, moved +0/-0; ore 0/200 @10, oreB 0/200 @30, partA 0/100 @16, fuel 100/100 @5, ammo 0/30 @5
+       Planet base: traffic 2, moved +0/-0; ore 0/200 @20, oreB 0/200 @60, partA 196/200 @16, partB 3/20 @167, ammo 40/40 @5
+       Ringside: traffic 2, moved +0/-0; ore 1/200 @20, oreB 0/200 @60, partA 198/200 @16, partB 0/20 @180, ammo 40/40 @5
+       lane Station–Planet base: 1/1 haulers, 0 idle, moved 679 this hour
+       lane Station–Moon port: 1/1 haulers, 1 idle, moved 0 this hour
+       lane Planet base–Moon port: 1/1 haulers, 1 idle, moved 0 this hour
+       lane Ringside–Planet base: 1/1 haulers, 0 idle, moved 0 this hour
+  3 h  trader runs 3, lane waits 237, traffic trading now 0 of 5
+       Station: traffic 1, moved +0/-0; ore 218/200 @10, oreB 0/200 @60, partA 52/100 @24, ammo 24/30 @6
+       Moon port: traffic 0, moved +0/-0; ore 0/200 @10, oreB 0/200 @30, partA 0/100 @16, fuel 100/100 @5, ammo 0/30 @5
+       Planet base: traffic 2, moved +0/-0; ore 111/200 @14, oreB 0/200 @60, partA 200/200 @16, partB 3/20 @167, ammo 40/40 @5
+       Ringside: traffic 2, moved +0/-0; ore 248/200 @9, oreB 0/200 @60, partA 200/200 @16, partB 0/20 @180, ammo 40/40 @5
+       lane Station–Planet base: 1/1 haulers, 0 idle, moved 390 this hour
+       lane Station–Moon port: 1/1 haulers, 1 idle, moved 2 this hour
+       lane Planet base–Moon port: 1/1 haulers, 1 idle, moved 0 this hour
+       lane Ringside–Planet base: 1/1 haulers, 0 idle, moved 0 this hour
+  4 h  trader runs 0, lane waits 223, traffic trading now 1 of 5
+       Station: traffic 1, moved +0/-0; ore 188/200 @11, oreB 0/200 @60, partA 29/100 @27, ammo 24/30 @6
+       Moon port: traffic 0, moved +0/-0; ore 0/200 @10, oreB 0/200 @30, partA 0/100 @16, fuel 100/100 @5, ammo 0/30 @5
+       Planet base: traffic 2, moved +0/-0; ore 73/200 @16, oreB 0/200 @60, partA 200/200 @16, partB 3/20 @167, ammo 40/40 @5
+       Ringside: traffic 2, moved +0/-0; ore 384/200 @5, oreB 0/200 @60, partA 200/200 @16, partB 0/20 @180, ammo 40/40 @5
+       lane Station–Planet base: 1/1 haulers, 0 idle, moved 416 this hour
+       lane Station–Moon port: 1/1 haulers, 1 idle, moved 50 this hour
+       lane Planet base–Moon port: 1/1 haulers, 1 idle, moved 0 this hour
+       lane Ringside–Planet base: 1/1 haulers, 0 idle, moved 0 this hour
+```
+
 ## 2026-11-28 — ammo step 1 — what a trip fires
 
 Not a parity run: `npx vite-node src/profile/ammo-probe.ts <minutes> 2`, the shipped world, seed 2, fuel

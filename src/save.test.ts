@@ -71,6 +71,37 @@ describe("save and load", () => {
     expect(into.ship.hull).toBeGreaterThan(0);
   }, 30000);
 
+  it("keeps the regulars and their meetings, still flying the same ships", () => {
+    const sim = homeSim(3, { ...DEFAULTS });
+    // Asking a name settles them, as the first line of a game would.
+    sim.chatter.nameOf(sim, sim.traffic[0].ship);
+    expect(sim.regulars!.length).toBeGreaterThan(0);
+    sim.regulars![0].meetings = 7;
+    sim.regulars![0].lastMet = sim.now;
+    const into = homeSim(99, { ...DEFAULTS });
+    roundTrip(sim, into);
+    expect(into.regulars!.map(({ voice, home, meetings, lastMet }) => ({ voice, home, meetings, lastMet }))).toEqual(
+      sim.regulars!.map(({ voice, home, meetings, lastMet }) => ({ voice, home, meetings, lastMet })),
+    );
+    for (const [i, regular] of into.regulars!.entries()) {
+      const at = sim.traffic.findIndex((pilot) => pilot.ship === sim.regulars![i].ship);
+      expect(regular.ship).toBe(into.traffic[at].ship);
+      expect(into.chatter.nameOf(into, regular.ship!)).toBe(sim.chatter.nameOf(sim, sim.regulars![i].ship!));
+    }
+  }, 30000);
+
+  it("settles the regulars afresh for a save from before they were kept", () => {
+    const sim = homeSim(3, { ...DEFAULTS });
+    sim.chatter.nameOf(sim, sim.traffic[0].ship);
+    const old = sim.snapshot() as Record<string, unknown>;
+    delete old.regulars;
+    const into = homeSim(99, { ...DEFAULTS });
+    into.restore(old);
+    expect(into.regulars).toBeNull();
+    into.chatter.nameOf(into, into.traffic[0].ship);
+    expect(into.regulars!.every((regular) => regular.meetings === 0)).toBe(true);
+  }, 30000);
+
   it("remembers the places found, which a new game forgets", () => {
     const sim = homeSim(1, { ...DEFAULTS });
     expect(sim.discovered.has("dock")).toBe(false);
@@ -160,6 +191,8 @@ describe("a warmed start", () => {
     expect(loadStart(sim, file, key)).toBe(true);
     useLayout(shippedWorld(), linkTo(sim));
     sim.startPlayer();
+    // A start brings no regulars: they settle at the new player's home base.
+    expect(sim.regulars).toBeNull();
     expect(sim.now).toBeCloseTo(warm.now, 5);
     expect(sim.traffic.length).toBe(warm.traffic.length);
     expect(sim.tuning.floaterStart).toBe(true);

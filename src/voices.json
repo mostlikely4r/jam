@@ -1,17 +1,43 @@
 {
   "gus": {
     "lines": {
-      "approach": ["Dock, Gus. Room for one more?", "Full hold coming in. Open the door.", "This is Gus. Same berth as always."],
-      "heading_back": ["Load's in. Coming home.", "Full hold. Don't get excited.", "That's enough rock for one day."],
-      "outbound": ["Back out. Same rocks, same dust.", "Empty again. Off I go.", "Field's still there, worse luck."],
-      "all_clear": ["Pirate's gone. Back to work.", "Coast's clear. Wasting daylight."],
-      "fleeing": ["Pirate. I'm too old for this.", "Running. Don't laugh.", "Bugging out. Cover me."],
-      "mayday": ["Mayday. He's on me. Again.", "Mayday, mayday. Someone put a hole in my hull."],
-      "thanks": ["That's my rock. Thanks.", "Owe you one, kid.", "Didn't see that. Won't say it twice."],
-      "bought": ["Fitted a {part}. Feels wrong.", "New {part}. Cost me.", "They saw me coming on this {part}."],
-      "field": ["Rocks don't get easier.", "Quiet. Good.", "Forty years of this.", "Anyone else hear that? No. Never mind."],
-      "slim": ["Barren out here.", "Nothing but dust.", "Picked this corner clean."],
-      "news": ["Word for you: {item} at {base}, {price}.", "Heard {base} has {item}. {price}."]
+      "stranger": {
+        "approach": ["Dock, Gus. Room for one more?", "Full hold coming in. Open the door.", "This is Gus. Same berth as always."],
+        "heading_back": ["Load's in. Coming home.", "Full hold. Don't get excited.", "That's enough rock for one day."],
+        "outbound": ["Back out. Same rocks, same dust.", "Empty again. Off I go.", "Field's still there, worse luck."],
+        "all_clear": ["Pirate's gone. Back to work.", "Coast's clear. Wasting daylight."],
+        "fleeing": ["Pirate. I'm too old for this.", "Running. Don't laugh.", "Bugging out. Cover me."],
+        "mayday": ["Mayday. He's on me. Again.", "Mayday, mayday. Someone put a hole in my hull."],
+        "thanks": ["That's my rock. Thanks.", "Owe you one, kid.", "Didn't see that. Won't say it twice."],
+        "bought": ["Fitted a {part}. Feels wrong.", "New {part}. Cost me.", "They saw me coming on this {part}."],
+        "field": ["Rocks don't get easier.", "Quiet. Good.", "Forty years of this.", "Anyone else hear that? No. Never mind."],
+        "slim": ["Barren out here.", "Nothing but dust.", "Picked this corner clean."],
+        "news": ["Word for you: {item} at {base}, {price}.", "Heard {base} has {item}. {price}."]
+      },
+      "regular": {
+        "approach": ["Gus again. Usual berth.", "Coming in. Kid, mind the door."],
+        "heading_back": ["Full again. Don't tell the kid.", "Load's in. Same as yesterday."],
+        "outbound": ["Back out. Kid, keep up.", "Off again. Rocks won't wait."],
+        "all_clear": ["Gone. Kid, you still in one piece?"],
+        "fleeing": ["Pirate. Kid, get clear.", "Running. Kid, you too."],
+        "mayday": ["Mayday. Kid, if you're near, now's good."],
+        "thanks": ["Knew it was you, kid. Thanks.", "Good shot, kid. Don't let it go to your head."],
+        "bought": ["New {part}. Don't laugh, kid."],
+        "field": ["You again, kid.", "Kid's out here too. Quiet, though. Good.", "Still here, kid? Me too."],
+        "slim": ["Kid, find your own corner. This one's dust."],
+        "news": ["Kid. {item} at {base}, {price}. You didn't hear it from me."]
+      },
+      "friend": {
+        "approach": ["Saved you a spot, kid. Next to mine.", "Coming in. Put the kettle on, kid."],
+        "heading_back": ["Heading in. Save you a seat, kid."],
+        "outbound": ["Back out. Fly with me a while, kid.", "Off again. Good to have you around."],
+        "all_clear": ["All clear. You alright, kid?"],
+        "fleeing": ["Pirate. Kid, stay behind me."],
+        "mayday": ["Mayday. Kid, I could use you."],
+        "thanks": ["Thanks, kid. Mean it.", "That's the kid. Owe you a drink."],
+        "field": ["Glad it's you out here, kid.", "Forty years of this. Better with company.", "Kid. Nothing. Just checking you're there."],
+        "news": ["For you, kid: {item} at {base}, {price}. Go get it."]
+      }
     },
     "sway": { "every": 2, "kind": "pitch", "amount": 4.5, "turn": 0.1 },
     "face": {
@@ -85,17 +111,43 @@
   },
   "pip": {
     "lines": {
-      "approach": ["Coming in! Got a full hold!", "It's Pip! Requesting a berth!", "Nearly there! Don't close up!"],
-      "heading_back": ["Full hold! Heading in!", "Haul's done! Coming home!", "That's the lot! Turning round!"],
-      "outbound": ["Back out! Rocks don't mine themselves!", "Empty again! Off I go!", "New day, new rocks!"],
-      "all_clear": ["It's gone! Back to work!", "All clear! Phew!"],
-      "fleeing": ["Pirate! Running!", "Eek, pirate! Bugging out!", "Not today! Going home!"],
-      "mayday": ["Mayday! He's right behind me!", "Mayday mayday! Help!"],
-      "thanks": ["Thanks! That's so many rocks!", "You're the best! Thank you!", "Owe you one!"],
-      "bought": ["Look at my new {part}!", "I got a {part}! It's shiny!", "Fitted a {part}! Feels fast!"],
-      "field": ["So many rocks!", "This is the good bit!", "One day I'll find the big one.", "Hello, rocks!"],
-      "slim": ["Aww, nothing left here.", "This corner's picked clean.", "Where'd all the rock go?"],
-      "news": ["Psst! {item} at {base}, {price}!", "Guess what: {base} has {item} for {price}!"]
+      "stranger": {
+        "approach": ["Coming in! Got a full hold!", "It's Pip! Requesting a berth!", "Nearly there! Don't close up!"],
+        "heading_back": ["Full hold! Heading in!", "Haul's done! Coming home!", "That's the lot! Turning round!"],
+        "outbound": ["Back out! Rocks don't mine themselves!", "Empty again! Off I go!", "New day, new rocks!"],
+        "all_clear": ["It's gone! Back to work!", "All clear! Phew!"],
+        "fleeing": ["Pirate! Running!", "Eek, pirate! Bugging out!", "Not today! Going home!"],
+        "mayday": ["Mayday! He's right behind me!", "Mayday mayday! Help!"],
+        "thanks": ["Thanks! That's so many rocks!", "You're the best! Thank you!", "Owe you one!"],
+        "bought": ["Look at my new {part}!", "I got a {part}! It's shiny!", "Fitted a {part}! Feels fast!"],
+        "field": ["So many rocks!", "This is the good bit!", "One day I'll find the big one.", "Hello, rocks!"],
+        "slim": ["Aww, nothing left here.", "This corner's picked clean.", "Where'd all the rock go?"],
+        "news": ["Psst! {item} at {base}, {price}!", "Guess what: {base} has {item} for {price}!"]
+      },
+      "regular": {
+        "approach": ["Pip again! Same berth please!", "Coming in! Hi again!"],
+        "heading_back": ["Full hold! Bet I beat you this time!", "Heading in! See you at the dock?"],
+        "outbound": ["Back out! Race you to the rocks!", "Off again! Coming?"],
+        "all_clear": ["It's gone! Are you okay?"],
+        "fleeing": ["Pirate! Run, you too!"],
+        "mayday": ["Mayday! Are you near? Please be near!"],
+        "thanks": ["You again! Thank you thank you!", "I knew that was you! Thanks!"],
+        "bought": ["Look, a {part}! Do you like it?"],
+        "field": ["Oh hey, it's you again!", "You're out here too! Yay!", "I count your shots sometimes. Is that weird?"],
+        "slim": ["Nothing here! Where are you mining?"],
+        "news": ["Psst, it's me! {item} at {base}, {price}!"]
+      },
+      "friend": {
+        "approach": ["Saved you a spot! Right next to me!", "Coming in! Wait for me at the dock!"],
+        "heading_back": ["Full! Meet you at the dock, friend!"],
+        "outbound": ["Back out! Best mining buddy ever!", "Going out! Fly with me?"],
+        "all_clear": ["All clear! Friend, you okay?"],
+        "fleeing": ["Pirate! Stay close, friend!"],
+        "mayday": ["Mayday! Friend, help!"],
+        "thanks": ["Thanks, friend! You're the best!", "Friend-rocks! My favourite kind!"],
+        "field": ["Hi friend!", "Mining's more fun with you around!", "I told the station you're my friend. Hope that's okay!"],
+        "news": ["For you, friend! {item} at {base}, {price}!"]
+      }
     },
     "sway": { "every": 1, "kind": "yaw", "amount": 5, "turn": 0.12 },
     "face": {

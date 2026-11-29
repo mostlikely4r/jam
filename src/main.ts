@@ -1554,6 +1554,22 @@ function buildPanel(): void {
       body.append(wreck);
     }
 
+    if (group.title === "Traffic") {
+      // Familiarity (`docs/chatter-faces-plan.md`, step 2): a meeting with every regular now, to
+      // hear their lines warm up without flying near them every five minutes.
+      const said = document.createElement("p");
+      const meet = document.createElement("button");
+      meet.textContent = "Meet the regulars once more";
+      meet.addEventListener("click", () => {
+        const regulars = sim.devMeetRegulars();
+        said.textContent = regulars.length > 0
+          ? regulars.map((regular) => `${regular.voice}: ${regular.meetings}${regular.ship ? "" : " (shipless)"}`).join(", ")
+          : "No regulars at your home base";
+        meet.blur();
+      });
+      body.append(meet, said);
+    }
+
     if (group.title === "Ammo") {
       // Testing ammo without mining it dry: boxes topped up for free, or all but a few rounds spent.
       const said = document.createElement("p");

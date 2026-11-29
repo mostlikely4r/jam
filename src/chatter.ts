@@ -60,9 +60,25 @@ export interface ChatterLine {
   link?: Target;
 }
 
-/** A pack's written lines per kind: what a regular says instead of the shared list. */
+/** How well a regular knows the player, from how often they met. Lines warm up level by level. */
+export type Familiarity = "stranger" | "regular" | "friend";
+const LEVELS: Familiarity[] = ["stranger", "regular", "friend"];
+
+/**
+ * A regular at a base: who they are, where they live, the ship they fly (null while they have
+ * none), how often they met the player, and when last (game seconds). Kept on the sim and saved.
+ */
+export interface Regular {
+  voice: Voice;
+  home: string;
+  ship: Ship | null;
+  meetings: number;
+  lastMet: number | null;
+}
+
+/** A pack's written lines per level and kind: what a regular says instead of the shared list. */
 interface Pack {
-  lines?: Partial<Record<LineKind, string[]>>;
+  lines?: Partial<Record<Familiarity, Partial<Record<LineKind, string[]>>>>;
 }
 
 // SAFETY: the file is hand-authored pack data; `FaceFile` in voices.json's own type covers the
@@ -73,12 +89,28 @@ const PACKS = packFile as unknown as Record<string, Pack>;
 const REGULARS: Voice[] = ["gus", "pip"];
 const REGULAR_NAMES: Partial<Record<Voice, string>> = { gus: "Gus", pip: "Pip" };
 
+/** Game seconds that count as one meeting: being in radio range again sooner is the same meeting. */
+export const MEETING_WINDOW = 300;
+
+/** How well someone with this many meetings knows the player, by the two tweaks. */
+export function familiarity(meetings: number, tuning: { regularMeetings: number; friendMeetings: number }): Familiarity {
+  if (meetings >= tuning.friendMeetings) return "friend";
+  if (meetings >= tuning.regularMeetings) return "regular";
+  return "stranger";
+}
+
 /**
- * The lines a regular wrote for a kind, if any. Exported so a test can check that a line came from
- * the voice that said it, and that a missing kind really falls back.
+ * The lines a voice wrote for a kind at a level, if any: the level asked for, or failing that the
+ * nearest one below it that has some. Exported so a test can check that a line came from the voice
+ * that said it, and that a missing kind or level really falls back.
  */
-export function voiceLines(voice: Voice, kind: LineKind): string[] | undefined {
-  return PACKS[voice]?.lines?.[kind];
+export function voiceLines(voice: Voice, kind: LineKind, level: Familiarity = "stranger"): string[] | undefined {
+  const lines = PACKS[voice]?.lines;
+  for (let at = LEVELS.indexOf(level); at >= 0; at--) {
+    const found = lines?.[LEVELS[at]]?.[kind];
+    if (found && found.length > 0) return found;
+  }
+  return undefined;
 }
 
 const TRAFFIC_NAMES = [
@@ -208,9 +240,6 @@ export class Chatter {
   /** Ships that asked for the dock on this trip home. */
   private approached = new WeakSet<Ship>();
   private playerFar = true;
-  /** The two regulars at the player's home base, by ship: settled once for the game. */
-  private regulars = new WeakMap<Ship, Voice>();
-  private settled = false;
   private random: () => number;
 
   constructor(seed: number) {
@@ -224,8 +253,7 @@ export class Chatter {
   nameOf(sim: Sim, ship: Ship): string {
     let name = this.names.get(ship);
     if (name) return name;
-    this.settle(sim);
-    const regular = this.regulars.get(ship);
+    const regular = this.regularOf(sim, ship)?.voice;
     const drone = sim.drones.findIndex((pilot) => pilot.ship === ship);
     if (ship.faction === "defender") name = "Defender";
     else if (ship.faction === "pirate") name = "Unknown";
@@ -237,26 +265,51 @@ export class Chatter {
   }
 
   /**
-   * Settles the two regulars, once: the first traffic ships whose home is the player's home base
-   * become Gus and Pip, in that order. Names and faces only; the world's generator is not asked.
+   * Settles the two regulars, once a game: the first traffic ships whose home is the player's home
+   * base become Gus and Pip, in that order, as strangers. The record goes on the sim, which saves
+   * it. Names, faces and meetings only; the world's generator is not asked.
    */
-  private settle(sim: Sim): void {
-    if (this.settled) return;
-    this.settled = true;
+  private settle(sim: Sim): Regular[] {
+    if (sim.regulars) return sim.regulars;
     const home = sim.homeBaseOf(sim.ship).id;
     const waiting = [...REGULARS];
+    const settled: Regular[] = [];
     for (const pilot of sim.traffic) {
-      if (waiting.length === 0) return;
+      if (waiting.length === 0) break;
       if (sim.homeBaseOf(pilot.ship).id !== home) continue;
-      this.regulars.set(pilot.ship, waiting.shift()!);
+      settled.push({ voice: waiting.shift()!, home, ship: pilot.ship, meetings: 0, lastMet: null });
     }
+    sim.regulars = settled;
+    return settled;
+  }
+
+  /** The regular flying a ship, if it is one. The player never is. */
+  private regularOf(sim: Sim, ship: Ship): Regular | undefined {
+    if (ship === sim.ship) return undefined;
+    return this.settle(sim).find((regular) => regular.ship === ship);
   }
 
   /** The voice a speaker talks in, which is also how its line is drawn. */
   private voiceOf(sim: Sim, ship: Ship | null): Voice {
     if (!ship) return "station";
-    if (ship !== sim.ship) this.settle(sim);
-    return this.regulars.get(ship) ?? "generic";
+    return this.regularOf(sim, ship)?.voice ?? "generic";
+  }
+
+  /**
+   * A regular in radio range of the player has met them: once per window of game time, however
+   * long they stay near. Nothing is met while the player has no ship.
+   */
+  private meet(sim: Sim): void {
+    if (sim.down) return;
+    const now = sim.now;
+    for (const regular of this.settle(sim)) {
+      const { ship } = regular;
+      if (!ship) continue;
+      if (regular.lastMet !== null && now - regular.lastMet < MEETING_WINDOW) continue;
+      if (Math.hypot(ship.x - sim.ship.x, ship.y - sim.ship.y) > sim.tuning.chatterRange) continue;
+      regular.meetings++;
+      regular.lastMet = now;
+    }
   }
 
   update(sim: Sim, dt: number): void {
@@ -264,6 +317,7 @@ export class Chatter {
     const due = this.replies.filter((reply) => reply.at <= this.time);
     this.replies = this.replies.filter((reply) => reply.at > this.time);
     for (const reply of due) this.stationSays(sim, reply.text, false, reply.from, reply.mood);
+    this.meet(sim);
 
     for (const pilot of [...sim.traffic, ...sim.drones]) {
       const { ship, task } = pilot;
@@ -338,7 +392,11 @@ export class Chatter {
   pickedUp(sim: Sim, ship: Ship, ore: Ore): void {
     if (ore.from !== sim.ship || ship === sim.ship || ship.owner || ship.faction) return;
     if (Math.hypot(ore.x - sim.ship.x, ore.y - sim.ship.y) < THANKS_DISTANCE) return;
-    if (this.ready(ship, "thanks", THANKS_COOLDOWN)) this.sayKind(sim, ship, "thanks", THANKS);
+    if (!this.ready(ship, "thanks", THANKS_COOLDOWN)) return;
+    this.sayKind(sim, ship, "thanks", THANKS);
+    // Being thanked for ore you broke loose counts as one more meeting.
+    const regular = this.regularOf(sim, ship);
+    if (regular) regular.meetings++;
   }
 
   /** A ship took a hit. A pirate's attack brings a mayday heard everywhere. */
@@ -535,7 +593,9 @@ export class Chatter {
     mayday = false,
     shape: (line: string) => string = (line) => line,
   ): void {
-    const pool = voiceLines(this.voiceOf(sim, ship), kind) ?? shared;
+    const regular = this.regularOf(sim, ship);
+    const level = regular ? familiarity(regular.meetings, sim.tuning) : "stranger";
+    const pool = voiceLines(this.voiceOf(sim, ship), kind, level) ?? shared;
     this.sayText(sim, ship, shape(this.pick(pool)), MOOD_OF[kind], mayday);
   }
 

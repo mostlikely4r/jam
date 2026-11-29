@@ -1,4 +1,4 @@
-import { Chatter, type FaceKey } from "./chatter";
+import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
 import { blueprintItemId, CARGO_TWEAKS, fullCharges, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
@@ -1528,6 +1528,11 @@ export class Sim {
   private seed = 1;
   private random = (): number => nextRandom(this.randomState);
   chatter = new Chatter(1);
+  /**
+   * The regulars at the player's home base (`docs/chatter-faces-plan.md`): who, where, which ship,
+   * and how often they met the player. Null until chatter settles them, on its first line of a game.
+   */
+  regulars: Regular[] | null = null;
 
   constructor(seed = 1, tuning: Tuning = { ...DEFAULTS }) {
     this.tuning = tuning;
@@ -1572,6 +1577,7 @@ export class Sim {
         waitUntil: each.waitUntil,
       })),
       laneLost: this.laneLost,
+      regulars: this.regulars,
 
       bases: this.bases.map(
         ({ id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved }): BaseState => ({
@@ -1674,6 +1680,8 @@ export class Sim {
       return made;
     });
     this.laneLost = data.laneLost ?? [];
+    // A save from before regulars kept them (version 18): chatter settles them afresh, as strangers.
+    this.regulars = data.regulars ?? null;
     for (const battery of data.batteries as Battery[]) for (const guard of battery.guns) fill(guard.gun);
     const plain = [
       "pointersManual", "deposits", "batteries", "pirateOre",
@@ -1723,6 +1731,7 @@ export class Sim {
     this.randomState = { a: seed >>> 0 };
     this.lookState = { a: (seed ^ 0x5bd1e995) >>> 0 };
     this.chatter = new Chatter(seed);
+    this.regulars = null;
     // A new game starts on the tutorial pair.
     this.pointersManual = false;
     this.rocks = [];
@@ -9231,6 +9240,8 @@ export class Sim {
     this.traffic = others(this.traffic);
     this.fighters = this.fighters.filter((pilot) => pilot.ship !== ship);
     if (this.distress?.ship === ship) this.distress = null;
+    // A regular who lost their ship keeps who they are and how well they know you, shipless.
+    for (const regular of this.regulars ?? []) if (regular.ship === ship) regular.ship = null;
   }
 
   private get pirateShips(): Ship[] {
@@ -10614,6 +10625,22 @@ export class Sim {
   }
 
   /** For the dev panel: tops the ship up to its Keep ammo boxes (three when it keeps fewer) with full boxes, free. Returns the rounds added. */
+  /**
+   * Dev: every regular with a ship meets the player once more, now, without flying near them or
+   * waiting out the meeting window. Returns them, for the panel to show their meetings.
+   */
+  devMeetRegulars(): Regular[] {
+    // Asking a name settles them, as the first line of a game would.
+    const first = this.traffic[0];
+    if (first) this.chatter.nameOf(this, first.ship);
+    for (const regular of this.regulars ?? []) {
+      if (!regular.ship) continue;
+      regular.meetings++;
+      regular.lastMet = this.clock;
+    }
+    return this.regulars ?? [];
+  }
+
   devAmmo(ship: Ship): number {
     const before = this.chargesAboard(ship);
     const keep = Math.max(3, this.keepBoxes(ship));

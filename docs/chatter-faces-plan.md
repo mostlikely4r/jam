@@ -4,7 +4,7 @@ Written 2026-11-22, from a design talk that went from emotes to alien languages.
 dream is different species in different systems, a social and story layer, and aliens whose
 expressions you can't read until neighbours sell you the means to understand them. This plan is
 only the first slice of it: faces on the radio lines that already exist, and two named regulars
-at your home base who come to know you. Nothing here is built yet.
+at your home base who come to know you. Steps 0 to 2 are built; step 3 (pod home) is not.
 
 Inspiration the user pointed to: Solar Winds (simple conversations, a hidden power keeping
 species apart), Inter-Stellar Wars (trade ties with some species, a dangerous unknown beyond),
@@ -181,7 +181,7 @@ and by slider; raw paths are for the one-off shape nothing else shares.
 
 ## What to build
 
-### 0. The face gallery, before anything else
+### 0. The face gallery, before anything else — *built*
 
 **Stop here and show the user.** Nothing in chatter or the radio changes in this step.
 
@@ -207,7 +207,7 @@ and by slider; raw paths are for the one-off shape nothing else shares.
 - **Try it:** `npm run dev`, press F. Does a face read as a mood at 26px, next to its name? Is Gus
   recognisable before you read the name? Do the two regulars look like different people?
 
-### 1. Faces on every line, and two regulars with their own voice
+### 1. Faces on every line, and two regulars with their own voice — *built*
 
 No memory yet.
 
@@ -227,7 +227,7 @@ No memory yet.
 **Stop here for the user to try.** Does a face give the line a tone? Do Gus and Pip already feel
 like two different people?
 
-### 2. Familiarity, and lines that warm up
+### 2. Familiarity, and lines that warm up — *built* 2026-11-29
 
 - A `regulars` record on the sim: id (voice), home base id, the ship or null, meetings, and when
   they last met. Saved with the game; bump `SAVE_VERSION`.
@@ -236,6 +236,25 @@ like two different people?
   one for that kind, falling back down a level, then to the generic list.
 - Tweaks: `regularMeetings` (default 3) and `friendMeetings` (default 10), in the radio group next
   to "Radio range".
+
+How it was built (2026-11-29):
+
+- `Sim.regulars` holds `{ voice, home, ship, meetings, lastMet }` (`Regular` in `src/chatter.ts`),
+  null until chatter settles it on the first line of a game, so a save from version 18 settles Gus
+  and Pip afresh as strangers. `SAVE_VERSION` is 19. A warm start brings no regulars: they settle
+  at the new player's home base. `lastMet` is game time (`sim.now`), so the window survives a load.
+- The pack's `lines` are keyed by level, then kind: `lines.stranger` holds what was `lines`, and
+  `lines.regular` and `lines.friend` are new. `voiceLines(voice, kind, level)` falls back down a
+  level, and `sayKind` falls back to the shared list.
+- The meeting window is `MEETING_WINDOW` (300 game seconds), a constant, not a tweak. No meeting is
+  counted while the player has no ship.
+- A regular whose ship is gone for good (`removeShip`) now keeps their record with `ship: null`.
+  Traffic rebuilt in place keeps the same ship and so the same regular. Nothing takes the record
+  up again yet: that is step 3.
+- Dev tool: **Meet the regulars once more** in the dev panel's Traffic group (Tab with `?dev`,
+  `sim.devMeetRegulars()`) adds a meeting to each regular now, and shows their counts, so the arc
+  can be heard without waiting out the window.
+- The tweak labels say "a regular", not Gus and Pip, so they still fit once the face cast deals more.
 
 ### 3. Pod home
 
@@ -278,6 +297,8 @@ shapes and writes `src/voices.json` (the gallery shows; editing stays in the fil
 stop moving).
 
 ## Not in this build
+
+- Step 3, pod home: a lost regular stays shipless and silent for good until it is built.
 
 - Tips and news from friends, from what they really saw on their errands (*decided* as the payoff
   of familiarity; next build after this one).

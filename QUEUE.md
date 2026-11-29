@@ -96,18 +96,6 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
-## Q-10 · Faces: familiarity · build
-- state: queued
-- who: strong
-- backlog: S-41
-- plan: docs/chatter-faces-plan.md
-- added: 2026-11-23
-
-Step 2 of the plan: meetings, the stranger to regular to friend levels, saved with the game, and the
-two tweaks. Regular and friend lines go into the two packs in `src/voices.json`. Bump
-`SAVE_VERSION`.
-strong: changes the save format (bumps SAVE_VERSION).
-
 ## Q-13 · Small fixes: fitting by mounts, news links, traffic beams, tank art · build
 - state: queued
 - who: cheap
@@ -173,6 +161,19 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-10 · Faces: familiarity · build
+- state: done
+- done: 2026-11-29
+- who: strong
+- backlog: S-41
+- plan: docs/chatter-faces-plan.md
+- added: 2026-11-23
+
+Step 2 of the plan: meetings, the stranger to regular to friend levels, saved with the game, and the
+two tweaks. Regular and friend lines go into the two packs in `src/voices.json`. Bump
+`SAVE_VERSION`.
+strong: changes the save format (bumps SAVE_VERSION).
 
 ## Q-19 · AI hulls: templates and spawn points · build
 - state: done

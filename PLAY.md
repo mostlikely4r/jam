@@ -3,6 +3,19 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-20 · Gus and Pip warm up to you
+- from: Q-10
+- plan: docs/chatter-faces-plan.md
+- added: 2026-11-29
+
+`npm run dev` with `?dev`, a new game (a save from before has Gus and Pip as strangers again). Tab
+opens the dev panel: in Traffic, set "Meetings before a regular knows you" to 1 and "Meetings
+before a regular is a friend" to 2. Stay near your home base and its field: within radio range of
+Gus or Pip counts as a meeting, once every five minutes, and a thanks for ore you broke loose counts
+one more. "Meet the regulars once more" in the same group adds one now and shows their counts.
+Listen as Gus's "Quiet. Good." becomes "You again, kid." and then "Glad it's you out here, kid." Does it feel like they
+come to know you, and is the pace (3 and 10 meetings) about right?
+
 ## P-19 · AI hulls: a spawn point of five pirates in the pirate hull
 - from: Q-19
 - plan: docs/ai-hulls-plan.md

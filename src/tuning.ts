@@ -295,6 +295,10 @@ export const DEFAULTS = {
   /** Ammo boxes every station keeps as its target, so its price rises as its stock falls and haulers bring more. */
   ammoTarget: 30,
   chatterRange: 1500,
+  /** Meetings before a regular knows the player as a regular, and talks like it (`docs/chatter-faces-plan.md`). */
+  regularMeetings: 3,
+  /** Meetings before a regular counts the player a friend. */
+  friendMeetings: 10,
 
   pirates: 1,
   defenders: 1,
@@ -534,6 +538,8 @@ export const GROUPS: Group[] = [
       { key: "trafficRacers", label: "First ships (on restart)", min: 0, max: 10, step: 1 },
       { key: "trafficFloaters", label: "New ships (on restart)", min: 0, max: 10, step: 1 },
       { key: "chatterRange", label: "Radio range", min: 300, max: 5000, step: 100 },
+      { key: "regularMeetings", label: "Meetings before a regular knows you", min: 1, max: 20, step: 1 },
+      { key: "friendMeetings", label: "Meetings before a regular is a friend", min: 1, max: 40, step: 1 },
       { key: "recordOreRacer", label: "Ore a minute a racer mines out of view", min: 0, max: 20, step: 0.1 },
       { key: "recordOreFloater", label: "Ore a minute a floater mines out of view", min: 0, max: 20, step: 0.1 },
       { key: "recordOrePirate", label: "Ore a minute a pirate mines out of view", min: 0, max: 20, step: 0.1 },

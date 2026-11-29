@@ -4,7 +4,7 @@ import type { Sim } from "./sim";
  * Bump this whenever what a save holds changes shape, so an old save is turned away
  * rather than loaded into a world it no longer fits.
  */
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 /**
  * The oldest save that still loads: `Sim.restore` reads saves from here on into today's shape.
  * Version 11 kept a project's parts and funding loose on it, before construction was generic.
@@ -20,6 +20,8 @@ export const SAVE_VERSION = 18;
  * boxes in its bay, and the bay's tweaks read as their defaults.
  * Version 17 sold hulls by the shop's list (`docs/blueprints-plan.md`, step 1): each station is
  * given the blueprint items for the hulls on its list, so it sells what it sold.
+ * Version 18 kept no regulars (`docs/chatter-faces-plan.md`, step 2): Gus and Pip settle afresh
+ * once it loads, as strangers.
  */
 export const OLDEST_SAVE = 11;
 
@@ -183,10 +185,12 @@ export function makeStart(sim: Sim, layout: string): StartFile {
 export function loadStart(sim: Sim, file: StartFile | null, layout: string): boolean {
   if (!file || file.version !== SAVE_VERSION || file.layout !== layout) return false;
   try {
-    const data = decode(file.data) as { tweaks?: object; tuning?: object };
-    // The world keeps its own tuning: a start brings none.
+    const data = decode(file.data) as { tweaks?: object; tuning?: object; regulars?: unknown };
+    // The world keeps its own tuning: a start brings none. Nor regulars: they settle at the
+    // new player's home base, which the start doesn't know.
     delete data.tweaks;
     delete data.tuning;
+    delete data.regulars;
     sim.restore(data);
     sim.warmedUp = file.warmed;
     return true;

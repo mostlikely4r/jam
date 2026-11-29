@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { HOME, type Home, homeSim } from "./home";
-import { APPROACH, BOUGHT, HEADING_BACK, OUTBOUND, THANKS, voiceLines, type LineKind } from "./chatter";
+import { APPROACH, BOUGHT, familiarity, HEADING_BACK, MEETING_WINDOW, OUTBOUND, THANKS, voiceLines, type LineKind } from "./chatter";
 import { PARTS, partOf, type PartId } from "./parts";
 import { blueprintItemId, moduleIds } from "./items";
 import { DEFAULTS } from "./tuning";
@@ -1230,6 +1230,73 @@ describe("pirate and defender", () => {
       expect(THANKS).not.toContain(line.text);
     });
 
+    describe("familiarity", () => {
+      const gusOf = (sim: Sim) => {
+        sim.chatter.nameOf(sim, sim.traffic[0].ship);
+        return sim.regulars!.find((regular) => regular.voice === "gus")!;
+      };
+
+      it("knows the player by the two tweaks: stranger, regular, friend", () => {
+        const tweaks = { regularMeetings: 3, friendMeetings: 10 };
+        expect(familiarity(0, tweaks)).toBe("stranger");
+        expect(familiarity(2, tweaks)).toBe("stranger");
+        expect(familiarity(3, tweaks)).toBe("regular");
+        expect(familiarity(10, tweaks)).toBe("friend");
+        expect(familiarity(1, { regularMeetings: 1, friendMeetings: 2 })).toBe("regular");
+      });
+
+      it("falls back a level for a kind the level didn't write, then to the shared list", () => {
+        // Gus wrote no friend line for buying a part: his regular one is said.
+        expect(voiceLines("gus", "bought", "friend")).toEqual(voiceLines("gus", "bought", "regular"));
+        expect(voiceLines("gus", "bought", "regular")).not.toEqual(voiceLines("gus", "bought", "stranger"));
+        // Nor did Pip for slim pickings.
+        expect(voiceLines("pip", "slim", "friend")).toEqual(voiceLines("pip", "slim", "regular"));
+        // Nobody wrote an engaged line at all: the shared one.
+        expect(voiceLines("gus", "engaged", "friend")).toBeUndefined();
+        expect(voiceLines("generic", "field", "friend")).toBeUndefined();
+      });
+
+      it("counts a meeting once a window while the player is in radio range, not every tick", () => {
+        const sim = arena({ trafficRacers: 2 });
+        const gus = gusOf(sim);
+        const ship = gus.ship!;
+        pin(sim.ship, ship.x + sim.tuning.chatterRange + 500, ship.y);
+        listen(sim, 1, () => pin(sim.ship, ship.x + sim.tuning.chatterRange + 500, ship.y));
+        expect(gus.meetings).toBe(0);
+        listen(sim, 5, () => pin(sim.ship, ship.x + 200, ship.y));
+        expect(gus.meetings).toBe(1);
+        // Once the window has gone by, staying near is a meeting again.
+        gus.lastMet = sim.now - MEETING_WINDOW - 1;
+        listen(sim, 1, () => pin(sim.ship, ship.x + 200, ship.y));
+        expect(gus.meetings).toBe(2);
+      });
+
+      it("counts a thanks for ore the player broke loose as one more meeting", () => {
+        const sim = arena({ trafficRacers: 2 });
+        const gus = gusOf(sim);
+        const ship = gus.ship!;
+        pin(sim.ship, ship.x + 3000, ship.y);
+        sim.ores.push(looseOre(sim, ship.x, ship.y));
+        listen(sim, 0.1, () => pin(sim.ship, ship.x + 3000, ship.y));
+        expect(gus.meetings).toBe(1);
+      });
+
+      it("says the lines of the level the meetings reached, by the tweaks", () => {
+        const thanked = (meetings: number) => {
+          const sim = arena({ trafficRacers: 2, regularMeetings: 1, friendMeetings: 2 });
+          const gus = gusOf(sim);
+          gus.meetings = meetings;
+          const ship = gus.ship!;
+          pin(sim.ship, ship.x + 3000, ship.y);
+          sim.ores.push(looseOre(sim, ship.x, ship.y));
+          return listen(sim, 0.1, () => pin(sim.ship, ship.x + 3000, ship.y)).find((line) => line.speaker === ship)!.text;
+        };
+        expect(voiceLines("gus", "thanks", "stranger")).toContain(thanked(0));
+        expect(voiceLines("gus", "thanks", "regular")).toContain(thanked(1));
+        expect(voiceLines("gus", "thanks", "friend")).toContain(thanked(2));
+      });
+    });
+
     it("traffic turning for home says so, then asks for the dock once close and is cleared", () => {
       const sim = arena({ trafficRacers: 1 });
       const pilot = sim.traffic[0];
@@ -2145,6 +2212,18 @@ describe("pirate and defender", () => {
       wreck(sim, sim.traffic[0].ship);
       expect(sim.traffic.length).toBe(0);
       run(sim, 1);
+    });
+
+    it("a regular whose ship is gone for good keeps who they are and their meetings, shipless", () => {
+      const sim = traffic();
+      const { ship } = sim.traffic[0];
+      sim.chatter.nameOf(sim, ship);
+      const [gus] = sim.regulars!;
+      expect(gus.ship).toBe(ship);
+      gus.meetings = 4;
+      wreck(sim, ship);
+      expect(sim.traffic.length).toBe(0);
+      expect(gus).toMatchObject({ voice: "gus", ship: null, meetings: 4 });
     });
 
     it("a player's drone is gone if the player can't pay", () => {

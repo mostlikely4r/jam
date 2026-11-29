@@ -923,6 +923,33 @@ describe("pirate and defender", () => {
       expect(sim.pirateCredits).toBe(200);
     }, 30000);
 
+    it("the black market neither comes nor goes on screen", () => {
+      const sim = baseWorld({ pirateStartOre: 40, pirateStartCredits: 0, blackMarketFirst: 1 });
+      const base = sim.pirateBase!;
+      // Zoomed out over the pirate base, the lane's far end on screen: it waits.
+      const wide = () => sim.setView({ x: base.x, y: base.y, reach: 10000 });
+      const steps = (seconds: number, each?: () => void) => {
+        for (let i = 0; i < Math.round(seconds / TICK); i++) {
+          each?.();
+          sim.step();
+          sim.events.length = 0;
+        }
+      };
+      steps(5, wide);
+      expect(sim.blackMarket).toBeNull();
+      sim.setView(null);
+      steps(1);
+      expect(sim.blackMarket?.stage).toBe("arriving");
+      for (let i = 0; i < 200 / TICK && sim.blackMarket?.stage !== "leaving"; i++) steps(TICK);
+      expect(sim.blackMarket?.stage).toBe("leaving");
+      // Leaving on screen, it flies on past where it came in.
+      steps(40, () => sim.setView({ x: base.x, y: base.y, reach: 30000 }));
+      expect(sim.blackMarket?.stage).toBe("leaving");
+      sim.setView(null);
+      steps(1);
+      expect(sim.blackMarket).toBeNull();
+    }, 30000);
+
     it("pirates at home buy parts from it, then a new hull once all are fitted, up to the most", () => {
       const sim = baseWorld({ pirateStartCredits: 100000, blackMarketFirst: 1, pirateCapMax: 2 });
       const first = sim.fighters[0].ship;

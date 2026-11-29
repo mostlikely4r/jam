@@ -2224,4 +2224,16 @@ describe("loose ore far out", () => {
     run(sim, 0.1);
     expect(sim.ores.length).toBe(1);
   });
+
+  it("stays while it's on screen, wherever the ships are", () => {
+    const sim = open({ oreForgetDistance: 1000 });
+    const x = sim.field.x + sim.field.reach + 5000;
+    sim.ores.push(flying(x, sim.field.y, 0));
+    sim.setView({ x: x + 1200, y: sim.field.y, reach: 500 });
+    run(sim, 0.1);
+    expect(sim.ores.length).toBe(1);
+    sim.setView(null);
+    run(sim, 0.1);
+    expect(sim.ores.length).toBe(0);
+  });
 });

@@ -24,8 +24,8 @@ export type FarSide =
 export const STEP_PARTS: Record<string, FarSide> = {
   discover: { out: "everywhere", note: "What the player's ship has come near: the player is always flown." },
   "clickPilot.update": { out: "everywhere", note: "The player's own autopilot." },
-  recordFighters: { out: "records", note: "Pirates and defenders out of view: trips, watches, and dice for when a fight starts." },
-  recordTraffic: { out: "records", note: "Traffic out of view: trips, mining by the clock, dock visits run by its own pilot." },
+  recordFighters: { out: "records", note: "Pirates and defenders out of view: trips, watches, and dice for when a fight starts. Never on screen (`IN_VIEW`)." },
+  recordTraffic: { out: "records", note: "Traffic out of view: trips, mining by the clock, dock visits run by its own pilot. Never on screen (`IN_VIEW`)." },
   "pilot.update": {
     out: "in view only",
     far: "Records call the same decisions at each stop (dock visits, choosing a field, buying), so they don't drift apart.",
@@ -35,7 +35,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   moveGuards: { out: "everywhere", note: "Turrets ride their station or deposit." },
   sleepAndWake: {
     out: "records",
-    note: "Fields far from the camera and every flown ship sleep, and wake with regrowth. One nobody has been near is only a seed, laid the first time it wakes or is mined.",
+    note: "Fields far from the camera and every flown ship sleep, and wake with regrowth. One nobody has been near is only a seed, laid the first time it wakes or is mined. A field on screen never sleeps (`IN_VIEW`).",
   },
   carryBodies: {
     out: "in view only",
@@ -50,7 +50,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   letGoOfOre: { out: "in view only", far: "Records hold no ore in a beam; loose ore out of view is caught by no one." },
   pullOre: { out: "in view only", far: "Records mine by the clock: `recordOre*` rates, measured from flown ships." },
   pullTowardBodies: { out: "in view only", far: "Records fly the route planner's path, which keeps out of every body's pull." },
-  moveOres: { out: "in view only", far: "Loose ore out of view just lies there until someone flown comes by." },
+  moveOres: { out: "in view only", far: "Loose ore out of view just lies there until someone flown comes by. Forgotten far from every POI and ship, never on screen (`IN_VIEW`)." },
   moveShip: { out: "in view only", far: "Records are placed along their route by the clock (`placeRecord`). A damaged tank leaks out there too: `placeRecord` leaks it each tick, as `moveShip` does flown." },
   towRocks: {
     out: "in view only",
@@ -98,7 +98,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   deliverBlueprints: { out: "everywhere", note: "Base economy: what nothing will bring arrives at once, wherever the station is." },
   refineBase: { out: "everywhere", note: "Base economy: a whole rock keeps refining while nobody is near." },
   runFactories: { out: "everywhere", note: "Base economy: a station's factories keep working while nobody is near, as its storage does." },
-  moveBlackMarket: { out: "everywhere", note: "One ship, flown always." },
+  moveBlackMarket: { out: "everywhere", note: "One ship, flown always. It comes and goes at its lane's far end, never on screen (`IN_VIEW`)." },
   "chatter.update": { out: "everywhere", note: "Radio: it only speaks of what's near the player." },
 };
 
@@ -118,6 +118,23 @@ export const PILOTS: Record<string, FarSide> = {
     out: "everywhere",
     note: "Face target's hands: it turns a flown ship's nose within its own tick, so it goes wherever that ship is flown.",
   },
+};
+
+/**
+ * Every rule that puts something to sleep, makes it a record, forgets it or lets it leave, by the
+ * `Sim` method that runs it, and how it keeps its hands off what is on screen. Each asks
+ * `Sim.inView` (the camera's screen plus `VIEW_MARGIN`) before it acts; with no view set (tests,
+ * no-player runs, the bots) that is never true, and the rule keeps its distance alone.
+ *
+ * `farside.test.ts` fails when a method asks `inView` and isn't here, or is here and doesn't.
+ */
+export const IN_VIEW: Record<string, string> = {
+  recordTraffic: "Traffic on screen isn't made a record, and a record that comes on screen is flown again.",
+  recordFighters: "As for traffic: pirates and defenders on screen stay flown.",
+  sleepAndWake: "A field any of whose disc is on screen stays awake, and a sleeping one wakes.",
+  layExtraField: "A new field on screen is laid with its rocks at once, not left as a seed.",
+  moveOres: "Loose ore and loot on screen aren't forgotten, however far from POIs and ships.",
+  moveBlackMarket: "The black market doesn't appear at its lane's far end while that is on screen, and leaving, flies on until it's off it.",
 };
 
 /** Calls in the step that aren't world systems at all. */

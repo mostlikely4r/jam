@@ -1,6 +1,6 @@
 # In view plan
 
-Written 2026-11-25, from an inbox note (I-15). Step 1 *built* 2026-11-28; step 2 waits on the user trying it.
+Written 2026-11-25, from an inbox note (I-15). Step 1 *built* 2026-11-28; step 2 *built* 2026-11-29.
 
 ## Why
 
@@ -62,6 +62,28 @@ field. Does anything still vanish in view?
 
 The reach check on each rule in the table, with `farside.ts`'s list updated to say so (its test
 fails when a rule changes without it).
+
+*Built* 2026-11-29. `Sim.inView(x, y, radius)` is true for a point (or a disc) within the view's
+reach plus `VIEW_MARGIN` (1000); never with no view set, so tests, no-player runs and the bots
+keep the old rules. It is asked by: `recordTraffic` and `recordFighters` (nothing on screen
+becomes a record; a record that comes on screen is flown), `sleepAndWake` and `layExtraField` (a
+field any of whose disc is on screen stays awake, wakes, or is laid at once), and `moveOres`
+(loose ore and loot on screen aren't forgotten). `farside.ts` has a new `IN_VIEW` list of those
+methods, and `farside.test.ts` fails when a method asks `inView` without being on it, or is on it
+and doesn't.
+
+What changed from the plan: the table's last row is gone. `HAULER_GONE` went with the old haulers
+in Q-57; lane haulers spawn docked at their station and only go when their lane is changed in the
+designer. In its place, a rule the table missed: the black market came and went at its lane's far
+end, 6000 out, which a wide view or the pod can see. It now waits to call while that point is on
+screen, and leaving, flies on until it's off it (`moveBlackMarket`). Traffic and fields sleep
+12000 and 9000 from the camera's centre, more than the widest screen, so their checks only matter
+for a screen wider than that; ore is where it bites, since it was measured from ships, not the
+camera. Tests: `records.test.ts` (traffic on a screen wider than the sleep distance stays flown),
+`sim.test.ts` (ore on screen stays), `pilot.test.ts` (the black market neither comes nor goes on
+screen), `farside.test.ts` (the `IN_VIEW` list). Review (Codex): the leaving black market was checked at last tick's place, not its new one;
+fixed. `npm test`: 1179 green, exit 1 on vitest's own `onTaskUpdate` worker timeout, as earlier
+builds saw.
 
 ## How we'll know
 

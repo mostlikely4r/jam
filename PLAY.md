@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-17 · Nothing vanishes in view: every rule asks the screen
+- from: Q-60
+- plan: docs/in-view-plan.md
+- added: 2026-11-29
+
+`npm run dev`, with traffic on. Die near a busy station or field (fly into a rock at speed) and
+watch the pod ride home: ships, rocks and loose ore along the way stay drawn. Zoom all the
+way out near the pirate base when the black market is due: it comes in and leaves past the
+screen's edge, never popping in or out. Does anything still vanish in view?
+
 ## P-16 · Ammo: boxes in the bay, Gun 1 runs dry, the dock restocks
 - from: Q-54
 - plan: docs/ammo-plan.md

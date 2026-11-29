@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { NOT_PARTS, PILOTS, STEP_PARTS } from "./farside";
+import { IN_VIEW, NOT_PARTS, PILOTS, STEP_PARTS } from "./farside";
 
 // Windows checkouts may have CRLF line ends.
 const source = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -33,5 +33,19 @@ describe("what happens out of view", () => {
     const undecided = classes.filter((name) => !(name in PILOTS));
     expect(undecided, "Add these to PILOTS in farside.ts: what do they do out of view?").toEqual([]);
     expect(Object.keys(PILOTS).filter((name) => !classes.includes(name))).toEqual([]);
+  });
+
+  it("names every rule that keeps its hands off what is on screen", () => {
+    // The sim's methods that ask `inView`, read from the source: a method starts at a line
+    // indented two spaces that ends in `{`.
+    const asking = new Set<string>();
+    let method = "";
+    for (const line of source("./sim.ts").split("\n")) {
+      const head = line.match(/^  (?:private |static |async )*(\w+)\(.*\{$/);
+      if (head) method = head[1];
+      if (line.includes("this.inView(")) asking.add(method);
+    }
+    expect([...asking].filter((name) => !(name in IN_VIEW)), "Add these to IN_VIEW in farside.ts").toEqual([]);
+    expect(Object.keys(IN_VIEW).filter((name) => !asking.has(name)), "These no longer ask inView: remove them from IN_VIEW").toEqual([]);
   });
 });

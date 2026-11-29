@@ -75,6 +75,20 @@ describe("traffic out of view", () => {
     expect(sim.traffic.every((pilot) => pilot.record)).toBe(true);
   });
 
+  it("stays a flown ship while on screen, though the camera is past the sleep distance", () => {
+    const sim = homeSim(1, { ...QUIET });
+    // The camera sits on the far-off ship, zoomed out so wide that the field is on the screen's edge.
+    const reach = () => Math.hypot(sim.ship.x - sim.field.x, sim.ship.y - sim.field.y) + sim.field.reach;
+    run(sim, 2, () => {
+      parkAway(sim);
+      sim.setView({ x: sim.ship.x, y: sim.ship.y, reach: reach() });
+    });
+    expect(sim.traffic.some((pilot) => !pilot.record)).toBe(true);
+    sim.setView(null);
+    run(sim, 2, () => parkAway(sim));
+    expect(sim.traffic.every((pilot) => pilot.record)).toBe(true);
+  });
+
   it("keeps mining, selling and shopping as a record", () => {
     const sim = homeSim(1, { ...QUIET });
     const rocks = () => sim.rocks.length + [...sim.sleeping.values()].reduce((sum, field) => sum + field.rocks.length, 0);

@@ -51,18 +51,6 @@ Knobs read by chatter, the new situation line kinds, the cast dealt to every bas
 Bumps `SAVE_VERSION`. Stops for the user to play.
 strong: changes the save format and widens Q-10's regulars record.
 
-## Q-60 · Nothing vanishes in view, step 2: the in-view check on every rule · build
-- state: queued
-- who: strong
-- after: Q-30
-- backlog: S-64
-- plan: docs/in-view-plan.md
-- added: 2026-11-28
-
-The reach check on each sleep, record and forget rule in the plan's table, and `farside.ts`'s
-list to match. Waits on the user trying step 1 (P-9): what they still see vanish may change it.
-strong: touches every out-of-view rule at once; parity must hold.
-
 ## Q-32 · Blueprints for programs and hulls · build
 - state: queued
 - who: strong
@@ -196,6 +184,19 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-60 · Nothing vanishes in view, step 2: the in-view check on every rule · build
+- state: done
+- who: strong
+- after: Q-30
+- backlog: S-64
+- plan: docs/in-view-plan.md
+- added: 2026-11-28
+- done: 2026-11-29
+
+The reach check on each sleep, record and forget rule in the plan's table, and `farside.ts`'s
+list to match. Waits on the user trying step 1 (P-9): what they still see vanish may change it.
+strong: touches every out-of-view rule at once; parity must hold.
 
 ## Q-54 · Ammo, steps 1–4: measure, the box, Gun 1 consumes, the bay's settings and the factory · build
 - state: done

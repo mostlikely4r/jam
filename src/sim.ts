@@ -117,6 +117,8 @@ const INFLOW_START_DISTANCE = 1500;
 const INFLOW_SPEED = 25;
 /** A rock doesn't start closer to the player than this, so none appears on screen. */
 const INFLOW_CLEAR_OF_PLAYER = 2000;
+/** How far past the screen's edge something still counts as in view: nothing sleeps, turns into a record or is forgotten inside it. */
+export const VIEW_MARGIN = 1000;
 const INFLOW_TIER = 2;
 
 /** Seconds as a clock reading, for a wait that's coming: "3:20". */
@@ -1823,7 +1825,8 @@ export class Sim {
   private layExtraField(extra: ExtraField): void {
     const { poi, spec } = extra;
     const reach = spec.radius + FIELD_WAKE_DISTANCE;
-    const near = [this.viewer(), ...this.fieldWakers()].some((at) => Math.hypot(at.x - poi.x, at.y - poi.y) < reach);
+    const near =
+      this.inView(poi.x, poi.y, spec.radius) || [this.viewer(), ...this.fieldWakers()].some((at) => Math.hypot(at.x - poi.x, at.y - poi.y) < reach);
     if (near) {
       this.layRocks(poi, spec.radius, spec.rocks, spec.rockDrift);
       return;
@@ -6562,7 +6565,7 @@ export class Sim {
         // A stop can lead straight to another, such as a dock with nothing to unload.
         for (let stops = 0; stops < 8 && pilot.record.arrive <= this.clock; stops++) this.recordArrived(pilot);
         this.placeRecord(pilot.record, ship);
-        if (Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE || fighterWithin(ship, sight * 2)) {
+        if (Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE || this.inView(ship.x, ship.y) || fighterWithin(ship, sight * 2)) {
           this.wakeRecord(pilot);
         }
       } else if (
@@ -6570,6 +6573,7 @@ export class Sim {
         !pilot.busy &&
         ship.critical <= 0 &&
         Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
+        !this.inView(ship.x, ship.y) &&
         !fighterWithin(ship, sight * 2.5)
       ) {
         this.startRecord(pilot);
@@ -6601,7 +6605,12 @@ export class Sim {
       if (pilot.record) {
         for (let stops = 0; stops < 8 && pilot.record.arrive <= this.clock; stops++) this.fighterArrived(pilot);
         this.placeRecord(pilot.record, ship);
-        if (Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE || hostileWithin(pilot, sight * 2) || this.answersDistress(pilot)) {
+        if (
+          Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE ||
+          this.inView(ship.x, ship.y) ||
+          hostileWithin(pilot, sight * 2) ||
+          this.answersDistress(pilot)
+        ) {
           this.wakeFighter(pilot);
         } else if (second && pilot.record.stage === "mining") {
           this.lookAround(pilot);
@@ -6611,6 +6620,7 @@ export class Sim {
         pilot.calm &&
         ship.critical <= 0 &&
         Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
+        !this.inView(ship.x, ship.y) &&
         !hostileWithin(pilot, sight * 2.5) &&
         !this.answersDistress(pilot)
       ) {
@@ -7313,6 +7323,16 @@ export class Sim {
   }
 
   /**
+   * Whether a point, or a disc of `radius` round it, is on the screen the game last drew, plus
+   * `VIEW_MARGIN`: nothing there sleeps, becomes a record or is forgotten. With no view set
+   * (tests, no-player runs, the bots) nothing is, and every rule keeps its distance alone.
+   */
+  inView(x: number, y: number, radius = 0): boolean {
+    const { view } = this;
+    return view !== null && Math.hypot(x - view.x, y - view.y) < view.reach + VIEW_MARGIN + radius;
+  }
+
+  /**
    * How far a new thing must start from the viewer to be out of sight: clear of the player by
    * the usual distance, and of the whole screen when the game has said what it shows.
    */
@@ -7332,7 +7352,7 @@ export class Sim {
     const near = (field: MiningField, distance: number): boolean => {
       const reach = field.radius + distance;
       const within = (at: { x: number; y: number }) => Math.hypot(at.x - field.poi.x, at.y - field.poi.y) < reach;
-      return within(viewer) || ships.some(within);
+      return within(viewer) || this.inView(field.poi.x, field.poi.y, field.radius) || ships.some(within);
     };
     const falling: MiningField[] = [];
     for (const field of fields) {
@@ -8221,7 +8241,7 @@ export class Sim {
 
   /**
    * Loose ore flies on with nothing pulling it back. Once it's far from every POI and every
-   * ship, so nobody could see it or know where it went, it's gone.
+   * ship, so nobody could see it or know where it went, it's gone; never while it's in view.
    */
   private moveOres(dt: number): void {
     for (const thing of [...this.ores, ...this.loot]) {
@@ -8232,6 +8252,7 @@ export class Sim {
     if (forget === Infinity) return;
     const ships = [this.ship, ...this.pilots.map((pilot) => pilot.ship)];
     const kept = (thing: Body) =>
+      this.inView(thing.x, thing.y) ||
       this.pois.some((poi) => this.edgeDistance(poi, thing.x, thing.y) < forget) ||
       ships.some((ship) => Math.hypot(ship.x - thing.x, ship.y - thing.y) < forget);
     this.dropOres((ore) => !kept(ore));
@@ -9146,9 +9167,11 @@ export class Sim {
       if (tuning.blackMarketInterval <= 0 || !this.pirateBase || !hasPart(this.pirateBase, "blackMarket")) return;
       this.blackMarketTimer -= dt;
       if (this.blackMarketTimer > 0) return;
-      this.blackMarketTimer = tuning.blackMarketInterval;
       const x = lane.x + lane.dx * BLACK_MARKET_APPROACH;
       const y = lane.y + lane.dy * BLACK_MARKET_APPROACH;
+      // It doesn't appear where the player is looking: it waits until the lane's far end is off screen.
+      if (this.inView(x, y)) return;
+      this.blackMarketTimer = tuning.blackMarketInterval;
       market = { stage: "arriving", time: 0, x, y, px: x, py: y, angle: 0, speed: 0, burn: 0, cargo: 0, loadTimer: 0 };
       this.blackMarket = market;
     }
@@ -9186,7 +9209,8 @@ export class Sim {
       market.speed = Math.min(BLACK_MARKET_SPEED, market.speed + BLACK_MARKET_ACCELERATION * dt);
       market.burn = market.speed < BLACK_MARKET_SPEED ? 1 : 0;
       out += market.speed * dt;
-      if (out > BLACK_MARKET_APPROACH) {
+      // Gone once it's out past where it came in, and off the screen: in view it flies on.
+      if (out > BLACK_MARKET_APPROACH && !this.inView(lane.x + lane.dx * out, lane.y + lane.dy * out)) {
         this.blackMarket = null;
         return;
       }

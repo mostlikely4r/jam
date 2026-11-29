@@ -7,6 +7,7 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - from: Q-20
 - plan: docs/damage-levels-plan.md
 - added: 2026-11-29
+- off: I-2
 
 `npm run dev`, fly the racer into rocks a few times until the main thruster sparks: it still
 pushes, more weakly (60%). A few more hits: it glows hot and stops. Dock: it's repaired. In the

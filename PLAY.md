@@ -3,18 +3,19 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-24 · Program blueprints: fund the star map at Planet base
 - from: Q-61
 - plan: docs/blueprints-plan.md
 - added: 2026-11-29
+- passed: 2026-11-29
 
 `npm run dev` with `?dev`, new game. Tab, "Dock at" Planet base: the shop's programs show the star
 map as a blueprint with "fund" and its price (263). Give yourself money in the dev panel, fund it,
 undock and wait for the hauler from the moon port (the time speed-up helps); dock again and the star
 map is for sale. Every other station still sells every program. In the world designer, Planet
 base's Blueprints group has the new "Wanted programs" list.
-
-## Passed
 
 ## P-22 · Traders: miners chase the quotes, prices on the boards, the flow log
 - from: Q-58

@@ -27,19 +27,6 @@ one more. "Meet the regulars once more" in the same group adds one now and shows
 Listen as Gus's "Quiet. Good." becomes "You again, kid." and then "Glad it's you out here, kid." Does it feel like they
 come to know you, and is the pace (3 and 10 meetings) about right?
 
-## P-19 · AI hulls: a spawn point of five pirates in the pirate hull
-- from: Q-19
-- plan: docs/ai-hulls-plan.md
-- added: 2026-11-29
-
-`npm run dev` with `?dev`. In the hull designer (H), the new Templates page: add a template, say
-"Raiders", role Pirate, and pick the Pirate hull for its pool (add another hull and weights to mix
-them). In the system designer (O), add a child of kind "spawn point" near the start field: template
-Raiders, 5 ships, side pirate, home locked. New game (R): five pirate-hull ships hang around that
-point and chase you like today's pirates. Untick home locked and they go off to patrol the first
-field as today's do. Does seeding the world by hand feel like it makes it more alive? The Hulls
-page also has an "AI only" box under Used by, which keeps a hull out of shops and the start menu.
-
 ## P-16 · Ammo: boxes in the bay, Gun 1 runs dry, the dock restocks
 - from: Q-54
 - plan: docs/ammo-plan.md
@@ -72,6 +59,20 @@ station's designer page); the dev panel's Haulers group can wreck the nearest ha
 replaced.
 
 ## Passed
+
+## P-19 · AI hulls: a spawn point of five pirates in the pirate hull
+- from: Q-19
+- plan: docs/ai-hulls-plan.md
+- added: 2026-11-29
+- passed: 2026-11-29
+
+`npm run dev` with `?dev`. In the hull designer (H), the new Templates page: add a template, say
+"Raiders", role Pirate, and pick the Pirate hull for its pool (add another hull and weights to mix
+them). In the system designer (O), add a child of kind "spawn point" near the start field: template
+Raiders, 5 ships, side pirate, home locked. New game (R): five pirate-hull ships hang around that
+point and chase you like today's pirates. Untick home locked and they go off to patrol the first
+field as today's do. Does seeding the world by hand feel like it makes it more alive? The Hulls
+page also has an "AI only" box under Used by, which keeps a hull out of shops and the start menu.
 
 ## P-18 · Hull blueprints: fund a hull at Planet base, the hauler brings it
 - from: Q-32

@@ -2,6 +2,17 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-62 · Full test run ends on a vitest worker timeout · other
+- state: queued
+- who: cheap
+- backlog: S-92
+- added: 2026-11-29
+
+Make `npm test` exit 0: every test passes, but the run ends on `[vitest-worker]: Timeout calling
+"onTaskUpdate"`, on clean HEAD too. Steps to try and done-when are in S-92. Top of the queue: until
+it's fixed no build can pass the full check as AGENTS.md writes it.
+cheap: config and measuring, no game code.
+
 ## Q-58 · Lanes and prices, steps 4–6: traders, out of view, the flow log · build
 - state: queued
 - who: strong

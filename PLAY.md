@@ -27,19 +27,20 @@ stations, what each sells and buys at, with how old they are. Then start `npm ru
 background and read the hours in `docs/parity-log.md`. Do traders show up, and do they help the
 station that's short?
 
+## Passed
+
 ## P-21 · Damage levels: a damaged thruster pushes weaker before it stops
 - from: Q-20
 - plan: docs/damage-levels-plan.md
 - added: 2026-11-29
 - off: I-2, I-3
+- passed: 2026-11-29
 
 `npm run dev`, fly the racer into rocks a few times until the main thruster sparks: it still
 pushes, more weakly (60%). A few more hits: it glows hot and stops. Dock: it's repaired. In the
 part designer (H, Parts page), pick the main thruster and drag "Draw it worn" under Stats to see
 the three looks; "Damaged at" and "Broken at" there set where each level starts. Does the middle
 level read as hurt, and is a lazier ship worth the in-between?
-
-## Passed
 
 ## P-16 · Ammo: boxes in the bay, Gun 1 runs dry, the dock restocks
 - from: Q-54

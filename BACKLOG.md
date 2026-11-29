@@ -905,3 +905,13 @@ In a full `npm test` run (56 files, 1,173 tests, 395.56s wall time), `src/pilot.
 - added: 2026-11-29
 
 On this Windows machine the agent's Bash tool (Git Bash, `bash -c`) sometimes rejects a long quoted heredoc with "unexpected EOF while looking for matching `''", although quotes inside `<<'EOF'` are plain text. Short heredocs with the same characters (apostrophes, backticks, `${`) pass, so the cause is still unknown: maybe how the tool hands a long multi-line command to bash. Research a structural fix rather than a habit: bisect a failing script to find the trigger, then pick one: a rule in the shared AGENTS block (`~/Desktop/vibeview`) that file contents go through the Write tool and are run by a one-line command, a small edit helper script kept in the repo (`scripts/`), or a hook that flags long heredocs. Done when the cause is known and the chosen fix is in the shared prompts.
+
+## S-92 · Full test run ends on a vitest worker timeout
+- status: idea
+- area: Testing
+- priority: P1
+- effort: S
+- risk: Low
+- added: 2026-11-29
+
+`npm test` passes every test (1219 on 2026-11-29) but exits 1 on one unhandled error, `[vitest-worker]: Timeout calling "onTaskUpdate"`, so the full check can't pass as written. It happens on a clean checkout of HEAD too, three runs out of three, near the end of the run after the long conservation tests (seeds 1–4, about a minute each). Likely the busy workers miss vitest's RPC deadline under load. Try, in order: give the slow suites their own pool or fewer threads (`poolOptions`, `maxWorkers` in `vite.config.ts`'s `test` block), raise the RPC timeout if vitest exposes one, or split the slowest tests out to a background check like `npm run parity`. Done when `npm test` exits 0 three runs in a row, without dropping any test from the run.

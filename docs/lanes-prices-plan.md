@@ -224,6 +224,10 @@ freighter with a timed trip between its ends):
 - **Watching.** The dev chart draws a dot per lane hauler, ringed while it's idle; each station's
   dev card lists its lanes with their haulers and how many are idle. The station's tooltip and the
   shop's heading show the next lane hauler's arrival.
+  After the first play (I-1, 2026-11-29): lane haulers weren't drawn in flight at all, only on the
+  dev chart. They now draw like traffic in a freighter tan, with an off-screen pointer of their
+  own. They flashed in and out, so `laneCruiseSpeed` went from 1500 to 400 (traffic cruises at
+  350) and `haulerLoadRate` from 8 to 2 items a second, so a docked hauler visibly sits there.
 - **Saves:** version 16. Lane haulers keep their ship, lane, where they're bound, cargo, what they
   paid and their wait; lost ones keep their replacement time. An older save drops the stand-in and
   spawns the lanes' haulers fresh.

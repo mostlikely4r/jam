@@ -86,6 +86,8 @@ const GUARD_BARREL = 30;
 const DRONE_COLOR = [180, 200, 120];
 const OWNED_DRONE_COLOR = [120, 190, 255];
 const TRAFFIC_COLOR = [150, 155, 165];
+/** A lane hauler: a warm freighter tan, so it reads apart from the grey traffic. */
+const HAULER_COLOR = [196, 170, 120];
 const ORDER_COLOR = "rgba(143, 180, 255, 0.8)";
 /** The order's circle at its destination, in world units. */
 export const ORDER_RING = 12;
@@ -432,6 +434,14 @@ export class Renderer {
       const y = lerp(other.py, other.y, alpha);
       this.drawShip(other, x, y, alpha, TRAFFIC_COLOR);
       if (tuning.showTraffic) this.drawTask(sim, pilot, x, y, "#a8adb8");
+    }
+    // Lane haulers are always flown (`farside.ts`): drawn like traffic, in their own colour.
+    for (const pilot of sim.laneHaulers) {
+      const other = pilot.ship;
+      const x = lerp(other.px, other.x, alpha);
+      const y = lerp(other.py, other.y, alpha);
+      this.drawShip(other, x, y, alpha, HAULER_COLOR);
+      if (tuning.showTraffic) this.drawTask(sim, pilot, x, y, "#d8c08a");
     }
     for (const pilot of sim.fighters) if (!pilot.record) this.drawFighter(sim, pilot, alpha);
     for (const drone of sim.drones) {
@@ -1758,6 +1768,10 @@ export class Renderer {
         this.drawPointer(reading, "#a8adb8", `traffic ${i + 1}`, 0.28, meters, width, height, dpr);
       }
     });
+    for (const pilot of sim.laneHaulers) {
+      const reading = sim.readShip(pilot.ship, viewHalfWidth, viewHalfHeight);
+      if (reading.distance > 0) this.drawPointer(reading, "#d8c08a", "hauler", 0.28, meters, width, height, dpr);
+    }
     for (const pilot of sim.fighters) {
       const reading = sim.readShip(pilot.ship, viewHalfWidth, viewHalfHeight);
       const pirate = pilot.ship.faction === "pirate";

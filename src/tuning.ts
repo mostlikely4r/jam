@@ -272,7 +272,7 @@ export const DEFAULTS = {
   guardsStationFree: false,
   guardsDepositFree: false,
   /** Items a lane hauler moves a second, in or out, at a dock. */
-  haulerLoadRate: 8,
+  haulerLoadRate: 2,
   /** Room a lane hauler has for items, in volume (an item's volume starts as the area of its shape). */
   haulerVolume: 480,
   /** A new lane hauler's credits, from outside the world (`docs/lanes-prices-plan.md`). */
@@ -282,7 +282,7 @@ export const DEFAULTS = {
   /** Seconds a lane hauler with nothing worth carrying waits at its end before asking again. */
   laneWait: 30,
   /** How fast a lane hauler cruises between its ends. */
-  laneCruiseSpeed: 1500,
+  laneCruiseSpeed: 400,
   /** What a lane hauler adds to a blueprint's price for bringing it, as a share. */
   laneDeliveryFee: 0.2,
   /** A base asks for a part while it holds fewer of it than this. */

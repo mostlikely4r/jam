@@ -1,7 +1,7 @@
 # Gun box plan
 
 Written 2026-11-29, from a product talk with the user (queue Q-63, backlog S-93, inbox I-1 from
-playing P-16). Built 2026-11-29 (Q-64), steps 1 to 5; step 6 runs in the background. Items marked *decided* are the user's calls; the rest is
+playing P-16). Built 2026-11-29 (Q-64), steps 1 to 6. Items marked *decided* are the user's calls; the rest is
 proposal, open to veto. It changes the ammo model of `docs/ammo-plan.md` (slice 1 built, Q-54) and
 comes before that plan's slice 2 (Q-55), which builds on it.
 
@@ -134,7 +134,7 @@ ammo (Gun 1 and now Gun 2) takes the lowest box from its ship's bay into itself,
 created or lost; a ship with no box left over has an empty gun that fills at its next dock. A stored
 Keep ammo boxes pick stays as it was; a missing one reads as the new default 2.
 
-**6. Probe.** Rerun `src/profile/ammo-probe.ts` in the background after step 5, logged to
+**6. Probe.** *built* (logged 2026-11-29; the probe now runs with ammo on, `--free` for the old world) Rerun `src/profile/ammo-probe.ts` in the background after step 5, logged to
 `docs/parity-log.md`: per trip, how it ended, now with Gun 2's ships firing from boxes. Never gates
 done.
 

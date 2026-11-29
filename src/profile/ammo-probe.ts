@@ -7,20 +7,23 @@
  * only be imported from src/main.ts, and it flies the floater, whose Gun 2 consumes nothing: the
  * player's side is worked out from the racer's bay instead (`docs/parity-log.md`).
  *
- * Records out of view fire no shots, so only flown trips count. It measures the world before ammo:
- * Gun 1's `consumes` is taken off first, so nothing runs dry and no box takes room in a bay.
+ * Records out of view fire no shots, so only flown trips count. Since the gun box
+ * (`docs/gun-box-plan.md`, step 6) it runs the world with ammo on: both guns fire from their own
+ * box and reload from the bay, every gun's shots count, and a trip can end out of ammo. With
+ * --free it measures the world before ammo, as step 1 did: no gun consumes anything.
  *
- *   npx vite-node src/profile/ammo-probe.ts [minutes=60] [seed=2]
+ *   npx vite-node src/profile/ammo-probe.ts [minutes=60] [seed=2] [--free]
  */
 import { Sim, TICK, type Ship } from "../sim";
 import { partOf } from "../parts";
 import { DEFAULTS } from "../tuning";
 import { useShippedWorld } from "./world";
 
-const [minutes = 60, seed = 2] = process.argv.slice(2).map(Number);
+const free = process.argv.includes("--free");
+const [minutes = 60, seed = 2] = process.argv.slice(2).filter((arg) => !arg.startsWith("--")).map(Number);
 
-// The world before ammo: Gun 1 consumes nothing, so no ship carries boxes and every gun fires freely.
-delete partOf("gun1" as Parameters<typeof partOf>[0]).consumes;
+// With --free, the world before ammo: no gun consumes, so no ship carries boxes and every gun fires freely.
+if (free) for (const id of ["gun1", "gun2"]) delete partOf(id as Parameters<typeof partOf>[0]).consumes;
 
 interface Trip {
   who: string;
@@ -36,7 +39,8 @@ function countShots(sim: Sim): Map<Ship, number> {
   const inner = sim as unknown as { fireGun: (ship: Ship, mount: { id: string }) => number };
   const fire = inner.fireGun.bind(sim);
   inner.fireGun = (ship, mount) => {
-    if (ship.fit[mount.id as keyof Ship["fit"]]?.part === "gun1") shots.set(ship, (shots.get(ship) ?? 0) + 1);
+    const module = ship.fit[mount.id as keyof Ship["fit"]];
+    if (module && partOf(module.part).kind === "gun") shots.set(ship, (shots.get(ship) ?? 0) + 1);
     return fire(ship, mount);
   };
   return shots;
@@ -121,6 +125,7 @@ function report(title: string, trips: Trip[], sim: Sim, fullTank: number): void 
       const ship = pilot.ship;
       watch.step(sim, shots, trips, () => {
         if (!pilot.isHauling) return "";
+        if (sim.outOfAmmo(ship)) return "ammo";
         if (pilot.fuelLow(sim)) return "fuel";
         if (sim.oreIn(ship) >= sim.deliveryLoad(ship)) return "full";
         if (ship.hull < 0.5 * 10 || sim.crippled(ship)) return "hull";
@@ -128,5 +133,5 @@ function report(title: string, trips: Trip[], sim: Sim, fullTank: number): void 
       });
     }
   }
-  report(`Traffic, flown, ${minutes} game minutes, seed ${seed}`, trips, sim, fullTank);
+  report(`Traffic, flown, ${minutes} game minutes, seed ${seed}${free ? ", no ammo" : ", gun boxes"}`, trips, sim, fullTank);
 }

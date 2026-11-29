@@ -2,6 +2,22 @@
 
 Each entry is one `npm run parity`: the same world played flown and as records, out of view. A **check** is a difference bigger than chance would explain. Look at new entries from time to time, and write under each what it turned out to be.
 
+## 2026-11-29 — 4505375 — gun box step 6: what a trip fires from boxes
+
+Not a parity run: `npx vite-node src/profile/ammo-probe.ts 60 2`, as ammo step 1's entry below, but
+with ammo on (`docs/gun-box-plan.md`): both guns fire from their own box and reload from the bay, every
+gun's shots count, and a trip can end "ammo" (all guns dry). `--free` runs the old world.
+
+```
+60 min: 14 trips, all ended by a full bay, none out of ammo
+        median 12.5 shots a trip, 4 ore, 7.5 fuel, 2.9 shots per ore, 1.4 shots per fuel
+        a full tank (20) of mining fires about 29 shots
+```
+
+What it turned out to be: no trip ran dry, so a gun's box plus the bay's two covers a traffic trip
+(about 13 shots of 60 rounds aboard). Fewer trips than step 1's 35 in the same hour: not read further
+here; worth a look if traffic seems slower in play (P-23).
+
 ## 2026-11-29 16:40 — 25c5746 — no-player flow log
 
 Not a parity run: `npm run flow -- 4 2`, the shipped world, seed 2, fuel off,

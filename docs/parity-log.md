@@ -2,6 +2,22 @@
 
 Each entry is one `npm run parity`: the same world played flown and as records, out of view. A **check** is a difference bigger than chance would explain. Look at new entries from time to time, and write under each what it turned out to be.
 
+## 2026-11-29 — eec8caa — ammo step 6: what a trip fires after slice 2
+
+Not a parity run: `npx vite-node src/profile/ammo-probe.ts 60 2`, as the gun box entry below, rerun
+after ammo slice 2 (`docs/ammo-plan.md`, Q-55).
+
+```
+60 min: 12 trips, all ended by a full bay, none out of ammo
+        median 13 shots a trip, 4 ore, 6.5 fuel, 3.2 shots per ore, 1.9 shots per fuel
+        a full tank (20) of mining fires about 38 shots
+```
+
+What it turned out to be: no flown trip ran dry, so nobody had a reason to move in this hour; fuel
+and ammo ended no trips, a full bay ended every one. 3.2 shots an ore sits close to the 2.9 that
+`recordShotsPerOre` charges records. The probe's own "rounds a box" hint (7, under 13) is for the
+starter's three bay boxes and predates the gun's own box; `ammoRounds` stays 20 for the user to tune.
+
 ## 2026-11-29 — 4505375 — gun box step 6: what a trip fires from boxes
 
 Not a parity run: `npx vite-node src/profile/ammo-probe.ts 60 2`, as ammo step 1's entry below, but

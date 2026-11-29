@@ -42,16 +42,6 @@ wait for the hauler to fetch it from the moon port and dock (the dev panel's Tim
 again: the floater is for sale. Is the price right for what a new hull is worth to you, and does
 the wait feel like a trip's worth? The hull page in the designer has a blueprint price field to tune.
 
-## P-17 · Nothing vanishes in view: every rule asks the screen
-- from: Q-60
-- plan: docs/in-view-plan.md
-- added: 2026-11-29
-
-`npm run dev`, with traffic on. Die near a busy station or field (fly into a rock at speed) and
-watch the pod ride home: ships, rocks and loose ore along the way stay drawn. Zoom all the
-way out near the pirate base when the black market is due: it comes in and leaves past the
-screen's edge, never popping in or out. Does anything still vanish in view?
-
 ## P-16 · Ammo: boxes in the bay, Gun 1 runs dry, the dock restocks
 - from: Q-54
 - plan: docs/ammo-plan.md
@@ -83,6 +73,17 @@ station's designer page); the dev panel's Haulers group can wreck the nearest ha
 replaced.
 
 ## Passed
+
+## P-17 · Nothing vanishes in view: every rule asks the screen
+- from: Q-60
+- plan: docs/in-view-plan.md
+- added: 2026-11-29
+- passed: 2026-11-29
+
+`npm run dev`, with traffic on. Die near a busy station or field (fly into a rock at speed) and
+watch the pod ride home: ships, rocks and loose ore along the way stay drawn. Zoom all the
+way out near the pirate base when the black market is due: it comes in and leaves past the
+screen's edge, never popping in or out. Does anything still vanish in view?
 
 ## P-6 · Auto targeting: a stale pick no longer freezes the search
 - from: Q-42

@@ -39,11 +39,14 @@ part designer (H, Parts page), pick the main thruster and drag "Draw it worn" un
 the three looks; "Damaged at" and "Broken at" there set where each level starts. Does the middle
 level read as hurt, and is a lazier ship worth the in-between?
 
+## Passed
+
 ## P-16 · Ammo: boxes in the bay, Gun 1 runs dry, the dock restocks
 - from: Q-54
 - plan: docs/ammo-plan.md
 - added: 2026-11-28
 - off: I-1
+- passed: 2026-11-29
 
 `npm run dev`, new game in the racer (the floater's Gun 2 needs no ammo). Open the ship screen (I):
 three ammo boxes sit in the bay with their rounds. Mine as you like: the boxes count down, the
@@ -54,8 +57,6 @@ and "Out of ammo" enough of a sign, and do the box price and the cells they take
 the rounds per box and the stations' ammo target in the tab menu's Ammo group, which also has
 "Fill my ammo boxes (free)" and "Down to 3 rounds" to get to the dry click quickly; the shop's Ammo
 cell buys a box's worth of rounds.
-
-## Passed
 
 ## P-23 · Gun box: a box in each gun, the reload, Gun 2 consumes
 - from: Q-64

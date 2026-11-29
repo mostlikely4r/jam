@@ -3,7 +3,7 @@ import { homeFields, homeSim, homeStations } from "./home";
 import { DEFAULTS } from "./tuning";
 import { blueprintItemId, moduleIds } from "./items";
 import { roundTrip } from "./save";
-import { type FieldSpec, MAX_HULL, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
+import { type FieldSpec, isGoodsReport, MAX_HULL, type Poi, type Report, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { placeParts } from "./frameParts";
 import { buyNow, withOreFactory } from "./testing";
 
@@ -36,7 +36,7 @@ const WORLD = {
   testDrones: 0,
   haulers: false,
   stationUnlocks: false,
-  tradeChance: 0,
+  tradeEdge: 1e9,
   rockCount: 40,
   fieldOrbitRadius: 60000,
   fieldOrbitPeriod: 10800,
@@ -433,6 +433,8 @@ describe("traffic away from its base", () => {
 });
 
 describe("the news board", () => {
+  /** Word of modules and ore: the board's goods prices aside (`docs/lanes-prices-plan.md`, step 4). */
+  const words = (reports: Report[]) => reports.filter((report) => !isGoodsReport(report));
   const undock = (sim: Sim, ship: Ship) => {
     ship.x = ship.px = sim.station.x + 20000;
     ship.y = ship.py = sim.station.y;
@@ -446,15 +448,17 @@ describe("the news board", () => {
     dockAt(sim, ship, outpost);
     sim.step();
     const seen = sim.now;
-    expect(second.board).toEqual([{ base: second.id, item: "tractorAll", price: sim.partPrice("tractorAll"), seen: expect.any(Number) }]);
-    expect(ship.news).toHaveLength(1);
+    expect(words(second.board)).toEqual([{ base: second.id, item: "tractorAll", price: sim.partPrice("tractorAll"), seen: expect.any(Number) }]);
+    expect(words(ship.news)).toHaveLength(1);
     undock(sim, ship);
-    expect(first.board).toHaveLength(0);
+    expect(words(first.board)).toHaveLength(0);
     dockAt(sim, ship, sim.station);
     sim.step();
-    expect(first.board).toHaveLength(1);
-    expect(first.board[0].base).toBe(second.id);
-    expect(first.board[0].seen).toBeLessThanOrEqual(seen);
+    expect(words(first.board)).toHaveLength(1);
+    expect(words(first.board)[0].base).toBe(second.id);
+    expect(words(first.board)[0].seen).toBeLessThanOrEqual(seen);
+    // Its goods prices came along too, seen at the base that posted them.
+    expect(first.board.some((report) => isGoodsReport(report) && report.base === second.id)).toBe(true);
   });
 
   it("swaps once per stay, keeps the newest word, and drops what's too old", () => {
@@ -465,7 +469,7 @@ describe("the news board", () => {
     ship.news = [{ base: second.id, item: "tractorAll", price: 500, seen: sim.now - 10 }];
     dockAt(sim, ship, sim.station);
     sim.step();
-    expect(first.board.map((report) => report.price)).toEqual([500]);
+    expect(words(first.board).map((report) => report.price)).toEqual([500]);
     // While it stays, a new word on the board isn't picked up again.
     first.board = [];
     sim.step();
@@ -474,8 +478,8 @@ describe("the news board", () => {
     ship.news = [{ base: second.id, item: "tractorAll", price: 500, seen: sim.now - 601 }];
     dockAt(sim, ship, sim.station);
     sim.step();
-    expect(first.board).toEqual([]);
-    expect(ship.news).toEqual([]);
+    expect(words(first.board)).toEqual([]);
+    expect(words(ship.news)).toEqual([]);
   });
 
   it("is said on the radio by a ship that brings word the board didn't have, but not by the player", () => {
@@ -493,7 +497,7 @@ describe("the news board", () => {
     undock(sim, sim.ship);
     dockAt(sim, sim.ship, sim.station);
     sim.step();
-    expect(sim.bases[0].board).toHaveLength(1);
+    expect(words(sim.bases[0].board)).toHaveLength(1);
     for (let i = 0; i < Math.round(3 / TICK); i++) sim.step();
     expect(said().some((line) => line.includes("tractor"))).toBe(false);
     // A traffic ship brings it to a board that has forgotten it.
@@ -502,7 +506,7 @@ describe("the news board", () => {
     theirs.newsFrom = null;
     dockAt(sim, theirs, outpost);
     sim.step();
-    expect(theirs.news).toHaveLength(1);
+    expect(words(theirs.news)).toHaveLength(1);
     dockAt(sim, theirs, sim.station);
     const lines: string[] = [];
     for (let i = 0; i < Math.round(3 / TICK); i++) {
@@ -552,8 +556,10 @@ describe("the news board", () => {
     sim.step();
     const { sim: into } = world({}, { unlocked: moduleIds() });
     roundTrip(sim, into);
-    expect(into.bases[1].board).toHaveLength(1);
-    expect(into.ship.news).toHaveLength(1);
-    expect(into.ship.news[0].item).toBe("tractorAll");
+    expect(words(into.bases[1].board)).toHaveLength(1);
+    expect(words(into.ship.news)).toHaveLength(1);
+    expect(words(into.ship.news)[0].item).toBe("tractorAll");
+    // Goods prices, with what the base buys at, keep too.
+    expect(into.bases[1].board.filter(isGoodsReport)).toEqual(sim.bases[1].board.filter(isGoodsReport));
   });
 });

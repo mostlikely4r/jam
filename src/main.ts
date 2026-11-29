@@ -12,7 +12,7 @@ import { Audio } from "./audio";
 import { MUSIC_TIMING, type MusicMode, MusicPlayer, MusicScheduler, musicSettingsFrom, nowPlayingText, usableTracks } from "./music";
 import musicList from "./music.json";
 import { Radio, type Beat } from "./radio";
-import { type Base, type Battery, type Deposit, DEPOSIT_REACH, PLAIN_ORE, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
+import { type Base, type Battery, type Deposit, DEPOSIT_REACH, isGoodsReport, PLAIN_ORE, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
 import { blocksToGo, isBuilt } from "./construction";
 import { type DragStart, ORDER_RING, Renderer } from "./render";
 import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
@@ -1330,6 +1330,11 @@ function newsLines(): NewsLine[] {
       const where = report.base === base.id ? "here" : `at ${sim.baseName(report.base)}`;
       const minutes = Math.floor((sim.now - report.seen) / 60);
       const age = minutes < 1 ? "just now" : minutes < 120 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+      // A board's goods price (`docs/lanes-prices-plan.md`, step 4): what it sells at, and buys at.
+      if (isGoodsReport(report)) {
+        const buys = report.buys! > 0 ? `, buys at ${report.buys}` : ", doesn't buy";
+        return { text: `${item} ${where}: sells at ${report.price}${buys}, seen ${age}` };
+      }
       return { text: `${item} ${where}, ${report.price} credits, seen ${age}` };
     });
 }

@@ -7,9 +7,9 @@ import { blueprintItemId, hullBlueprintFor, hullBlueprintId, itemDef, itemsFileN
 import { HULL_INFO, shipModels } from "./fitting";
 import { SHIP_MODELS, type PartId } from "./parts";
 import { PROGRAMS } from "./programs";
-import { worth } from "./pricing";
+import { SHIP, worth } from "./pricing";
 import { roundTrip } from "./save";
-import { type Base, type FieldSpec, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
+import { type Base, type FieldSpec, isGoodsReport, type Poi, type Report, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { type LanePilot } from "./pilot";
 import { withOreFactory } from "./testing";
 import { DEFAULTS } from "./tuning";
@@ -35,7 +35,7 @@ const WORLD = {
   haulers: false,
   stationUnlocks: true,
   stationCashBuffer: 1e9,
-  tradeChance: 0,
+  tradeEdge: 1e9,
   rockCount: 40,
   fieldOrbitRadius: 60000,
   fieldOrbitPeriod: 10800,
@@ -505,6 +505,181 @@ describe("lane haulers", () => {
     old.restore(snapshot);
     expect(old.bases[1].stock.get(PART_A)).toBe(before + 5);
     expect(old.bases[1].stock.get("partB" as PartId)).toBe(2);
+  });
+
+  // Out of view (`docs/lanes-prices-plan.md`, step 5): a lane hauler is a `lane` trip record.
+  it("far from the camera is a record: it trades at an end against real storage, flies by route time, and is flown again when the camera comes", () => {
+    const { sim, home, factory, hauler } = lane();
+    // The player far off: nothing near the lane is in view.
+    Object.assign(sim.ship, { x: 5e6, y: 5e6, px: 5e6, py: 5e6, vx: 0, vy: 0 });
+    home.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
+    run(sim, 0.1);
+    expect(hauler.record).not.toBeNull();
+    expect(hauler.record!.goal).toBe("lane");
+    // It asks again after its wait, buys at home, and sets off for the factory base by route time.
+    run(sim, 900, () => hauler.record?.stage === "travel");
+    const leg = hauler.record!;
+    expect([leg.stage, leg.target]).toEqual(["travel", factory.id]);
+    expect(leg.arrive - leg.depart).toBeGreaterThan(10);
+    const carried = hauler.items.get(PART_A) ?? 0;
+    expect(carried).toBeGreaterThan(0);
+    expect(home.stock.get(PART_A)).toBe(3 * DEFAULTS.stationPartsTarget - carried);
+    // A save keeps the record where it is.
+    const { sim: into } = world({ haulers: true });
+    into.setLanes(sim.lanes);
+    roundTrip(sim, into);
+    expect(into.laneHaulers[0].record).toEqual(leg);
+    // It arrives when the record says, and sells into the factory base's real storage.
+    run(sim, leg.arrive - sim.now + 1);
+    expect(hauler.record!.stage).toBe("docked");
+    expect(hauler.items.get(PART_A) ?? 0).toBeLessThan(carried);
+    expect(factory.stock.get(PART_A) ?? 0).toBeGreaterThan(0);
+    expect(sim.laneMoved("l1")).toBeGreaterThan(0);
+    // The camera comes: it's flown again, in the dock.
+    Object.assign(sim.ship, { x: hauler.ship.x + 500, y: hauler.ship.y, px: hauler.ship.x + 500, py: hauler.ship.y });
+    run(sim, 0.1);
+    expect(hauler.record).toBeNull();
+    expect(sim.dockedAt(hauler.ship)).toBe(factory.body);
+  }, 60000);
+
+  it("counts a round trip once it has come in to an end three times, its spawn the first; an idle lane is settled", () => {
+    const { sim, home, factory, hauler } = lane();
+    // Nothing to carry: it waits idle, and a dead lane is as warm as it gets.
+    expect(hauler.idle).toBe(true);
+    expect(sim.lanesRoundTripped()).toBe(true);
+    hauler.waitUntil = null;
+    expect(sim.lanesRoundTripped()).toBe(false);
+    // A lane longer than the warm-up could see round-tripped isn't waited for.
+    expect(sim.lanesRoundTripped(1)).toBe(true);
+    expect(sim.laneArrivals.get("l1")).toBe(1);
+    // Asking again at the same end isn't an arrival.
+    sim.laneTrade(hauler, home);
+    expect(sim.laneArrivals.get("l1")).toBe(1);
+    sim.laneTrade(hauler, factory);
+    sim.laneTrade(hauler, home);
+    expect(sim.lanesRoundTripped()).toBe(true);
+  });
+});
+
+// Traders (`docs/lanes-prices-plan.md`, step 4): traffic trades by earnings and news.
+describe("traders", () => {
+  /** Home and the factory base, emptied of goods, with one traffic miner of home's. */
+  function market(tuning: Partial<typeof WORLD> = {}): { sim: Sim; home: Base; factory: Base; pilot: ReturnType<Sim["trafficPilotOf"]> & object } {
+    const { sim } = world({ trafficRacers: 1, tradeEdge: 0.2, ...tuning });
+    const [home, factory] = sim.bases;
+    for (const base of sim.bases) {
+      for (const id of [...base.stock.keys()]) if (itemDef(id)?.type !== "blueprint") base.stock.delete(id);
+      base.ore.clear();
+    }
+    const pilot = sim.traffic[0];
+    if (pilot) {
+      pilot.ship.credits = 5000;
+      sim.setOre(pilot.ship, 0);
+    }
+    return { sim, home, factory, pilot };
+  }
+
+  /** What a board would post for one good at a station now: its sell and buy price. */
+  function priceNews(sim: Sim, base: Base, id: PartId): Report {
+    return { base: base.id, item: id, price: sim.price(sim.at(base), SHIP, id), buys: sim.buysHere(base, id) ? sim.price(SHIP, sim.at(base), id) : 0, seen: sim.now };
+  }
+
+  it("boards post each good's price as they swap news: what the station sells at and buys at, seen now", () => {
+    const { sim, factory } = market({ trafficRacers: 0 });
+    factory.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
+    dockAt(sim, sim.ship, factory.body);
+    run(sim, 0.1);
+    const report = factory.board.find((each) => each.base === factory.id && each.item === PART_A)!;
+    expect(isGoodsReport(report)).toBe(true);
+    expect(report.price).toBe(sim.price(sim.at(factory), SHIP, PART_A));
+    expect(report.buys).toBe(sim.price(SHIP, sim.at(factory), PART_A));
+    expect(report.buys!).toBeLessThan(report.price);
+    expect(sim.ship.news.some((each) => each.base === factory.id && each.item === PART_A)).toBe(true);
+  });
+
+  it("finds the trade its news says pays best, and a stale report can send it to a shortage already filled", () => {
+    const { sim, home, factory, pilot } = market();
+    // The factory base is glutted with part A, home has none: dear there, cheap here.
+    factory.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
+    dockAt(sim, pilot.ship, factory.body);
+    pilot.ship.news = [priceNews(sim, factory, PART_A), priceNews(sim, home, PART_A)];
+    const plan = sim.bestTrade(pilot)!;
+    expect([plan.source, plan.to, plan.item]).toEqual([factory, home, PART_A]);
+    expect(plan.sell).toBeGreaterThan(plan.buy);
+    expect(plan.count).toBeGreaterThan(0);
+    // Out of fuel range, with fuel on, it isn't a trade.
+    sim.tuning.fuel = true;
+    const fuel = pilot.ship.fuel;
+    pilot.ship.fuel = 0;
+    expect(sim.bestTrade(pilot)).toBeNull();
+    pilot.ship.fuel = fuel;
+    sim.tuning.fuel = false;
+    // Only what it knows counts: with no word of home, there's no trade.
+    pilot.ship.news = [priceNews(sim, factory, PART_A)];
+    expect(sim.bestTrade(pilot)).toBeNull();
+    // It buys on the news it had; by the time it sells, home is full, and it sells for less.
+    const bought = sim.traderBuy(pilot.ship, factory, PART_A, plan.count, plan.sell);
+    expect(bought).toBe(plan.count);
+    home.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
+    dockAt(sim, pilot.ship, home.body);
+    const credits = pilot.ship.credits;
+    const sold = sim.traderSell(pilot.ship, home, PART_A);
+    expect(sold).toBe(bought);
+    expect(pilot.ship.credits - credits).toBeLessThan(plan.sell * bought);
+  });
+
+  it("trades only when it beats its mining by the edge, flies it, sells it, and decides again at its next dock", () => {
+    const { sim, home, factory, pilot } = market();
+    factory.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
+    pilot.ship.news = [priceNews(sim, home, PART_A)];
+    dockAt(sim, pilot.ship, factory.body);
+    // Its mining earns next to nothing: the trade wins.
+    pilot.rates = [0.001];
+    run(sim, 30, () => pilot.carrying !== null);
+    expect(pilot.carrying).toMatchObject({ to: home.id, item: PART_A });
+    const carried = pilot.ship.hold.filter((placed) => placed.module.part === PART_A).length;
+    expect(carried).toBeGreaterThan(0);
+    // Bought here, at the factory base, out of its real storage.
+    // (it uses part A itself too, so maybe more went).
+    expect(factory.stock.get(PART_A)).toBeLessThanOrEqual(3 * DEFAULTS.stationPartsTarget - carried);
+    // Bought parts survive a save, and so does what its mining earns.
+    const { sim: into } = world({ trafficRacers: 1 });
+    roundTrip(sim, into);
+    expect(into.traffic[0].carrying).toEqual(pilot.carrying);
+    expect(into.traffic[0].rates).toEqual([0.001]);
+    run(sim, 1200, () => pilot.carrying === null);
+    expect(pilot.carrying).toBeNull();
+    expect(home.stock.get(PART_A) ?? 0).toBeGreaterThan(0);
+    expect(sim.flowCounts.tradeRuns).toBe(1);
+    // A trade's earnings aren't mining's.
+    expect(pilot.rates).toEqual([0.001]);
+  }, 60000);
+
+  it("sells ore where its news says ore pays best, less the trip at what its mining earns, its home counted higher", () => {
+    const { sim, home, factory, pilot } = market();
+    // Just out of home's dock with a load: home is the nearest.
+    const dock = sim.dockPoint(false, home.body);
+    Object.assign(pilot.ship, { x: dock.x + 2000, y: dock.y, px: dock.x + 2000, py: dock.y });
+    sim.setOre(pilot.ship, 5);
+    const news = (homeBuys: number, factoryBuys: number): Report[] => [
+      { base: home.id, item: PLAIN, price: homeBuys, buys: homeBuys, seen: sim.now },
+      { base: factory.id, item: PLAIN, price: factoryBuys, buys: factoryBuys, seen: sim.now },
+    ];
+    pilot.rates = [0];
+    // Far better at the factory base, and the trip costs nothing: it goes there.
+    pilot.ship.news = news(10, 30);
+    expect(sim.oreBuyer(pilot)).toBe(factory);
+    // Within the home bonus, home wins: the nearest, as before.
+    pilot.ship.news = news(10, 10.5);
+    expect(sim.oreBuyer(pilot)).toBeNull();
+    // A miner whose time is dear doesn't make the trip.
+    pilot.ship.news = news(10, 30);
+    pilot.rates = [10];
+    expect(sim.oreBuyer(pilot)).toBeNull();
+    // Stale news is no news.
+    pilot.rates = [0];
+    pilot.ship.news = news(10, 30).map((report) => ({ ...report, seen: sim.now - DEFAULTS.newsLife - 1 }));
+    expect(sim.oreBuyer(pilot)).toBeNull();
   });
 });
 

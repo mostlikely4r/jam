@@ -7,21 +7,32 @@ import { fileURLToPath } from "node:url";
 import { shippedWorld } from "../designer/shipped";
 import { stringifyWorld } from "../designer/world";
 import { layoutKey, makeStart } from "../save";
-import { Sim } from "../sim";
+import { isGoodsReport, Sim } from "../sim";
 import { DEFAULTS } from "../tuning";
 import { useShippedWorld } from "./world";
 
-/** Runs the shipped world for `minutes` of game time; with `ship`, writes it as the start. Returns what it saw. */
+/** Game minutes the warm-up may run on past `minutes` for every lane to make a round trip (`docs/lanes-prices-plan.md`, step 6). */
+const LANE_MINUTES = 60;
+
+/**
+ * Runs the shipped world for `minutes` of game time, and on until every lane has made a round trip
+ * (at most `LANE_MINUTES` more); with `ship`, writes it as the start. Returns what it saw.
+ */
 export function warmStart(minutes: number, seed: number, ship: boolean): string[] {
   const sim = new Sim(seed, { ...DEFAULTS, chatter: false });
   useShippedWorld(sim, 1, seed);
   const started = performance.now();
-  sim.warmUp(minutes * 60);
+  sim.warmUp(minutes * 60, (minutes + LANE_MINUTES) * 60);
   const took = performance.now() - started;
   const ago = (seen: number) => `${Math.round((sim.now - seen) / 60)} min old`;
-  const lines = [`Warm-up of ${minutes} game minutes, seed ${seed}: ${(took / 1000).toFixed(1)} s`];
+  const lines = [`Warm-up of ${Math.round(sim.warmedUp / 60)} game minutes (${minutes} asked), seed ${seed}: ${(took / 1000).toFixed(1)} s`];
+  const trips = sim.lanes.map((lane) => `${sim.baseName(lane.from)}–${sim.baseName(lane.to)} ${sim.laneArrivals.get(lane.id) ?? 0}`);
+  const settled = sim.lanesRoundTripped((LANE_MINUTES * 60) / 2);
+  lines.push(`  lanes ${settled ? "round-tripped, idle or too long to wait for" : "NOT all round-tripped"} (arrivals at an end): ${trips.join("; ")}`);
   for (const base of sim.bases) {
-    const news = base.board.filter((report) => report.base !== base.id);
+    const prices = base.board.filter((report) => report.base !== base.id && isGoodsReport(report)).length;
+    lines.push(`  ${sim.baseName(base.id)} board: ${prices} goods prices from elsewhere`);
+    const news = base.board.filter((report) => report.base !== base.id && !isGoodsReport(report));
     lines.push(`  ${sim.baseName(base.id)} board: ${news.length === 0 ? "nothing from elsewhere" : news.map((r) => `${r.item} at ${sim.baseName(r.base)}, ${ago(r.seen)}`).join("; ")}`);
   }
   const moving = sim.traffic.filter((pilot) => !sim.isDocked(pilot.ship)).length;

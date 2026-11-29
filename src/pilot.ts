@@ -21,8 +21,13 @@ import {
   type Sim,
   STATION_HALF,
   TICK,
+  type TradePlan,
   type TripRecord,
 } from "./sim";
+import { isOreItem } from "./items";
+
+/** How many of its last mined loads a miner averages for what its mining earns. */
+const MINING_LOADS = 4;
 
 /** Well under what the rotation thrusters can reach, so turns look unhurried. */
 const SPIN_LIMIT = 3;
@@ -943,8 +948,22 @@ export class DronePilot extends ShipPilot {
   private hauling = false;
   /** Whether this load goes to a deposit to save the trip. */
   private dropsThisLoad = false;
-  /** Where it's going to buy a load, if it's making a buying run. */
-  trading: Deposit | "pirate base" | null = null;
+  /** The trade it's off to make, if it chose trading over mining at its last dock (`docs/lanes-prices-plan.md`, step 4). */
+  trading: TradePlan | null = null;
+  /**
+   * Parts it bought on a trade and is taking to sell, by the base's id: bought ore goes the miner's
+   * way instead, hauled to `sellAt`. `home` once what the buyer wouldn't take is going home.
+   */
+  carrying: { to: string; item: PartId; home: boolean } | null = null;
+  /** What its last few mined loads earned it, credits a second each, trip and all: what a trade has to beat. */
+  rates: number[] = [];
+  /** When its current load began, and what it had earned then, or null before its first. */
+  private loadSince: number | null = null;
+  private loadEarned = 0;
+  /** This load was bought, not mined: its sale isn't mining's earnings. */
+  tradedLoad = false;
+  /** Whether it has chosen where this load sells. */
+  private buyerChosen = false;
   /** Whether it has decided on this stay at the dock whether to make a buying run. */
   private decidedTrade = false;
   /** The field it mines this trip, by id. Traffic picks one each time it leaves the dock. None yet: the field by its own base. */
@@ -1000,6 +1019,11 @@ export class DronePilot extends ShipPilot {
     return this.hauling;
   }
 
+  /** Times this load has been turned away: a station it chose then isn't one to drop. */
+  get turnAwayCount(): number {
+    return this.turnAways;
+  }
+
   /** A record has come in to dock: a new stay, so it decides afresh where to go next. */
   newStay(): void {
     this.decidedField = false;
@@ -1042,6 +1066,15 @@ export class DronePilot extends ShipPilot {
       this.towRock = null;
       this.towBase = null;
       this.flee(sim);
+      return;
+    }
+    if (this.loadSince === null) {
+      this.loadSince = sim.now;
+      this.loadEarned = ship.earned;
+    }
+    // Parts bought on a trade: to the station it's selling them at, before anything else.
+    if (this.carrying) {
+      this.deliver(sim);
       return;
     }
 
@@ -1104,17 +1137,67 @@ export class DronePilot extends ShipPilot {
   }
 
   /**
-   * Leaving the dock with an empty hold, traffic sometimes buys a load to bring back
-   * instead of mining one. It decides once per stay.
+   * Leaving the dock with an empty hold, traffic trades instead of mining when the best trade its
+   * news knows of pays better than its own mining by `tradeEdge` (`docs/lanes-prices-plan.md`,
+   * step 4). Its mining is what its last few loads earned a second; with none yet, it mines. It
+   * decides once per stay, and again at its next dock.
    */
   private chooseTrade(sim: Sim): void {
     const { ship } = this;
-    const docked = sim.atShop(ship);
+    const docked = sim.isDocked(ship);
     if (!docked) this.decidedTrade = false;
     if (!docked || this.decidedTrade || this.trading || ship.owner || this.buys !== "upgrades") return;
+    // It decides on this dock's news: once the board and it have swapped what they know.
+    if (ship.newsFrom !== sim.baseOf(sim.dockedAt(ship)!)?.id) return;
     this.decidedTrade = true;
-    const source = sim.tradeSource(ship);
-    if (source && sim.roll() < sim.tuning.tradeChance) this.trading = source;
+    const plan = sim.bestTrade(this);
+    if (plan && this.tradePays(sim, plan)) this.trading = plan;
+  }
+
+  /** Whether a trade beats its mining by the margin: never with no mining to go by. */
+  tradePays(sim: Sim, plan: TradePlan): boolean {
+    const mining = this.miningRate();
+    return mining !== null && plan.rate > mining * (1 + sim.tuning.tradeEdge);
+  }
+
+  /** What its mining earns, credits a second, over its last few loads; null before its first. */
+  miningRate(): number | null {
+    if (this.rates.length === 0) return null;
+    return this.rates.reduce((sum, each) => sum + each, 0) / this.rates.length;
+  }
+
+  /**
+   * A load sold off, all of it (`Sim.unloadOre`, `Sim.traderSell`): a mined one's earnings over the
+   * time since the last go into its mining rate, a bought one's don't. Either way the next starts now.
+   */
+  loadDone(sim: Sim): void {
+    const { ship } = this;
+    if (this.loadSince !== null && !this.tradedLoad) {
+      const seconds = sim.now - this.loadSince;
+      if (seconds > 1) {
+        this.rates.push((ship.earned - this.loadEarned) / seconds);
+        if (this.rates.length > MINING_LOADS) this.rates.shift();
+      }
+    }
+    this.tradedLoad = false;
+    this.loadSince = sim.now;
+    this.loadEarned = ship.earned;
+  }
+
+  /** Rough seconds from one place to another at its cruise: enough to weigh a trade, with no route planned. */
+  roughSeconds(sim: Sim, from: { x: number; y: number }, to: { x: number; y: number }): number {
+    return Math.hypot(to.x - from.x, to.y - from.y) / Math.max(1, this.cruiseSpeed(sim));
+  }
+
+  /** Chooses, once per load, where its ore sells: the station `Sim.oreBuyer` picks, or the nearest. */
+  chooseBuyer(sim: Sim): void {
+    if (this.buyerChosen || this.sellAt !== null || this.sellDeposit || this.ship.owner || this.buys !== "upgrades") return;
+    this.buyerChosen = true;
+    // Already in a dock, damaged or short of fuel, it sells at the nearest, as it always did.
+    const { ship } = this;
+    if (sim.isDocked(ship) || ship.hull < LOW_HULL || sim.crippled(ship) || this.fuelLow(sim)) return;
+    const buyer = sim.oreBuyer(this);
+    if (buyer) this.sellAt = buyer.id;
   }
 
   /**
@@ -1191,14 +1274,23 @@ export class DronePilot extends ShipPilot {
     return sim.miningFields().find((field) => field.id === this.working) ?? sim.ownField(this.ship);
   }
 
-  /** Flies to where it's buying, buys a full hold, and from there it's an ordinary haul home. */
+  /**
+   * Flies to where it's buying and buys what the trade said, as much as is there and still pays.
+   * Bought ore is an ordinary haul from there, to the station it's selling at; bought parts are
+   * carried there (`deliver`). Nothing to buy when it gets there, and it's back to mining.
+   */
   private trade(sim: Sim): void {
     const { ship } = this;
-    const source = this.trading!;
+    const plan = this.trading!;
+    const { source } = plan;
     this.task = "to buy";
+    if (!sim.bases.includes(plan.to)) {
+      this.trading = null;
+      return;
+    }
     if (source === "pirate base") {
       const base = sim.pirateBase;
-      if (!base || sim.oreCount(sim.pirateOre) < sim.cargoSpace(ship)) {
+      if (!base || sim.oreCount(sim.pirateOre) < 1) {
         this.trading = null;
         return;
       }
@@ -1206,7 +1298,21 @@ export class DronePilot extends ShipPilot {
       else this.travel(sim, base, sim.tuning.pirateBaseReach / 2, 0, null);
       return;
     }
-    if (!sim.deposits.includes(source) || sim.oreCount(source.ore) < sim.cargoSpace(ship)) {
+    if ("spec" in source) {
+      if (!sim.bases.includes(source)) {
+        this.trading = null;
+        return;
+      }
+      if (sim.dockedAt(ship) === source.body) {
+        this.bought(sim.traderBuy(ship, source, plan.item, plan.count, plan.sell));
+        return;
+      }
+      const dock = sim.dockPoint(false, source.body);
+      const before = sim.dockPoint(true, source.body);
+      this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+      return;
+    }
+    if (!sim.deposits.includes(source) || sim.oreCount(source.ore) < 1) {
       this.trading = null;
       return;
     }
@@ -1214,12 +1320,52 @@ export class DronePilot extends ShipPilot {
     else this.travel(sim, source, DEPOSIT_ARRIVAL, 0, null);
   }
 
+  /** Bought what it could: off to sell it where the trade said, or, with nothing bought, back to mining. */
   private bought(amount: number): void {
+    const plan = this.trading!;
     this.trading = null;
     if (amount <= 0) return;
-    // A bought load goes home to sell, not into the next deposit.
+    // Its sale is the trade's, not mining's.
+    this.tradedLoad = true;
+    if (!isOreItem(plan.item)) {
+      this.carrying = { to: plan.to.id, item: plan.item, home: false };
+      return;
+    }
+    // Bought ore goes to sell where the trade said, not into the next deposit.
     this.hauling = true;
     this.dropsThisLoad = false;
+    this.sellAt = plan.to.id;
+    this.buyerChosen = true;
+  }
+
+  /**
+   * Takes parts bought on a trade to the station it's selling them at and sells what that station
+   * takes. What it won't take goes home, where it's left in storage whatever the price, so a bay
+   * never fills with a load nobody wants.
+   */
+  private deliver(sim: Sim): void {
+    const { ship } = this;
+    const carrying = this.carrying!;
+    const base = sim.bases.find((each) => each.id === carrying.to) ?? sim.homeBaseOf(ship);
+    const left = () => ship.hold.filter((placed) => placed.module.part === carrying.item).length;
+    if (sim.dockedAt(ship) === base.body) {
+      this.task = "selling";
+      sim.traderSell(ship, base, carrying.item, carrying.home);
+      if (left() > 0 && !carrying.home) {
+        this.carrying = { ...carrying, to: sim.homeBaseOf(ship).id, home: true };
+        if (sim.homeBaseOf(ship) !== base) return;
+        sim.traderSell(ship, base, carrying.item, true);
+      }
+      this.carrying = null;
+      sim.flowCounts.tradeRuns++;
+      this.loadDone(sim);
+      this.hold(sim, sim.dockPoint(false, base.body), sim.dockPoint(true, base.body));
+      return;
+    }
+    this.task = "to sell";
+    const dock = sim.dockPoint(false, base.body);
+    const before = sim.dockPoint(true, base.body);
+    this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
   }
 
   /** Runs home to tell the station who attacked it. */
@@ -1516,6 +1662,7 @@ export class DronePilot extends ShipPilot {
     this.sellAt = null;
     this.sellDeposit = null;
     this.backToRocks = false;
+    this.buyerChosen = false;
   }
 
   /**
@@ -1550,6 +1697,10 @@ export class DronePilot extends ShipPilot {
   private haul(sim: Sim): void {
     const { ship } = this;
     if (this.sellDeposit && this.dropLoad(sim)) return;
+    // Where this load sells: the best price its news knows, less the trip, or the nearest.
+    if (!this.dropsThisLoad) this.chooseBuyer(sim);
+    // Running low on fuel or hull, a far buyer is off: the nearest dock, unless it was turned away.
+    if (this.sellAt !== null && this.turnAways === 0 && (ship.hull < LOW_HULL || this.fuelLow(sim))) this.sellAt = null;
     // A damaged ship is going to the station for repairs anyway, so it sells its load there too.
     if (this.dropsThisLoad && ship.hull >= LOW_HULL && this.dropLoad(sim)) return;
     const bound = this.boundFor(sim);
@@ -2806,6 +2957,8 @@ export class LanePilot extends ShipPilot {
   loading = 0;
   /** Waiting at its end with nothing worth carrying: when it asks again, on the clock, or null. */
   waitUntil: number | null = null;
+  /** The end it last traded at, by base id, so a new arrival is counted once. Not saved. */
+  lastEnd: string | null = null;
 
   /**
    * @param lane The lane's id.

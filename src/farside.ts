@@ -25,7 +25,11 @@ export const STEP_PARTS: Record<string, FarSide> = {
   discover: { out: "everywhere", note: "What the player's ship has come near: the player is always flown." },
   "clickPilot.update": { out: "everywhere", note: "The player's own autopilot." },
   recordFighters: { out: "records", note: "Pirates and defenders out of view: trips, watches, and dice for when a fight starts. Never on screen (`IN_VIEW`)." },
-  recordTraffic: { out: "records", note: "Traffic out of view: trips, mining by the clock, dock visits run by its own pilot. Never on screen (`IN_VIEW`)." },
+  recordTraffic: { out: "records", note: "Traffic out of view: trips, mining by the clock, dock visits run by its own pilot, trade runs by its own pilot (a station source in its dock). Never on screen (`IN_VIEW`)." },
+  recordLanes: {
+    out: "records",
+    note: "Lane haulers out of view: a `lane` leg to the end it's bound for by route time, then a stay docked there, where it refuels and trades against the station's real storage and prices (`laneTrade`), and loads or waits as a flown one does. Never on screen (`IN_VIEW`).",
+  },
   "pilot.update": {
     out: "in view only",
     far: "Records call the same decisions at each stop (dock visits, choosing a field, buying), so they don't drift apart.",
@@ -111,8 +115,8 @@ export const PILOTS: Record<string, FarSide> = {
   },
   FighterPilot: { out: "records", note: "Pirates and defenders become records out of view." },
   LanePilot: {
-    out: "everywhere",
-    note: "Lane haulers are flown always for now, a few ships (docs/lanes-prices-plan.md); step 5 makes them trip records out of view.",
+    out: "records",
+    note: "Lane haulers become `lane` records out of view (docs/lanes-prices-plan.md, step 5): legs between their ends and stays docked at them.",
   },
   FacePilot: {
     out: "everywhere",
@@ -131,6 +135,7 @@ export const PILOTS: Record<string, FarSide> = {
 export const IN_VIEW: Record<string, string> = {
   recordTraffic: "Traffic on screen isn't made a record, and a record that comes on screen is flown again.",
   recordFighters: "As for traffic: pirates and defenders on screen stay flown.",
+  recordLanes: "As for traffic: a lane hauler on screen stays flown, and a record that comes on screen is flown again.",
   sleepAndWake: "A field any of whose disc is on screen stays awake, and a sleeping one wakes.",
   layExtraField: "A new field on screen is laid with its rocks at once, not left as a seed.",
   moveOres: "Loose ore and loot on screen aren't forgotten, however far from POIs and ships.",

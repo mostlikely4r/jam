@@ -18,6 +18,7 @@
     "bot": "vite-node src/bot/run.ts",
     "dockchase": "vite-node src/profile/dockchase.ts",
     "warm": "vite-node src/profile/warm.ts",
+    "flow": "vite-node src/profile/flow.ts",
     "world": "vite-node src/designer/save-world.ts",
     "layout": "vite-node src/designer/layout.ts"
   },

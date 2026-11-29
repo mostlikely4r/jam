@@ -3,6 +3,19 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-22 · Traders: miners chase the quotes, prices on the boards, the flow log
+- from: Q-58
+- plan: docs/lanes-prices-plan.md
+- added: 2026-11-29
+
+`npm run dev` with `?dev`, open the chart (C), and let it run a while (or speed up time). Some
+miners stop mining and run goods between stations, chasing the quotes (Tab menu, traffic: "Traffic
+trades when a trade beats its mining by" sets how readily). Lane lines thicken with what moved this
+hour, and each station card says how much. Dock and read the news board: goods prices from other
+stations, what each sells and buys at, with how old they are. Then start `npm run flow` in the
+background and read the hours in `docs/parity-log.md`. Do traders show up, and do they help the
+station that's short?
+
 ## P-21 · Damage levels: a damaged thruster pushes weaker before it stops
 - from: Q-20
 - plan: docs/damage-levels-plan.md

@@ -1,6 +1,6 @@
 import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
-import { blueprintItemId, CARGO_TWEAKS, fullCharges, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { blueprintItemId, CARGO_TWEAKS, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
 import { computerSize, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type TurnAway } from "./pilot";
@@ -103,10 +103,14 @@ const PART_A = "partA" as PartId;
 const BLOCK = "block" as PartId;
 /** Parts A in a block when the items file gives the block no recipe: what a block always held. */
 const DEFAULT_BLOCK_PARTS = 10;
+/** How far back the lane log keeps what lane haulers moved: an hour, for the dev chart's line widths. */
+const LANE_LOG_SECONDS = 3600;
 /** Fuel: what every thruster burns, and what the haulers bring in (see docs/fuel-plan.md). */
 const FUEL = "fuel" as PartId;
 /** Ammo: boxes of rounds in the bay, what Gun 1 fires (`docs/ammo-plan.md`). The gun reads what it consumes from its part, never this. */
 const AMMO = "ammo" as PartId;
+/** Seconds a trade spends at its two stops, docking, buying and selling, on top of the flying, when a trader weighs it. */
+const TRADE_STOP_SECONDS = 30;
 /** A program's blueprint, as a share of what the program sells for. */
 const BLUEPRINT_SHARE = 0.75;
 /** Before a full station's name in its tooltip: the store has no room for your ore. */
@@ -758,6 +762,31 @@ export interface Report {
   seen: number;
   /** The field ore news names, when this is news of ore rather than of a price. */
   field?: string;
+  /**
+   * A goods price a board posted (`docs/lanes-prices-plan.md`, step 4): what the base buys one at,
+   * next to `price`, what it sells one at. 0: it doesn't buy it. Absent: not a goods price.
+   */
+  buys?: number;
+}
+
+/** Whether a report is a goods price a board posted, rather than word of a module or of ore. */
+export function isGoodsReport(report: Report): boolean {
+  return report.buys !== undefined;
+}
+
+/**
+ * A trade a traffic miner has chosen (`docs/lanes-prices-plan.md`, step 4): where it buys, the
+ * station it sells at, what, how many it means to buy, and the prices it expects from what it knew.
+ * `rate` is the credits a second it comes to, trip and all.
+ */
+export interface TradePlan {
+  source: Deposit | "pirate base" | Base;
+  to: Base;
+  item: PartId;
+  count: number;
+  buy: number;
+  sell: number;
+  rate: number;
 }
 
 /** What makes two reports the same line: the base, the item, and for ore news the field. */
@@ -882,12 +911,15 @@ export interface SleepingField {
  * there. At each stop its pilot decides what's next, exactly as a flown one would.
  */
 export interface TripRecord {
-  /** Working a field, selling at a dock, buying a load, (a pirate or defender) going home, towing a whole rock, or carrying a block. */
-  goal: "field" | "dock" | "trade" | "home" | "tow" | "block";
+  /**
+   * Working a field, selling at a dock, buying a load, (a pirate or defender) going home, towing a
+   * whole rock, carrying a block, or (a lane hauler) on its lane: to an end, or docked at one.
+   */
+  goal: "field" | "dock" | "trade" | "home" | "tow" | "block" | "lane";
   /** The field's id, the base's id, "pirate base", or a deposit's index. */
   target: string;
-  /** On the way, or (for a field) mining it, or keeping watch over it, until `arrive`. */
-  stage: "travel" | "mining";
+  /** On the way, or (for a field) mining it, or keeping watch over it, or (a lane hauler) docked at its end, until `arrive`. */
+  stage: "travel" | "mining" | "docked";
   depart: number;
   arrive: number;
   /** The route's corners in the world as it set out. Mining: just its spot, from the field's centre. */
@@ -1476,10 +1508,16 @@ export class Sim {
   private spawnAreas = new Map<string, MiningField>();
   /** The trade lanes from the designer, between bases by id. None without it. Not saved: the layout has them. */
   lanes: LaneSpec[] = [];
-  /** The ships running the lanes, each on its own account (`docs/lanes-prices-plan.md`). Always flown. */
+  /** The ships running the lanes, each on its own account (`docs/lanes-prices-plan.md`). Records out of view. */
   laneHaulers: LanePilot[] = [];
   /** Lane haulers lost, waiting to be replaced: their lane, and when on the clock. */
   laneLost: { lane: string; at: number }[] = [];
+  /** What each lane's haulers moved at each end, by when, over the last hour (`LANE_LOG_SECONDS`): the dev chart's line widths. */
+  laneLog: { lane: string; at: number; moved: number }[] = [];
+  /** Times a lane's haulers have come in to an end, the first at spawn: for the warm start. Not saved. */
+  laneArrivals = new Map<string, number>();
+  /** Counts for the flow log, since the world began: traders' runs sold off, and lane haulers' waits. Not saved. */
+  flowCounts = { tradeRuns: 0, laneWaits: 0 };
 
   /** Every field, from the layout, in its order. Rocks only: no station, deposit or traffic of their own. */
   extraFields: ExtraField[] = [];
@@ -1555,6 +1593,9 @@ export class Sim {
       towShip: each.towShip,
       fuelLine: each.fuelLine,
       movedFrom: each.movedFrom,
+      carrying: each.carrying,
+      rates: each.rates,
+      tradedLoad: each.tradedLoad,
     });
     return {
       // Only what differs from the defaults, so a default changed since reaches an old save.
@@ -1575,8 +1616,10 @@ export class Sim {
         traded: each.traded,
         loading: each.loading,
         waitUntil: each.waitUntil,
+        record: each.record,
       })),
       laneLost: this.laneLost,
+      laneLog: this.laneLog,
       regulars: this.regulars,
 
       bases: this.bases.map(
@@ -1649,7 +1692,7 @@ export class Sim {
     };
     this.controls = data.controls;
     this.ship = fill(data.ship);
-    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[] }) => {
+    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[]; carrying?: DronePilot["carrying"]; rates?: number[]; tradedLoad?: boolean }) => {
       const made = new DronePilot(fill(each.ship));
       made.buys = each.buys;
       made.flees = each.flees;
@@ -1661,6 +1704,10 @@ export class Sim {
       // A save from before fuel lines rolls each one the first time it's needed.
       made.fuelLine = each.fuelLine ?? null;
       made.movedFrom = each.movedFrom ?? [];
+      // A save from before traders (version 19) carries nothing bought, and has no mining to go by yet.
+      made.carrying = each.carrying ?? null;
+      made.rates = each.rates ?? [];
+      made.tradedLoad = each.tradedLoad ?? false;
       return made;
     };
     this.drones = data.drones.map(pilot);
@@ -1669,7 +1716,7 @@ export class Sim {
     const fighterRecords: (TripRecord | null)[] = data.fighterRecords ?? [];
     this.fighters.forEach((pilot, i) => (pilot.record = fighterRecords[i] ?? null));
     // A save from before lanes had a stand-in hauler at each base: it's dropped, and the lanes spawn theirs fresh.
-    type SavedHauler = Pick<LanePilot, "ship" | "lane" | "bound" | "items" | "paid" | "traded" | "loading" | "waitUntil">;
+    type SavedHauler = Pick<LanePilot, "ship" | "lane" | "bound" | "items" | "paid" | "traded" | "loading" | "waitUntil"> & { record?: TripRecord | null };
     this.laneHaulers = ((data.laneHaulers ?? []) as SavedHauler[]).map((each) => {
       const made = new LanePilot(fill(each.ship), each.lane, each.bound);
       made.items = each.items ?? new Map();
@@ -1677,9 +1724,12 @@ export class Sim {
       made.traded = each.traded ?? false;
       made.loading = each.loading ?? 0;
       made.waitUntil = each.waitUntil ?? null;
+      // A save from before lane records (version 19) has its haulers flown, wherever they are.
+      made.record = each.record ?? null;
       return made;
     });
     this.laneLost = data.laneLost ?? [];
+    this.laneLog = data.laneLog ?? [];
     // A save from before regulars kept them (version 18): chatter settles them afresh, as strangers.
     this.regulars = data.regulars ?? null;
     for (const battery of data.batteries as Battery[]) for (const guard of battery.guns) fill(guard.gun);
@@ -1779,6 +1829,9 @@ export class Sim {
     this.traffic = [];
     this.laneHaulers = [];
     this.laneLost = [];
+    this.laneLog = [];
+    this.laneArrivals = new Map();
+    this.flowCounts = { tradeRuns: 0, laneWaits: 0 };
     const models: ShipModel[] = [
       ...Array<ShipModel>(this.tuning.trafficRacers).fill("racer"),
       ...Array<ShipModel>(this.tuning.trafficFloaters).fill("floater"),
@@ -1862,15 +1915,20 @@ export class Sim {
   /**
    * Runs the world for a while before the player joins, with the player's ship far out of
    * view, so traffic is already on its way between places and news has reached the boards.
+   * With `most` longer than `seconds`, it goes on past `seconds`, up to `most`, until every lane
+   * has made a round trip (`docs/lanes-prices-plan.md`, step 6), so lanes start in motion.
    * Then the ship goes back where the game started it, which has moved with its orbits.
    */
-  warmUp(seconds: number): void {
+  warmUp(seconds: number, most = seconds): void {
     if (seconds <= 0) return;
     const { ship } = this;
     const chatter = this.tuning.chatter;
     this.tuning.chatter = false;
     const startClock = this.clock;
-    for (let i = 0; i < Math.round(seconds / TICK); i++) {
+    const least = Math.round(seconds / TICK);
+    // A lane whose leg takes longer than half the time left can't round-trip in it: not waited for.
+    const longest = Math.max(0, most - seconds) / 2;
+    for (let i = 0; i < Math.round(Math.max(seconds, most) / TICK) && (i < least || !this.lanesRoundTripped(longest)); i++) {
       ship.x = ship.px = WARM_UP_AWAY;
       ship.y = ship.py = WARM_UP_AWAY;
       ship.vx = ship.vy = 0;
@@ -2656,9 +2714,14 @@ export class Sim {
     return setTweakPick(ship.tweaks, programId, tweakId, optionId, mount);
   }
 
-  /** The pilots whose ships are flown tick by tick: a record far off isn't one. Lane haulers are always flown. */
+  /** The pilots whose ships are flown tick by tick: a record far off isn't one. */
   private get pilots(): (DronePilot | FighterPilot | LanePilot)[] {
-    return [...this.drones, ...this.traffic.filter((pilot) => !pilot.record), ...this.fighters.filter((pilot) => !pilot.record), ...this.laneHaulers];
+    return [
+      ...this.drones,
+      ...this.traffic.filter((pilot) => !pilot.record),
+      ...this.fighters.filter((pilot) => !pilot.record),
+      ...this.laneHaulers.filter((pilot) => !pilot.record),
+    ];
   }
 
   /** Every ship in the world, the player's included. */
@@ -3104,6 +3167,186 @@ export class Sim {
   /** Whether a station buys a good: a hole buys anything, any other station only what it has a target for. Anything else isn't a good, and goes by its own rules. */
   buysHere(base: Base, id: PartId): boolean {
     return !isGood(id) || buysGood(this.market(base), id);
+  }
+
+  /** The goods a station trades, for its board's prices: any it holds one of, and any it buys. */
+  goodsTraded(base: Base): PartId[] {
+    return ITEMS.map((item) => item.id as PartId).filter((id) => isGood(id) && (this.heldAt(base, id) >= 1 || this.buysHere(base, id)));
+  }
+
+  // Traders (`docs/lanes-prices-plan.md`, step 4): traffic miners trade when a trade they know of
+  // by news pays better than their mining, between any source and any station that buys.
+
+  /**
+   * What traffic carries on a trade: ore, and parts but fuel and blocks. Fuel and ammo would mix
+   * with its own tanks and boxes; blocks go by clamp.
+   */
+  tradesAsTraffic(id: PartId): boolean {
+    const type = itemDef(id)?.type;
+    return type === "ore" || (type === "part" && id !== FUEL && id !== BLOCK);
+  }
+
+  /** How many of an item would go into a ship's bay beside what's there, up to `most`. */
+  bayRoomFor(ship: Ship, id: PartId, most: number): number {
+    if (isOreItem(id)) return Math.min(most, this.cargoSpace(ship));
+    const had = ship.hold.length;
+    let count = 0;
+    for (; count < most; count++) {
+      const spot = this.holdSpotFor(ship, { part: id, wear: 0 });
+      if (!spot) break;
+      ship.hold.push(spot);
+    }
+    ship.hold.length = had;
+    return count;
+  }
+
+  /** Whether traffic would buy from the pirates: not while marked, nor for a while after they killed it. */
+  private dealsWithPirates(ship: Ship): boolean {
+    const grudge = ship.pirateKilledAt !== null && this.clock - ship.pirateKilledAt < this.tuning.pirateGrudgeSeconds;
+    return !!this.pirateBase && !ship.marked && !grudge;
+  }
+
+  /**
+   * The best trade a traffic miner knows of from where it is: bought at a deposit or the pirate
+   * base (their standing prices, which everyone knows) or a station (what its news says), and sold
+   * at a station its news says buys it, for more. Each is worth its margin on as many as it can
+   * carry and pay for (keeping `trafficBuffer`), over the trip there and on. Null: none pays.
+   */
+  bestTrade(pilot: DronePilot): TradePlan | null {
+    const { ship } = pilot;
+    const { tuning } = this;
+    const purse = this.accountOf(ship).credits - tuning.trafficBuffer;
+    if (purse <= 0) return null;
+    const oldest = this.clock - tuning.newsLife;
+    const prices = ship.news.filter((report) => isGoodsReport(report) && report.seen >= oldest && this.tradesAsTraffic(report.item));
+    const byId = new Map(this.bases.map((base) => [base.id, base]));
+    const sources: { source: TradePlan["source"]; at: Poi | Deposit; item: PartId; buy: number; stock: number }[] = [];
+    for (const deposit of this.deposits) {
+      if (!isBuilt(deposit.build) || !trades(deposit, "sells", PLAIN_ORE)) continue;
+      sources.push({ source: deposit, at: deposit, item: PLAIN_ORE, buy: this.price(DEPOSIT, SHIP, PLAIN_ORE), stock: this.oreCount(deposit.ore) });
+    }
+    if (this.pirateBase && this.dealsWithPirates(ship) && trades(this.pirateBase, "sells", PLAIN_ORE)) {
+      sources.push({ source: "pirate base", at: this.pirateBase, item: PLAIN_ORE, buy: this.price(PIRATES, SHIP, PLAIN_ORE), stock: this.oreCount(this.pirateOre) });
+    }
+    for (const report of prices) {
+      const base = byId.get(report.base);
+      if (base && report.price > 0) sources.push({ source: base, at: base.body, item: report.item, buy: report.price, stock: Infinity });
+    }
+    const room = new Map<PartId, number>();
+    const roomFor = (id: PartId) => {
+      if (!room.has(id)) room.set(id, this.bayRoomFor(ship, id, 1000));
+      return room.get(id)!;
+    };
+    let best: TradePlan | null = null;
+    for (const from of sources) {
+      for (const report of prices) {
+        if (report.item !== from.item || !(report.buys! > 0) || report.base === (from.source as Base).id) continue;
+        const to = byId.get(report.base);
+        const margin = report.buys! - from.buy;
+        if (!to || margin <= 0) continue;
+        const count = Math.min(roomFor(from.item), from.buy > 0 ? Math.floor(purse / from.buy) : Infinity, from.stock);
+        if (count < 1) continue;
+        // Out of fuel range, it isn't a trade: there and on, on what's in the tank, with the margin
+        // a pilot keeps for its trip home (`fuelReturn`), since a route bends round bodies.
+        const length = Math.hypot(from.at.x - ship.x, from.at.y - ship.y) + Math.hypot(to.body.x - from.at.x, to.body.y - from.at.y);
+        if (tuning.fuel && (length / 1000) * this.fuelPerLength(ship) * Math.max(1, tuning.fuelReturn) > ship.fuel) continue;
+        const seconds = pilot.roughSeconds(this, ship, from.at) + pilot.roughSeconds(this, from.at, to.body) + TRADE_STOP_SECONDS;
+        const rate = (margin * count) / seconds;
+        if (!best || rate > best.rate) best = { source: from.source, to, item: from.item, count, buy: from.buy, sell: report.buys!, rate };
+      }
+    }
+    return best;
+  }
+
+  /**
+   * A trader buys up to `count` of a good at the station it's docked at, one at a time, while each
+   * costs less than it means to sell it for and it keeps `trafficBuffer`. Returns how many it got.
+   */
+  traderBuy(ship: Ship, base: Base, id: PartId, count: number, sellFor: number): number {
+    const account = this.accountOf(ship);
+    let bought = 0;
+    while (bought < count && this.heldAt(base, id) >= 1) {
+      const price = this.price(this.at(base), SHIP, id);
+      if (price >= sellFor || account.credits - price < this.tuning.trafficBuffer) break;
+      if (this.placeInBay(ship, id) === 0) break;
+      this.takeFrom(base, id);
+      account.credits -= price;
+      base.account.credits += price;
+      bought++;
+    }
+    if (bought > 0) {
+      if (isOreItem(id)) ship.oreField = null;
+      this.events.push({ type: "sale", x: ship.x, y: ship.y });
+    }
+    return bought;
+  }
+
+  /**
+   * A trader sells what it carries of a good to the station it's docked at, as long as the station
+   * takes it, at whatever it pays now: a race lost to a filled shortage is the trader's loss. With
+   * `anyway`, a station that doesn't buy it takes it into storage at its plain buy share, so a
+   * load nobody wants doesn't sit in a bay for good. Returns how many it sold.
+   */
+  traderSell(ship: Ship, base: Base, id: PartId, anyway = false): number {
+    const account = this.accountOf(ship);
+    let sold = 0;
+    for (let progress = true; progress; ) {
+      progress = false;
+      for (let i = ship.hold.length - 1; i >= 0; i--) {
+        if (ship.hold[i].module.part !== id || this.floatingWithout(ship, i).length > 0) continue;
+        const wants = this.takesFromHauler(base, id);
+        if (!wants && !(anyway && this.storageFree(base) >= volumeOf(id) - 1e-9)) return sold;
+        const price = wants ? this.price(SHIP, this.at(base), id) : this.price(SHIP, STATION, id);
+        ship.hold.splice(i, 1);
+        if (wants) this.putInto(base, id);
+        else this.addTo(base.stock, id, 1);
+        account.credits += price;
+        base.account.credits -= price;
+        ship.earned += price;
+        sold++;
+        progress = true;
+      }
+    }
+    if (sold > 0) this.events.push({ type: "sale", x: ship.x, y: ship.y });
+    return sold;
+  }
+
+  /** The traffic pilot flying a ship, if it's traffic. */
+  trafficPilotOf(ship: Ship): DronePilot | null {
+    return this.traffic.find((pilot) => pilot.ship === ship) ?? null;
+  }
+
+  /**
+   * Where a miner leaving a field sells its ore (`docs/lanes-prices-plan.md`, step 4): the station
+   * whose news says it pays best for what's aboard, less the trip at what its mining earns a
+   * second, within fuel range, with its own home counted `homeOreBonus` higher. Null: the nearest,
+   * as before, when that's the best or it knows no prices.
+   */
+  oreBuyer(pilot: DronePilot): Base | null {
+    const { ship } = pilot;
+    const { tuning } = this;
+    const oldest = this.clock - tuning.newsLife;
+    const aboard = new Map<PartId, number>();
+    for (const placed of ship.hold) if (isOreItem(placed.module.part)) this.addTo(aboard, placed.module.part, 1);
+    if (aboard.size === 0) return null;
+    const rate = pilot.miningRate() ?? 0;
+    const home = this.homeBaseOf(ship);
+    const nearest = this.nearestBase(ship.x, ship.y);
+    let best: Base | null = null;
+    let bestScore = -Infinity;
+    for (const base of this.bases) {
+      const reports = ship.news.filter((report) => report.base === base.id && isGoodsReport(report) && report.seen >= oldest);
+      let value = 0;
+      for (const [id, count] of aboard) value += (reports.find((report) => report.item === id)?.buys ?? 0) * count;
+      if (value <= 0) continue;
+      if (tuning.fuel && pilot.burnTo(this, base.body.x, base.body.y) > ship.fuel) continue;
+      const score = value * (base === home ? 1 + tuning.homeOreBonus : 1) - pilot.roughSeconds(this, ship, base.body) * rate;
+      if (score > bestScore) {
+        bestScore = score;
+        best = base;
+      }
+    }
+    return best && best !== nearest ? best : null;
   }
 
   /** Whether a station is a hole: it has a factory of the hole kind, whose recipes take nothing in. */
@@ -3566,8 +3809,44 @@ export class Sim {
         return this.itemBlueprint(id) && this.stockOf(there, item) > 0 && volumeOf(item) <= roomLeft + 1e-9;
       });
     const go = sells || loadBack;
+    this.logLane(hauler, here, moved, go);
     if (tuning.chatter && (moved > 0 || !go)) this.chatter.haulerTraded(this, hauler.ship, here, go ? there : null, this.haulerVolumeUsed(hauler));
     return go ? "go" : "wait";
+  }
+
+  /** Notes a lane hauler's trade at an end: what it moved, its arrival if it's new there, and a wait. */
+  private logLane(hauler: LanePilot, here: Base, moved: number, go: boolean): void {
+    if (hauler.lastEnd !== here.id) {
+      hauler.lastEnd = here.id;
+      this.laneArrivals.set(hauler.lane, (this.laneArrivals.get(hauler.lane) ?? 0) + 1);
+    }
+    if (!go) this.flowCounts.laneWaits++;
+    const since = this.clock - LANE_LOG_SECONDS;
+    if (this.laneLog.length > 0 && this.laneLog[0].at < since) this.laneLog = this.laneLog.filter((each) => each.at >= since);
+    if (moved > 0) this.laneLog.push({ lane: hauler.lane, at: this.clock, moved });
+  }
+
+  /** What a lane's haulers moved over the last hour, goods and blueprints, counted in and out at its ends. */
+  laneMoved(lane: string): number {
+    const since = this.clock - LANE_LOG_SECONDS;
+    let moved = 0;
+    for (const each of this.laneLog) if (each.lane === lane && each.at >= since) moved += each.moved;
+    return moved;
+  }
+
+  /**
+   * Whether every lane with haulers has made a round trip (come in to an end three times, its spawn
+   * the first) or has settled with its haulers waiting idle, a dead lane being one that does. A lane
+   * whose leg, straight at cruise, takes longer than `longest` seconds is left out: no warm-up sees it.
+   */
+  lanesRoundTripped(longest = Infinity): boolean {
+    return this.lanes.every((lane) => {
+      if (lane.haulers <= 0 || (this.laneArrivals.get(lane.id) ?? 0) >= 3) return true;
+      const ends = this.laneEnds({ lane: lane.id });
+      if (ends && Math.hypot(ends[0].body.x - ends[1].body.x, ends[0].body.y - ends[1].body.y) / this.tuning.laneCruiseSpeed > longest) return true;
+      const on = this.laneHaulers.filter((hauler) => hauler.lane === lane.id);
+      return on.length > 0 && on.every((hauler) => hauler.idle);
+    });
   }
 
   /**
@@ -6054,6 +6333,7 @@ export class Sim {
     lap?.("other");
     this.recordFighters();
     this.recordTraffic();
+    this.recordLanes();
     lap?.("records");
     const pilots = this.pilots;
     if (lap) {
@@ -6739,6 +7019,150 @@ export class Sim {
   }
 
   /**
+   * Lane haulers far from the camera run as trip records too (`docs/lanes-prices-plan.md`, step
+   * 5): a `lane` leg to the end it's bound for, by route time, then a stay docked there, where it
+   * trades against the station's real storage and prices, loads, or waits, as a flown one does.
+   */
+  private recordLanes(): void {
+    const viewer = this.viewer();
+    const fighters = this.fighters.filter((pilot) => !pilot.record).map((pilot) => pilot.ship);
+    const sight = this.tuning.visionRange;
+    const fighterWithin = (ship: Ship, range: number) => fighters.some((other) => Math.hypot(other.x - ship.x, other.y - ship.y) < range);
+    for (const pilot of this.laneHaulers) {
+      const { ship } = pilot;
+      if (pilot.record) {
+        for (let stops = 0; stops < 8 && pilot.record && pilot.record.arrive <= this.clock; stops++) this.laneArrived(pilot);
+        if (!pilot.record) continue;
+        this.placeRecord(pilot.record, ship);
+        if (Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE || this.inView(ship.x, ship.y) || fighterWithin(ship, sight * 2)) {
+          this.wakeLane(pilot);
+        }
+      } else if (
+        this.tuning.trafficRecords &&
+        ship.critical <= 0 &&
+        this.distress?.ship !== ship &&
+        Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
+        !this.inView(ship.x, ship.y) &&
+        !fighterWithin(ship, sight * 2.5)
+      ) {
+        this.startLaneRecord(pilot);
+      }
+    }
+  }
+
+  /** Turns a flown lane hauler into a record: a stay at the end it's docked at, or a leg to the one it's bound for. */
+  private startLaneRecord(pilot: LanePilot): void {
+    const { ship } = pilot;
+    const base = this.bases.find((each) => each.id === pilot.bound);
+    if (!base) return;
+    ship.vx = ship.vy = 0;
+    ship.spin = 0;
+    if (this.dockedAt(ship) === base.body) {
+      // Its news, if it hadn't swapped here yet (a new hauler hasn't).
+      this.swapNews(ship);
+      // Mid-stay: it trades now if it hasn't yet, else waits or loads out what's left of it.
+      if (!pilot.traded) this.laneStay(pilot, base, this.clock);
+      else this.laneDocked(pilot, base, this.clock, pilot.waitUntil ?? this.clock + Math.max(0, pilot.loading));
+      return;
+    }
+    this.laneLeg(pilot, this.clock);
+  }
+
+  /** A lane hauler's leg to the end it's bound for, setting out at `depart` (now, or a time just past). */
+  private laneLeg(pilot: LanePilot, depart: number): void {
+    const { ship } = pilot;
+    const from = { x: ship.x, y: ship.y };
+    const record: TripRecord = { goal: "lane", target: pilot.bound, stage: "travel", depart: this.clock, arrive: this.clock, path: [from], aim: from };
+    const { route, world } = pilot.plan(this, () => from, (t) => this.recordTargetAt(record, t));
+    const shift = Math.max(0, depart - this.clock);
+    record.depart += shift;
+    record.arrive = route.arrive + shift;
+    record.path = world.path;
+    record.aim = world.aim;
+    pilot.record = record;
+    pilot.task = `to ${this.baseName(pilot.bound)}`;
+  }
+
+  /** A lane hauler's record stays docked at an end from `at` until `until`. */
+  private laneDocked(pilot: LanePilot, base: Base, at: number, until: number): void {
+    const spot = this.dockPoint(false, base.body);
+    pilot.record = { goal: "lane", target: base.id, stage: "docked", depart: at, arrive: until, path: [spot], aim: spot };
+    pilot.task = pilot.waitUntil !== null ? "waiting" : "loading";
+  }
+
+  /**
+   * A lane hauler's record trades at the end it's docked at, at `at` on the clock: then it stays to
+   * load what it bought, or waits `laneWait` with nothing worth carrying, as a flown one does.
+   */
+  private laneStay(pilot: LanePilot, base: Base, at: number): void {
+    pilot.traded = true;
+    pilot.waitUntil = null;
+    if (this.laneTrade(pilot, base) === "wait") pilot.waitUntil = at + this.tuning.laneWait;
+    this.laneDocked(pilot, base, at, pilot.waitUntil ?? at + Math.max(0, pilot.loading));
+  }
+
+  /** A lane hauler record's stop is due: it docks at the end, its stay there is over, or it asks again after a wait. */
+  private laneArrived(pilot: LanePilot): void {
+    const record = pilot.record!;
+    const { ship } = pilot;
+    const due = record.arrive;
+    const base = this.bases.find((each) => each.id === record.target);
+    const ends = this.laneEnds(pilot);
+    if (!base || !ends) {
+      // Its lane or its end is gone: flown again, where runLanes deals with it.
+      pilot.record = null;
+      return;
+    }
+    if (record.stage === "travel") {
+      const spot = this.dockPoint(false, base.body);
+      const before = this.dockPoint(true, base.body);
+      ship.x = spot.x;
+      ship.y = spot.y;
+      ship.px = before.x;
+      ship.py = before.y;
+      ship.vx = ship.vy = 0;
+      // It and the board tell each other what they know, as a flown one does in a dock: lane
+      // haulers carry the prices along their lanes.
+      ship.newsFrom = null;
+      this.swapNews(ship);
+      // Fuel and mending at its end, from its own account, as a flown one gets docked.
+      const most = Math.round(120 / TICK);
+      let ticks = 0;
+      while ((this.canRepair(ship) || this.canRefuel(ship)) && ticks < most) {
+        this.repairHull(ship, TICK);
+        this.refuel(ship);
+        ticks++;
+      }
+      pilot.traded = false;
+      this.laneStay(pilot, base, due + ticks * TICK);
+      return;
+    }
+    // A wait is over: it asks again.
+    if (pilot.waitUntil !== null) {
+      this.laneStay(pilot, base, due);
+      return;
+    }
+    // Loaded: off to the other end.
+    const other = ends[0] === base ? ends[1] : ends[0];
+    pilot.loading = 0;
+    pilot.bound = other.id;
+    pilot.traded = false;
+    this.laneLeg(pilot, due);
+  }
+
+  /** The camera, or a fighter, has come near a lane hauler's record: it's flown again, from where the record has it. */
+  private wakeLane(pilot: LanePilot): void {
+    const record = pilot.record!;
+    const { ship } = pilot;
+    pilot.record = null;
+    // Docked and loading: what's left of the stay is its loading time, flown.
+    if (record.stage === "docked" && pilot.waitUntil === null) pilot.loading = Math.max(0, record.arrive - this.clock);
+    ship.px = ship.x;
+    ship.py = ship.y;
+    ship.vx = ship.vy = 0;
+  }
+
+  /**
    * Pirates and defenders far from the camera with nothing to fight run as trip records
    * too: a pirate's mines its field and takes the ore home, a defender's keeps watch over
    * its own. Once a second, dice say whether one has caught sight of a ship in its field it
@@ -6802,19 +7226,21 @@ export class Sim {
     const field = pilot.patrolField(this);
     const reach = field.radius + this.tuning.visionRange;
     const chance = pilot.ship.faction === "pirate" ? this.tuning.recordSpotPirate : this.tuning.recordSpotDefender;
-    const others: { ship: Ship; pilot: DronePilot | FighterPilot | null }[] = [
+    const others: { ship: Ship; pilot: DronePilot | FighterPilot | LanePilot | null }[] = [
       { ship: this.ship, pilot: null },
       ...this.drones.map((each) => ({ ship: each.ship, pilot: each })),
       ...this.traffic.map((each) => ({ ship: each.ship, pilot: each })),
       ...this.fighters.map((each) => ({ ship: each.ship, pilot: each })),
+      ...this.laneHaulers.map((each) => ({ ship: each.ship, pilot: each })),
     ];
     for (const other of others) {
       if (other.pilot === pilot) continue;
       if (Math.hypot(other.ship.x - field.poi.x, other.ship.y - field.poi.y) > reach) continue;
-      if (!this.wouldGoAfter(pilot, other.ship, other.pilot)) continue;
+      if (!this.wouldGoAfter(pilot, other.ship, other.pilot instanceof LanePilot ? null : other.pilot)) continue;
       if (this.random() >= chance) continue;
       if (other.pilot?.record) {
         if (other.pilot instanceof FighterPilot) this.wakeFighter(other.pilot);
+        else if (other.pilot instanceof LanePilot) this.wakeLane(other.pilot);
         else this.wakeRecord(other.pilot);
       }
       this.wakeFighter(pilot, other.ship);
@@ -7007,6 +7433,7 @@ export class Sim {
     const mining =
       !pilot.towShip &&
       !pilot.trading &&
+      !pilot.carrying &&
       !pilot.isHauling &&
       this.oreIn(ship) < this.deliveryLoad(ship) &&
       field.id === pilot.working &&
@@ -7030,7 +7457,7 @@ export class Sim {
       return this.poiAt(this.recordBase(record).body, time);
     }
     if (record.goal === "field") return this.poiAt(this.watchArea(record.target).poi, time);
-    if (record.goal === "dock") return this.poiAt(this.recordBase(record).body, time);
+    if (record.goal === "dock" || record.goal === "lane") return this.poiAt(this.recordBase(record).body, time);
     if (record.target === "pirate base" && this.pirateBase) return this.poiAt(this.pirateBase, time);
     if (record.goal === "home") return this.poiAt(this.recordBase(record).body, time);
     const deposit = this.deposits[Number(record.target)];
@@ -7050,9 +7477,15 @@ export class Sim {
     let target: string;
     const fields = this.miningFields();
     const lowHull = (ship.hull < LOW_HULL || this.crippled(ship)) && (this.oreIn(ship) > 0 || this.canPayRepair(ship));
-    if (pilot.trading) {
+    if (pilot.carrying) {
+      // Parts bought on a trade: to the station it sells them at, where its pilot sells them.
+      goal = "dock";
+      target = this.bases.some((base) => base.id === pilot.carrying!.to) ? pilot.carrying.to : this.homeBaseOf(ship).id;
+      pilot.task = "to sell";
+    } else if (pilot.trading) {
+      const { source } = pilot.trading;
       goal = "trade";
-      target = pilot.trading === "pirate base" ? "pirate base" : String(this.deposits.indexOf(pilot.trading));
+      target = source === "pirate base" ? "pirate base" : "spec" in source ? source.id : String(this.deposits.indexOf(source));
       pilot.task = "to buy";
     } else if (pilot.sellDeposit && this.deposits.includes(pilot.sellDeposit) && this.oreIn(ship) > 0) {
       // Turned away, it sells at a deposit: a stop its pilot runs, as for a buying run.
@@ -7061,6 +7494,9 @@ export class Sim {
       pilot.task = "to deposit";
     } else if (pilot.isHauling || this.oreIn(ship) >= this.deliveryLoad(ship) || lowHull || pilot.fuelLow(this)) {
       goal = "dock";
+      // Where it sells, by what its news says each station pays, as a flown one chooses.
+      if (!lowHull && !pilot.fuelLow(this)) pilot.chooseBuyer(this);
+      else if (pilot.sellAt !== null && pilot.turnAwayCount === 0) pilot.sellAt = null;
       // Turned away, it tries the station it chose; otherwise the nearest.
       const bound = pilot.sellAt !== null && this.bases.some((base) => base.id === pilot.sellAt) ? pilot.sellAt : null;
       target = bound ?? this.nearestBase(ship.x, ship.y).id;
@@ -7136,9 +7572,22 @@ export class Sim {
       this.nextLegAt(pilot, due + stay);
       return;
     }
-    // A buying run: it buys there as a flown ship would, and its pilot takes it from there.
-    ship.x = ship.px = at.x;
-    ship.y = ship.py = at.y;
+    // A buying run: it buys there as a flown ship would, and its pilot takes it from there. At a
+    // station that's in its dock.
+    const source = pilot.trading?.source;
+    const station = source && source !== "pirate base" && "spec" in source ? source : null;
+    if (station) {
+      const spot = this.dockPoint(false, station.body);
+      const before = this.dockPoint(true, station.body);
+      ship.x = spot.x;
+      ship.y = spot.y;
+      ship.px = before.x;
+      ship.py = before.y;
+      ship.vx = ship.vy = 0;
+    } else {
+      ship.x = ship.px = at.x;
+      ship.y = ship.py = at.y;
+    }
     pilot.update(this);
     if (pilot.trading && record.goal === "trade") pilot.trading = null;
     this.nextLegAt(pilot, due);
@@ -7397,6 +7846,13 @@ export class Sim {
   private putRecord(record: TripRecord, ship: Ship): void {
     ship.px = ship.x;
     ship.py = ship.y;
+    // Docked at a lane's end: in its dock, wherever the station has turned to.
+    if (record.stage === "docked") {
+      const at = this.dockPoint(false, this.recordBase(record).body);
+      ship.x = at.x;
+      ship.y = at.y;
+      return;
+    }
     if (record.stage === "mining") {
       const field = this.recordTargetAt(record, this.clock);
       ship.x = field.x + record.path[0].x;
@@ -9392,31 +9848,6 @@ export class Sim {
     }
   }
 
-  /**
-   * Where traffic leaving the station with an empty hold could buy a full load: an open
-   * deposit or the pirate base with enough stock, if it can pay and keep its buffer. It won't
-   * go to the pirates while marked, or for a while after they killed it. Nearest first.
-   */
-  tradeSource(ship: Ship): Deposit | "pirate base" | null {
-    const { tuning } = this;
-    const load = this.cargoSpace(ship);
-    if (load <= 0 || this.accountOf(ship).credits - this.price(DEPOSIT, SHIP, PLAIN_ORE, load) < tuning.trafficBuffer) return null;
-    let best = Infinity;
-    let found: Deposit | "pirate base" | null = null;
-    for (const deposit of this.deposits) {
-      const distance = Math.hypot(deposit.x - ship.x, deposit.y - ship.y);
-      if (isBuilt(deposit.build) && this.oreCount(deposit.ore) >= load && distance < best) {
-        best = distance;
-        found = deposit;
-      }
-    }
-    const base = this.pirateBase;
-    const grudge = ship.pirateKilledAt !== null && this.clock - ship.pirateKilledAt < tuning.pirateGrudgeSeconds;
-    if (base && this.oreCount(this.pirateOre) >= load && !ship.marked && !grudge) {
-      if (Math.hypot(base.x - ship.x, base.y - ship.y) < best) found = "pirate base";
-    }
-    return found;
-  }
 
   /** How much ore the pirate base would sell this ship: only to an empty hold, close by. */
   pirateBaseBuyable(ship: Ship): number {
@@ -10057,6 +10488,11 @@ export class Sim {
       price: this.partPrice(part.id, base),
       seen: this.clock,
     }));
+    // Its goods prices, seen now (`docs/lanes-prices-plan.md`, step 4): what it sells each at and
+    // buys each at, for traders to steer by.
+    for (const id of this.goodsTraded(base)) {
+      own.push({ base: base.id, item: id, price: this.price(this.at(base), SHIP, id), buys: this.buysHere(base, id) ? this.price(SHIP, this.at(base), id) : 0, seen: this.clock });
+    }
     const newest = new Map<string, Report>();
     const oldest = this.clock - this.tuning.newsLife;
     const known = new Set(base.board.filter((report) => report.seen >= oldest).map(newsKey));
@@ -10070,10 +10506,11 @@ export class Sim {
     // Word of a base that's gone goes with it.
     const merged = [...newest.values()].filter((report) => this.bases.some((each) => each.id === report.base));
     // Word the board had none of, from another base: whoever brought it says so on the radio.
-    const brought = merged.filter((report) => report.base !== base.id && !known.has(newsKey(report)));
+    // Prices are only board work: word of a module somewhere is what's worth saying out loud.
+    const brought = merged.filter((report) => report.base !== base.id && !isGoodsReport(report) && !known.has(newsKey(report)));
     if (brought.length > 0 && ship !== this.ship && this.tuning.chatter) this.chatter.newsBrought(this, ship, base, brought);
     // Word the player hadn't heard, from another base: the station tells them as they dock.
-    const told = merged.filter((report) => report.base !== base.id && !heard.has(newsKey(report)));
+    const told = merged.filter((report) => report.base !== base.id && !isGoodsReport(report) && !heard.has(newsKey(report)));
     if (told.length > 0 && ship === this.ship && this.tuning.chatter) this.chatter.newsForPlayer(this, base, told);
     base.board = merged;
     // Ore news stays where it was sold: it's the board's, never a ship's to carry on.
@@ -10093,6 +10530,12 @@ export class Sim {
     }
     // In a dock the meter starts again: the fuel a ship counts is the trip since the last one.
     ship.burned = 0;
+    // Traffic bound to sell elsewhere (a trade, or a better price) keeps its ore for there.
+    const trader = ship.faction ? null : this.trafficPilotOf(ship);
+    if (trader && trader.sellAt !== null && trader.sellAt !== this.serviceBase(ship).id) {
+      ship.unloadTimer = 0;
+      return;
+    }
     ship.unloadTimer += dt;
     let sold = false;
     while (ship.unloadTimer >= UNLOAD_SECONDS) {
@@ -10120,7 +10563,11 @@ export class Sim {
       sold = true;
       ship.earned += price;
       this.events.push({ type: "sale", x: ship.x, y: ship.y });
-      if (this.oreIn(ship) === 0) ship.trips++;
+      if (this.oreIn(ship) === 0) {
+        ship.trips++;
+        if (trader?.tradedLoad) this.flowCounts.tradeRuns++;
+        trader?.loadDone(this);
+      }
     }
     if (sold) this.postOreNews(ship, this.serviceBase(ship));
   }

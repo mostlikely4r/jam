@@ -342,7 +342,7 @@ export class Chatter {
       } else if (task !== before && task === "to buy" && pilot.trading) {
         // Off to buy a load. The station has an opinion about buying from pirates.
         if (this.ready(ship, "outbound", OUTBOUND_COOLDOWN)) {
-          const pirates = pilot.trading === "pirate base";
+          const pirates = pilot.trading.source === "pirate base";
           this.sayKind(sim, ship, "outbound", pirates ? TO_PIRATES : TO_DEPOSIT);
           this.reply(
             (pirates ? this.pick(PIRATE_WARNING) : this.pick(SEE_OFF)).replace("{name}", name),

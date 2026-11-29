@@ -25,7 +25,7 @@ const WORLD = {
   detectSeconds: 0,
   haulers: false,
   stationUnlocks: false,
-  tradeChance: 0,
+  tradeEdge: 1e9,
   rockCount: 40,
   fieldOrbitRadius: 60000,
   fieldOrbitPeriod: 10800,

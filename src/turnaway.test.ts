@@ -19,7 +19,7 @@ const WORLD = {
   testDrones: 0,
   haulers: false,
   stationUnlocks: false,
-  tradeChance: 0,
+  tradeEdge: 1e9,
   depositDropChance: 0,
   fieldWanderChance: 0,
   rockCount: 40,

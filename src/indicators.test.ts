@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { homeFields, homeSim } from "./home";
 import { DEFAULTS } from "./tuning";
-import { bodyAt, type Base, type FieldSpec, type Ship, Sim, TICK, type Target } from "./sim";
+import { bodyAt, isGoodsReport, type Base, type FieldSpec, type Ship, Sim, TICK, type Target } from "./sim";
 
 // Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
 afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
@@ -240,7 +240,9 @@ describe("ore news", () => {
   it("puts up the field a sale's ore came from, and not a player's own mining", () => {
     const sim = oreSim();
     const { base, ship } = sale(sim);
-    expect(base.board.map((report) => [report.item, report.field])).toEqual([["oreB", ORE_FIELD.id]]);
+    // The board's goods prices aside (`docs/lanes-prices-plan.md`, step 4): only ore news here.
+    const oreNews = () => base.board.filter((report) => !isGoodsReport(report));
+    expect(oreNews().map((report) => [report.item, report.field])).toEqual([["oreB", ORE_FIELD.id]]);
     // The same ore from the same field is one line however often it comes in.
     sale(sim);
     expect(base.board.filter((report) => report.field === ORE_FIELD.id)).toHaveLength(1);
@@ -252,7 +254,7 @@ describe("ore news", () => {
     player.x = player.px = deposit.x;
     player.y = player.py = deposit.y;
     sim.sellToDeposit(player, deposit);
-    expect(base.board).toHaveLength(1);
+    expect(oreNews()).toHaveLength(1);
     expect(ship.oreField).toBe(ORE_FIELD.id);
   });
 

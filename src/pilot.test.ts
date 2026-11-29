@@ -844,12 +844,19 @@ describe("pirate and defender", () => {
       expect(sim.oreCount(sim.pirateOre)).toBe(100 - space);
     });
 
-    /** Traffic in the dock with money and an empty hold, about to decide where to go. */
-    function trader(sim: Sim) {
+    /**
+     * Traffic in the dock with money and an empty hold, about to decide where to go: it has the
+     * board's prices (`docs/lanes-prices-plan.md`, step 4), and its mining earns next to nothing, so
+     * any trade it knows of pays better.
+     */
+    function trader(sim: Sim, emptyDeposits = false) {
       const pilot = sim.traffic[0];
+      if (emptyDeposits) for (const deposit of sim.deposits) deposit.ore = new Map();
       placeInDock(sim, pilot.ship);
       pilot.ship.credits = 3000;
       sim.setOre(pilot.ship, 0);
+      pilot.rates = [0.001];
+      sim.step();
       return pilot;
     }
 
@@ -861,7 +868,6 @@ describe("pirate and defender", () => {
         depositFree: true,
         depositGap: 300,
         depositReach: 150,
-        tradeChance: 1,
       });
       sim.step();
       const deposit = sim.deposits[0];
@@ -880,8 +886,8 @@ describe("pirate and defender", () => {
     }, 30000);
 
     it("traffic can buy from the pirates, who leave it alone on the way in", () => {
-      const sim = baseWorld({ trafficRacers: 1, tradeChance: 1, pirateStartOre: 100, pirateStartCredits: 0 });
-      const pilot = trader(sim);
+      const sim = baseWorld({ trafficRacers: 1, pirateStartOre: 100, pirateStartCredits: 0 });
+      const pilot = trader(sim, true);
       for (let i = 0; i < Math.round(200 / TICK) && sim.pirateCredits === 0; i++) {
         sim.step();
         sim.events.length = 0;
@@ -895,17 +901,32 @@ describe("pirate and defender", () => {
 
     it("traffic won't buy from the pirates while marked, or for a while after they killed it", () => {
       const sim = baseWorld({ trafficRacers: 1, pirateStartOre: 100, pirateGrudgeSeconds: 100 });
-      const pilot = trader(sim);
-      expect(sim.tradeSource(pilot.ship)).toBe("pirate base");
+      const pilot = trader(sim, true);
+      const source = () => sim.bestTrade(pilot)?.source ?? null;
+      expect(source()).toBe("pirate base");
       pilot.ship.marked = true;
-      expect(sim.tradeSource(pilot.ship)).toBeNull();
+      expect(source()).toBeNull();
       pilot.ship.marked = false;
       pilot.ship.pirateKilledAt = sim.now;
-      expect(sim.tradeSource(pilot.ship)).toBeNull();
+      expect(source()).toBeNull();
       pilot.ship.pirateKilledAt = sim.now - 101;
-      expect(sim.tradeSource(pilot.ship)).toBe("pirate base");
+      expect(source()).toBe("pirate base");
       pilot.ship.credits = 10;
-      expect(sim.tradeSource(pilot.ship)).toBeNull();
+      expect(source()).toBeNull();
+    });
+
+    it("traffic keeps mining when no trade it knows of beats its mining by the edge", () => {
+      const sim = baseWorld({ trafficRacers: 1, pirateStartOre: 100 });
+      const pilot = trader(sim, true);
+      const plan = sim.bestTrade(pilot)!;
+      expect(plan).not.toBeNull();
+      pilot.rates = [plan.rate / (1 + sim.tuning.tradeEdge) + 0.01];
+      expect(pilot.tradePays(sim, plan)).toBe(false);
+      pilot.rates = [plan.rate / (1 + sim.tuning.tradeEdge) - 0.01];
+      expect(pilot.tradePays(sim, plan)).toBe(true);
+      // With no mining to go by yet, it mines first.
+      pilot.rates = [];
+      expect(pilot.tradePays(sim, plan)).toBe(false);
     });
 
     it("the black market comes in, buys what's left, and leaves the way it came", () => {

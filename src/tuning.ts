@@ -207,8 +207,13 @@ export const DEFAULTS = {
   trafficBuffer: 400,
   /** Where traffic starts: this share of the field's radius past its middle, away from the player's start. */
   trafficStartShare: 0.4,
-  /** The chance that traffic leaving the station with money makes a buying run instead of mining. */
-  tradeChance: 0.5,
+  /**
+   * How much better a trade it knows of must pay than its own mining, credits a second, for traffic
+   * to go trading instead (`docs/lanes-prices-plan.md`, step 4): 0.2 is 20% better.
+   */
+  tradeEdge: 0.2,
+  /** How much higher a miner counts its own home's ore price when choosing where to sell: 0.1 is 10%. */
+  homeOreBonus: 0.1,
   /**
    * Seconds traffic sits at a full station with ore it can't sell before it decides what to do
    * instead: wait, a deposit, more mining, or the next station over. Long enough not to flicker
@@ -662,7 +667,8 @@ export const GROUPS: Group[] = [
       { key: "itemTarget", label: "Parts a base holds before it stops asking", min: 0, max: 50, step: 1 },
       { key: "stationCashBuffer", label: "Credits the station holds back from blueprints", min: 0, max: 5000, step: 50 },
       { key: "trafficBuffer", label: "Credits traffic keeps before buying parts", min: 0, max: 3000, step: 50 },
-      { key: "tradeChance", label: "Chance traffic leaves the station to buy a load", min: 0, max: 1, step: 0.05 },
+      { key: "tradeEdge", label: "Traffic trades when a trade beats its mining by", min: 0, max: 3, step: 0.05 },
+      { key: "homeOreBonus", label: "Miners count their home's ore price higher by", min: 0, max: 1, step: 0.05 },
       { key: "turnAwaySeconds", label: "Seconds traffic waits at a full store before choosing", min: 0, max: 120, step: 1 },
       { key: "newsLife", label: "Seconds news of what's sold where is trusted", min: 600, max: 36000, step: 600 },
       { key: "pirateGrudgeSeconds", label: "Seconds traffic won't buy from pirates after they kill it", min: 0, max: 3600, step: 60 },

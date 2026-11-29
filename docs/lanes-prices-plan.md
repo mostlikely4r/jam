@@ -1,7 +1,7 @@
 # Lanes and prices plan (spec C)
 
 Written 2026-11-27, from a product talk with the user (roadmap steps 6–8, `docs/roadmap.md`).
-Slice 1 (steps 1–3) built 2026-11-28; slice 2 (steps 4–6) not yet.
+Slice 1 (steps 1–3) built 2026-11-28; slice 2 (steps 4–6) built 2026-11-29.
 Items marked *decided* are the user's calls; the rest is proposal, open
 to veto. The words (frame, mount, part, capability, owner, account) are in `docs/framework.md`.
 This plan sits on spec A (`docs/station-frames-plan.md`, Q-51), spec B1
@@ -241,17 +241,65 @@ spread, the starting credits and the default lanes get tuned here, before trader
 
 ### Slice 2: traders, out of view, the log
 
-**4. Traders and news prices.** Boards post goods prices (`Report.buys`). Traffic chooses mining or
+**4. Traders and news prices.** *Built 2026-11-29.* Boards post goods prices (`Report.buys`). Traffic chooses mining or
 trading by earnings, and trades between any two sources and buyers by news, replacing the
 `tradeChance` roll. Miners choose where to sell ore. Radio chatter for a trade run is optional
 (proposal: none in this build).
 
-**5. Out of view.** The `lane` trip record. Trade records with prices. `src/farside.ts` gets the
+As built:
+
+- **Boards.** At every dock swap a station's board posts, for each good it holds one of or buys, a
+  report with `price` (what it sells one at) and `buys` (what it buys one at, 0 if it doesn't),
+  seen now (`isGoodsReport`). Prices travel with ships like other news, but nobody says them on
+  the radio: only word of a module is worth a line. The dock's news board shows them as "sells at
+  …, buys at …". Lane haulers swap news at their ends too, flown or as records, so prices travel
+  along the lanes; without that, word of other stations hardly moved, since miners sell at home.
+- **Traders** (`Sim.bestTrade`, `DronePilot.chooseTrade`). At a dock, once it has swapped news
+  there, traffic weighs the best trade it knows of: bought at a deposit or the pirate base at their
+  standing prices (known to all, live stock), or at a station by its news, and sold at a station
+  whose news says it buys for more. Each is worth its margin on as many as fit and it can pay for
+  (keeping `trafficBuffer`), over a rough trip (straight-line distance at its cruise, plus 30 s for
+  the two stops), within its fuel. It trades when that beats its mining rate, the credits a second
+  its last four mined loads earned, by `tradeEdge` (0.2, new; `tradeChance` is gone). With no mined
+  load yet it mines. A trade's own sale doesn't count toward its mining rate.
+- **What traffic carries:** ore, and parts but fuel and blocks (fuel and ammo would mix with its
+  own tanks and boxes; blocks go by clamp). Bought ore is an ordinary haul to the trade's station
+  (`sellAt`), and nothing else's dock buys it on the way. Bought parts are carried (`carrying`)
+  and sold there at whatever the station pays by then: a race lost to a filled shortage is a loss.
+  What the buyer won't take goes home and is left in storage at the plain buy share, so no bay
+  fills with a load nobody wants. At a station it buys one at a time while each costs less than it
+  means to sell for.
+- **Miners pick where to sell ore** (`Sim.oreBuyer`): leaving a field with a load, the station
+  whose news pays most for what's aboard, less the trip at its mining rate, within fuel, home
+  counted `homeOreBonus` (0.1, new) higher. Docked, damaged or short of fuel, it sells at the
+  nearest as before, and a far buyer is dropped if it runs low on the way.
+- **Saves** (version 20): traffic's carried parts, mining rates and a bought load's flag; lane
+  records; the lane log. A version 19 save loads with traffic mining first and nothing bought.
+
+**5. Out of view.** *Built 2026-11-29.* The `lane` trip record. Trade records with prices. `src/farside.ts` gets the
 lane hauler and its trade (in view: flown; out: records), and the test that guards that table
 passes.
 
-**6. Watching.** The flow log (`src/profile/flow.ts`), the lane line thickness by goods moved, and
+As built: out of view, by the same distances as traffic, a lane hauler is a `lane` record
+(`Sim.recordLanes`): a leg to the end it's bound for by route time, then a stay `docked` there
+(a new record stage), where it swaps news, refuels and is mended from its own account, and trades
+against the station's real storage and prices (`laneTrade`). It stays for its loading time, or
+waits `laneWait` and asks again, as a flown one does. The camera, or a flown fighter nearby, makes
+it a ship again; a pirate keeping watch out of view can spot one, as it spots traffic. A trader's
+record buys at a station in its dock, then takes a `dock` leg to where it sells.
+
+**6. Watching.** *Built 2026-11-29.* The flow log (`src/profile/flow.ts`), the lane line thickness by goods moved, and
 the warm start made long enough for a round trip on every lane.
+
+As built: `Sim.laneLog` keeps what each lane's haulers moved at their ends over the last hour; the
+dev chart draws a lane 1.5 px wide with nothing, thicker with the square root of what moved
+(`laneWidth`, at most 8), and the station's dev card says how many moved this hour. `npm run flow
+-- [hours] [seed] [--fuel]` runs the shipped world with the player parked far off, so everything
+runs as records, and logs per game hour each station's goods (held/target @quote), miners moved
+and traffic, each lane's haulers, idle ones and what it moved, and the hour's trader runs and lane
+waits, newest first in `docs/parity-log.md`. The warm start runs its 60 minutes and on, at most 60
+more, until every lane has made a round trip (come in to an end three times, its spawn the first)
+or has settled with its haulers idle: a dead lane never round-trips, and waiting is its state.
 
 ### Saves
 
@@ -289,7 +337,7 @@ A costs more when the station's card shows its bar low. In the system designer, 
 ore factory off and speed up time: part A's quote climbs at the Station, and the Station–Planet
 base hauler ends up idle at Planet base with nothing worth carrying.
 
-**Try it (slice 2):** the same, a while longer. Some miners stop mining and run goods between
+**Try it (slice 2):** the same, a while longer (Tab menu: `tradeEdge` and `homeOreBonus` under traffic). Some miners stop mining and run goods between
 stations, chasing the quotes. Read the news in the dock: goods prices from other stations, with
 how old they are. Then start `npm run flow` (step 6 adds the script) in the background and read
 the hours in `docs/parity-log.md`.
@@ -314,7 +362,12 @@ the hours in `docs/parity-log.md`.
 - **A transport AI that draws lanes, and a network that grows:** S-85.
 - **Haulers landing on a body** (fuel plan's 2026-11-11 call): if a lane ever ends at a body.
 - **The pirate base's real supply** (raids, the black market): S-86.
-- **Chatter for trade runs.**
+- **Chatter for trade runs.** A trade run to a station says nothing on the radio; one to a deposit
+  or the pirates still has its old outbound line.
+- **Traffic trading fuel, ammo or blocks:** lane haulers carry those; traffic's tanks and boxes
+  would need telling apart from cargo first.
+- **Traders weighing a real route:** a trade is costed by straight-line distance at cruise, cheap
+  enough to weigh every pair at every dock. The flow log shows whether that misleads them.
 
 ## Not doing
 

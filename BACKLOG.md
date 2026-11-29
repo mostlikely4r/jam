@@ -794,7 +794,7 @@ Specced 2026-11-27 in `docs/ammo-plan.md`: boxes with rounds in the cargo bay, a
 and the ammo-free gun is the laser, bought later, not needed for idle mining. Builds Q-54, Q-55.
 
 ## S-81 · Trade lanes, prices from stock, and watching the flow
-- status: building
+- status: built
 - area: World
 - effort: L
 - plan: docs/lanes-prices-plan.md

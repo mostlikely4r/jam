@@ -13,18 +13,6 @@ Make `npm test` exit 0: every test passes, but the run ends on `[vitest-worker]:
 it's fixed no build can pass the full check as AGENTS.md writes it.
 cheap: config and measuring, no game code.
 
-## Q-58 · Lanes and prices, steps 4–6: traders, out of view, the flow log · build
-- state: queued
-- who: strong
-- after: Q-57
-- backlog: S-81
-- plan: docs/lanes-prices-plan.md
-- added: 2026-11-27
-
-Slice 2: traffic trades by earnings and news, boards post goods prices, miners pick where to sell,
-lane trip records, the no-player flow log and a warm start with lanes in motion.
-strong: traffic decisions, out-of-view records and the news format.
-
 ## Q-63 · Ammo: Gun 2 consumes, and a box in each gun · spec
 - state: queued
 - who: strong
@@ -173,6 +161,19 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-58 · Lanes and prices, steps 4–6: traders, out of view, the flow log · build
+- state: done
+- done: 2026-11-29
+- who: strong
+- after: Q-57
+- backlog: S-81
+- plan: docs/lanes-prices-plan.md
+- added: 2026-11-27
+
+Slice 2: traffic trades by earnings and news, boards post goods prices, miners pick where to sell,
+lane trip records, the no-player flow log and a warm start with lanes in motion.
+strong: traffic decisions, out-of-view records and the news format.
 
 ## Q-20 · Damage levels · build
 - state: done

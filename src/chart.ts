@@ -446,16 +446,17 @@ export class Chart {
       label(deposit.x, deposit.y, "Deposit");
     }
 
-    // Trade lanes, with `?dev`: a line between each lane's stations (`docs/lanes-prices-plan.md`).
+    // Trade lanes, with `?dev`: a line between each lane's stations (`docs/lanes-prices-plan.md`),
+    // thicker by what its haulers moved in the last hour.
     if (this.dev) {
       ctx.strokeStyle = "rgba(240, 200, 96, 0.55)";
-      ctx.lineWidth = 1.5;
       for (const lane of sim.lanes) {
         const from = sim.bases.find((base) => base.id === lane.from);
         const into = sim.bases.find((base) => base.id === lane.to);
         if (!from || !into) continue;
         const a = to(from.body.x, from.body.y);
         const b = to(into.body.x, into.body.y);
+        ctx.lineWidth = laneWidth(sim.laneMoved(lane.id));
         ctx.setLineDash(lane.haulers > 0 ? [] : [4, 4]);
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -658,6 +659,14 @@ function fmt(units: number): string {
   return `${Math.round(units)}`;
 }
 
+/**
+ * A lane's line width on the dev chart, by what its haulers moved in the last hour: 1.5 for none,
+ * growing with the square root, so a busy lane reads thick without swamping the chart.
+ */
+export function laneWidth(moved: number): number {
+  return Math.min(8, 1.5 + Math.sqrt(Math.max(0, moved)) / 3);
+}
+
 /** What a station's dev card says: its lanes and their haulers, its factories and its storage. */
 export interface DevCard {
   title: string;
@@ -686,7 +695,8 @@ export function devCard(sim: Sim, base: Base): DevCard | null {
     const other = lane.from === base.id ? lane.to : lane.from;
     const on = sim.laneHaulers.filter((hauler) => hauler.lane === lane.id);
     const idle = on.filter((hauler) => hauler.idle).length;
-    notes.push(`Lane to ${sim.baseName(other)}: ${on.length} of ${lane.haulers} hauler${lane.haulers === 1 ? "" : "s"}${idle > 0 ? `, ${idle} idle` : ""}`);
+    const moved = sim.laneMoved(lane.id);
+    notes.push(`Lane to ${sim.baseName(other)}: ${on.length} of ${lane.haulers} hauler${lane.haulers === 1 ? "" : "s"}${idle > 0 ? `, ${idle} idle` : ""}${moved > 0 ? `, ${moved} moved this hour` : ""}`);
   }
   if (!sim.lanes.some((lane) => lane.from === base.id || lane.to === base.id)) notes.push("No lane");
   // With fuel on: the miners who moved here, and away, because a station ran short.

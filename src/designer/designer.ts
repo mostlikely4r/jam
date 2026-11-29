@@ -26,15 +26,17 @@ import {
   writeStationSettings,
   shipChoices,
   SURFACES,
+  SPAWN_FACTIONS,
   walk,
   type NodeKind,
+  type SpawnFaction,
   type Surface,
   type World,
   type WorldNode,
   type CloudLayer,
   type CloudLook,
 } from "./world";
-import { hullName, shipModels } from "../fitting";
+import { hullName, playerHulls } from "../fitting";
 import { colorOf } from "../shipArt";
 import { clampEccentricity, orbitEllipse, phaseToward } from "../kepler";
 import { BLUEPRINT_TIME, hullBlueprintId, hullOfBlueprintId, ITEMS, moduleItems } from "../items";
@@ -46,6 +48,7 @@ import { FLIGHTS, tripBetween } from "./trips";
 import { type PartId, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { multiSelect, withoutPick, withPick } from "./multiselect";
+import { TEMPLATE_ROLE_NAMES, TEMPLATES } from "../templates";
 
 /** The game's zoom limits, for the screen boxes. */
 const DEFAULT_ZOOM = 0.8;
@@ -84,6 +87,7 @@ const COLORS: Record<NodeKind, string> = {
   field: "#d8c37a",
   station: "#8fe3a1",
   "pirate base": "#ff7a6b",
+  "spawn point": "#e0a0ff",
 };
 
 const SHIP_COLORS: Record<ShipMarkKind, string> = {
@@ -786,6 +790,7 @@ Layouts: ${layouts.join(", ")}`, "");
         ]),
       );
     }
+    if (node.kind === "spawn point") parts.push(...this.group("Spawn point", this.spawnPointFields(node)));
     if (body) {
       parts.push(
         ...this.group("Pull", [
@@ -876,7 +881,7 @@ Layouts: ${layouts.join(", ")}`, "");
           this.text("Wanted hulls: the hulls whose blueprint a player may fund here, and the station buys last, once it has every module it wants. Once it arrives the hull is sold here."),
           this.pickList(
             `wantedHulls:${node.id}`,
-            shipModels().map((model) => ({ id: hullBlueprintId(model), label: hullName(model) })),
+            playerHulls().map((model) => ({ id: hullBlueprintId(model), label: hullName(model) })),
             () => settings.wanted.filter((id) => hullOfBlueprintId(id) !== null),
             (id, on) => {
               settings.wanted = on ? withPick(settings.wanted, id as WantedId) : withoutPick(settings.wanted, id as WantedId);
@@ -898,7 +903,7 @@ Layouts: ${layouts.join(", ")}`, "");
           this.text("Hulls: the ones it starts able to sell, as blueprints in its storage. A player buys one here, trading in the hull they fly."),
           this.pickList(
             `hulls:${node.id}`,
-            shipModels().map((model) => ({ id: model, label: hullName(model) })),
+            playerHulls().map((model) => ({ id: model, label: hullName(model) })),
             () => settings.hulls,
             (id, on) => {
               settings.hulls = on ? withPick(settings.hulls, id) : withoutPick(settings.hulls, id);
@@ -1122,6 +1127,44 @@ Layouts: ${layouts.join(", ")}`, "");
     return { x: centre.x + x * Math.cos(turn) - y * Math.sin(turn), y: centre.y + x * Math.sin(turn) + y * Math.cos(turn) };
   }
 
+  /** A spawn point's own settings: which template, how many ships, their side, and whether they keep to it. */
+  private spawnPointFields(node: WorldNode): HTMLElement[] {
+    const template = document.createElement("select");
+    template.append(new Option("(none: makes no ships)", "", false, node.template === ""));
+    for (const each of TEMPLATES) template.append(new Option(`${each.name}: ${TEMPLATE_ROLE_NAMES[each.role]}`, each.id, false, each.id === node.template));
+    // A template the hull file no longer has still shows, so it isn't lost by looking.
+    if (node.template !== "" && !TEMPLATES.some((each) => each.id === node.template)) {
+      template.append(new Option(`${node.template} (not in the hull file)`, node.template, false, true));
+    }
+    template.addEventListener("change", () => {
+      node.template = template.value;
+      this.changed();
+    });
+    const sides: Record<SpawnFaction, string> = { none: "none: a fighter keeps its role's side", pirate: "pirate", defender: "defender" };
+    const faction = document.createElement("select");
+    for (const value of SPAWN_FACTIONS) faction.append(new Option(sides[value], value, false, value === node.faction));
+    faction.addEventListener("change", () => {
+      node.faction = faction.value as SpawnFaction;
+      this.changed();
+    });
+    const locked = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = node.homeLocked;
+    box.addEventListener("change", () => {
+      node.homeLocked = box.checked;
+      this.changed();
+    });
+    locked.append(box, " Home locked: its ships keep to this point (a fighter patrols it; cargo keeps the base and field by it)");
+    return [
+      this.text("Makes AI ships when a new game starts, once: hulls picked by weight from the template's pool (Templates page of the hull designer), with each hull's bare fit. Its radius is how far they spread and patrol."),
+      this.labelled("Template", template),
+      this.number(node, "ships", "Ships", (v) => `${Math.max(0, Math.floor(v))} at a new game`),
+      this.labelled("Side", faction),
+      locked,
+    ];
+  }
+
   private labelled(text: string, input: HTMLElement): HTMLLabelElement {
     const label = document.createElement("label");
     label.append(text, input);
@@ -1157,7 +1200,8 @@ Layouts: ${layouts.join(", ")}`, "");
       | "ringInner"
       | "falloff"
       | "opacity"
-      | "drawOrder",
+      | "drawOrder"
+      | "ships",
     text: string,
     hint: (value: number) => string,
   ): HTMLLabelElement {
@@ -1175,8 +1219,9 @@ Layouts: ${layouts.join(", ")}`, "");
       if (key === "eccentricity") value = clampEccentricity(value);
       if (key === "ringInner" || key === "falloff" || key === "opacity") value = Math.min(1, Math.max(0, value));
       if (key === "width" || key === "height") value = Math.max(1, value);
-      // A draw order is a whole number, as the file keeps it.
+      // A draw order is a whole number, as the file keeps it, and so is a count of ships.
       if (key === "drawOrder") value = Math.round(value);
+      if (key === "ships") value = Math.max(0, Math.floor(value));
       node[key] = value;
       // A cloud reaches as far as half its longer side, which is what picking and culling read.
       if (key === "width" || key === "height") node.radius = cloudRadius(node.width, node.height);
@@ -1541,7 +1586,7 @@ Layouts: ${layouts.join(", ")}`, "");
       } else if (node.kind === "cloud") {
         this.cloudOnMap(node, pos);
       } else if (ring(pos.x, pos.y, node.radius)) {
-        ctx.setLineDash(node.kind === "anchor" ? [3, 5] : node.kind === "field" ? [10, 6] : []);
+        ctx.setLineDash(node.kind === "anchor" ? [3, 5] : node.kind === "field" ? [10, 6] : node.kind === "spawn point" ? [2, 3, 8, 3] : []);
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.5;
         ctx.stroke();

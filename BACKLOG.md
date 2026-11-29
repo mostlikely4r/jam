@@ -423,7 +423,7 @@ Per-station lists of the items, programs and hulls it sells; buying a hull repla
 old one is traded in at full price, your parts move over where they fit, the rest to the locker.
 
 ## S-49 · AI ships on real hulls: templates, spawn points, station rebuilds
-- status: specced
+- status: building
 - area: World
 - effort: XL
 - plan: docs/ai-hulls-plan.md

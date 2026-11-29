@@ -62,16 +62,6 @@ strong: changes the save format and widens Q-10's regulars record.
 Program blueprint items, the station list as starting items, the tier rule gone, old flags migrated.
 strong: migrates saved program flags to items.
 
-## Q-19 · AI hulls: templates and spawn points · build
-- state: queued
-- who: strong
-- backlog: S-49
-- plan: docs/ai-hulls-plan.md
-- added: 2026-11-24
-
-Step 1 (templates and a spawn point) stops for the user to try. Waits on Q-17.
-strong: wide: templates, spawning, and part ids moving from code to data.
-
 ## Q-20 · Damage levels · build
 - state: queued
 - who: cheap
@@ -183,6 +173,17 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-19 · AI hulls: templates and spawn points · build
+- state: done
+- who: strong
+- backlog: S-49
+- plan: docs/ai-hulls-plan.md
+- added: 2026-11-24
+- done: 2026-11-29
+
+Step 1 (templates and a spawn point) stops for the user to try. Waits on Q-17.
+strong: wide: templates, spawning, and part ids moving from code to data.
 
 ## Q-32 · Blueprints for programs and hulls, step 1: hulls · build
 - state: done

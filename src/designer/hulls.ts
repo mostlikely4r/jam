@@ -26,7 +26,9 @@
  *   Kept in src/programs.json, saved with its own button.
  * Changes are in the game at once; Save writes them all to src/hulls.json, which the game ships with.
  */
+import { newTemplateId, TEMPLATE_ROLE_NAMES, TEMPLATE_ROLES, TEMPLATES, type TemplateRole } from "../templates";
 import {
+  shipModels,
   copyHull,
   hullsChanged,
   removeHull,
@@ -151,7 +153,7 @@ const FITTED = [...PARTS].sort((a, b) => byName(a.label, b.label));
 /** The programs a hull's computer can come with, alphabetically. */
 const PROGRAM_LIST = [...PROGRAM_PARTS].sort((a, b) => byName(a.label, b.label));
 
-type Page = "hulls" | "parts" | "types" | "items" | "programs";
+type Page = "hulls" | "parts" | "types" | "items" | "programs" | "templates";
 
 /** What the blueprint can hide: view state, never saved. */
 type Layer = "hull" | "parts" | "mounts" | "decals" | "bay" | "effects";
@@ -785,6 +787,7 @@ export class HullDesigner {
       ["types", "Mount types"],
       ["items", "Items"],
       ["programs", "Programs"],
+      ["templates", "Templates"],
     ] as [Page, string][]) {
       pages.append(this.button(name, () => ((this.page = page), this.rebuild()), page === this.page ? "on" : ""));
     }
@@ -797,7 +800,9 @@ export class HullDesigner {
             ? this.itemsPage()
             : this.page === "programs"
               ? this.programsPage()
-              : this.typesPage();
+              : this.page === "templates"
+                ? this.templatesPage()
+                : this.typesPage();
 
     const file = this.section(
       "file",
@@ -930,7 +935,17 @@ export class HullDesigner {
       HULL_USES.map((use): [string, string] => [use, HULL_USE_NAMES[use]]),
     );
     const usedNote = document.createElement("p");
-    usedNote.textContent = "Kept for later: the game doesn't pick hulls by these yet.";
+    usedNote.textContent = "Some of these the game reads (New game, Lane hauler and the frames); the rest are kept for later.";
+    const aiOnly = document.createElement("label");
+    const aiBox = document.createElement("input");
+    aiBox.type = "checkbox";
+    aiBox.checked = info.aiOnly === true;
+    aiBox.addEventListener("change", () => {
+      if (aiBox.checked) info.aiOnly = true;
+      else delete info.aiOnly;
+      this.changed();
+    });
+    aiOnly.append(aiBox, " AI only: no shop sells it, no station funds its blueprint, and a new game never offers it");
     const programs = this.multi(
       `programs:${this.model}`,
       info.programs,
@@ -981,7 +996,7 @@ export class HullDesigner {
       intro,
       this.section("hull", "Hull", models, this.labelled("Name", named), namedNote, ...this.hullButtons()),
       this.section("hullshape", "Shape", ...this.shapesEditor()),
-      this.section("used", "Used by", usedBy, usedNote),
+      this.section("used", "Used by", usedBy, usedNote, aiOnly),
       this.section("programs", "Default programs", programs, programsNote),
       this.section("loadouts", "Loadouts", ...this.loadoutsEditor(info)),
       this.section(
@@ -1845,6 +1860,118 @@ export class HullDesigner {
   }
 
   // ---------- programs ----------
+
+  /** The template the Templates page is on. */
+  private templateId: string | null = null;
+
+  /**
+   * The Templates page (`docs/ai-hulls-plan.md`): AI ship templates, each a role and a weighted
+   * pool of hulls. A spawn point in the world designer names one; spawning picks a hull from the
+   * pool by weight and fits it bare.
+   */
+  private templatesPage(): HTMLElement[] {
+    const intro = document.createElement("p");
+    intro.textContent = "A template is a role and a pool of hulls. A spawn point in the system designer names a template and makes its ships when a new game starts: each a hull from the pool, picked by weight, with that hull's bare fit, flown as the role is today.";
+    if (this.templateId === null || !TEMPLATES.some((each) => each.id === this.templateId)) this.templateId = TEMPLATES[0]?.id ?? null;
+    const id = this.templateId;
+    const body: HTMLElement[] = [intro];
+    const pick = this.labelled(
+      "Template",
+      this.dropdown(
+        TEMPLATES.map((each): [string, string] => [each.id, each.name]),
+        id ?? "",
+        (value) => {
+          this.templateId = value;
+          this.rebuild();
+        },
+      ),
+    );
+    const newRow = document.createElement("div");
+    newRow.className = "row";
+    const newBox = document.createElement("input");
+    newBox.type = "text";
+    newBox.placeholder = "name of a new template";
+    const add = () => {
+      const name = newBox.value.trim();
+      if (!name) return;
+      const made = newTemplateId(name);
+      TEMPLATES.push({ id: made, name, role: "pirate", hulls: [] });
+      this.templateId = made;
+      this.changed();
+    };
+    newBox.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") add();
+    });
+    newRow.append(newBox, this.button("Add", add));
+    body.push(this.section("templatelist", "Templates", ...(TEMPLATES.length > 0 ? [pick] : []), newRow));
+    const template = TEMPLATES.find((each) => each.id === id);
+    if (!template) return body;
+    const name = document.createElement("input");
+    name.type = "text";
+    name.value = template.name;
+    name.addEventListener("change", () => {
+      template.name = name.value.trim() || template.id;
+      this.changed();
+    });
+    const idNote = document.createElement("p");
+    idNote.textContent = `Its id is ${template.id}: spawn points name it by that, so a rename leaves them as they are.`;
+    const role = this.dropdown(
+      TEMPLATE_ROLES.map((each): [string, string] => [each, TEMPLATE_ROLE_NAMES[each]]),
+      template.role,
+      (value) => {
+        template.role = value as TemplateRole;
+        this.changed();
+      },
+    );
+    const pool = this.multi(
+      `template:${template.id}`,
+      template.hulls.map((hull) => hull.model),
+      (model, on) => {
+        template.hulls = on ? [...template.hulls, { model, weight: 1 }] : template.hulls.filter((hull) => hull.model !== model);
+      },
+      shipModels().map((model): [string, string] => [model, hullName(model)]),
+      "No ship hulls yet.",
+    );
+    const weights = template.hulls.map((hull) =>
+      this.labelled(
+        `${hullName(hull.model)}: weight`,
+        this.numberField(hull.weight, (value) => {
+          hull.weight = Math.max(0, Number.isFinite(value) ? value : 0);
+          this.changed();
+        }, 1),
+      ),
+    );
+    const total = template.hulls.reduce((sum, hull) => sum + hull.weight, 0);
+    const share = document.createElement("p");
+    share.textContent =
+      template.hulls.length === 0
+        ? "An empty pool makes no ships."
+        : total <= 0
+          ? "Every weight is 0: each hull is picked as often as the others."
+          : template.hulls.map((hull) => `${hullName(hull.model)} ${Math.round((hull.weight / total) * 100)}%`).join(", ");
+    body.push(
+      this.section(
+        `template:${template.id}:edit`,
+        "Template",
+        this.labelled("Name", name),
+        idNote,
+        this.labelled("Role", role),
+        this.labelled("Hulls", pool),
+        ...weights,
+        share,
+        this.button(
+          "Delete this template",
+          () => {
+            TEMPLATES.splice(TEMPLATES.indexOf(template), 1);
+            this.templateId = null;
+            this.changed();
+          },
+          "danger",
+        ),
+      ),
+    );
+    return body;
+  }
 
   /** The program the Programs page is on. */
   private programId: string | null = null;

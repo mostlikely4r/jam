@@ -222,3 +222,51 @@ Looked at: 2026-11-28, after Q-51 (station frames). The three checks are the flo
 | base ore | 564 | 696 | ok |
 
 Looked at: 2026-11-28, after Q-23 (pricing: 60% buy-back, rebuilds at a hull's full worth). Against the 06:51 entry, traffic left falls from 48 to 44 flown (48 to 42 as records) and traffic sold from 3229 to 2599 flown (3512 to 3300), the dearer rebuilds most likely; Q-7 and Q-56 (fuel stock) landed in between too, so not all of it is pricing. Pirates left rose (12 to 15 flown) and pirate credits stay high, so the pirate base can pay its 1,690 rebuilds out of its earnings. The two checks are the old hits-taken gaps; pirate credits is ok this time.
+## 2026-11-29 08:49 — 79d1eec (with uncommitted changes) — 5 to check
+
+8 seeds × 60 game minutes, camera far away. Took 66 min; flown side 27074 s of work, records 4706 s.
+
+| Total | Flown | Records | |
+|---|---:|---:|---|
+| traffic wrecked | 12 | 2 | ok |
+| pirate wrecked | 2 | 4 | ok |
+| defender wrecked | 3 | 1 | ok |
+| traffic left | 37 | 46 | ok |
+| pirates left | 15 | 16 | ok |
+| defenders left | 22 | 23 | ok |
+| traffic hits taken | 744 | 102 | **check** |
+| pirate hits taken | 592 | 164 | **check** |
+| defender hits taken | 143 | 66 | **check** |
+| attacks begun by pirate | 48 | 21 | **check** |
+| attacks begun by defender | 24 | 14 | ok |
+| traffic sold | 2444 | 4548 | **check** |
+| pirate credits | 5528 | 6638 | ok |
+| pirate ore | 0 | 0 | ok |
+| base ore | 630 | 812 | ok |
+
+Looked at: not yet.
+
+## 2026-11-29 11:54 — 7805e4c — 5 to check
+
+8 seeds × 60 game minutes, camera far away. Took 92 min; flown side 34564 s of work, records 8884 s.
+
+| Total | Flown | Records | |
+|---|---:|---:|---|
+| traffic wrecked | 12 | 2 | ok |
+| pirate wrecked | 2 | 4 | ok |
+| defender wrecked | 3 | 1 | ok |
+| traffic left | 37 | 46 | ok |
+| pirates left | 15 | 16 | ok |
+| defenders left | 22 | 23 | ok |
+| traffic hits taken | 744 | 102 | **check** |
+| pirate hits taken | 592 | 164 | **check** |
+| defender hits taken | 143 | 66 | **check** |
+| attacks begun by pirate | 48 | 21 | **check** |
+| attacks begun by defender | 24 | 14 | ok |
+| traffic sold | 2444 | 4548 | **check** |
+| pirate credits | 5528 | 6638 | ok |
+| pirate ore | 0 | 0 | ok |
+| base ore | 630 | 812 | ok |
+
+Looked at: 2026-11-29, after Q-32 (hull blueprints; an ordering station pays the hole). Every number matches the 08:49 entry, which ran on 79d1eec before it: with `stationUnlocks` off no station funds blueprints itself and nobody funds one, so neither the hull items nor the new payment comes up in this world. The five checks are the standing hits-taken, pirate-attack and traffic-sold gaps.
+

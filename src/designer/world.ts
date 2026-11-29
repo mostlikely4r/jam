@@ -18,7 +18,7 @@ export const WORLD_VERSION = 1;
 
 /** Bodies are solid and drawn filled. The rest are places, drawn as outlines. */
 export const BODY_KINDS = ["star", "planet", "moon", "asteroid"] as const;
-export const PLACE_KINDS = ["anchor", "field", "station", "pirate base", "cloud"] as const;
+export const PLACE_KINDS = ["anchor", "field", "station", "pirate base", "cloud", "spawn point"] as const;
 export type NodeKind = (typeof BODY_KINDS)[number] | (typeof PLACE_KINDS)[number];
 
 export const SURFACES = ["none", "damage", "death"] as const;
@@ -28,6 +28,12 @@ export type CloudLook = (typeof CLOUD_LOOKS)[number];
 /** Which side of the ships a cloud is drawn on: behind the stations, rocks and ships, or over them. */
 export const CLOUD_LAYERS = ["back", "front"] as const;
 export type CloudLayer = (typeof CLOUD_LAYERS)[number];
+/**
+ * The side a spawn point's ships are on (`docs/ai-hulls-plan.md`). For fighters it picks pirate or
+ * defender; none leaves a fighter on its template role's own side. Cargo and drones fly on no side yet.
+ */
+export const SPAWN_FACTIONS = ["none", "pirate", "defender"] as const;
+export type SpawnFaction = (typeof SPAWN_FACTIONS)[number];
 /** The hulls a new game offers, by name: those `src/hulls.json` marks `newGame`. */
 export function shipChoices(): ShipModel[] {
   return newGameHulls();
@@ -111,6 +117,14 @@ export interface WorldNode {
   layer: CloudLayer;
   /** Clouds only: lower draws first. Ties go in tree order. */
   drawOrder: number;
+  /** Spawn points only: the template its ships are made from, by id (`src/templates.ts`). */
+  template: string;
+  /** Spawn points only: how many ships it makes when a new game starts. */
+  ships: number;
+  /** Spawn points only: the side its ships are on. */
+  faction: SpawnFaction;
+  /** Spawn points only: its ships keep to it. Otherwise their home is the nearest base, as the player's is. */
+  homeLocked: boolean;
   /** How many go round in this orbit, itself included. Copies are the same thing without children. */
   count: number;
   /** How far each copy may wander from even spacing, as a % of half the gap between them. */
@@ -264,6 +278,9 @@ export const CLOUD_DEFAULTS: Pick<WorldNode, CloudKey> = {
   drawOrder: 0,
 };
 
+/** A new spawn point's settings: no template yet, five ships, on no side, home locked. */
+export const SPAWN_POINT_DEFAULTS: Pick<WorldNode, SpawnPointKey> = { template: "", ships: 5, faction: "none", homeLocked: true };
+
 /** A cloud's reach, as picking, drawing and culling read it: half its longer side. */
 export function cloudRadius(width: number, height: number): number {
   return Math.max(width, height) / 2;
@@ -298,13 +315,13 @@ function readFrame(kind: NodeKind, raw: unknown): ShipModel {
 
 export function placeDefaults(kind: NodeKind): Pick<WorldNode, PlaceKey> {
   // A new station has its frame's parts as they come: a shipyard, no projects and no radio until the designer says.
-  const none = { frame: defaultFrame(kind), ...CLOUD_DEFAULTS, parts: {}, drops: [] };
+  const none = { frame: defaultFrame(kind), ...CLOUD_DEFAULTS, ...SPAWN_POINT_DEFAULTS, parts: {}, drops: [] };
   if (kind === "field") return { rocks: 520, rockDrift: 12, rockInflow: 1, ...CARRY.field, ...none };
   if (kind === "station" || kind === "pirate base") return { rocks: 0, rockDrift: 0, rockInflow: 0, ...CARRY.station, ...none };
   return { rocks: 0, rockDrift: 0, rockInflow: 0, carryFull: 0, carryNone: 0, ...none };
 }
 
-type PlaceKey = "frame" | "rocks" | "rockDrift" | "rockInflow" | "carryFull" | "carryNone" | "parts" | "drops" | CloudKey;
+type PlaceKey = "frame" | "rocks" | "rockDrift" | "rockInflow" | "carryFull" | "carryNone" | "parts" | "drops" | CloudKey | SpawnPointKey;
 
 /**
  * A station's settings as the designer shows them, one value each: read from the parts on its
@@ -440,6 +457,7 @@ export function changeStation(node: Pick<WorldNode, "frame" | "parts">, change: 
 
 /** A cloud's own settings. Left out of every node that isn't a cloud, so other layouts save as they always did. */
 type CloudKey = "look" | "color" | "width" | "height" | "ringInner" | "falloff" | "opacity" | "layer" | "drawOrder";
+type SpawnPointKey = "template" | "ships" | "faction" | "homeLocked";
 
 /** Every program there is, by id, in the programs file's order: what a station sells unless its list says otherwise. */
 export function allPrograms(): PartId[] {
@@ -544,6 +562,7 @@ export function makeChild(world: World, parent: WorldNode, kind: NodeKind): Worl
     : kind === "asteroid" ? 600
     : kind === "field" ? 5200
     : kind === "cloud" ? cloudRadius(CLOUD_DEFAULTS.width, CLOUD_DEFAULTS.height)
+    : kind === "spawn point" ? 1500
     : 300;
   const orbitRadius = Math.round(outermost + radius * 3 + 2000);
   // Kepler-ish: further out goes round slower. Only a starting point.
@@ -772,6 +791,10 @@ export function parseWorld(text: string): World | null {
         opacity: share("opacity"),
         layer: raw.layer === "front" ? "front" : places.layer,
         drawOrder: Math.round(cloudNum("drawOrder")),
+        template: typeof raw.template === "string" ? raw.template : places.template,
+        ships: Math.max(0, Math.floor(num("ships", places.ships))),
+        faction: (SPAWN_FACTIONS as readonly unknown[]).includes(raw.faction) ? (raw.faction as SpawnFaction) : places.faction,
+        homeLocked: typeof raw.homeLocked === "boolean" ? raw.homeLocked : places.homeLocked,
         count: Math.max(1, Math.floor(num("count", 1))),
         angleVariance: num("angleVariance"),
         orbitVariance: num("orbitVariance"),
@@ -799,12 +822,16 @@ export function parseWorld(text: string): World | null {
 const NODE_KEYS: (keyof WorldNode)[] = [
   "id", "name", "kind", "frame", "radius", "surface", "pull", "pullFull", "pullAccel", "atmosphere", "burnSpeed",
   "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "look", "color", "width", "height", "ringInner", "falloff", "opacity", "layer", "drawOrder",
+  "template", "ships", "faction", "homeLocked",
   "count", "angleVariance", "orbitVariance", "orbitRadius", "eccentricity", "periapsisAngle", "orbitPeriod", "orbitPhase",
   "spinPeriod", "spinPhase", "children",
 ];
 
 /** The cloud's own settings, in the order they're written. Only a cloud keeps them. */
 const CLOUD_KEYS: CloudKey[] = ["look", "color", "width", "height", "ringInner", "falloff", "opacity", "layer", "drawOrder"];
+
+/** A spawn point's own settings. Only a spawn point keeps them. */
+const SPAWN_POINT_KEYS: SpawnPointKey[] = ["template", "ships", "faction", "homeLocked"];
 
 /** A node's keys in the fixed order, then anything else it carries, as it came. */
 function ordered(node: Record<string, unknown>): Record<string, unknown> {
@@ -817,6 +844,7 @@ function ordered(node: Record<string, unknown>): Record<string, unknown> {
     if (key === "parts" && (frameUse(node.kind as NodeKind) === null || Object.keys(node.parts as object).length === 0)) continue;
     // Only a cloud has a cloud's settings: every other node saves without them, as it always did.
     if ((CLOUD_KEYS as string[]).includes(key) && node.kind !== "cloud") continue;
+    if ((SPAWN_POINT_KEYS as string[]).includes(key) && node.kind !== "spawn point") continue;
     out[key] = node[key];
   }
   for (const key of Object.keys(node)) if (!(NODE_KEYS as string[]).includes(key)) out[key] = node[key];

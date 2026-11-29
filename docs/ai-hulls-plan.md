@@ -2,7 +2,7 @@
 
 Written 2026-11-24. Fourth of five plans from one talk about reworking the hull designer (see
 `docs/designer-comforts-plan.md` for the list). The biggest of the five, and the one that serves
-the "alive without you" pillar (`docs/vision.md`) most. Nothing here is built yet.
+the "alive without you" pillar (`docs/vision.md`) most. Step 1 is built (2026-11-29); steps 2 to 5 are not.
 
 ## Why
 
@@ -103,6 +103,36 @@ and new game). Existing spawning is untouched.
 
 *Stop here for the user to try:* put a spawn point of five pirates in the pirate hull near the
 start and see them live.
+
+*Built* 2026-11-29 (Q-19). How it came out, and where it differs from the words above:
+
+- **Templates** live in `src/templates.ts` (roles, `pickHull`, the reader) and in the ship file
+  as `templates`, written only when there are any, so `src/hulls.json` is unchanged until one is
+  made. The Templates page of the hull designer: name, role, a pool picked with the multi-select,
+  a weight per hull and the share each gets. The id is made from the first name and never
+  changes. Roles for now: cargo (the complex kind), pirate, defender, drone.
+- **AI only** is a box under *Used by* on the Hulls page (`aiOnly` in the hull's info). It keeps a
+  hull out of the new-game pick, the station shops (sold and listed), the blueprints stations
+  fund, the hull blueprint items a station starts with, and the world designer's station hull
+  lists. A copy keeps the flag. No shipped hull has it yet: the pirate, defender, drone and
+  hauler hulls could, a tick each.
+- **Spawn point** is a place kind (`"spawn point"`), with `template`, `ships` (the plan's
+  `count`, which a node already has for orbit copies), `faction` and `homeLocked`, written only on
+  a spawn point. Default radius 1500: how far its ships spread and patrol. Copies are spawn
+  points of their own. The map draws it dash-dot.
+- **Faction:** pirate, defender or none. A fighter takes the point's side, or with none its
+  role's. Cargo and drones fly on no side yet, whatever the point says.
+- **Fighters** get the hull's bare fit plus reverse and strafe thrusters, as `addFighter` gives
+  today's, so they fly like today's pirates.
+- **Home locked:** a fighter's `post` is the point (saved with the ship), and its patrol area is
+  the point, flown and as a record (`patrolField`, `watchArea`). A defender's home is the base
+  nearest the point; a pirate's stays the pirate base. A cargo ship or drone keeps the base
+  nearest the point as its home and the field nearest it as its work, rather than resting at a
+  bare point. **Unlocked:** fighters patrol as today's do, and cargo's home is the nearest base
+  wherever it is.
+- A spawned ship that dies isn't made again by its spawn point (one-shot): a cargo ship joins its
+  base's lost traffic as today's do, so the base rebuilds it as plain traffic of the same hull,
+  and spawned pirates count toward the pirate base's cap. Step 5 is where rebuilds get this right.
 
 ### 2. General loadouts
 

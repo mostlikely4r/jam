@@ -5,7 +5,7 @@
  * the one place a place is described (docs/home-pair-plan.md).
  */
 import type { PartOverrides } from "../frameParts";
-import { TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type LaneSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type StationSpec } from "../sim";
+import { TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type LaneSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type SpawnPointSpec, type StationSpec } from "../sim";
 import { shipChoices, copiesOf, isBody, parentOf, pathTo, walk, type Copy, type NodeKind, type World, type WorldNode } from "./world";
 
 /** A whole layout as the game takes it. */
@@ -18,6 +18,7 @@ export interface Layout {
   anchors: AnchorSpec[];
   clouds: CloudSpec[];
   lanes: LaneSpec[];
+  spawnPoints: SpawnPointSpec[];
 }
 
 /** The designer's way into the running game. */
@@ -223,6 +224,26 @@ export function cloudsFor(world: World): CloudSpec[] {
     );
 }
 
+/** Every spawn point in the tree and its copies, each making its own ships when a new game starts. */
+export function spawnPointsFor(world: World): SpawnPointSpec[] {
+  const place = placer(world);
+  return walk(world)
+    .map((entry) => entry.node)
+    .filter((node) => node.kind === "spawn point" && node !== world.root)
+    .flatMap((node) =>
+      [null, ...copiesOf(node)].map((copy, index) => ({
+        id: `${node.id}:${index}`,
+        name: index === 0 ? node.name : `${node.name} ${index + 1}`,
+        template: node.template,
+        ships: node.ships,
+        faction: node.faction,
+        homeLocked: node.homeLocked,
+        radius: node.radius,
+        orbits: place(node, copy),
+      })),
+    );
+}
+
 /** Every place a new game can start, copies included, by ship. */
 export function spawnsFor(world: World): Spawn[] {
   const place = placer(world);
@@ -278,6 +299,7 @@ export function layoutFor(world: World): Layout {
     anchors: anchorsFor(world),
     clouds: cloudsFor(world),
     lanes: lanesFor(world),
+    spawnPoints: spawnPointsFor(world),
   };
 }
 
@@ -298,6 +320,7 @@ export function applyTo(sim: Sim, layout: Layout): void {
   sim.anchors = layout.anchors;
   sim.clouds = layout.clouds;
   sim.spawns = layout.spawns;
+  sim.spawnPoints = layout.spawnPoints;
   sim.applyLayout(layout.fields, layout.stations, layout.pirates);
   sim.setLanes(layout.lanes);
 }
@@ -334,7 +357,7 @@ export function linkSummary(world: World): string {
   const pirates = firstPirateBase(world);
   const nodes = walk(world).map((entry) => entry.node);
   // Every body, field, station, anchor and cloud is real, and the first pirate base.
-  const real = nodes.filter((node) => isBody(node.kind) || node.kind === "field" || node.kind === "station" || node.kind === "anchor" || node.kind === "cloud" || node === pirates);
+  const real = nodes.filter((node) => isBody(node.kind) || node.kind === "field" || node.kind === "station" || node.kind === "anchor" || node.kind === "cloud" || node.kind === "spawn point" || node === pirates);
   const places = nodes.filter((node) => !real.includes(node));
   const lines: string[] = [];
   if (places.length > 0) lines.push(`Map only: ${places.map((node) => node.name).join(", ")}`);
@@ -343,6 +366,6 @@ export function linkSummary(world: World): string {
     return `${ship}: ${places.length > 0 ? places.join(" or ") : "by the field"}`;
   });
   lines.push(`New games start ${starts.join(", ")}`);
-  lines.push("A new field radius or rocks need a new game (R).");
+  lines.push("A new field radius or rocks need a new game (R), and so do spawn points.");
   return lines.join("\n");
 }

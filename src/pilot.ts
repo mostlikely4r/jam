@@ -2458,8 +2458,11 @@ export class FighterPilot extends ShipPilot {
     return this.headingHome;
   }
 
-  /** The field it keeps watch over: a defender's is the one by its base. */
+  /** The field it keeps watch over: a defender's is the one by its base; one keeping to a spawn point watches that. */
   patrolField(sim: Sim): MiningField {
+    // One that keeps to a spawn point patrols round it, as long as the layout has it.
+    const post = this.ship.post !== undefined ? sim.spawnArea(this.ship.post) : null;
+    if (post) return post;
     if (this.ship.faction === "defender") {
       const home = sim.homeBaseOf(this.ship).body;
       return sim.miningFieldAt(home.x, home.y);

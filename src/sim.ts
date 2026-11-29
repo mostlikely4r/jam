@@ -2,10 +2,11 @@ import { Chatter, type FaceKey } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
 import { blueprintItemId, CARGO_TWEAKS, fullCharges, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
+import { computerSize, DAMAGED_AT, facing, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
+import { pickHull, templateOf, type TemplateRole } from "./templates";
 import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
 import { frameMountSpot, partOn, partSpot, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
 import { closestApproach as closestMeeting, type Motion } from "./relative";
@@ -253,6 +254,11 @@ export interface Ship extends Body, Fitting {
    * until the player sets an indicator, and no arrow at all once they have.
    */
   home: string | null;
+  /**
+   * The spawn point it keeps to, by id, when that point locks its ships' home (`docs/ai-hulls-plan.md`):
+   * a fighter patrols there rather than its field. None for every other ship.
+   */
+  post?: string;
   /** What the destination arrow points at, or null. A live handle: it follows what it names. */
   destination: Target | null;
   /** The field the ore aboard was mined in, for the news a sale puts up. Null: not mined. */
@@ -1020,6 +1026,25 @@ export interface OrbitRing {
   periapsis?: number;
 }
 
+/**
+ * A spawn point from the world designer (`docs/ai-hulls-plan.md`): when a new game starts it makes
+ * `ships` ships from a template, on a side, around where its orbits put it.
+ */
+export interface SpawnPointSpec {
+  id: string;
+  name: string;
+  /** The template, by id (`src/templates.ts`). One that isn't there makes nothing. */
+  template: string;
+  ships: number;
+  /** For fighters: none keeps the template role's own side. */
+  faction: "none" | "pirate" | "defender";
+  /** Its ships keep to it: a fighter patrols it, a cargo ship or drone keeps the base and field nearest it. */
+  homeLocked: boolean;
+  /** How far out its ships spread and patrol. */
+  radius: number;
+  orbits: Orbit[];
+}
+
 /** A new game's start for one ship, from the system designer. */
 export interface Spawn {
   ship: ShipModel;
@@ -1445,6 +1470,10 @@ export class Sim {
   screen = { halfWidth: 1200, halfHeight: 675 };
   /** Where new games start, by ship. Several for one ship: one is picked at random. None: by the field. */
   spawns: Spawn[] = [];
+  /** The spawn points from the designer: each seeds a new game with AI ships. Not saved: the layout has them. */
+  spawnPoints: SpawnPointSpec[] = [];
+  /** Each spawn point as an area a fighter can patrol, made the first time one is asked for, and moved with the places. */
+  private spawnAreas = new Map<string, MiningField>();
   /** The trade lanes from the designer, between bases by id. None without it. Not saved: the layout has them. */
   lanes: LaneSpec[] = [];
   /** The ships running the lanes, each on its own account (`docs/lanes-prices-plan.md`). Always flown. */
@@ -1759,6 +1788,66 @@ export class Sim {
         models.forEach((model, i) => this.addTraffic(poi.x + radius * trafficStartShare, poi.y + row(testDrones + i), model, base.id));
       }
     }
+    this.spawnAreas = new Map();
+    this.spawnFromPoints();
+  }
+
+  /** Every spawn point makes its ships: a hull from its template's pool by weight, fitted bare, flown by the role's pilot. */
+  private spawnFromPoints(): void {
+    for (const point of this.spawnPoints) {
+      const template = templateOf(point.template);
+      if (!template) continue;
+      const pool = template.hulls.filter((hull) => shipModels().includes(hull.model));
+      const at = orbitsAt(point.orbits, this.clock);
+      for (let i = 0; i < point.ships; i++) {
+        const model = pickHull(pool, () => this.random());
+        if (model === null) break;
+        const dir = this.random() * Math.PI * 2;
+        const dist = point.radius * 0.6 * Math.sqrt(this.random());
+        this.spawnShip(template.role, model, point, at.x + Math.cos(dir) * dist, at.y + Math.sin(dir) * dist);
+      }
+    }
+  }
+
+  /** One ship from a spawn point, flown as its role is today. */
+  private spawnShip(role: TemplateRole, model: ShipModel, point: SpawnPointSpec, x: number, y: number): void {
+    const at = orbitsAt(point.orbits, this.clock);
+    // Home locked: it keeps the base by the point, and a fighter its patrol round it. Otherwise
+    // its home is the nearest base wherever it is, as the player's is.
+    const home = point.homeLocked ? this.nearestBase(at.x, at.y).id : null;
+    if (role === "pirate" || role === "defender") {
+      const faction: Faction = point.faction === "none" ? role : point.faction;
+      const pilot = this.addFighter(x, y, faction, faction === "defender" ? home : null, model);
+      if (point.homeLocked) pilot.ship.post = point.id;
+      return;
+    }
+    const pilot = role === "drone" ? this.addDrone(x, y, model) : this.addTraffic(x, y, model, home);
+    pilot.ship.home = home;
+    if (point.homeLocked && this.extraFields.length > 0) pilot.working = this.miningFieldAt(at.x, at.y).id;
+  }
+
+  /** A spawn point as an area to patrol, where it is now, or null for one the layout no longer has. */
+  spawnArea(id: string): MiningField | null {
+    const spec = this.spawnPoints.find((each) => each.id === id);
+    if (!spec) return null;
+    let area = this.spawnAreas.get(id);
+    if (!area) {
+      const poi = this.makePoi("field", spec.radius);
+      const now = orbitsAt(spec.orbits, this.clock);
+      poi.x = poi.px = now.x;
+      poi.y = poi.py = now.y;
+      area = { id, poi, radius: spec.radius, full: 0 };
+      this.spawnAreas.set(id, area);
+    }
+    area.poi.orbits = spec.orbits;
+    area.radius = area.poi.reach = spec.radius;
+    return area;
+  }
+
+  /** The area a fighter's record keeps watch over: a spawn point it keeps to, or a field by id, or the first field. */
+  private watchArea(id: string): MiningField {
+    const fields = this.miningFields();
+    return this.spawnArea(id) ?? fields.find((each) => each.id === id) ?? fields[0];
   }
 
   /**
@@ -1925,6 +2014,7 @@ export class Sim {
   /** Puts a hull list's blueprint items into a store, one each, skipping any it holds already. */
   private seedHulls(stock: Map<PartId, number>, hulls: ShipModel[], holds: (id: BlueprintId) => boolean): void {
     for (const model of hulls) {
+      if (isAiOnly(model)) continue;
       const id = hullBlueprintId(model);
       if (!holds(id)) this.addTo(stock, blueprintItemId(id) as PartId, 1);
     }
@@ -2243,15 +2333,15 @@ export class Sim {
     return new DronePilot(this.makeShip(x, y, controls, model));
   }
 
-  private addDrone(x: number, y: number): DronePilot {
-    const drone = this.makePilot(x, y);
+  private addDrone(x: number, y: number, model: ShipModel = "racer"): DronePilot {
+    const drone = this.makePilot(x, y, model);
     if (this.extraFields.length > 0) drone.working = this.ownField(drone.ship).id;
     this.drones.push(drone);
     return drone;
   }
 
   /** Traffic flies as it starts out, and doesn't buy anything or grow in number. Its base is the first unless given. */
-  private addTraffic(x: number, y: number, model: ShipModel, home: string | null = null): void {
+  private addTraffic(x: number, y: number, model: ShipModel, home: string | null = null): DronePilot {
     const pilot = this.makePilot(x, y, model);
     pilot.ship.home = home;
     pilot.buys = "upgrades";
@@ -2259,20 +2349,24 @@ export class Sim {
     // It starts out working the field by its own base.
     if (this.extraFields.length > 0) pilot.working = this.ownField(pilot.ship).id;
     this.traffic.push(pilot);
+    return pilot;
   }
 
-  /** Six thrusters and the first gun. */
-  private addFighter(x: number, y: number, faction: Faction, home: string | null = null): void {
+  /** The hull's own fit, with reverse and strafe thrusters on top: six thrusters and its guns. */
+  private addFighter(x: number, y: number, faction: Faction, home: string | null = null, model: ShipModel = "racer"): FighterPilot {
     const ship = this.makeShip(
       x,
       y,
       { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: false },
+      model,
     );
     ship.faction = faction;
     ship.home = home;
     fitPart(ship, "reverse");
     fitPart(ship, "strafe");
-    this.fighters.push(new FighterPilot(ship));
+    const pilot = new FighterPilot(ship);
+    this.fighters.push(pilot);
+    return pilot;
   }
 
   /** Where a ship docks: its faction's own place, now or as of the previous tick. */
@@ -3114,13 +3208,13 @@ export class Sim {
   /** The hulls a base sells, by name, in the hull file's order: those whose blueprint items it holds. A station without a shop sells none. */
   hullsSold(base: Base = this.shopBase()): ShipModel[] {
     if (!hasPart(base.body, "shop")) return [];
-    return shipModels().filter((model) => this.holdsBlueprint(base, hullBlueprintId(model)));
+    return playerHulls().filter((model) => this.holdsBlueprint(base, hullBlueprintId(model)));
   }
 
   /** The hulls a base's shop shows: those it sells, has on order, or wants, in the hull file's order. */
   hullsListed(base: Base = this.shopBase()): ShipModel[] {
     if (!hasPart(base.body, "shop")) return [];
-    return shipModels().filter((model) => {
+    return playerHulls().filter((model) => {
       const id = hullBlueprintId(model);
       return this.holdsBlueprint(base, id) || base.blueprintsOrdered.has(id) || base.wanted.has(id);
     });
@@ -3155,7 +3249,7 @@ export class Sim {
       ...PROGRAMS.map((program) => program.id as PartId),
       "drone",
       ...PROJECTS,
-      ...shipModels().map(hullBlueprintId),
+      ...playerHulls().map(hullBlueprintId),
     ];
     const open = ids.filter((id) => this.canOrder(id, base));
     // A hull comes last: only once it holds every module and program it wants, none left to fund nor on order.
@@ -3188,9 +3282,9 @@ export class Sim {
     if (id === "depositGuards" && !partOn(resolveParts(DEPOSIT_FRAME), "battery")) return false;
     if (this.unlocked(id, base) || base.blueprintsOrdered.has(id)) return false;
     if (this.itemBlueprint(id) && !base.wanted.has(id as WantedId)) return false;
-    // A hull the hull file no longer flies can't be funded.
+    // A hull the hull file no longer flies can't be funded, nor one for AI ships only.
     const hull = hullOfBlueprintId(id);
-    if (hull !== null && !shipModels().includes(hull)) return false;
+    if (hull !== null && !playerHulls().includes(hull)) return false;
     // A station doesn't spend its credits on tank blueprints while fuel is off: the game is the
     // game it was (see docs/fuel-plan.md), and the switch is what puts tanks on the boards.
     if (!this.tuning.fuel && itemDef(id)?.type === "module" && partOf(id as PartId).kind === "tank") return false;
@@ -6030,6 +6124,7 @@ export class Sim {
   /** Each POI follows a fixed circle or ellipse around its parent, or the system's center. */
   private movePois(dt: number): void {
     for (const { spec, poi } of this.extraFields) this.movePlace(poi, spec, dt);
+    for (const area of this.spawnAreas.values()) if (area.poi.orbits) this.moveOnRails(area.poi, area.poi.orbits);
     if (this.pirateBase && this.pirateSpec) this.moveBody(this.pirateBase, this.pirateSpec, dt);
     for (const { spec, body } of this.bases) this.moveBody(body, spec, dt);
   }
@@ -6811,8 +6906,7 @@ export class Sim {
     const { ship } = pilot;
     const due = record.arrive;
     if (record.goal === "field" && record.stage === "travel") {
-      const fields = this.miningFields();
-      const field = fields.find((each) => each.id === record.target) ?? fields[0];
+      const field = this.watchArea(record.target);
       const at = this.poiAt(field.poi, due);
       const dir = this.random() * Math.PI * 2;
       const dist = field.radius * 0.6 * Math.sqrt(this.random());
@@ -6926,11 +7020,7 @@ export class Sim {
       if (record.hauling === "block" && record.site) return this.siteSpotAt(record.site, time);
       return this.poiAt(this.recordBase(record).body, time);
     }
-    if (record.goal === "field") {
-      const fields = this.miningFields();
-      const field = fields.find((each) => each.id === record.target) ?? fields[0];
-      return this.poiAt(field.poi, time);
-    }
+    if (record.goal === "field") return this.poiAt(this.watchArea(record.target).poi, time);
     if (record.goal === "dock") return this.poiAt(this.recordBase(record).body, time);
     if (record.target === "pirate base" && this.pirateBase) return this.poiAt(this.pirateBase, time);
     if (record.goal === "home") return this.poiAt(this.recordBase(record).body, time);

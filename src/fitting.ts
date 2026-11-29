@@ -4,6 +4,7 @@ import { hasGlyph } from "./glyphs";
 import { itemDef, useHulls } from "./items";
 import { programDef, type ProgramTweak, type TweakPicks } from "./programs";
 import type { Placed } from "./grid";
+import { TEMPLATES, useTemplates, type Template } from "./templates";
 
 /**
  * Where things fit on a hull. Each hull has a list of mounts, kept in src/hulls.json and changed
@@ -113,6 +114,8 @@ export interface HullInfo {
   weight?: number;
   /** How many hull points it has. Without one, `MAX_HULL`. */
   hull?: number;
+  /** For AI ships only: no shop sells it, no station funds its blueprint, and a new game never offers it. */
+  aiOnly?: boolean;
 }
 
 /**
@@ -164,6 +167,8 @@ export interface ShipFile {
   partStats?: Partial<Record<PartId, PartStats>>;
   /** How each part draws, where that differs from the code's own art on the parts page. */
   partArt?: Partial<Record<PartId, PartArt>>;
+  /** The AI ship templates: a role and a weighted pool of hulls each (`src/templates.ts`). */
+  templates?: Template[];
 }
 
 /** A point in hull units: x toward the nose, y to the right, a hull radius being one. */
@@ -409,7 +414,9 @@ function readHullInfo(raw: Partial<HullInfo> | undefined): HullInfo {
   };
   // An empty name is no name: the id's words stand in.
   const name = typeof raw?.name === "string" && raw.name.trim() !== "" ? raw.name.trim() : undefined;
-  return { programs: [...new Set(programs)], loadouts: readLoadouts(raw?.loadouts), usedBy, name, price: stat("price"), blueprintPrice: stat("blueprintPrice"), weight: stat("weight"), hull: stat("hull") };
+  const info: HullInfo = { programs: [...new Set(programs)], loadouts: readLoadouts(raw?.loadouts), usedBy, name, price: stat("price"), blueprintPrice: stat("blueprintPrice"), weight: stat("weight"), hull: stat("hull"), aiOnly: undefined };
+  if (raw?.aiOnly === true) info.aiOnly = true;
+  return info;
 }
 
 /** A hull's loadouts read from a file: a name, program ids the game knows, and no repeated names. */
@@ -673,7 +680,17 @@ export function hullsFor(use: HullUse): ShipModel[] {
 }
 
 export function newGameHulls(): ShipModel[] {
-  return SHIP_MODELS.filter((model) => hullInfo(model).usedBy.includes("newGame"));
+  return SHIP_MODELS.filter((model) => hullInfo(model).usedBy.includes("newGame") && !hullInfo(model).aiOnly);
+}
+
+/** Whether a hull is for AI ships only: never sold, funded or offered to the player. */
+export function isAiOnly(model: ShipModel): boolean {
+  return hullInfo(model).aiOnly === true;
+}
+
+/** The hulls the player can come to own: every ship hull but the AI-only ones, in the file's order. */
+export function playerHulls(): ShipModel[] {
+  return shipModels().filter((model) => !isAiOnly(model));
 }
 
 /** A hull's name as people read it: its own name from the ship file, or its id in words, `racerCopy` being "Racer Copy". */
@@ -974,6 +991,7 @@ export function useShipFile(file: ShipFile): void {
     (HULL_SHAPES[model] ??= []).splice(0, HULL_SHAPES[model].length, ...readShapes(hull.shapes));
     Object.assign((HULL_INFO[model] ??= { programs: [], loadouts: [], usedBy: [] }), readHullInfo(file.hullInfo?.[model]));
   }
+  useTemplates(file.templates, models);
   hullsChanged();
 }
 
@@ -1002,6 +1020,10 @@ export function topUpShipFile(draft: ShipFile, shipped: ShipFile): { file: ShipF
     const info = shipped.hullInfo?.[model];
     if (info) (file.hullInfo ??= {})[model] = JSON.parse(JSON.stringify(info));
   }
+  // So do the shipped templates it hasn't got, by id.
+  const templates = Array.isArray(file.templates) ? file.templates : [];
+  const newTemplates = (shipped.templates ?? []).filter((each) => !templates.some((had) => had.id === each.id));
+  if (newTemplates.length > 0) file.templates = [...templates, ...JSON.parse(JSON.stringify(newTemplates))];
   return { file, added };
 }
 
@@ -1010,7 +1032,7 @@ export function shipFileNow(): ShipFile {
   const hulls: Record<string, Hull> = {};
   for (const model of SHIP_MODELS) hulls[model] = { edge: HULL_EDGE[model] ?? [], shapes: HULL_SHAPES[model] ?? [], mounts: HULL_MOUNTS[model] ?? [] };
   return JSON.parse(
-    JSON.stringify({ mountTypes: MOUNT_TYPES, partMounts: PART_MOUNTS, decalParts: DECAL_PARTS, hulls, hullInfo: HULL_INFO, partStats: partStatsNow(), partArt: partArtNow() }),
+    JSON.stringify({ mountTypes: MOUNT_TYPES, partMounts: PART_MOUNTS, decalParts: DECAL_PARTS, hulls, hullInfo: HULL_INFO, partStats: partStatsNow(), partArt: partArtNow(), ...(TEMPLATES.length > 0 ? { templates: TEMPLATES } : {}) }),
   ) as ShipFile;
 }
 
@@ -1499,6 +1521,8 @@ export function removeHull(model: ShipModel): void {
   delete HULL_EDGE[model];
   delete HULL_SHAPES[model];
   delete HULL_INFO[model];
+  // A template can't pick a hull that's gone.
+  for (const template of TEMPLATES) template.hulls = template.hulls.filter((hull) => hull.model !== model);
   hullsChanged();
 }
 

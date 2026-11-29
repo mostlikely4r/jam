@@ -15,19 +15,6 @@ part designer (H, Parts page), pick the main thruster and drag "Draw it worn" un
 the three looks; "Damaged at" and "Broken at" there set where each level starts. Does the middle
 level read as hurt, and is a lazier ship worth the in-between?
 
-## P-20 · Gus and Pip warm up to you
-- from: Q-10
-- plan: docs/chatter-faces-plan.md
-- added: 2026-11-29
-
-`npm run dev` with `?dev`, a new game (a save from before has Gus and Pip as strangers again). Tab
-opens the dev panel: in Traffic, set "Meetings before a regular knows you" to 1 and "Meetings
-before a regular is a friend" to 2. Stay near your home base and its field: within radio range of
-Gus or Pip counts as a meeting, once every five minutes, and a thanks for ore you broke loose counts
-one more. "Meet the regulars once more" in the same group adds one now and shows their counts.
-Listen as Gus's "Quiet. Good." becomes "You again, kid." and then "Glad it's you out here, kid." Does it feel like they
-come to know you, and is the pace (3 and 10 meetings) about right?
-
 ## P-16 · Ammo: boxes in the bay, Gun 1 runs dry, the dock restocks
 - from: Q-54
 - plan: docs/ammo-plan.md
@@ -60,6 +47,20 @@ station's designer page); the dev panel's Haulers group can wreck the nearest ha
 replaced.
 
 ## Passed
+
+## P-20 · Gus and Pip warm up to you
+- from: Q-10
+- plan: docs/chatter-faces-plan.md
+- added: 2026-11-29
+- passed: 2026-11-29
+
+`npm run dev` with `?dev`, a new game (a save from before has Gus and Pip as strangers again). Tab
+opens the dev panel: in Traffic, set "Meetings before a regular knows you" to 1 and "Meetings
+before a regular is a friend" to 2. Stay near your home base and its field: within radio range of
+Gus or Pip counts as a meeting, once every five minutes, and a thanks for ore you broke loose counts
+one more. "Meet the regulars once more" in the same group adds one now and shows their counts.
+Listen as Gus's "Quiet. Good." becomes "You again, kid." and then "Glad it's you out here, kid." Does it feel like they
+come to know you, and is the pace (3 and 10 meetings) about right?
 
 ## P-19 · AI hulls: a spawn point of five pirates in the pirate hull
 - from: Q-19

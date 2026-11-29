@@ -57,6 +57,7 @@ the wait feel like a trip's worth? The hull page in the designer has a blueprint
 - from: Q-54
 - plan: docs/ammo-plan.md
 - added: 2026-11-28
+- off: I-1
 
 `npm run dev`, new game in the racer (the floater's Gun 2 needs no ammo). Open the ship screen (I):
 three ammo boxes sit in the bay with their rounds. Mine as you like: the boxes count down, the

@@ -13,3 +13,10 @@ P-16 Ammo: boxes in the bay, Gun 1 runs dry, the dock restocks: Gun 2 needs to u
 - added: 2026-11-29 16:16
 
 P-21 Damage levels: a damaged thruster pushes weaker before it stops: When the ship blows up the game freezes?
+
+## I-3 · P-21 Damage levels: a damaged thruster pushes weaker before it stops: main.ts:2…
+- added: 2026-11-29 16:17
+
+P-21 Damage levels: a damaged thruster pushes weaker before it stops: main.ts:2185 Uncaught RangeError: Invalid count value: Infinity
+    at String.repeat (<anonymous>)
+    at frame (main.ts:2185:24)

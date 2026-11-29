@@ -31,11 +31,14 @@ the rounds per box and the stations' ammo target in the tab menu's Ammo group, w
 "Fill my ammo boxes (free)" and "Down to 3 rounds" to get to the dry click quickly; the shop's Ammo
 cell buys a box's worth of rounds.
 
+## Passed
+
 ## P-15 · Lanes: haulers trade goods between stations, priced by stock
 - from: Q-57
 - plan: docs/lanes-prices-plan.md
 - added: 2026-11-28
 - off: I-1
+- passed: 2026-11-29
 
 `npm run dev` with `?dev`, open the chart (C). The four lanes show as lines, with a hauler dot on
 each, ringed while it waits idle. Dock at the home Station: the shop's goods show prices, and part
@@ -45,8 +48,6 @@ base hauler ends up idle at Planet base with nothing worth carrying. Tune the sw
 the starting credits and the default lanes here (Parts and Haulers in the tab menu; lanes on each
 station's designer page); the dev panel's Haulers group can wreck the nearest hauler to see it
 replaced.
-
-## Passed
 
 ## P-20 · Gus and Pip warm up to you
 - from: Q-10

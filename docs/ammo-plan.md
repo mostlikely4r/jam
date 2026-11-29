@@ -325,7 +325,7 @@ move to Ringside one by one, saying so on the radio, and the Station's card coun
 
 ## Not doing
 
-- **No magazine part or ammo inside the gun.** Ammo lives in the cargo bay (*decided*).
+- **No magazine part.** Ammo lives in the cargo bay (*decided*). Since 2026-11-29 each gun also holds one box of the same item and reloads from the bay: `docs/gun-box-plan.md` (Q-64), which Q-55 builds on.
 - **No ammo from nowhere at stations.** It's made by a factory and hauled (*decided*), except at
   the pirate base for now.
 - **No weak fire when empty.** An empty Gun 1 stops (*decided*).

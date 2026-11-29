@@ -13,21 +13,21 @@ Make `npm test` exit 0: every test passes, but the run ends on `[vitest-worker]:
 it's fixed no build can pass the full check as AGENTS.md writes it.
 cheap: config and measuring, no game code.
 
-## Q-63 · Ammo: Gun 2 consumes, and a box in each gun · spec
+## Q-64 · Gun box: a box in each gun, reloading, Gun 2 consumes · build
 - state: queued
 - who: strong
 - backlog: S-93
+- plan: docs/gun-box-plan.md
 - added: 2026-11-29
 
-From inbox I-1 (P-16). The gun's own box is so a full hold of ore doesn't mean emptying the ammo:
-the user caught themselves shooting just to pick up a last ore. Spec before Q-55, which builds
-no-ammo-at-the-dock and out-of-view ammo on top of this.
-strong: changes the ammo model that traffic, fighters and records all read.
+Each consuming gun holds one box and reloads from the bay after a pause; Gun 2 uses the same box;
+Keep ammo boxes counts the bay only (default 2); save version 21. One slice, then a play item.
+strong: changes the ammo model, the save format and what traffic and records read.
 
 ## Q-55 · Ammo, steps 5–6: no ammo at the dock, and out of view · build
 - state: queued
 - who: strong
-- after: Q-54
+- after: Q-54, Q-64
 - backlog: S-80
 - plan: docs/ammo-plan.md
 - added: 2026-11-27
@@ -161,6 +161,19 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-63 · Ammo: Gun 2 consumes, and a box in each gun · spec
+- state: done
+- done: 2026-11-29
+- who: strong
+- backlog: S-93
+- plan: docs/gun-box-plan.md
+- added: 2026-11-29
+
+From inbox I-1 (P-16). The gun's own box is so a full hold of ore doesn't mean emptying the ammo:
+the user caught themselves shooting just to pick up a last ore. Spec before Q-55, which builds
+no-ammo-at-the-dock and out-of-view ammo on top of this.
+strong: changes the ammo model that traffic, fighters and records all read.
 
 ## Q-58 · Lanes and prices, steps 4–6: traders, out of view, the flow log · build
 - state: done

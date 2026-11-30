@@ -2,6 +2,18 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-91 · Fuel, step 4.1–4.4: running dry in view, the call, transfer, rescue · build
+- state: queued
+- who: strong
+- backlog: S-13
+- plan: docs/fuel-plan.md
+- added: 2026-11-30
+
+A ship with an empty tank calls for help (ring, radio, HUD); ships trade fuel at under 10% / over
+50%; the nearest traffic, wingman or lane hauler over 80% comes if the trip costs under 10%. Dev
+buttons Empty my tank and Strand a miner. Stop after 4.4 for the user to try.
+strong: a new rescue behaviour in two pilots, ship-to-ship transfer and the save format.
+
 ## Q-95 · AI system, steps 1–2: play a saved layout, the brief, the first sealed design · build
 - state: queued
 - who: strong
@@ -24,18 +36,6 @@ strong: the design is the test, and it may add code anywhere behind the layout.
 After the user has played blind: their play note, then open the sealed design together, compare
 forecast and rating, write docs/ai-systems/log.md, decide what's next.
 pair: needs the user's play and verdict.
-
-## Q-91 · Fuel, step 4.1–4.4: running dry in view, the call, transfer, rescue · build
-- state: queued
-- who: strong
-- backlog: S-13
-- plan: docs/fuel-plan.md
-- added: 2026-11-30
-
-A ship with an empty tank calls for help (ring, radio, HUD); ships trade fuel at under 10% / over
-50%; the nearest traffic, wingman or lane hauler over 80% comes if the trip costs under 10%. Dev
-buttons Empty my tank and Strand a miner. Stop after 4.4 for the user to try.
-strong: a new rescue behaviour in two pilots, ship-to-ship transfer and the save format.
 
 ## Q-92 · Fuel, step 4.5–4.6: records answer calls, the census · build
 - state: queued

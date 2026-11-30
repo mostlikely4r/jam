@@ -698,6 +698,47 @@ describe("running dry", () => {
     expect(stranded.record).toBeNull();
   });
 
+  it("wakes a sleeping record in reach to answer a call, and leaves one out of reach asleep", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 2, trafficFloaters: 0, trafficRecords: true, fuelRecordReach: 3000, chatter: true });
+    const [caller, sleeper] = sim.traffic;
+    inert(caller);
+    empty(caller.ship);
+    // Out in the open, still while it falls asleep; woken, it flies as its own pilot again.
+    const fly = sleeper.update.bind(sleeper);
+    inert(sleeper);
+    place(sleeper.ship, spot.x, spot.y);
+    for (let i = 0; i < 20 && !sleeper.record; i++) sim.step();
+    expect(sleeper.record).not.toBeNull();
+    sleeper.update = fly;
+    expect(caller.record).toBeNull();
+    sim.fillTank(sleeper.ship);
+    /** Puts the caller this far from where the sleeper's record has it, clear of every dock. */
+    const beside = (distance: number) => place(caller.ship, sleeper.ship.x + distance, sleeper.ship.y);
+    const look = () => {
+      for (let i = 0; i < Math.round(sim.tuning.fuelRescueCheck / TICK) + 1; i++) {
+        beside(distanceNow);
+        sim.step();
+      }
+    };
+    // Out of reach, though its tenth of a tank would fly it there: it sleeps on.
+    let distanceNow = 4000;
+    expect((distanceNow / 1000) * sim.fuelPerLength(sleeper.ship)).toBeLessThan(sim.fuelMax(sleeper.ship) * 0.1);
+    look();
+    expect(caller.ship.fuelCall).not.toBeNull();
+    expect(sleeper.record).not.toBeNull();
+    expect(sleeper.rescuing).toBeNull();
+    // In reach: it wakes where its record has it and flies the rescue.
+    distanceNow = 2000;
+    look();
+    expect(sleeper.record).toBeNull();
+    expect(sleeper.rescuing).toBe(caller.ship);
+    expect(said(sim)).toContain("On my way. Hold tight.");
+    // It stays flown on the way, and gets there: the transfer starts alongside.
+    for (let i = 0; i < 3000 && caller.ship.fuelFrom !== sleeper.ship; i++) sim.step();
+    expect(sleeper.record).toBeNull();
+    expect(caller.ship.fuelFrom).toBe(sleeper.ship);
+  });
+
   it("sends the nearest ship over 80% whose trip costs under 10% of its tank, and only one", () => {
     const { sim, spot } = dryWorld({ trafficRacers: 5, trafficFloaters: 0, chatter: true });
     const [caller, low, near, far, beyond] = sim.traffic;

@@ -14,16 +14,6 @@ After the user has played blind: their play note, then open the sealed design to
 forecast and rating, write docs/ai-systems/log.md, decide what's next.
 pair: needs the user's play and verdict.
 
-## Q-92 · Fuel, step 4.5–4.6: records answer calls, the census · build
-- state: queued
-- who: strong
-- backlog: S-13
-- plan: docs/fuel-plan.md
-- added: 2026-11-30
-- after: Q-91
-
-strong: wakes trip records into flown ships, in the records code.
-
 ## Q-90 · Wingman fits, steps 4–5: the hull swap and saves · build
 - state: queued
 - who: strong
@@ -306,6 +296,17 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-92 · Fuel, step 4.5–4.6: records answer calls, the census · build
+- state: done
+- done: 2026-11-30
+- who: strong
+- backlog: S-13
+- plan: docs/fuel-plan.md
+- added: 2026-11-30
+- after: Q-91
+
+strong: wakes trip records into flown ships, in the records code.
 
 ## Q-72 · Cargo bays, step 1: several bays · build
 - state: done

@@ -1,7 +1,9 @@
 /**
  * Counts what happens between pirates, defenders and traffic over a stretch of game time
  * with the camera far away: the numbers out-of-view dice have to match. With `--fuel` it also
- * meters what they burn, flown or as records: the numbers docs/fuel-plan.md was set from.
+ * meters what they burn, flown or as records: the numbers docs/fuel-plan.md was set from, and
+ * counts running dry (fuel step 4.6): strandings, rescues (by a flown ship or a woken record),
+ * calls that ended with fuel, seconds spent calling and fuel moved ship to ship.
  * Run with: npm run census -- [game minutes] [seed] [flown|records] [spot chances ×] [--drones=N] [--fuel] [--json]
  * With --json it prints one line of totals instead, for `npm run parity`.
  */
@@ -59,6 +61,11 @@ inner.wakeFighter = (pilot: { ship: { faction: string } }, spotted: unknown = nu
   add(`${pilot.ship.faction} woken by ${why}`);
   wakeFighter(pilot, spotted);
 };
+// Running dry: who was calling and who was rescuing last tick, and which rescuers were records then.
+const calling = new Set<Ship>();
+const rescuing = new Set<object>();
+const dry = { strandings: 0, "rescues by flown ships": 0, "rescues by woken records": 0, "calls ended with fuel": 0, "seconds calling": 0 };
+const rescuers = () => [...sim.drones, ...sim.traffic, ...sim.laneHaulers];
 const hulls = new Map<object, number>();
 const started = performance.now();
 for (let i = 0; i < Math.round((minutes * 60) / TICK); i++) {
@@ -81,7 +88,29 @@ for (let i = 0; i < Math.round((minutes * 60) / TICK); i++) {
       }
     }
   }
+  const asleep = new Set(rescuers().filter((pilot) => pilot.record));
   sim.step();
+  if (fuel) {
+    const ships = [...everyone().map(([ship]) => ship), ...sim.laneHaulers.map((pilot) => pilot.ship)];
+    for (const ship of ships) {
+      if (ship.fuelCall !== null) {
+        if (!calling.has(ship)) dry.strandings++;
+        calling.add(ship);
+        dry["seconds calling"] += TICK;
+      } else if (calling.delete(ship) && ship.fuel > 0) {
+        dry["calls ended with fuel"]++;
+      }
+    }
+    for (const pilot of rescuers()) {
+      if (!pilot.rescuing) {
+        rescuing.delete(pilot);
+        continue;
+      }
+      if (rescuing.has(pilot)) continue;
+      rescuing.add(pilot);
+      dry[asleep.has(pilot) ? "rescues by woken records" : "rescues by flown ships"]++;
+    }
+  }
   // Fuel: every ship's own meter, lane haulers' included.
   for (const [ship, kind] of everyone()) meter(ship, kind, ship.trips);
   for (const pilot of sim.laneHaulers) meter(pilot.ship, "hauler", pilot.ship.trips);
@@ -107,6 +136,7 @@ const left = (faction: string | null) => sim.fighters.filter((p) => p.ship.facti
 if (json) {
   const totals: Record<string, number> = Object.fromEntries(count);
   for (const [kind, each] of burns) Object.assign(totals, { [`burn ${kind}`]: Math.round(each.fuel), [`trips ${kind}`]: each.trips });
+  if (fuel) Object.assign(totals, { ...dry, "seconds calling": Math.round(dry["seconds calling"]), "fuel given": Math.round(sim.fuelGiven) });
   Object.assign(totals, {
     "traffic left": sim.traffic.length,
     "pirates left": left("pirate"),
@@ -131,6 +161,11 @@ for (const [kind, each] of fuel ? [...burns].sort() : []) {
   const hour = (each.fuel / (minutes / 60)).toFixed(1);
   const per = each.distance > 0 ? `${((each.fuel / each.distance) * 1000).toFixed(2)} per 1000 flown` : "not flown";
   console.log(`  ${kind}: ${fuel} all, ${trip} a trip, ${hour} an hour, ${per}, trips ${each.trips}`);
+}
+if (fuel) {
+  const hours = minutes / 60;
+  const each = (n: number) => `${n.toFixed(0)} (${(n / hours).toFixed(1)} an hour)`;
+  console.log(`  running dry: ${Object.entries(dry).map(([key, n]) => `${key} ${each(n)}`).join(", ")}, fuel given ${each(sim.fuelGiven)}`);
 }
 for (const [key, value] of [...count].sort()) console.log(`  ${key}: ${value}`);
 const where = (ship: { x: number; y: number }) => sim.miningFieldAt(ship.x, ship.y).id;

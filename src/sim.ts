@@ -11303,6 +11303,9 @@ export class Sim {
     return [...this.drones, ...this.traffic, ...this.laneHaulers];
   }
 
+  /** Fuel moved ship to ship since this sim began, for the census. Not saved. */
+  fuelGiven = 0;
+
   /** Whether fuel was on last tick: turned off, every call, transfer and rescue ends at once. */
   private dryWasOn = false;
   /** When the next look for rescuers is due, on the clock. Not saved: a loaded game looks at once. */
@@ -11414,7 +11417,9 @@ export class Sim {
         continue;
       }
       // What the taker's tanks took is what the giver's give up: nothing is made or lost.
-      this.drainTanks(giver, this.pourIn(taker, amount));
+      const poured = this.pourIn(taker, amount);
+      this.drainTanks(giver, poured);
+      this.fuelGiven += poured;
     }
   }
 
@@ -11454,13 +11459,16 @@ export class Sim {
   /**
    * Each call without a rescuer gets the nearest eligible one: a flown wingman, traffic ship or
    * lane hauler over 80% full whose trip to where the caller will be costs under 10% of its tank,
-   * and that isn't docked, towing, fleeing, on a block job or on another rescue. Nobody eligible:
-   * the caller drifts on, and the next look tries again.
+   * and that isn't docked, towing, fleeing, on a block job or on another rescue. A traffic ship or
+   * lane hauler asleep as a trip record counts too, by the same rules with the tank its record
+   * carries, within `fuelRecordReach` of the caller: chosen, it wakes where its record has it and
+   * flies the rescue in full (step 4.5). Nobody eligible: the caller drifts on, and the next look
+   * tries again.
    */
   private sendRescuers(ships: Ship[]): void {
     const callers = ships.filter((ship) => ship.fuelCall !== null);
     if (callers.length === 0) return;
-    const pilots = this.rescuers();
+    const pilots = [...this.rescuers(), ...this.sleepingRescuers()];
     const taken = new Set(pilots.map((pilot) => pilot.rescuing).filter((ship): ship is Ship => ship !== null));
     for (const caller of callers) {
       if (taken.has(caller)) continue;
@@ -11474,6 +11482,7 @@ export class Sim {
         const max = this.fuelMax(ship);
         if (max <= 0 || ship.fuel <= max * 0.8) continue;
         const distance = this.rescueDistance(caller, ship);
+        if (pilot.record && distance > this.tuning.fuelRecordReach) continue;
         if ((distance / 1000) * this.fuelPerLength(ship) >= max * 0.1) continue;
         if (distance < nearest) {
           nearest = distance;
@@ -11481,10 +11490,28 @@ export class Sim {
         }
       }
       if (!best) continue;
+      if (best.record) {
+        if (best instanceof LanePilot) this.wakeLane(best);
+        else this.wakeRecord(best);
+      }
       best.rescuing = caller;
       taken.add(caller);
       if (this.tuning.chatter) this.chatter.rescueComing(this, best.ship);
     }
+  }
+
+  /**
+   * The traffic ships and lane haulers asleep as records that could wake for a call: out on a leg
+   * or working a field, not docked at a lane's end, and not on a tow or block job.
+   */
+  private sleepingRescuers(): (DronePilot | LanePilot)[] {
+    const sleeping: (DronePilot | LanePilot)[] = [];
+    for (const pilot of [...this.traffic, ...this.laneHaulers]) {
+      const { record } = pilot;
+      if (!record || record.stage === "docked" || record.goal === "tow" || record.goal === "block") continue;
+      sleeping.push(pilot);
+    }
+    return sleeping;
   }
 
   /** How far a rescuer would fly to reach a drifting caller: to where the drift takes it by the time it gets there. */

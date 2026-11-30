@@ -202,6 +202,11 @@ export const DEFAULTS = {
   /** Seconds between looks for a rescuer for each open fuel call. */
   fuelRescueCheck: 2,
   /**
+   * A ship asleep as a trip record answers a fuel call within this distance (by the same rules as
+   * a flown one): it wakes where its record has it and flies the rescue. Fuel step 4.5.
+   */
+  fuelRecordReach: 8000,
+  /**
    * Clouds (`docs/clouds-plan.md`, step 2) do two things to the ships inside: dampening and
    * nanites. One set of numbers for every cloud; per-cloud values wait for terrain to need them.
    */
@@ -633,6 +638,7 @@ export const GROUPS: Group[] = [
       { key: "fuelTransferSpeed", label: "...drifting apart slower than this", min: 1, max: 100, step: 1 },
       { key: "fuelTransferRate", label: "Fuel a second a transfer moves", min: 0.1, max: 20, step: 0.1 },
       { key: "fuelRescueCheck", label: "Seconds between looks for a rescuer", min: 0.5, max: 10, step: 0.5 },
+      { key: "fuelRecordReach", label: "A sleeping ship wakes to answer a call within", min: 0, max: 30000, step: 500 },
     ],
     switches: [
       { key: "fuel", label: "Fuel: thrusters burn it (the fuel experiment)" },

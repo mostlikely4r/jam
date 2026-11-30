@@ -104,7 +104,7 @@ supply chain, was rewritten 2026-11-27 on top of spec B1, and its parts 3.1–3.
 stock, traffic leaving) are built 2026-11-28 (Q-7), and 3.3, out of view, the same day (Q-56);
 step 4, running dry, was rewritten 2026-11-30 (who rescues whom among lane haulers, wingmen
 and records); its slice 1 in view (calls, transfer, rescue, dev buttons) is built 2026-11-30 (Q-91,
-play P-30), and slice 2, records answering calls, is Q-92.
+play P-30), and slice 2, records answering calls and the census, the same day (Q-92).
 
 The "drone upgrades" thread became S-107 (wingman goal fits, 2026-11-30, Q-86). Fuel against
 cargo as a real tradeoff (tanks and bays sharing room) is still open here.

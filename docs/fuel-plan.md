@@ -552,7 +552,7 @@ Rewritten 2026-11-30, when the user asked whether traffic would ever refuel ship
 2026-11-20 rules stand: they are the user's. Since then lanes and lane haulers (`docs/lanes-prices-plan.md`),
 wingmen (the player's bought ships, `docs/wingman-fits-plan.md`), trip records and wanted ships have
 come in. This rewrite says who rescues whom among them. Slice 1 (4.1 to 4.4) is built, 2026-11-30;
-slice 2 is not.
+slice 2 (4.5, 4.6) too, the same day.
 
 ### Why
 
@@ -753,11 +753,28 @@ off, a whole rescue flown, and a rescue and call kept in a save.
 
 #### Slice 2: out of view
 
-**4.5. Records answer calls.** An eligible record within `fuelRecordReach` wakes and flies the
+**4.5. Records answer calls.** *Built 2026-11-30.* An eligible record within `fuelRecordReach` wakes and flies the
 rescue.
 
-**4.6. Census.** The counts above in `npm run census`, logged to `docs/parity-log.md` in the
+**4.6. Census.** *Built 2026-11-30.* The counts above in `npm run census`, logged to `docs/parity-log.md` in the
 background. It never gates done.
+
+**What changed from the plan in 4.5–4.6** (built 2026-11-30):
+
+- **Records compete with flown ships, nearest first.** `sendRescuers` looks at the flown rescuers
+  and the sleeping ones together; a record counts only within `fuelRecordReach` (8000, in the Fuel
+  group) of where the caller will be, on top of the 10%-of-its-tank rule. Chosen, it wakes
+  (`wakeRecord`, or `wakeLane` for a lane hauler) where its record has it, and then flies as any
+  rescuer, staying flown while it rescues.
+- **Which records may wake** (`sleepingRescuers`): traffic and lane haulers out on a leg or working
+  a field. Not one docked at a lane's end, and not one on a tow or block job, as for flown ships.
+  The tank is what the record carries (`ship.fuel`, burned as it moves).
+- **The census** (`npm run census -- <minutes> <seed> flown|records --fuel`) prints one "running
+  dry" line, each count with its rate an hour: strandings, rescues by flown ships, rescues by woken
+  records, calls that ended with fuel, seconds spent calling, and fuel given ship to ship
+  (`Sim.fuelGiven`, unsaved). `--json` carries them too. Flown or records is the run, as for the
+  census's other numbers.
+- **Not tested:** a lane hauler's record waking for a call; it uses the same choice and `wakeLane`.
 
 ### Saves
 
@@ -779,7 +796,8 @@ loads with no calls: a ship that was already empty starts its call on the first 
   - The player gives when `fuelPlayerGives` is on and not when it's off.
   - Pirates trade only with pirates.
   - A calling ship isn't put to sleep as a record.
-  - Slice 2: a record in reach wakes and rescues, and one out of reach doesn't.
+  - Slice 2: a record in reach wakes and rescues, and one out of reach doesn't. *Built:* "wakes a
+    sleeping record in reach" in `src/fuel.test.ts`.
 - **Existing suites** (`fuel`, `pilot`, `records`, `lanes`, `save`, `sim`) pass. With fuel off,
   nothing calls, gives or takes.
 - Full check: `npm test`, then `npm run build`.

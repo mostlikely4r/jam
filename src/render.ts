@@ -2,6 +2,7 @@ import type { FighterPilot, DronePilot } from "./pilot";
 import type { ThrusterId } from "./tuning";
 import { DEFAULT_BROKEN_AT, facing, hullMax, hullMounts, tankCapacity, tractorMounts, turretGunId, turretMounts, works, type Module } from "./fitting";
 import { footprint, gridRect, type Rect } from "./grid";
+import { blockSize, type LooseBlock } from "./looseBay";
 import { builtShare, isBuilt } from "./construction";
 import { isItem, partOf } from "./parts";
 import { isOreItem } from "./items";
@@ -325,6 +326,11 @@ export class Renderer {
           // A short word over the ship while a gun takes a box from the bay (`docs/gun-box-plan.md`).
           const life = 1;
           this.floats.push({ x: event.x, y: event.y, text: "Reloading", life, maxLife: life, color: "#9aa6bd" });
+          break;
+        }
+        case "bayNote": {
+          const life = 1.6;
+          this.floats.push({ x: event.x, y: event.y, text: event.text, life, maxLife: life, color: "#f0d86a" });
           break;
         }
         case "impact":
@@ -1718,7 +1724,76 @@ export class Renderer {
         }
       }
       if (cells.length > 0) this.drawBayCells(box, cells);
+      const loose = ship.loose.filter((block) => block.bay === mount);
+      if (loose.length > 0) this.drawLoose(box, grid, loose);
     }
+  }
+
+  /** Loose blocks in a bay box, tumbling where they are on its grid, rimmed in the entry's yellow (`docs/cargo-bays-plan.md`, step 2). */
+  private drawLoose(box: BayBox, grid: { w: number; h: number }, blocks: LooseBlock[]): void {
+    const { ctx } = this;
+    ctx.save();
+    if ((box.alpha ?? 1) < 1) ctx.globalAlpha = box.alpha;
+    ctx.translate(box.x, box.y);
+    ctx.rotate(box.angle);
+    // From the grid's cells into the box: across the grid is across the box, its rows run back from the front end.
+    ctx.transform(0, box.h / grid.w, -box.w / grid.h, 0, box.w / 2, -box.h / 2);
+    ctx.lineWidth = 0.12;
+    ctx.strokeStyle = "rgba(240, 216, 106, 0.95)";
+    for (const block of blocks) {
+      const { w, h } = blockSize(block.module);
+      const ore = isOreItem(block.module.part);
+      ctx.save();
+      ctx.translate(block.x, block.y);
+      ctx.rotate(block.angle);
+      ctx.fillStyle = ore ? ORE_COLORS[0] : !works(block.module) ? "rgba(140, 100, 70, 0.85)" : "rgba(70, 120, 140, 0.85)";
+      ctx.fillRect(-w / 2 + 0.06, -h / 2 + 0.06, w - 0.12, h - 0.12);
+      ctx.strokeRect(-w / 2 + 0.06, -h / 2 + 0.06, w - 0.12, h - 0.12);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /**
+   * The player's loose block nearest a world point, by index in `Ship.loose`, measured in the
+   * ship's own units (cells are tiny on screen, so whoever clicks the ship means the nearest).
+   * Null without any.
+   */
+  looseAt(x: number, y: number): number | null {
+    const sim = this.sim;
+    if (!sim) return null;
+    const ship = sim.ship;
+    if (ship.loose.length === 0) return null;
+    // Into the ship's frame.
+    const dx = x - ship.x;
+    const dy = y - ship.y;
+    const sx = dx * Math.cos(ship.angle) + dy * Math.sin(ship.angle);
+    const sy = -dx * Math.sin(ship.angle) + dy * Math.cos(ship.angle);
+    const boxes = bayBoxes(ship);
+    let best: number | null = null;
+    let closest = Infinity;
+    for (const { mount, grid } of sim.bays(ship)) {
+      const box = boxes.find((each) => each.mount === mount);
+      if (!box) continue;
+      // Into the box, then onto its grid: the other way round from drawing.
+      const ox = sx - box.x;
+      const oy = sy - box.y;
+      const bx = ox * Math.cos(box.angle) + oy * Math.sin(box.angle);
+      const by = -ox * Math.sin(box.angle) + oy * Math.cos(box.angle);
+      const across = box.h / grid.w;
+      const along = box.w / grid.h;
+      const gx = (by + box.h / 2) / across;
+      const gy = (box.w / 2 - bx) / along;
+      ship.loose.forEach((block, index) => {
+        if (block.bay !== mount) return;
+        const distance = Math.hypot((block.x - gx) * across, (block.y - gy) * along);
+        if (distance < closest) {
+          closest = distance;
+          best = index;
+        }
+      });
+    }
+    return best;
   }
 
   /** The cells of one bay box, in its frame and its transparency. */

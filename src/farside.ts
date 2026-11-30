@@ -78,6 +78,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   moveShots: { out: "in view only", far: "Fights out of view are flown: the dice only say when one starts. Stray shots between traffic aren't modelled yet." },
   fireShots: { out: "in view only", far: "As for shots." },
   collectOre: { out: "in view only", far: "Records collect at the end of a mining stay, all at once (`takeOre`)." },
+  shakeLoose: { out: "everywhere", note: "Only the player has loose blocks in its bays (`docs/cargo-bays-plan.md`, step 2), and the player's ship is always flown." },
   unloadOre: { out: "in view only", far: "Records unload during their dock or home visit, run all at once." },
   repairHull: { out: "in view only", far: "As for unloading." },
   mendInCloud: {

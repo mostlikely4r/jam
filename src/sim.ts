@@ -15,6 +15,7 @@ import { accountOf as ownedAccount, type Account, type Agent, type Owned, ownerL
 import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
+import { enteringBlock, entryPose, FEEL, looseCells, snapSpot, stepBay, type LooseBlock } from "./looseBay";
 import { cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect } from "./clouds";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
 import { buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
@@ -296,10 +297,19 @@ export interface Ship extends Body, Fitting {
   fuelCall: number | null;
   /** The ship its tank is filling from alongside, while a transfer runs (fuel step 4), or null. */
   fuelFrom: Ship | null;
+  /**
+   * What tumbles loose in its bays, each block in the bay it rides in (`docs/cargo-bays-plan.md`,
+   * step 2): what the player scoops arrives here, until it's placed. Part of the ship's cargo. AI
+   * ships place what they scoop at once, so theirs stays empty.
+   */
+  loose: LooseBlock[];
 }
 
-/** Where an item sits, for moving it: a mount, a place in the bay, or a place in the locker of the base the ship is at. */
-export type ItemPlace = { at: "mount"; mount: MountId } | { at: "hold"; index: number } | { at: "locker"; index: number };
+/**
+ * Where an item sits, for moving it: a mount, a place in the bay, a loose block in a bay
+ * (`Ship.loose`), or a place in the locker of the base the ship is at.
+ */
+export type ItemPlace = { at: "mount"; mount: MountId } | { at: "hold"; index: number } | { at: "loose"; index: number } | { at: "locker"; index: number };
 
 /**
  * A spot on a grid to put an item: its top-left cell, and whether it's turned 90 degrees. In the
@@ -1193,6 +1203,13 @@ export interface Loose extends Body {
   from?: Ship | null;
   /** The ship whose tractor beam has caught it, if any. Only that ship pulls it in. */
   caughtBy?: Ship | null;
+  /**
+   * Seconds the player's tractor has held it at the mouth of a clogged bay (`docs/cargo-bays-plan.md`,
+   * step 2): it tries the entry each tick, and is let go at `tuning.entryWait`. None while it isn't held.
+   */
+  mouth?: number;
+  /** Seconds left before the player's tractor will take it again, after letting it go at the mouth. */
+  spurned?: number;
 }
 
 /** A piece of loose ore: what the tractor pulls and any ship takes by touching it. */
@@ -1311,6 +1328,8 @@ export type SimEvent =
   | { type: "outOfAmmo"; x: number; y: number }
   /** A gun of the player's took a box from the bay and is reloading (`docs/gun-box-plan.md`). */
   | { type: "reload"; x: number; y: number }
+  /** A word about the player's loose cargo over the ship: the entry clogged, or no spot for a block (`docs/cargo-bays-plan.md`, step 2). */
+  | { type: "bayNote"; x: number; y: number; text: string }
   | { type: "impact"; x: number; y: number; damage: number; player: boolean }
   | { type: "wreck"; x: number; y: number; player: boolean }
   | {
@@ -1718,6 +1737,8 @@ export class Sim {
       for (const [key, value] of Object.entries(template)) {
         if (!(key in ship)) Object.assign(ship, { [key]: value instanceof Set || value instanceof Map ? new (value.constructor as typeof Set)() : value });
       }
+      // A save from before loose blocks (version 25) has none: each ship its own empty list, not the template's.
+      if (ship.loose === template.loose) ship.loose = [];
       // Targets aren't saved: a loaded game starts with none. Nor are its recent shots.
       ship.targets = [];
       ship.shotAgo = new Map();
@@ -3170,6 +3191,7 @@ export class Sim {
       tankFuel: tanks,
       fuelCall: null,
       fuelFrom: null,
+      loose: [],
     };
   }
 
@@ -3195,6 +3217,7 @@ export class Sim {
     ship.reloads.clear();
     ship.shotAgo.clear();
     ship.hold = [];
+    ship.loose = [];
     // A hull from the yard is a new ship: it comes with its full boxes, so a pilot in debt isn't
     // left with a dry gun and no way to earn (`docs/ammo-plan.md`).
     this.stockNewShip(ship);
@@ -4711,6 +4734,19 @@ export class Sim {
     let room = this.depositRoom(deposit);
     let count = 0;
     let credits = 0;
+    // Loose ore goes first (`docs/cargo-bays-plan.md`, step 2).
+    for (let i = ship.loose.length - 1; i >= 0; i--) {
+      const { part } = ship.loose[i].module;
+      if (!isOreItem(part) || !trades(deposit, "buys", part)) continue;
+      const size = volumeOf(part);
+      if (size > room) continue;
+      room -= size;
+      count++;
+      credits += this.price(SHIP, DEPOSIT, part);
+      if (!sell) continue;
+      ship.loose.splice(i, 1);
+      this.addTo(deposit.ore, part, 1);
+    }
     for (let i = ship.hold.length - 1; i >= 0; i--) {
       const placed = ship.hold[i];
       if (!isOreItem(placed.module.part) || !trades(deposit, "buys", placed.module.part)) continue;
@@ -4740,6 +4776,7 @@ export class Sim {
   oreIn(ship: Ship): number {
     let count = 0;
     for (const placed of ship.hold) if (isOreItem(placed.module.part)) count++;
+    for (const block of ship.loose) if (isOreItem(block.module.part)) count++;
     return count;
   }
 
@@ -4750,7 +4787,11 @@ export class Sim {
   cargoSpace(ship: Ship): number {
     let room = 0;
     for (const { mount, grid } of this.bays(ship)) room += reachableCells(grid, inBay(this.packed(ship), mount));
-    return room;
+    // The player's room is physical (`docs/cargo-bays-plan.md`, step 2): none while nothing can get
+    // in through an entry, and what tumbles loose takes its cells.
+    if (ship !== this.ship) return room;
+    if (!this.intakeOpen(ship)) return 0;
+    return Math.max(1, room - looseCells(ship.loose));
   }
 
   /** Everything that takes cells in the bays, for their rules. */
@@ -4909,6 +4950,10 @@ export class Sim {
     const live = new Set(bays.map((bay) => bay.mount));
     const settled = (mount: MountId, items: Placed[], grid: BayGrid) => !repack(mount) && items.every((item) => canPlace(grid, items, item));
     const orphans = ship.hold.filter((item) => item.bay === undefined || !live.has(item.bay));
+    // Loose blocks whose bay is gone go the way its placed items do.
+    const strays = ship.loose.filter((block) => !live.has(block.bay));
+    if (strays.length > 0) ship.loose = ship.loose.filter((block) => live.has(block.bay));
+    orphans.push(...strays.map((block) => ({ module: block.module, x: 0, y: 0, turned: false })));
     if (orphans.length === 0 && bays.every(({ mount, grid }) => settled(mount, inBay(ship.hold, mount), grid))) return;
     const hold: Placed[] = [];
     const out: { module: Module; from?: MountId }[] = orphans.map((item) => ({ module: item.module }));
@@ -5597,6 +5642,7 @@ export class Sim {
     const saved = {
       fit: { ...ship.fit },
       hold: [...ship.hold],
+      loose: [...ship.loose],
       oreBlocks: [...ship.oreBlocks],
       programs: [...ship.programs],
       software: new Set(ship.software),
@@ -5617,6 +5663,7 @@ export class Sim {
     if (done && !overflowed) return true;
     ship.fit = saved.fit;
     ship.hold = saved.hold;
+    ship.loose = saved.loose;
     ship.oreBlocks = saved.oreBlocks;
     ship.programs = saved.programs;
     ship.software = saved.software;
@@ -5861,9 +5908,10 @@ export class Sim {
     let hold: Placed[] = [];
     const overflow: Module[] = [];
     const sameBays = bays.length > 0 && bays.length === oldBays.length && bays.every((bay, i) => bay.mount === oldBays[i].mount && bay.grid === oldBays[i].grid);
-    if (sameBays && ship.hold.every((item) => item.bay !== undefined && canPlace(this.bayOf({ model, fit }, item.bay)!, inBay(ship.hold, item.bay), item))) hold = [...ship.hold];
+    // What tumbles loose is packed in with the rest (`docs/cargo-bays-plan.md`, step 2).
+    if (sameBays && ship.loose.length === 0 && ship.hold.every((item) => item.bay !== undefined && canPlace(this.bayOf({ model, fit }, item.bay)!, inBay(ship.hold, item.bay), item))) hold = [...ship.hold];
     else {
-      for (const module of ship.hold.map((item) => item.module).sort((a, b) => cellCount(b) - cellCount(a))) {
+      for (const module of [...ship.hold.map((item) => item.module), ...ship.loose.map((block) => block.module)].sort((a, b) => cellCount(b) - cellCount(a))) {
         let spot: Placed | null = null;
         for (const { mount, grid } of bays) {
           const found = autoPlace(grid, inBay(hold, mount), module);
@@ -5993,6 +6041,7 @@ export class Sim {
     ship.model = model;
     ship.fit = plan.fit;
     ship.hold = plan.hold;
+    ship.loose = [];
     if (base) this.lockerAt(base).items.push(...plan.locker);
     // A wingman's leftovers are sold here, the money to its owner.
     if (base) for (const module of plan.sold) this.takeBack(this.accountOf(ship), module, base);
@@ -6130,6 +6179,7 @@ export class Sim {
   itemAt(ship: Ship, from: ItemPlace): Module | null {
     if (from.at === "mount") return ship.fit[from.mount] ?? null;
     if (from.at === "hold") return ship.hold[from.index]?.module ?? null;
+    if (from.at === "loose") return ship.loose[from.index]?.module ?? null;
     const base = this.baseAt(ship);
     return base ? this.lockerAt(base).items[from.index]?.module ?? null : null;
   }
@@ -6149,6 +6199,7 @@ export class Sim {
     if (!item || !this.canTake(ship, from)) return null;
     if (from.at === "mount") unfit(ship, from.mount);
     else if (from.at === "hold") ship.hold.splice(from.index, 1);
+    else if (from.at === "loose") ship.loose.splice(from.index, 1);
     else {
       const base = this.baseAt(ship);
       if (!base) return null;
@@ -6173,7 +6224,8 @@ export class Sim {
   private fitItemNow(ship: Ship, from: ItemPlace, mount?: MountId): boolean {
     const base = this.baseAt(ship);
     const item = this.itemAt(ship, from);
-    if (!this.fitsHere(ship) || !item || item.wear >= 1) return false;
+    // A loose block is placed or moved to a grid first.
+    if (!this.fitsHere(ship) || !item || item.wear >= 1 || from.at === "loose") return false;
     const part = partOf(item.part);
     // Onto one mount in particular: a single part, not a pair or a turret, which go as they always do.
     if (mount !== undefined && (part.set ?? 1) === 1 && part.kind !== "turret") {
@@ -6746,7 +6798,8 @@ export class Sim {
     this.moveShots(dt);
     lap?.("shots");
     this.fireShots(this.ship);
-    this.collectOre(this.ship);
+    this.collectOre(this.ship, dt);
+    this.shakeLoose(this.ship, dt);
     this.unloadOre(this.ship, dt);
     this.repairHull(this.ship, dt);
     this.mendInCloud(this.ship, dt);
@@ -6756,7 +6809,7 @@ export class Sim {
     // Includes anything bought during the update above.
     for (const pilot of this.pilots) {
       this.fireShots(pilot.ship);
-      this.collectOre(pilot.ship);
+      this.collectOre(pilot.ship, dt);
       this.unloadOre(pilot.ship, dt);
       this.repairHull(pilot.ship, dt);
       this.mendInCloud(pilot.ship, dt);
@@ -8561,7 +8614,7 @@ export class Sim {
   tractorOn(ship: Ship): boolean {
     // The usual hull has neither: this runs for every ship every tick, so it says no cheaply.
     if (!ship.parts.has("tractor") && !ship.parts.has("tractorAll")) return false;
-    return this.cargoSpace(ship) > 0 && tractorMounts(ship).length > 0;
+    return (ship === this.ship ? this.intakeOpen(ship) : this.cargoSpace(ship) > 0) && tractorMounts(ship).length > 0;
   }
 
   /** How wide one tractor's beam catches, in degrees: the all-round tractor's all the way round. */
@@ -9220,7 +9273,7 @@ export class Sim {
     const range = this.tuning.tractorRange;
     for (const ore of this.ores) {
       const ship = ore.caughtBy;
-      if (!ship) continue;
+      if (!ship || ore.mouth !== undefined) continue;
       if (!this.tractorOn(ship) || Math.hypot(ship.x - ore.x, ship.y - ore.y) > range) ore.caughtBy = null;
     }
   }
@@ -9248,6 +9301,8 @@ export class Sim {
     });
     for (const ore of this.ores) {
       if (ore.caughtBy && ore.caughtBy !== ship) continue;
+      // Held at the mouth of a clogged bay, or just let go from it.
+      if (ore.mouth !== undefined || (ship === this.ship && ore.spurned !== undefined)) continue;
       const dx = ship.x - ore.x;
       const dy = ship.y - ore.y;
       const distance = Math.hypot(dx, dy);
@@ -9912,9 +9967,10 @@ export class Sim {
       bomb.wear = 1;
       for (const other of modules) if (other !== bomb) other.wear = Math.min(1, other.wear + blast / this.moduleToughness(other));
     }
-    for (const module of [...modules, ...ship.hold.map((item) => item.module)]) if (module.wear < 1) this.setAdrift(ship, module, WRECK_ORE_SPEED * 2);
+    for (const module of [...modules, ...ship.hold.map((item) => item.module), ...ship.loose.map((block) => block.module)]) if (module.wear < 1) this.setAdrift(ship, module, WRECK_ORE_SPEED * 2);
     ship.fit = {};
     ship.hold = [];
+    ship.loose = [];
     ship.oreBlocks = [];
     refresh(ship);
   }
@@ -10994,10 +11050,11 @@ export class Sim {
     ship.unloadTimer += dt;
     let sold = false;
     while (ship.unloadTimer >= UNLOAD_SECONDS) {
-      // Ore that holds something up in the bay stays aboard.
-      const at = ship.hold.findIndex((placed, index) => isOreItem(placed.module.part) && this.floatingWithout(ship, index).length === 0);
-      if (at < 0) break;
-      const placed = ship.hold[at];
+      // Loose ore goes first (`docs/cargo-bays-plan.md`, step 2). Ore that holds something up in the bay stays aboard.
+      const looseAt = ship.loose.findIndex((block) => isOreItem(block.module.part));
+      const at = looseAt >= 0 ? -1 : ship.hold.findIndex((placed, index) => isOreItem(placed.module.part) && this.floatingWithout(ship, index).length === 0);
+      if (looseAt < 0 && at < 0) break;
+      const placed = looseAt >= 0 ? ship.loose[looseAt] : ship.hold[at];
       ship.unloadTimer -= UNLOAD_SECONDS;
       // Only a trade point that buys it takes it; one with no room for it stops buying, and it stays aboard.
       const buyer = ship.faction === "pirate" ? this.pirateBase : this.serviceBase(ship).body;
@@ -11014,7 +11071,8 @@ export class Sim {
         else this.addTo(base.ore, placed.module.part, 1);
         base.account.credits -= price;
       } else this.addTo(this.pirateOre, placed.module.part, 1);
-      ship.hold.splice(at, 1);
+      if (looseAt >= 0) ship.loose.splice(looseAt, 1);
+      else ship.hold.splice(at, 1);
       sold = true;
       ship.earned += price;
       this.events.push({ type: "sale", x: ship.x, y: ship.y });
@@ -12180,20 +12238,17 @@ export class Sim {
     return !ship.parts.has("gun1") && !ship.parts.has("gun2");
   }
 
-  private collectOre(ship: Ship): void {
+  private collectOre(ship: Ship, dt: number): void {
     const reach = SHIP_RADIUS + ORE_RADIUS + PICKUP_MARGIN;
     const touch = (body: { x: number; y: number; px: number; py: number }) =>
       sweepCircle(body.px - ship.px, body.py - ship.py, body.x - body.px - (ship.x - ship.px), body.y - body.py - (ship.y - ship.py), reach) !== null;
-    // Only the player picks up parts and modules for now: nobody else has a use for them yet.
-    if (ship === this.ship && this.loot.length > 0) {
-      this.loot = this.loot.filter((loot) => {
-        if (!touch(loot) || this.holdSpotFor(ship, { part: loot.item, wear: loot.wear }) === null) return true;
-        this.placeInBay(ship, loot.item, loot.count, loot.wear);
-        this.events.push({ type: "pickup", x: loot.x, y: loot.y, kind: 0 });
-        return false;
-      });
+    // The player's scoops come in loose, through an entry (`docs/cargo-bays-plan.md`, step 2). Only
+    // the player picks up parts and modules for now: nobody else has a use for them yet.
+    if (ship === this.ship) {
+      this.scoopLoose(ship, dt, touch);
+      return;
     }
-    // Ore: any ship takes it by touching it, as many as fit.
+    // Ore: any other ship takes it by touching it, as many as fit, placed at once.
     this.ores = this.ores.filter((ore) => {
       if (!touch(ore)) return true;
       const taken = this.takeLoose(ship, ore);
@@ -12206,10 +12261,155 @@ export class Sim {
         return true;
       }
       if (this.tuning.chatter) this.chatter.pickedUp(this, ship, ore);
-      if (ship === this.ship) this.stats.bestOre = Math.max(this.stats.bestOre, this.oreIn(ship));
       this.events.push({ type: "pickup", x: ore.x, y: ore.y, kind: ore.kind });
       return false;
     });
+  }
+
+  /**
+   * The player's scooping (`docs/cargo-bays-plan.md`, step 2): what touches the ship comes in
+   * through the first entry, front to back, with room for its block just inside, one item a tick,
+   * as a loose block. With none, the tractor holds it at the mouth for `tuning.entryWait` seconds,
+   * trying each tick, then lets it go to drift: the entry is clogged.
+   */
+  private scoopLoose(ship: Ship, dt: number, touch: (body: Body) => boolean): void {
+    const wait = this.tuning.entryWait;
+    const first = this.bays(ship)[0];
+    const mount = first ? hullMounts(ship.model).find((each) => each.id === first.mount) : undefined;
+    const spot = mount ? mountSpot(ship, mount) : { x: ship.x, y: ship.y };
+    // True when it's all aboard, and gone from space.
+    const scoop = (thing: Loose, ore: boolean): boolean => {
+      if (thing.spurned !== undefined) {
+        thing.spurned -= dt;
+        if (thing.spurned > 0) return false;
+        delete thing.spurned;
+      }
+      if (thing.mouth === undefined && !touch(thing)) return false;
+      if (this.enterBay(ship, { part: thing.item, wear: thing.wear })) {
+        delete thing.mouth;
+        if (ore) ship.oreField = this.miningFieldAt(ship.x, ship.y).id;
+        thing.count--;
+        if (thing.count > 0) return false;
+        if (ore && this.tuning.chatter) this.chatter.pickedUp(this, ship, thing);
+        this.events.push({ type: "pickup", x: thing.x, y: thing.y, kind: ore ? thing.kind : 0 });
+        return true;
+      }
+      const was = thing.mouth ?? 0;
+      thing.mouth = was + dt;
+      // Said once it's plainly stuck, not while the last piece is still clearing the way in.
+      if (was < CLOG_NOTE_SECONDS && thing.mouth >= CLOG_NOTE_SECONDS) this.events.push({ type: "bayNote", x: ship.x, y: ship.y, text: "Bay entry clogged" });
+      if (thing.mouth < wait) {
+        // Held at the mouth, riding with the ship.
+        thing.caughtBy = ship;
+        thing.x = thing.px = spot.x;
+        thing.y = thing.py = spot.y;
+        thing.vx = ship.vx;
+        thing.vy = ship.vy;
+        return false;
+      }
+      // Let go: it drifts off, and the tractor leaves it be a while.
+      delete thing.mouth;
+      thing.caughtBy = null;
+      // At least a second, so a wait tuned to nothing doesn't catch it straight back.
+      thing.spurned = Math.max(1, wait);
+      const dir = this.random() * Math.PI * 2;
+      thing.vx = ship.vx + Math.cos(dir) * 20;
+      thing.vy = ship.vy + Math.sin(dir) * 20;
+      return false;
+    };
+    if (this.loot.length > 0) this.loot = this.loot.filter((loot) => !scoop(loot, false));
+    if (this.ores.length > 0) this.ores = this.ores.filter((ore) => !scoop(ore, true));
+    this.stats.bestOre = Math.max(this.stats.bestOre, this.oreIn(ship));
+  }
+
+  /**
+   * For the dev panel: brings up to this many plain ore in through the ship's entries as loose
+   * blocks, as scooping does, without flying out to mine. Returns how many got in before a clog.
+   */
+  devScoopLoose(ship: Ship, count: number): number {
+    let taken = 0;
+    while (taken < count && this.enterBay(ship, { part: PLAIN_ORE, wear: 0 })) {
+      taken++;
+      // Each comes in a beat after the last, as scooped ones do, so it clears the way in first.
+      this.shakeLoose(ship, 0.25);
+    }
+    this.flow(PLAIN_ORE, taken);
+    return taken;
+  }
+
+  /** The loose blocks riding in one of a ship's bays. */
+  looseIn(ship: Ship, mount: MountId): LooseBlock[] {
+    return ship.loose.filter((block) => block.bay === mount);
+  }
+
+  /** Brings an item in through the first entry, front to back, with room just inside, as a loose block. False when every entry is clogged. */
+  private enterBay(ship: Ship, module: Module): boolean {
+    for (const { mount, grid } of this.bays(ship)) {
+      const pose = entryPose(grid, inBay(ship.hold, mount), this.looseIn(ship, mount), module);
+      if (!pose) continue;
+      ship.loose.push(enteringBlock(grid, module, mount, pose, this.random));
+      return true;
+    }
+    return false;
+  }
+
+  /** Whether a piece of ore could come in through any of the ship's entries now: what the player's tractor and meters go by. */
+  intakeOpen(ship: Ship): boolean {
+    const probe: Module = { part: PLAIN_ORE, wear: 0 };
+    return this.bays(ship).some(({ mount, grid }) => entryPose(grid, inBay(ship.hold, mount), this.looseIn(ship, mount), probe) !== null);
+  }
+
+  /** How the ship moved last tick, for what its loose blocks feel. Not saved: a loaded game starts still. */
+  private looseLast = new WeakMap<Ship, { vx: number; vy: number }>();
+
+  /**
+   * Moves the loose blocks in a ship's bays on: each bay feels the ship's acceleration and turning
+   * in its own frame (its mount's facing), and its blocks knock about in it.
+   */
+  private shakeLoose(ship: Ship, dt: number): void {
+    const last = this.looseLast.get(ship);
+    this.looseLast.set(ship, { vx: ship.vx, vy: ship.vy });
+    if (ship.loose.length === 0 || dt <= 0) return;
+    const ax = last ? (ship.vx - last.vx) / dt : 0;
+    const ay = last ? (ship.vy - last.vy) / dt : 0;
+    // Into the ship's frame: forward along its nose.
+    const cos = Math.cos(ship.angle);
+    const sin = Math.sin(ship.angle);
+    const forward = ax * cos + ay * sin;
+    const side = -ax * sin + ay * cos;
+    const mounts = hullMounts(ship.model);
+    for (const { mount, grid } of this.bays(ship)) {
+      const blocks = this.looseIn(ship, mount);
+      if (blocks.length === 0) continue;
+      const spot = mounts.find((each) => each.id === mount);
+      const turn = spot ? facing(spot) : 0;
+      // Into the bay's box, whose length runs along its mount's facing: the grid's y runs back
+      // along it, its x across. The blocks feel the opposite of the ship's acceleration.
+      const along = forward * Math.cos(turn) + side * Math.sin(turn);
+      const across = -forward * Math.sin(turn) + side * Math.cos(turn);
+      stepBay(grid, inBay(ship.hold, mount), blocks, { x: -across * FEEL, y: along * FEEL }, ship.spin, dt);
+    }
+  }
+
+  /**
+   * Places a loose block (`docs/cargo-bays-plan.md`, step 2): it snaps into the nearest spot of its
+   * bay where it sticks, as any placing does. False, and nothing changes, when there's none.
+   */
+  placeLoose(ship: Ship, index: number): boolean {
+    const block = ship.loose[index];
+    const grid = block ? this.bayOf(ship, block.bay) : null;
+    if (!block || !grid) return false;
+    const others = ship.loose.filter((each) => each !== block && each.bay === block.bay);
+    const spot = snapSpot(grid, inBay(ship.hold, block.bay), others, block);
+    if (!spot) {
+      this.events.push({ type: "bayNote", x: ship.x, y: ship.y, text: "No spot where it sticks" });
+      return false;
+    }
+    ship.loose.splice(index, 1);
+    ship.hold.push(spot);
+    // What it lands on is shoved aside.
+    for (const other of others) other.still = 0;
+    return true;
   }
 }
 
@@ -12220,6 +12420,8 @@ export class Sim {
 const POD_EJECT_SPEED = 90;
 const POD_DRIFT_SECONDS = 2.6;
 const POD_DRIFT_EASE = 2;
+/** How long a piece waits at a bay's mouth before the clog is said over the ship. */
+const CLOG_NOTE_SECONDS = 0.5;
 /** The shortest flight to the yard, so there's always a ride to watch. */
 const POD_MIN_FLIGHT_SECONDS = 6;
 

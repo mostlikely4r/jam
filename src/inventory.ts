@@ -8,6 +8,7 @@ import { setTip } from "./tooltip";
 import { drawVectorShip } from "./shipArt";
 import { dragging, makeDraggable, setDragHandlers, type DragAt, type DragPayload } from "./drag";
 import type { BuyInto, ItemPlace, Sim, Spot } from "./sim";
+import { blockSize, type LooseBlock } from "./looseBay";
 
 /** One grid cell on screen, in pixels. */
 const CELL = 24;
@@ -59,6 +60,8 @@ export class Inventory {
   private preview: HTMLDivElement | null = null;
   /** The open tweak menu, if any. */
   private menu: HTMLDivElement | null = null;
+  /** The loose blocks on the bay grids, each with its tile, moved to where it is every frame. */
+  private looseTiles: { tile: HTMLDivElement; block: LooseBlock }[] = [];
 
 
   constructor(
@@ -101,6 +104,22 @@ export class Inventory {
   /** Rebuilds the screen when what it shows has changed. Never mid-drag. */
   update(): void {
     if (dragging()) return;
+    this.rebuild();
+    this.moveLoose();
+  }
+
+  /** Puts each loose block's tile where the block is now, turned as it is. */
+  private moveLoose(): void {
+    for (const { tile, block } of this.looseTiles) {
+      const { w, h } = blockSize(block.module);
+      tile.style.left = `${(block.x - w / 2) * CELL}px`;
+      tile.style.top = `${(block.y - h / 2) * CELL}px`;
+      tile.style.transform = `rotate(${block.angle}rad)`;
+    }
+  }
+
+  /** Rebuilds the screen when what it shows has changed. */
+  private rebuild(): void {
     const { sim } = this;
     const { ship } = sim;
     const base = sim.baseAt();
@@ -116,6 +135,8 @@ export class Inventory {
           // A gun starting or ending a reload shows it.
           [...ship.reloads.keys()],
           ship.hold,
+          // What's loose, not where: it moves every frame, and only the tiles follow it.
+          ship.loose.map((block) => `${block.bay} ${block.module.part}`),
           ship.programs,
           [...ship.software],
           ship.tweaks,
@@ -138,6 +159,7 @@ export class Inventory {
     }
     this.ports.clear();
     this.preview = null;
+    this.looseTiles = [];
     this.box.replaceChildren(this.statusBar());
     const columns = document.createElement("div");
     columns.className = "columns";
@@ -553,10 +575,16 @@ export class Inventory {
       else if (free < empty) sealed = true;
       const cell = document.createElement("div");
       if (bays.length > 1) cell.append(this.note(names.get(mount) ?? mount));
-      cell.append(this.gridView("hold", grid, items, mount));
+      const view = this.gridView("hold", grid, items, mount);
+      for (const block of sim.looseIn(ship, mount)) view.append(this.looseTile(block));
+      cell.append(view);
       row.append(cell);
     }
     column.append(row);
+    if (ship.loose.length > 0) {
+      const clogged = blocked < bays.length && !sim.intakeOpen(ship) ? " They clog the way in now." : "";
+      column.append(this.note(`Lit blocks are loose.${clogged} Click one to place it${this.fits ? ", or drag it" : ""}; a burn shakes them about.`));
+    }
     if (blocked === bays.length) column.append(this.note(bays.length > 1 ? "Every entry is blocked: no ore can come in." : "The entry is blocked: no ore can come in."));
     else if (blocked > 0) column.append(this.note("A bay's entry is blocked: ore goes to the others."));
     if (sealed) column.append(this.note("Shaded cells are sealed off from the entry: ore can't reach them."));
@@ -651,6 +679,29 @@ export class Inventory {
       view.append(tile);
     });
     return view;
+  }
+
+  /**
+   * A loose block's tile (`docs/cargo-bays-plan.md`, step 2): lit, and moved where the block is
+   * every frame. A click places it; docked, it can be dragged as any item can.
+   */
+  private looseTile(block: LooseBlock): HTMLDivElement {
+    const { sim } = this;
+    const { w, h } = blockSize(block.module);
+    const tile = this.block(`item loose${wearClass(block.module)}`, block.x - w / 2, block.y - h / 2, w, h);
+    const part = partOf(block.module.part);
+    tile.append(partIcon(part, tileIconSize(w, h)));
+    setTip(tile, () => `${part.label}${condition(block.module)}, loose. Click to place it`);
+    tile.addEventListener("click", () => {
+      const index = sim.ship.loose.indexOf(block);
+      this.message = index >= 0 && sim.placeLoose(sim.ship, index) ? "" : "No spot where it sticks";
+      this.redraw();
+    });
+    if (this.fits) {
+      makeDraggable(tile, () => ({ from: "item", place: { at: "loose", index: sim.ship.loose.indexOf(block) }, module: block.module, turned: false, grab: this.centre(block.module, false) }), part.label);
+    }
+    this.looseTiles.push({ tile, block });
+    return tile;
   }
 
   private block(className: string, x: number, y: number, w: number, h: number): HTMLDivElement {

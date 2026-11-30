@@ -2,6 +2,27 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-80 · Computer, step 1: CPU and RAM, the computers, the program screen · build
+- state: queued
+- who: strong
+- backlog: S-102
+- plan: docs/computer-plan.md
+- added: 2026-11-30
+
+Slots become CPU and RAM budgets, two new computers, programs get costs, a program screen on K.
+strong: touches fitting, the AI ships, the shop, the designer and a new screen. Stop after step 1 for the user to try.
+
+## Q-81 · Computer, step 2: packages · build
+- state: queued
+- who: cheap
+- backlog: S-102
+- plan: docs/computer-plan.md
+- added: 2026-11-30
+- after: Q-80
+
+Program packages at a discount, priced by what you don't own yet; the Targeting suite first.
+cheap: well specified, the tests cover it.
+
 ## Q-77 · Docking, step 1: the player flies in · build
 - state: queued
 - who: strong

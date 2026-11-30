@@ -1019,3 +1019,20 @@ From a talk on 2026-11-30: shape what AI ships do from the designer, modelled on
 playerbots engine. Roles are lists of strategies, strategies are trigger → actions rules with a
 relevance; triggers and actions are code, the designer composes them. Traffic first, one rule set
 in and out of view, a Mind log behind `?dev`.
+
+## S-102 · Computer rework: CPU, RAM and program packages
+- status: specced
+- area: Programs
+- plan: docs/computer-plan.md
+
+From a talk on 2026-11-30: computers have CPU and RAM instead of slots and lean one way (combat or
+navigation); programs need either or both; packages like the Targeting suite at a discount, priced
+by what you don't own; programs move to their own screen.
+
+## S-103 · Programs switched on in flight
+- status: parked
+- area: Programs
+
+Parked 2026-11-30 from the computer rework: load more than fits at the dock, and only programs
+switched on use CPU and RAM, toggled in flight between phases (chart and autopilot for the trip,
+auto-mine at the belt). Would make the computer something to do during downtime.

@@ -2,7 +2,7 @@
 
 Written 2026-11-30, from a product talk with the user (queue Q-86, backlog S-13's "drone upgrades",
 split off as S-107). Items marked *decided* are the user's calls; the rest is proposal, open to veto.
-Nothing here is built yet.
+Slice 1 (steps 1–3) built 2026-11-30 (Q-89); slice 2 (steps 4–5) not yet.
 
 "Wingman" is the player's name for the ships you buy that fly trips for you: in code still
 `DronePilot`, `sim.drones` and `Sim.buyDrone` (`docs/drone-bay-plan.md` renames only the text the
@@ -119,7 +119,7 @@ wingman on Its own list.
 
 ### Slice 1: goals for modules and programs
 
-**1. The goal and the wishlist.**
+**1. The goal and the wishlist.** *Built 2026-11-30.*
 
 - `GoalFit`, `goal` and `pendingGoal` on `DronePilot`.
 - `pendingGoal` becomes `goal` when the wingman docks.
@@ -127,17 +127,35 @@ wingman on Its own list.
   doesn't have.
 - Nothing else in `DronePilot.shop` changes.
 
-**2. Job from the parts.** `considerTow` and the tow code accept an owned ship that has a working
+**2. Job from the parts.** *Built 2026-11-30.* `considerTow` and the tow code accept an owned ship that has a working
 clamp and owns Tow control, with no roll. A wingman without both, or one that loses either, goes
 back to mining.
 
-**3. The Wingmen section and the dev button.**
+**3. The Wingmen section and the dev button.** *Built 2026-11-30.*
 
 - The rows, "Copy my fit" and "Its own list" in the dock screen (`src/main.ts`), along with their
   state in the shop's change key (`state` around `src/main.ts` line 993).
 - A `?dev` button, **Wingmen rich**, adds 20,000 credits to your account so wingmen buy fast. A
   second button, **Wingmen dock now**, sends every wingman to its home dock, so goals take
   effect without waiting for a trip.
+
+**What the build changed from the plan (slice 1):**
+
+- `pendingGoal` is a `GoalOrder` (`{ goal: GoalFit | null }`) rather than a bare fit, so "Its own
+  list" waits for the next dock the same way a copied fit does.
+- `wishlistFor` lists a goal part only where buying it would land it on mounts the goal wants that
+  part on. That covers "mounts the goal hull doesn't have" and "never a part the goal replaces
+  later". A gun the shop would put on a free gun mount the goal leaves empty is held back for now.
+- A destroyed goal part is on the list, but the shop can't sell the same part onto its own mount:
+  the dock's repair replaces it (at home), as for any ship. The wingman skips to the next thing.
+- A wingman's goal shopping takes the first entry this station sells (`Sim.sellsHere`) and waits
+  if it can't afford it; with Its own list it shops as before.
+- It loads the goal's programs it owns, and unloads programs not in the goal to make room.
+- A wingman tows while it has a working clamp and owns Tow control (`towShip` is set from the parts
+  every tick); its block jobs keep `droneBuffer`, not traffic's buffer (`Sim.bufferOf`).
+- Goals are not saved yet: a reload puts every wingman back on Its own list (step 5).
+- **Dev tools** (`?dev`, Tab, Parts group): **Wingmen rich** (`Sim.devWingmenRich`, +20,000
+  credits) and **Wingmen dock now** (`Sim.devWingmenDock`, every wingman jumps into its home dock).
 
 **Stop here for the user to try** (a play item). Is giving a wingman your fit and watching it fill
 in worth it, or is it admin? Does a tow wingman read as yours?

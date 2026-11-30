@@ -55,6 +55,20 @@ start for at least 45 minutes, without reading `docs/ai-systems/quill-design.md`
 you haven't seen. Then write your play note (`docs/ai-systems/quill-play.md`, Q-96) before the seal
 is opened.
 
+## P-32 · Wingman fits: Copy my fit, and a tow wingman
+- from: Q-89
+- plan: docs/wingman-fits-plan.md
+- added: 2026-11-30
+
+`npm run dev` with `?dev`, new game in the racer. Earn or use **Wingmen rich** (Tab, Parts group),
+then buy two wingmen at home (the shop's wingman cell). Swap your own Gun 1 for Gun 2 and buy a cargo
+bay. Open the shop's Wingmen section and press **Copy my fit** on wingman 1: its row says it waits
+for its next dock. Press **Wingmen dock now** in the dev panel. Wingman 1 takes the goal, and over
+its next docks its fit icons fill in to match yours while wingman 2 keeps its own list. For a tow
+wingman, fit a clamp and load Tow control yourself, copy, and watch it start towing rocks. Is giving
+a wingman your fit and watching it fill in worth it, or is it admin? Does a tow wingman read as
+yours?
+
 ## Passed
 
 ## P-28 · Defenders hold on, and traffic holds fire

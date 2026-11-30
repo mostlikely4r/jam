@@ -3,7 +3,7 @@ import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, P
 import { blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
 import { computerSize, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
-import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type TurnAway } from "./pilot";
+import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
 import { pickHull, templateOf, type TemplateRole } from "./templates";
@@ -4915,8 +4915,78 @@ export class Sim {
    * A tow ship has the tow pair at the end of its list, where it turned.
    */
   wishlistFor(ship: Ship): PartId[] {
+    const goal = this.goalOf(ship);
+    if (goal) return this.goalWishlist(ship, goal);
     const tows = ship.parts.has("towControl") || ship.parts.has("clamp");
     return [...(TRAFFIC_BUY_ORDER[ship.model] ?? []), ...(tows ? TOW_BUY_ORDER : [])].filter((id) => this.wouldUse(ship, id));
+  }
+
+  /** A wingman's goal fit, or null: Its own list, or not a wingman at all. */
+  goalOf(ship: Ship): GoalFit | null {
+    if (!ship.owner) return null;
+    return this.drones.find((pilot) => pilot.ship === ship)?.goal ?? null;
+  }
+
+  /**
+   * What a ship lacks of its goal fit (`docs/wingman-fits-plan.md`): each mount whose part isn't
+   * the goal's (or is destroyed), in the goal hull's mount order, then each goal program it doesn't
+   * own. A part is only listed where buying it lands it on mounts that want it, so it never buys
+   * what the goal replaces later, or anything for a mount the goal hull lacks.
+   */
+  goalWishlist(ship: Ship, goal: GoalFit): PartId[] {
+    const order = hullMounts(goal.model).map((mount) => mount.id);
+    for (const mount of Object.keys(goal.fit)) if (!order.includes(mount)) order.push(mount);
+    const list: PartId[] = [];
+    for (const mount of order) {
+      const want = goal.fit[mount];
+      if (!want || list.includes(want)) continue;
+      const held = ship.fit[mount];
+      if (held?.part === want && held.wear < 1) continue;
+      const lands = mountsFor(ship, want);
+      if (lands.length === 0 || !lands.every((each) => goal.fit[each] === want)) continue;
+      if (!this.hasInputsFor(this.serviceBase(ship), want)) continue;
+      list.push(want);
+    }
+    for (const id of goal.programs) if (!ship.software.has(id) && !list.includes(id)) list.push(id);
+    return list;
+  }
+
+  /** Whether the station serving a ship would sell it this part now: it fits, is unlocked, and is made or stocked. */
+  sellsHere(ship: Ship, id: PartId): boolean {
+    const base = this.serviceBase(ship);
+    if (!this.canBuy(ship, id) || !this.unlocked(id, base)) return false;
+    return isProgram(id) || (this.hasInputsFor(base, id) && this.canSupply(base, id));
+  }
+
+  /** The credits a ship keeps when it buys: the player's wingmen leave your account a bigger cushion. */
+  bufferOf(ship: Ship): number {
+    return ship.owner ? this.tuning.droneBuffer : this.tuning.trafficBuffer;
+  }
+
+  /** A goal fit copied from a ship: its hull, the part on each mount and its loaded programs. */
+  fitOf(ship: Ship): GoalFit {
+    const fit: GoalFit["fit"] = {};
+    for (const mount of mountsOf(ship)) {
+      const module = ship.fit[mount.id];
+      if (module && !mount.decal) fit[mount.id] = module.part;
+    }
+    return { model: ship.model, fit, programs: [...ship.programs] };
+  }
+
+  /**
+   * Gives one of the player's wingmen a new goal, from where the player is docked: a fit, or null
+   * for Its own list. It waits as the pending goal until the wingman's next dock; a second order
+   * before then replaces the first. Answers whether it was set.
+   */
+  orderGoal(pilot: DronePilot, goal: GoalFit | null): boolean {
+    if (!this.isDocked() || pilot.ship.owner !== this.ship || !this.drones.includes(pilot)) return false;
+    pilot.pendingGoal = { goal };
+    return true;
+  }
+
+  /** The player's own wingmen, in the order they were bought. The radio numbers them by their place in `drones`. */
+  wingmen(): DronePilot[] {
+    return this.drones.filter((pilot) => pilot.ship.owner === this.ship);
   }
 
   /**
@@ -6375,6 +6445,27 @@ export class Sim {
   /** Center of a station's dock, now or as of the previous tick. */
   dockPoint(previous: boolean, station: Poi): { x: number; y: number } {
     return onBody(station, dockOf(station) ?? { x: 0, y: 0 }, previous);
+  }
+
+  /** For the dev panel ("Wingmen rich"): 20,000 credits into the player's account, so wingmen buy toward their goals fast. */
+  devWingmenRich(): void {
+    this.accountOf(this.ship).credits += 20000;
+  }
+
+  /**
+   * For the dev panel ("Wingmen dock now"): every wingman of the player's jumps into its home
+   * base's dock, at rest, empty-handed, so a goal set at a dock is taken without waiting for a trip.
+   * Returns how many moved.
+   */
+  devWingmenDock(): number {
+    const wingmen = this.wingmen();
+    for (const pilot of wingmen) {
+      const { ship } = pilot;
+      if (ship.tow) this.letGoTow(ship);
+      const dock = this.dockPoint(false, this.homeBaseOf(ship).body);
+      Object.assign(ship, { x: dock.x, y: dock.y, px: dock.x, py: dock.y, vx: 0, vy: 0 });
+    }
+    return wingmen.length;
   }
 
   /** For the dev panel: the player's ship jumps into the dock of a station (the nearest without an id), at rest. Returns the station's name. */
@@ -10982,7 +11073,7 @@ export class Sim {
     if (!this.isDocked(ship) || !pilot.dryAndIdle(this)) return;
     if (pilot.ammoCheckAt !== null && this.clock < pilot.ammoCheckAt) return;
     pilot.ammoCheckAt = this.clock + AMMO_RECHECK;
-    if (pilot.towShip && this.hasClamp(ship) && ship.parts.has("towControl") && this.takeBlockJob(ship, this.tuning.trafficBuffer)) return;
+    if (pilot.towShip && this.hasClamp(ship) && ship.parts.has("towControl") && this.takeBlockJob(ship, this.bufferOf(ship))) return;
     if (!ship.owner && pilot.buys === "upgrades") {
       const plan = this.bestTrade(pilot);
       if (plan) {

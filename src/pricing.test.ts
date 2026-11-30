@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { homeSim } from "./home";
-import { HULL_INFO, hullDefaults, shipFileNow, useShipFile, type MountId } from "./fitting";
+import { HULL_INFO, hullDefaults, mountOf, shipFileNow, useShipFile, type MountId } from "./fitting";
 import { type BlueprintId, partOf, type PartId, type ShipModel } from "./parts";
 import { DEPOSIT, HAULER, MARKET, PIRATES, SHIP, STATION, worth } from "./pricing";
 import { frameMountSpot } from "./frameParts";
@@ -115,6 +115,18 @@ describe("hulls", () => {
     expect(sim.worth({ frame: "racer" })).toBe(900);
     expect(sim.hullPrice("racer")).toBe(Math.round(900 + ownParts(sim, "racer")));
     expect(worth({ hull: "racer" }, sim.tuning)).toBe(sim.hullPrice("racer"));
+  });
+
+  it("a hull's gunned turret counts the gun in its price", () => {
+    const sim = homeSim(1, WORLD);
+    const was = sim.hullPrice("floater");
+    // The floater's gun mount comes with a turret holding Gun 2, set in the hull designer.
+    const gun = mountOf("floater", "gun")!;
+    gun.default = "turret";
+    gun.defaultInside = ["gun2"];
+    // Its own gun was already counted; the turret it sits on is the new worth.
+    expect(sim.hullPrice("floater")).toBe(was + sim.worth("turret"));
+    expect(sim.worth({ hull: "floater" })).toBe(sim.hullPrice("floater"));
   });
 
   it("a trade-in is 60% of the frame plus its own parts still on it, each at its wear", () => {

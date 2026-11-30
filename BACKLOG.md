@@ -731,7 +731,7 @@ Two later ideas from S-71. A glint on a shape lit by the star as the ship turns.
 from shapes, which cost more: an emitter per ship, with many ships on screen.
 
 ## S-75 · Designer defaults reach the ship: turret guns and default programs
-- status: specced
+- status: built
 - plan: docs/designer-defaults-plan.md
 - area: Ships and gear
 - effort: S

@@ -44,6 +44,9 @@ import {
   HULL_USE_NAMES,
   HULL_USES,
   hullDefaults,
+  defaultInsideOf,
+  insideMountOf,
+  pruneDefaultInside,
   addPoint,
   dragPoint,
   hullIdName,
@@ -1041,6 +1044,7 @@ export class HullDesigner {
         mount.decal = true;
         delete mount.role;
         delete mount.default;
+        delete mount.defaultInside;
       } else delete mount.decal;
       this.onMountsChanged();
       this.changed();
@@ -1091,10 +1095,31 @@ export class HullDesigner {
         (value) => {
           if (value) mount.default = value as PartId;
           else delete mount.default;
+          // What the default held goes with it, once it holds nothing any more.
+          pruneDefaultInside(mount);
           this.changed();
         },
       ),
     );
+
+    // What that default part comes holding: a turret's gun, in this build.
+    const inside = insideMountOf(mount);
+    const insideParts = inside ? FITTED.filter((part) => mountTakes(inside, part.id)) : [];
+    const holds =
+      insideParts.length === 0
+        ? null
+        : this.labelled(
+            "Comes with",
+            this.dropdown(
+              [["", "nothing"], ...insideParts.map((part): [string, string] => [part.id, part.label])],
+              defaultInsideOf(mount)?.part ?? "",
+              (value) => {
+                if (value) mount.defaultInside = [value as PartId];
+                else delete mount.defaultInside;
+                this.changed();
+              },
+            ),
+          );
 
     // A part to overlay on the blueprint as it shows in game, chosen per mount: it starts on
     // the part the bare hull comes with (a decal mount, on its first fitting decal), and none
@@ -1191,6 +1216,7 @@ export class HullDesigner {
           Object.assign(mount, JSON.parse(JSON.stringify(was)));
           if (!was.role) delete mount.role;
           if (!was.default) delete mount.default;
+          if (!was.defaultInside) delete mount.defaultInside;
           if (!was.decal) delete mount.decal;
           if (!was.alpha) delete mount.alpha;
           if (!was.order) delete mount.order;
@@ -1210,7 +1236,7 @@ export class HullDesigner {
         mount.name,
         name,
         decal,
-        ...(mount.decal ? [] : [role, bare]),
+        ...(mount.decal ? [] : [role, bare, ...(holds ? [holds] : [])]),
         ...(isFrame(this.model) ? [this.framePartPicker(mount)] : []),
         preview,
         supports,
@@ -3704,7 +3730,7 @@ export class HullDesigner {
       // A turret is a circle with its gun on it: here the gun follows the pointer, so it turns.
       const [sx, sy] = this.toScreen(mount.x, mount.y);
       const aim = this.at ? Math.atan2(this.at[1] - sy, this.at[0] - sx) : facing(mount);
-      const gun = FITTED.find((each) => each.kind === "gun");
+      const gun = defaultInsideOf(mount)?.part ?? FITTED.find((each) => each.kind === "gun")?.id;
       drawTurret(ctx, {
         x: mount.x * R,
         y: mount.y * R,
@@ -3712,7 +3738,7 @@ export class HullDesigner {
         scale: mount.scale,
         alpha: mount.alpha,
         part: id,
-        gun: gun ? { part: gun.id, wear: 0 } : null,
+        gun: gun ? { part: gun, wear: 0 } : null,
         gunMount: turretGunId(mount.id),
       });
       return;

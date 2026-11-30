@@ -43,6 +43,12 @@ export interface Mount {
   order?: number;
   /** What a bare hull comes from the yard with on this mount. Must be a part that fits it. */
   default?: PartId;
+  /**
+   * What that default part comes holding, on the mount it holds things on: a turret's gun, later
+   * a drone bay's drones. One field for every part that holds something, and only what fits
+   * counts, the way a default that doesn't fit is ignored.
+   */
+  defaultInside?: PartId[];
   /** A decal mount: shows a random decal part that fits it, for looks only. Nothing real goes on it. */
   decal?: boolean;
   /**
@@ -431,6 +437,8 @@ function readMount(raw: Partial<Mount>, index: number): Mount {
   };
   if (raw.role && THRUSTER_ROLES.includes(raw.role)) mount.role = raw.role;
   if (typeof raw.default === "string" && PARTS.some((part) => part.id === raw.default)) mount.default = raw.default;
+  const inside = strings(raw.defaultInside).filter((id): id is PartId => PARTS.some((part) => part.id === id));
+  if (inside.length > 0) mount.defaultInside = inside;
   if (typeof raw.alpha === "number" && Number.isFinite(raw.alpha) && raw.alpha < 1) mount.alpha = Math.max(0, raw.alpha);
   if (typeof raw.order === "number" && Number.isFinite(raw.order) && raw.order !== 0) mount.order = raw.order;
   if (raw.decal === true) mount.decal = true;
@@ -1236,13 +1244,16 @@ export function thrustOf(ship: Fitting & { model: ShipModel }): Thrust {
 }
 
 /**
- * What every hull of a model comes with from the yard: each mount's default part, where it
- * still fits the mount. Set per mount in the hull designer.
+ * What every hull of a model comes with from the yard: each mount's default part, and what that
+ * part comes holding on its own mount (a turret's gun), where each still fits. Set per mount in
+ * the hull designer.
  */
 export function hullDefaults(model: ShipModel): Partial<Record<MountId, PartId>> {
   const defaults: Partial<Record<MountId, PartId>> = {};
   for (const mount of hullMounts(model)) {
     if (mount.default && mountTakes(mount, mount.default)) defaults[mount.id] = mount.default;
+    const inside = defaultInsideOf(mount);
+    if (inside) defaults[inside.mount.id] = inside.part;
   }
   return defaults;
 }
@@ -1292,12 +1303,48 @@ export function isTurretGun(mount: MountId): boolean {
   return mount.startsWith(TURRET_GUN);
 }
 
+/** The gun mount a turret on this mount brings: where its gun sits. */
+function turretGunMount(base: Mount): Mount {
+  return { id: turretGunId(base.id), name: "Turret gun", types: ["gun"], x: base.x, y: base.y, angle: base.angle, scale: base.scale };
+}
+
+/**
+ * The mount a default part holds things on: a turret's own gun mount. Null for a part that holds
+ * nothing, for a mount with no default, and for a default that doesn't fit.
+ */
+export function insideMountOf(mount: Mount): Mount | null {
+  if (!mount.default || !mountTakes(mount, mount.default)) return null;
+  if (partOf(mount.default).kind === "turret") return turretGunMount(mount);
+  return null;
+}
+
+/**
+ * What a bare hull's default part comes holding, where it fits: a turret's gun. A drone bay's
+ * drones come with the drone bay plan.
+ */
+export function defaultInsideOf(mount: Mount): { mount: Mount; part: PartId } | null {
+  const inside = insideMountOf(mount);
+  const part = mount.defaultInside?.[0];
+  return inside && part && mountTakes(inside, part) ? { mount: inside, part } : null;
+}
+
+/**
+ * After a mount's default part changes: what the new default can't hold is dropped, so a turret's
+ * gun doesn't linger beside a gun that holds nothing. The designer runs this on every pick.
+ */
+export function pruneDefaultInside(mount: Mount): void {
+  const held = insideMountOf(mount);
+  const kept = (mount.defaultInside ?? []).filter((part) => held !== null && mountTakes(held, part));
+  if (kept.length > 0) mount.defaultInside = kept;
+  else delete mount.defaultInside;
+}
+
 /** The mounts a ship has now: its hull's, plus a gun mount for every turret that's on. */
 export function mountsOf(ship: Fitting & { model: ShipModel }): Mount[] {
   const mounts = hullMounts(ship.model);
   const turrets = turretMounts(ship);
   if (turrets.length === 0) return mounts;
-  const guns = turrets.map((base) => ({ id: turretGunId(base.id), name: "Turret gun", types: ["gun"], x: base.x, y: base.y, angle: base.angle, scale: base.scale }));
+  const guns = turrets.map(turretGunMount);
   return [...mounts, ...guns];
 }
 

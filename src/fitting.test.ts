@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { homeSim } from "./home";
-import { broken, brokenAt, damaged, damagedAt, DAMAGED_THRUST, DEFAULT_BROKEN_AT, DEFAULT_DAMAGED_AT, destroyed, validThresholds, wearLevel, works, copyHull, decalChoices, decalOf, HULL_INFO, HULL_MOUNTS, HULL_USES, hullDefaults, hullMax, isDecal, MAX_HULL, mountOf, mountsFor, mountTakes, newFitting, PART_ART, refresh, removeHull, resetPartArt, SHIPPED_SHIPS, resetPartStats, shipFileNow, shipModels, thrustOf, topUpShipFile, unfit, useShipFile, type HullInfo, type Mount, type PartArt } from "./fitting";
+import { broken, brokenAt, damaged, damagedAt, DAMAGED_THRUST, DEFAULT_BROKEN_AT, DEFAULT_DAMAGED_AT, destroyed, validThresholds, wearLevel, works, copyHull, decalChoices, decalOf, HULL_INFO, HULL_MOUNTS, HULL_USES, hullDefaults, hullMax, isDecal, MAX_HULL, mountOf, mountsFor, mountTakes, newFitting, PART_ART, pruneDefaultInside, refresh, removeHull, resetPartArt, SHIPPED_SHIPS, resetPartStats, shipFileNow, shipModels, thrustOf, topUpShipFile, unfit, useShipFile, type HullInfo, type Mount, type PartArt } from "./fitting";
 import { SHIP_MODELS, type PartId, type ThrusterRole } from "./parts";
 import { bayBox, drawBay, drawTanks, drawTurret, drawVectorShip, hullTint, tankBoxes } from "./shipArt";
 import { DEFAULTS } from "./tuning";
@@ -8,6 +8,7 @@ import { partOf as partOfForTest } from "./parts";
 import { SHIP_RADIUS, Sim, TICK, type Loose } from "./sim";
 import { frameMountSpot } from "./frameParts";
 import { buyNow, withoutAmmo } from "./testing";
+import { fullCharges } from "./items";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -764,6 +765,82 @@ describe("hulls, defaults and decals", () => {
       () => (mountOf("racer", "gun")!.default = "bay"),
       () => expect(newFitting("racer").fit.gun).toBeUndefined(),
     );
+  });
+
+  it("a bare hull's turret comes with the gun the mount names", () => {
+    withFile(
+      () => {
+        const gun = mountOf("floater", "gun")!;
+        gun.default = "turret";
+        gun.defaultInside = ["gun2"];
+      },
+      () => {
+        // The gun is a default of the turret's own gun mount, so every reader gets it for free.
+        expect(hullDefaults("floater")["turretGun:gun"]).toBe("gun2");
+        const fitting = newFitting("floater");
+        expect(fitting.fit.gun!.part).toBe("turret");
+        expect(fitting.fit["turretGun:gun"]!.part).toBe("gun2");
+        // A new ship gets a full box in it, the turret's gun as any other gun.
+        const { ship } = docked("floater");
+        expect(ship.fit["turretGun:gun"]!.loaded).toBe(fullCharges("ammo", DEFAULTS));
+      },
+    );
+  });
+
+  it("ignores a mount's contents that don't fit, and any on a default that holds nothing", () => {
+    // A bay is no gun for a turret's own mount.
+    withFile(
+      () => {
+        const gun = mountOf("floater", "gun")!;
+        gun.default = "turret";
+        gun.defaultInside = ["smallBay"];
+      },
+      () => expect(hullDefaults("floater")["turretGun:gun"]).toBeUndefined(),
+    );
+    // A gun holds nothing, so what's set beside it is left alone.
+    withFile(
+      () => {
+        const gun = mountOf("floater", "gun")!;
+        gun.default = "gun2";
+        gun.defaultInside = ["gun1"];
+      },
+      () => {
+        expect(hullDefaults("floater").gun).toBe("gun2");
+        expect(Object.keys(hullDefaults("floater")).some((mount) => mount.startsWith("turretGun:"))).toBe(false);
+      },
+    );
+    // And no gun comes with a mount whose default isn't a turret at all.
+    withFile(
+      () => {
+        const gun = mountOf("floater", "gun")!;
+        gun.default = "gun1";
+        gun.defaultInside = ["gun2"];
+      },
+      () => expect(newFitting("floater").fit["turretGun:gun"]).toBeUndefined(),
+    );
+  });
+
+  it("drops what a mount's default can't hold, when the default changes", () => {
+    const gun = mountOf("floater", "gun")!;
+    const keep = shipFileNow();
+    try {
+      gun.default = "turret";
+      gun.defaultInside = ["gun2"];
+      pruneDefaultInside(gun);
+      expect(gun.defaultInside).toEqual(["gun2"]);
+      // Another default that holds nothing takes the gun with it.
+      gun.default = "gun1";
+      pruneDefaultInside(gun);
+      expect(gun.defaultInside).toBeUndefined();
+      // And so does no default at all.
+      gun.default = "turret";
+      gun.defaultInside = ["gun2"];
+      delete gun.default;
+      pruneDefaultInside(gun);
+      expect(gun.defaultInside).toBeUndefined();
+    } finally {
+      useShipFile(keep);
+    }
   });
 
   it("a hull's computer comes with its default programs, as far as it has slots", () => {

@@ -25,17 +25,6 @@ After the user has played blind: their play note, then open the sealed design to
 forecast and rating, write docs/ai-systems/log.md, decide what's next.
 pair: needs the user's play and verdict.
 
-## Q-93 · Designer defaults: the turret's gun, default programs on a hull change · build
-- state: queued
-- who: cheap
-- backlog: S-75
-- plan: docs/designer-defaults-plan.md
-- added: 2026-11-30
-
-`Mount.defaultInside` (a turret's gun, later a bay's drones) with the designer's Comes with select
-and preview; changing hull gives you its default programs and loads them into free slots.
-cheap: two small, well specified changes; the plan names every test.
-
 ## Q-91 · Fuel, step 4.1–4.4: running dry in view, the call, transfer, rescue · build
 - state: queued
 - who: strong
@@ -362,6 +351,18 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-93 · Designer defaults: the turret's gun, default programs on a hull change · build
+- state: done
+- done: 2026-11-30
+- who: cheap
+- backlog: S-75
+- plan: docs/designer-defaults-plan.md
+- added: 2026-11-30
+
+`Mount.defaultInside` (a turret's gun, later a bay's drones) with the designer's Comes with select
+and preview; changing hull gives you its default programs and loads them into free slots.
+cheap: two small, well specified changes; the plan names every test.
 
 ## Q-94 · Road to a fun system designed by AI or procedure · spec
 - state: done

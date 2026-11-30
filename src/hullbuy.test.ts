@@ -265,3 +265,40 @@ describe("buying a hull", () => {
     expect(into.ship.fit.thrusterReverse).toEqual({ part: "reverse", wear: 0.3 });
   });
 });
+
+describe("a hull's own programs on a hull change", () => {
+  /** The programs the floater's hull comes with, in the hull's own order. */
+  const floaterPrograms = () => HULL_INFO.floater.programs;
+
+  it("are yours from then on, and loaded into the slots left free", () => {
+    const sim = docked("racer", ["floater"]);
+    const { ship } = sim;
+    expect(ship.software.size).toBe(0);
+    expect(buyHullNow(sim, ship, "floater")).toBe(true);
+    expect([...ship.software].sort()).toEqual([...floaterPrograms()].sort());
+    // The floater's flight computer runs four, and you had none loaded.
+    expect(ship.programs).toEqual(floaterPrograms());
+  });
+
+  it("never unload what you ran: a full computer owns them and runs none of them", () => {
+    const sim = docked("racer", ["floater"]);
+    const { ship } = sim;
+    // The hull you move to has a two-slot computer, and both slots are yours.
+    HULL_MOUNTS.floater.find((mount) => mount.id === "computer")!.default = "basicComputer";
+    ship.software.add("spinStabilizer");
+    ship.software.add("meters");
+    ship.programs.push("spinStabilizer", "meters");
+    refresh(ship);
+    expect(buyHullNow(sim, ship, "floater")).toBe(true);
+    expect(ship.programs).toEqual(["spinStabilizer", "meters"]);
+    for (const id of floaterPrograms()) expect(ship.software.has(id)).toBe(true);
+  });
+
+  it("come the same way through the tab menu's switch", () => {
+    const sim = docked("racer", ["floater"]);
+    const { ship } = sim;
+    expect(sim.devChangeHull(ship, "floater")).toBeNull();
+    expect([...ship.software].sort()).toEqual([...floaterPrograms()].sort());
+    expect(ship.programs).toEqual(floaterPrograms());
+  });
+});

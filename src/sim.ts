@@ -5760,7 +5760,12 @@ export class Sim {
     // A new hull has its own look.
     ship.decals = newFitting(model, () => nextRandom(this.lookState)).decals;
     refresh(ship);
+    // What you ran carries over, as far as the new computer holds it.
     trimPrograms(ship);
+    // The hull's own programs come with it: yours from now on, the way a new game's are, and loaded
+    // into the slots your own left free. Programs you ran are never unloaded to make room for them.
+    for (const id of hullInfo(model).programs) ship.software.add(id);
+    for (const id of hullInfo(model).programs) install(ship, id);
     ship.hull = hullMax(model);
     ship.gunCooldowns.clear();
     ship.reloads.clear();

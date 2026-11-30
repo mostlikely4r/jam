@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterEach } from "vitest";
 import { Sim, bodyAt } from "../sim";
 import { DEFAULTS } from "../tuning";
-import { SHIPPED_SHIPS, shipFileNow } from "../fitting";
+import { mountOf, pruneDefaultInside, SHIPPED_SHIPS, shipFileNow, useShipFile } from "../fitting";
 import { SHIP_MODELS } from "../parts";
 import file from "./world.json";
 import { applyTo, shipMarks, useLayout, type GameLink } from "./link";
@@ -52,6 +52,28 @@ describe("the shipped hulls", () => {
       expect(written).toEqual(shipped);
       expect(Object.keys(written!)).toEqual(Object.keys(shipped!));
     }
+  });
+});
+
+describe("a mount's default part", () => {
+  const shipped = shipFileNow();
+  afterEach(() => useShipFile(shipped));
+
+  it("keeps what it comes with through a save, and lets it go when it stops holding it", () => {
+    const gun = mountOf("floater", "gun")!;
+    const saved = () => JSON.parse(JSON.stringify(shipFileNow())) as ReturnType<typeof shipFileNow>;
+    // Picked in the designer: a turret for the mount, Gun 2 for the turret.
+    gun.default = "turret";
+    gun.defaultInside = ["gun2"];
+    // Save writes the file as the designer holds it, and the reader keeps the field for next load.
+    expect(saved().hulls.floater.mounts.find((mount) => mount.id === "gun")!.defaultInside).toEqual(["gun2"]);
+    useShipFile(saved());
+    expect(mountOf("floater", "gun")!.defaultInside).toEqual(["gun2"]);
+    // Back to a gun, which holds nothing: the pick goes with the default.
+    const again = mountOf("floater", "gun")!;
+    again.default = "gun1";
+    pruneDefaultInside(again);
+    expect(saved().hulls.floater.mounts.find((mount) => mount.id === "gun")!.defaultInside).toBeUndefined();
   });
 });
 

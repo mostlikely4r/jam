@@ -3,6 +3,7 @@ import { devCard } from "./chart";
 import { lacking, newFactory, pickStockJob, targetOf, tickFactory, type FactoryData, type FactoryJob, type FactoryStore } from "./factories";
 import { homeSim } from "./home";
 import { BLUEPRINT_TIME, blueprintItemId, itemDef, itemsFileNow, recipeFor, recipesFor, useItemsFile, type ItemsFile } from "./items";
+import { HULL_INFO } from "./fitting";
 import { type PartId } from "./parts";
 import { roundTrip } from "./save";
 import { type Base, type Sim, TICK } from "./sim";
@@ -291,6 +292,19 @@ describe("the workshop", () => {
     await run(sim, seconds + 0.2);
     expect(ship.model).toBe("floater");
     expect(sim.hullOnOrder()).toBe(false);
+  });
+
+  it("gives the hull it hands over its own programs, as a bought one comes", async () => {
+    const { sim, base } = await docked();
+    const { ship } = sim;
+    sellsHulls(sim.shopBase(), ["floater"]);
+    expect(ship.software.has("clickMove")).toBe(false);
+    expect(sim.buyHull(ship, "floater")).toBe(true);
+    const workshop = sim.factoryFor(base, "workshop")!;
+    await run(sim, sim.hullWorkTime("floater") / sim.factoryData(base, workshop)!.speed + 0.2);
+    expect(ship.model).toBe("floater");
+    expect([...ship.software].sort()).toEqual([...HULL_INFO.floater.programs].sort());
+    expect(ship.programs).toEqual(HULL_INFO.floater.programs);
   });
 
   it("keeps a finished hull until you're back in its dock", async () => {

@@ -81,18 +81,18 @@ is a guess about feel, so the build has no stop to try first.
 
 One slice.
 
-**1. `defaultInside` and the turret's gun.**
+**1. `defaultInside` and the turret's gun.** *built*
 
 - `Mount.defaultInside` in `src/fitting.ts`.
 - `hullDefaults` adds the turret's gun entry.
 - The designer's **Comes with** select, saving the field, and the preview with the gun.
 - No hull in `src/hulls.json` changes. The user sets it in the designer.
 
-**2. Default programs on a hull change.** In `changeHull`: add the new hull's default programs to
+**2. Default programs on a hull change.** *built* In `changeHull`: add the new hull's default programs to
 software, then install them into free slots after `trimPrograms`.
 
-**3. The drone bay plan follows.** In `docs/drone-bay-plan.md`, `defaultDrones` becomes
-`defaultInside` (this plan's commit does it). Q-88 then builds drones through this field.
+**3. The drone bay plan follows.** *built, in the spec's commit.* In `docs/drone-bay-plan.md`,
+`defaultDrones` became `defaultInside`.
 
 ## How we'll know
 
@@ -136,6 +136,17 @@ are still loaded.
 - **Defaults for what else a part holds** (a gun's ammo type, a tank's starting fuel): fuel and
   ammo come full by today's rules.
 - **CPU and RAM** for "what fits": the computer plan (Q-80).
+
+## What changed from the plan
+
+- **The designer's saves are tested, not its page.** The suite has no DOM (no jsdom in the project),
+  so the plan's "a test in the designer's suites" became: the rule that drops what a default no
+  longer holds is `pruneDefaultInside` in `src/fitting.ts`, tested in `src/fitting.test.ts`, and
+  `src/designer/shipped.test.ts` checks what Save writes (`shipFileNow`) and what the reader keeps
+  on the next load. The page itself (the **Comes with** select appearing and clearing) has no test;
+  P-29 asks the user to look.
+- **The workshop's hand-over is tested in `src/factories.test.ts`**, where the workshop's own tests
+  live, not in `src/hullbuy.test.ts`.
 
 ## Not doing
 

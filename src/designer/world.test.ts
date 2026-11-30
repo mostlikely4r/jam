@@ -97,6 +97,19 @@ describe("world layout", () => {
     expect(find(read, cloud.id)).toEqual(cloud);
   });
 
+  it("keeps a cloud's arc, its density and the effects on it, and writes no effects when it has none", () => {
+    const world = seedWorld();
+    const cloud = makeChild(world, find(world, "field"), "cloud");
+    Object.assign(cloud, { arc: 300, density: 0.5, effects: [{ kind: "dampening", strength: 1 }, { kind: "nanites", strength: 0.25 }] });
+    find(world, "field").children.push(cloud);
+    const read = find(parseWorld(stringifyWorld(world))!, cloud.id);
+    expect(read).toMatchObject({ arc: 300, density: 0.5, effects: [{ kind: "dampening", strength: 1 }, { kind: "nanites", strength: 0.25 }] });
+    // A cloud with no effects says nothing of them, as a field with no drops does.
+    cloud.effects = [];
+    expect(stringifyWorld(world)).not.toContain('"effects"');
+    expect(find(parseWorld(stringifyWorld(world))!, cloud.id).effects).toEqual([]);
+  });
+
   it("takes a cloud's reach from its own sides, whichever way it is stretched", () => {
     const world = seedWorld();
     const cloud = makeChild(world, find(world, "field"), "cloud");
@@ -114,9 +127,14 @@ describe("world layout", () => {
     const findRaw = (node: Record<string, unknown>): Record<string, unknown> =>
       node.id === cloud.id ? node : (node.children as Record<string, unknown>[]).map(findRaw).find(Boolean) as Record<string, unknown>;
     const there = findRaw(raw.root);
-    Object.assign(there, { width: -20, height: 0, ringInner: 5, falloff: -2, opacity: 2, drawOrder: 3.7, look: "smoke", layer: "sideways", color: "blue" });
+    Object.assign(there, { width: -20, height: 0, ringInner: 5, falloff: -2, opacity: 2, drawOrder: 3.7, look: "smoke", layer: "sideways", color: "blue", arc: 0, density: 5, effects: [{ kind: "dampening", strength: 9 }, { kind: "smoke", strength: 1 }, "nanites", 3] });
     const read = find(parseWorld(JSON.stringify(raw))!, cloud.id);
-    expect(read).toMatchObject({ width: 1, height: 1, radius: 0.5, ringInner: 1, falloff: 0, opacity: 1, drawOrder: 4, look: "gas", layer: "back", color: "#7fb2e6" });
+    expect(read).toMatchObject({ width: 1, height: 1, radius: 0.5, ringInner: 1, falloff: 0, opacity: 1, drawOrder: 4, look: "gas", layer: "back", color: "#7fb2e6", arc: 1, density: 1 });
+    // A kind it doesn't know, or a row that isn't one, is dropped; a strength past 1 is taken as 1.
+    expect(read.effects).toEqual([{ kind: "dampening", strength: 1 }]);
+    // The arc's other end: past all the way round is all the way round.
+    there.arc = 900;
+    expect(find(parseWorld(JSON.stringify(raw))!, cloud.id).arc).toBe(360);
   });
 
   it("saves no cloud's settings on a node that isn't a cloud", () => {
@@ -127,7 +145,7 @@ describe("world layout", () => {
     };
     dropClouds(world.root);
     const text = stringifyWorld(world);
-    for (const key of ["look", "color", "width", "height", "ringInner", "falloff", "opacity", "layer", "drawOrder"]) {
+    for (const key of ["look", "color", "width", "height", "ringInner", "falloff", "arc", "opacity", "layer", "drawOrder", "density", "effects"]) {
       expect(text).not.toContain(`"${key}"`);
     }
     expect(stringifyWorld(parseWorld(text)!)).toBe(text);

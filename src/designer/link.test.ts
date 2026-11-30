@@ -183,12 +183,12 @@ describe("the link between the designer and the game", () => {
     const world = seedWorld();
     const { planet, field } = linkedNodes(world);
     const cloud = makeChild(world, field!, "cloud");
-    Object.assign(cloud, { name: "Nebula", look: "dust", color: "#b9a089", width: 8000, height: 4000, opacity: 0.6, layer: "front", drawOrder: 2, count: 2 });
+    Object.assign(cloud, { name: "Nebula", look: "dust", color: "#b9a089", width: 8000, height: 4000, opacity: 0.6, layer: "front", drawOrder: 2, count: 2, arc: 300, density: 0.5, effects: [{ kind: "dampening" as const, strength: 0.75 }] });
     cloud.radius = 4000;
     field!.children.push(cloud);
     const clouds = cloudsFor(world);
     expect(clouds.map((each) => each.name)).toEqual(["Nebula", "Nebula 2"]);
-    expect(clouds[0]).toMatchObject({ id: `${cloud.id}:0`, look: "dust", color: "#b9a089", width: 8000, height: 4000, radius: 4000, opacity: 0.6, layer: "front", drawOrder: 2 });
+    expect(clouds[0]).toMatchObject({ id: `${cloud.id}:0`, look: "dust", color: "#b9a089", width: 8000, height: 4000, radius: 4000, opacity: 0.6, layer: "front", drawOrder: 2, arc: 300, density: 0.5, effects: [{ kind: "dampening", strength: 0.75 }] });
     // It goes round with the field, and the game's frame is centred on what the field orbits.
     const t = 300;
     const at = positions(world, t);

@@ -2204,6 +2204,12 @@ function frame(now: number): void {
     const fuelLine = tuning.fuel
       ? [`Fuel  [${"#".repeat(fuelBars)}${".".repeat(10 - fuelBars)}] ${sim.ship.fuel.toFixed(1)}/${sim.fuelMax(sim.ship)}${sim.ship.fuel <= 0 ? "  NO FUEL: drifting" : ""}`]
       : [];
+    // What the clouds are doing to the ship, while they're doing it (`docs/clouds-plan.md`, step 2).
+    const cloudHere = sim.cloudsOn(sim.ship);
+    const cloudLine = [
+      cloudHere.dampening > 0 ? `Dampening ${Math.round(cloudHere.dampening * 100)}%` : "",
+      cloudHere.nanites > 0 ? `Nanites ${Math.round(cloudHere.nanites * 100)}%` : "",
+    ].filter(Boolean);
     // Why the radio faces do or don't nod: the tempo they're swaying to, or what's stopping them.
     const beat = beatNow();
     hud.textContent = [
@@ -2211,6 +2217,7 @@ function frame(now: number): void {
       `Spin  ${Math.round((sim.ship.spin * 180) / Math.PI)} deg/s  Retro ${sim.ship.parts.has("retro") ? (tuning.retro ? "ON" : "off") : "none"}`,
       `Hull  [${"#".repeat(hullBars)}${".".repeat(10 - hullBars)}]`,
       ...fuelLine,
+      ...(cloudLine.length > 0 ? [`Cloud ${cloudLine.join("  ")}`] : []),
       `Ore   ${sim.oreIn(sim.ship)}/${cargoText(sim.ship)}  (best ${sim.stats.bestOre})  Credits ${sim.ship.credits}  Upkeep ${sim.ship.upkeep}`,
       `Parts ${partList(sim.ship)}  Weight ${sim.shipWeight(sim.ship).toFixed(2)}`,
       `${frameText()}${sim.isDocked() ? "  DOCKED" : ""}${botPlay ? `  BOT: ${botPlay.where}` : ""}${sim.ship.marked ? "  MARKED by pirates" : ""}${sim.ship.wanted ? "  WANTED by the station" : ""}${sim.clickPilot.active ? `  ${sim.clickPilot.isCourse ? "Course" : "Click order"}: ${sim.clickPilot.task}` : ""}${sim.isDocked() && sim.ship.hull < hullMax(sim.ship.model) && !sim.hasPartsFor(tuning.repairCost) ? "  No repairs: the station is out of parts" : ""}`,

@@ -1,6 +1,7 @@
 import {
   BODY_KINDS,
   PLACE_KINDS,
+  CLOUD_EFFECT_KINDS,
   CLOUD_LAYERS,
   CLOUD_LOOKS,
   CLOUD_LOOK_COLORS,
@@ -36,6 +37,7 @@ import {
   type CloudLayer,
   type CloudLook,
 } from "./world";
+import type { CloudEffectKind } from "../clouds";
 import { hullName, playerHulls } from "../fitting";
 import { colorOf } from "../shipArt";
 import { clampEccentricity, orbitEllipse, phaseToward } from "../kepler";
@@ -52,6 +54,11 @@ import { TEMPLATE_ROLE_NAMES, TEMPLATES } from "../templates";
 
 /** The game's zoom limits, for the screen boxes. */
 const DEFAULT_ZOOM = 0.8;
+/** What each of a cloud's effects does, as the panel and the tree's tooltip word it. */
+const CLOUD_EFFECT_NAMES: Record<CloudEffectKind, string> = {
+  dampening: "dampening: a fast ship sinks to the cloud's speed and burns more fuel",
+  nanites: "nanites: mends the hull, then its worn modules, for nothing",
+};
 const MAX_OUT_ZOOM = 0.35;
 const DRAFT_KEY = "jam-world-draft";
 /** The fingerprint of the shipped layout a draft was started from (`layoutKey`), or "unknown". */
@@ -584,6 +591,10 @@ Layouts: ${layouts.join(", ")}`, "");
         });
       }
       button.append(fold, node.name, kind);
+      // A cloud with effects says what they are on hovering its row, since the map's shapes can't show it.
+      if (node.kind === "cloud" && node.effects.length > 0) {
+        button.title = node.effects.map((effect) => `${CLOUD_EFFECT_NAMES[effect.kind]} at ${Math.round(effect.strength * 100)}%`).join("\n");
+      }
       rows.push(button);
       if (open) for (const child of node.children) add(child, depth + 1);
     };
@@ -779,14 +790,19 @@ Layouts: ${layouts.join(", ")}`, "");
       });
       parts.push(
         ...this.group("Cloud", [
-          this.text("A soft, see-through place: nothing is solid in it and no ship notices it yet. Lower draw order goes first; ties go in the tree's own order."),
+          this.text("A soft, see-through place: nothing is solid in it. Its look can be sailed through; what it does is set below. Lower draw order goes first; ties go in the tree's own order."),
           this.labelled("Look", look),
           this.labelled("Colour", colour),
           this.number(node, "ringInner", "Hole's edge, as a share of the way to the cloud's edge (0: no hole)", (v) => (v > 0 ? `empty out to ${Math.round(v * 100)}% of the way` : "no hole")),
           this.number(node, "falloff", "Fade, as a share of the way to the cloud's edge (0: a hard edge)", (v) => (v > 0 ? `fades over the last ${Math.round(v * 100)}%, at the edge and again in from the hole` : "hard edges")),
+          this.number(node, "arc", "How much of the way round it covers, in degrees (360: all of it)", (v) =>
+            v >= 360 ? "all the way round" : `a wall with a ${360 - Math.round(Math.min(360, Math.max(1, v)))}° gap, which turns with the cloud`,
+          ),
           this.number(node, "opacity", "How much it covers at full strength", (v) => `${Math.round(v * 100)}% cover`),
           this.labelled("Layer", layer),
           this.number(node, "drawOrder", "Draw order (lower draws first)", (v) => `${Math.round(v)}`),
+          this.number(node, "density", "Density: how strongly what it does works where its strength is 1", (v) => `${Math.round(v * 100)}% of each effect`),
+          ...this.effectRows(node),
         ]),
       );
     }
@@ -1033,6 +1049,45 @@ Layouts: ${layouts.join(", ")}`, "");
     this.editor.replaceChildren(...parts);
   }
 
+  /**
+   * A cloud's effects: one row each, a kind and a strength, to add to and take from. What the
+   * game does with them is `cloudEffects` in `src/clouds.ts`.
+   */
+  private effectRows(node: WorldNode): HTMLElement[] {
+    const rows: HTMLElement[] = [
+      this.text(
+        "What the cloud does to whatever is inside it. Each effect's amount is its strength times the density times how deep in the cloud the ship is; two clouds add up, up to all of it.",
+      ),
+    ];
+    const set = (next: WorldNode["effects"]) => (node.effects = next);
+    node.effects.forEach((effect, index) => {
+      const row = document.createElement("div");
+      const pick = document.createElement("select");
+      for (const kind of CLOUD_EFFECT_KINDS) pick.append(new Option(CLOUD_EFFECT_NAMES[kind], kind, false, kind === effect.kind));
+      pick.addEventListener("change", () => {
+        set(node.effects.map((each, at) => (at === index ? { ...each, kind: pick.value as CloudEffectKind } : each)));
+        this.changed();
+      });
+      const input = document.createElement("input");
+      input.type = "number";
+      input.step = "0.05";
+      input.min = "0";
+      input.max = "1";
+      input.value = String(effect.strength);
+      input.addEventListener("input", () => {
+        const value = Number(input.value);
+        if (input.value === "" || !Number.isFinite(value)) return;
+        const strength = Math.max(0, Math.min(1, value));
+        set(node.effects.map((each, at) => (at === index ? { ...each, strength } : each)));
+        this.changed();
+      });
+      row.append(pick, input, this.button("×", () => (set(node.effects.filter((_, at) => at !== index)), this.changed(), this.rebuild()), "danger"));
+      rows.push(row);
+    });
+    rows.push(this.button("+ effect", () => (set([...node.effects, { kind: CLOUD_EFFECT_KINDS[0], strength: 1 }]), this.changed(), this.rebuild())));
+    return rows;
+  }
+
   /** A heading that opens and closes its settings, like the game's own panel. Remembered. */
   /**
    * A list of an item and a number per row, to add to and take from: a field's drops (the number
@@ -1209,7 +1264,9 @@ Layouts: ${layouts.join(", ")}`, "");
       | "height"
       | "ringInner"
       | "falloff"
+      | "arc"
       | "opacity"
+      | "density"
       | "drawOrder"
       | "ships",
     text: string,
@@ -1227,8 +1284,10 @@ Layouts: ${layouts.join(", ")}`, "");
       if (input.value === "" || !Number.isFinite(value)) return;
       // An orbit has to stay an ellipse, a share of a cloud has to stay a share, and a cloud a size.
       if (key === "eccentricity") value = clampEccentricity(value);
-      if (key === "ringInner" || key === "falloff" || key === "opacity") value = Math.min(1, Math.max(0, value));
+      if (key === "ringInner" || key === "falloff" || key === "opacity" || key === "density") value = Math.min(1, Math.max(0, value));
       if (key === "width" || key === "height") value = Math.max(1, value);
+      // An arc is whole degrees from 1 to 360, as the file keeps it.
+      if (key === "arc") value = Math.min(360, Math.max(1, Math.round(value)));
       // A draw order is a whole number, as the file keeps it, and so is a count of ships.
       if (key === "drawOrder") value = Math.round(value);
       if (key === "ships") value = Math.max(0, Math.floor(value));
@@ -1675,7 +1734,8 @@ Layouts: ${layouts.join(", ")}`, "");
 
   /**
    * A cloud on the map: its turned ellipse, outlined in its kind's colour and lightly filled at
-   * its opacity, with the edge of its hole dashed when it has one.
+   * its opacity, with the edge of its hole dashed when it has one. An arc draws the wedge it
+   * covers, so the gap a wall has reads at a glance.
    */
   private cloudOnMap(node: WorldNode, pos: { x: number; y: number }): void {
     const { ctx } = this;
@@ -1684,11 +1744,21 @@ Layouts: ${layouts.join(", ")}`, "");
     if (Math.max(across, down) < 1) return;
     const p = this.toScreen(pos.x, pos.y);
     const [red, green, blue] = colorOf(node.color, [127, 178, 230]);
+    // An arc is drawn as the wedge of the ellipse it covers; 360 is the whole of it.
+    const half = (Math.min(360, Math.max(1, node.arc)) * Math.PI) / 360;
+    const wedge = half < Math.PI;
+    const ring = (size: number, end: number) => {
+      ctx.beginPath();
+      if (wedge) {
+        ctx.moveTo(0, 0);
+        ctx.ellipse(0, 0, across * size, down * size, 0, -end, end);
+        ctx.closePath();
+      } else ctx.ellipse(0, 0, across * size, down * size, 0, 0, Math.PI * 2);
+    };
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(spinAngle(node, this.t));
-    ctx.beginPath();
-    ctx.ellipse(0, 0, across, down, 0, 0, Math.PI * 2);
+    ring(1, half);
     ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${Math.min(0.5, node.opacity * 0.5)})`;
     ctx.fill();
     // Outlined in its own colour, like every other place is outlined in its kind's.
@@ -1697,8 +1767,7 @@ Layouts: ${layouts.join(", ")}`, "");
     ctx.stroke();
     if (node.ringInner > 0) {
       ctx.setLineDash([3, 4]);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, across * node.ringInner, down * node.ringInner, 0, 0, Math.PI * 2);
+      ring(node.ringInner, half);
       ctx.stroke();
       ctx.setLineDash([]);
     }

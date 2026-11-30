@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { HULL_MOUNTS, mountOf, refresh, tweakMounts } from "./fitting";
+import { HULL_MOUNTS, hullMax, mountOf, refresh, tweakMounts } from "./fitting";
 import { FIRST_FIELD, HOME, type Home, homeFields, homeOf, homeSim, rehome } from "./home";
 import { PARTS, type PartId } from "./parts";
 import { roundTrip } from "./save";
 import { DEFAULTS as GAME_DEFAULTS } from "./tuning";
-import { bodyAt, type FieldSpec, MAX_HULL, type Poi, pullAt, SHIP_RADIUS, Sim, type SolidBody, STATION_HALF, TICK } from "./sim";
+import { bodyAt, type CloudSpec, type FieldSpec, MAX_HULL, type Poi, pullAt, SHIP_RADIUS, Sim, type SolidBody, STATION_HALF, TICK } from "./sim";
 import { partOf as partInfo } from "./parts";
 import { PROGRAM_PARTS } from "./programs";
 import { frameMountSpot } from "./frameParts";
@@ -2238,5 +2238,168 @@ describe("loose ore far out", () => {
     sim.setView(null);
     await run(sim, 0.1);
     expect(sim.ores.length).toBe(0);
+  });
+});
+
+describe("clouds in play", () => {
+  /** A cloud over the ship, its own middle at the world's centre. */
+  const cloud = (effects: CloudSpec["effects"], shape: Partial<CloudSpec> = {}): CloudSpec => ({
+    id: "cloud:0",
+    name: "Cloud",
+    look: "gas",
+    color: "#7fb2e6",
+    width: 30000,
+    height: 30000,
+    ringInner: 0,
+    falloff: 0,
+    arc: 360,
+    opacity: 0.5,
+    layer: "back",
+    drawOrder: 0,
+    density: 1,
+    effects,
+    radius: 15000,
+    spinPeriod: 0,
+    spinPhase: 0,
+    orbits: [],
+    ...shape,
+  });
+  /** A module of the ship's that isn't part of its hull, to wear and watch mended. */
+  const wornModule = (ship: Sim["ship"]) => {
+    const mount = Object.keys(ship.fit).find((id) => ship.fit[id] && !partInfo(ship.fit[id]!.part).builtIn)!;
+    return ship.fit[mount]!;
+  };
+
+  it("damps a ship faster than the cap down toward it, and leaves a slower one alone", async () => {
+    const sim = emptySim();
+    sim.tuning.cloudSpeed = 100;
+    sim.tuning.cloudDrag = 1;
+    sim.clouds = [cloud([{ kind: "dampening", strength: 1 }])];
+    sim.ship.vx = 500;
+    await run(sim, 1);
+    // Bleeding at a rate a second: what was past the cap has shrunk toward it, not to a wall.
+    expect(sim.ship.vx).toBeGreaterThan(sim.tuning.cloudSpeed);
+    expect(sim.ship.vx).toBeLessThan(300);
+    const slow = emptySim();
+    slow.tuning.cloudSpeed = 100;
+    slow.tuning.cloudDrag = 1;
+    slow.clouds = [cloud([{ kind: "dampening", strength: 1 }])];
+    slow.ship.vx = 50;
+    await run(slow, 1);
+    expect(slow.ship.vx).toBeCloseTo(50, 6);
+  });
+
+  it("leaves a ship outside the cloud untouched", async () => {
+    const sim = emptySim();
+    sim.tuning.cloudSpeed = 100;
+    // The cloud sits forty thousand out, well past the circle round it.
+    sim.clouds = [cloud([{ kind: "dampening", strength: 1 }], { orbits: [{ radius: 40000, period: 0, phase: 0, sign: 1 }] })];
+    sim.ship.vx = 500;
+    await run(sim, 1);
+    expect(sim.ship.vx).toBeCloseTo(500, 6);
+  });
+
+  it("burns more fuel to thrust in a cloud that damps, and nothing more with fuel off", async () => {
+    const inside = emptySim();
+    inside.tuning.fuel = true;
+    inside.tuning.cloudSpeed = 100;
+    inside.clouds = [cloud([{ kind: "dampening", strength: 1 }])];
+    const outside = emptySim();
+    outside.tuning.fuel = true;
+    outside.tuning.cloudSpeed = 100;
+    for (const sim of [inside, outside]) sim.controls.thrust = 1;
+    await run(inside, 1);
+    await run(outside, 1);
+    // cloudFuel is 1: twice the usual burn at a full cloud.
+    expect(inside.ship.burned).toBeCloseTo(outside.ship.burned * 2, 5);
+  });
+
+  it("mends the hull first, then a worn module, and never a destroyed one", async () => {
+    const sim = emptySim();
+    sim.tuning.cloudRepair = 6;
+    sim.clouds = [cloud([{ kind: "nanites", strength: 1 }])];
+    const full = hullMax(sim.ship.model);
+    const module = wornModule(sim.ship);
+    sim.ship.hull = full - 10;
+    module.wear = 0.5;
+    // Three points' worth: the hull takes them, and the worn module waits.
+    await run(sim, 0.5);
+    expect(sim.ship.hull).toBeGreaterThan(full - 10);
+    expect(sim.ship.hull).toBeLessThan(full);
+    expect(module.wear).toBe(0.5);
+    // Long enough and the hull is whole and the module starts to mend.
+    await run(sim, 3);
+    expect(sim.ship.hull).toBe(full);
+    expect(module.wear).toBeLessThan(0.5);
+    // Nanites mend, they don't build: a destroyed module stays destroyed, and nothing is paid.
+    const wrecked = emptySim();
+    wrecked.tuning.cloudRepair = 60;
+    wrecked.clouds = [cloud([{ kind: "nanites", strength: 1 }])];
+    const gone = wornModule(wrecked.ship);
+    gone.wear = 1;
+    const wallet = wrecked.ship.credits;
+    await run(wrecked, 1);
+    expect(gone.wear).toBe(1);
+    expect(wrecked.ship.credits).toBe(wallet);
+    expect(wrecked.ship.mendTimer).toBe(0);
+  });
+
+  it("leaves trip records alone: a ship out of view ends up where it would with no cloud at all", async () => {
+    // Traffic and nothing to fight it, so records are the only way they're run.
+    const quiet = {
+      ...GAME_DEFAULTS,
+      trafficRacers: 2,
+      trafficFloaters: 2,
+      pirates: 0,
+      defenders: 0,
+      testDrones: 0,
+      trafficPatience: 1e9,
+      chatter: false,
+      haulers: false,
+      stationUnlocks: false,
+    };
+    /** Parks the player's ship, and so the camera, far out from the field. */
+    const parkAway = (sim: Sim) => {
+      const out = Math.hypot(sim.field.x, sim.field.y) || 1;
+      sim.ship.x = sim.ship.px = sim.field.x + (sim.field.x / out) * 40000;
+      sim.ship.y = sim.ship.py = sim.field.y + (sim.field.y / out) * 40000;
+      sim.ship.vx = sim.ship.vy = 0;
+    };
+    const plain = homeSim(7, { ...quiet });
+    const clouded = homeSim(7, { ...quiet });
+    for (const sim of [plain, clouded]) parkAway(sim);
+    // One cloud over all of it, doing both things at once.
+    clouded.clouds = [cloud([{ kind: "dampening", strength: 1 }, { kind: "nanites", strength: 1 }], { width: 400000, height: 400000, radius: 200000 })];
+    const runParked = async (sim: Sim) => {
+      for (let i = 0; i < Math.round(20 / TICK); i++) {
+        parkAway(sim);
+        sim.step();
+        sim.events.length = 0;
+        await breatheNow(i);
+      }
+    };
+    await runParked(plain);
+    await runParked(clouded);
+    expect(clouded.traffic.every((pilot) => pilot.record)).toBe(true);
+    // Where they got to, and what they earned, is the same cloud or none.
+    const where = (sim: Sim) => sim.traffic.map(({ ship, record }) => ({ x: Math.round(ship.x), y: Math.round(ship.y), earned: ship.earned, trips: ship.trips, record: record !== null }));
+    expect(where(clouded)).toEqual(where(plain));
+  });
+
+  it("leaves docked ships out of it, however deep the cloud", async () => {
+    const sim = emptySim();
+    sim.tuning.cloudRepair = 600;
+    sim.tuning.cloudSpeed = 10;
+    sim.ship.x = sim.ship.px = sim.station.x + DOCK_OFFSET;
+    sim.ship.y = sim.ship.py = sim.station.y;
+    sim.clouds = [cloud([{ kind: "nanites", strength: 1 }, { kind: "dampening", strength: 1 }], { width: 200000, height: 200000, radius: 100000 })];
+    sim.ship.hull = hullMax(sim.ship.model) - 50;
+    sim.ship.vx = 300;
+    expect(sim.cloudsAt(sim.ship.x, sim.ship.y).nanites).toBe(1);
+    await run(sim, 1);
+    // The nanites never ticked: only the dock's own repair is working.
+    expect(sim.ship.mendTimer).toBe(0);
+    // And the dampening never pulled: the dock's own drag is all the speed lost.
+    expect(Math.hypot(sim.ship.vx, sim.ship.vy)).toBeGreaterThan(sim.tuning.cloudSpeed * 4);
   });
 });

@@ -80,6 +80,10 @@ export const STEP_PARTS: Record<string, FarSide> = {
   collectOre: { out: "in view only", far: "Records collect at the end of a mining stay, all at once (`takeOre`)." },
   unloadOre: { out: "in view only", far: "Records unload during their dock or home visit, run all at once." },
   repairHull: { out: "in view only", far: "As for unloading." },
+  mendInCloud: {
+    out: "in view only",
+    far: "Nanites leave trip records alone: a record isn't flown through a cloud, so nothing mends out there and nothing needs to. A record only loses hull in a fight, and fights out of view are flown.",
+  },
   refuel: { out: "in view only", far: "As for unloading: a record fills its tank during its dock or home visit, run all at once (`dockVisit`, `fighterArrived`), from the station's real stock as a flown one does. A record's tank never runs dry out there, since it only burns what its legs were charged." },
   restockAmmo: {
     out: "in view only",

@@ -7,7 +7,7 @@ import { isItem, partOf } from "./parts";
 import { isOreItem } from "./items";
 import { pickOf } from "./programs";
 import { relativeLine, willCollide, type Motion } from "./relative";
-import { cloudAt, cloudPuffs, cloudStops, strengthAt, type CloudPuff } from "./clouds";
+import { cloudAt, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
 import { bayBox, colorOf, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
 import { drawDepositArt, drawPirateBaseArt, drawStationArt } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
@@ -575,9 +575,9 @@ export class Renderer {
   }
 
   /**
-   * Clouds: soft ellipses you fly through, with a hole, a fade and a turn. Gas is a smooth glow
-   * with a few puffs in it; dust is dimmer and grainy. Nothing is solid: a cloud is only a look so
-   * far (docs/clouds-plan.md, step 1).
+   * Clouds: soft ellipses you fly through, with a hole, a fade, a turn and, from step 2, an arc:
+   * a cloud of less than 360 degrees is a wall with a gap. Gas is a smooth glow with a few puffs in
+   * it; dust is dimmer and grainy. Nothing is solid (docs/clouds-plan.md).
    */
   private drawClouds(sim: Sim, alpha: number, layer: "back" | "front", visible: (x: number, y: number, r: number) => boolean): void {
     if (sim.clouds.length === 0) return;
@@ -597,17 +597,28 @@ export class Renderer {
       const paint = (strength: number) => `rgba(${red}, ${green}, ${blue}, ${strength})`;
       const cos = Math.cos(at.turn);
       const sin = Math.sin(at.turn);
+      // The arc, in radians each side of the cloud's own +x axis: 360 is all the way round.
+      const half = (Math.max(1, Math.min(360, cloud.arc)) * Math.PI) / 360;
+      const wedge = half < Math.PI;
       ctx.save();
       ctx.translate(at.x, at.y);
       ctx.rotate(at.turn);
       ctx.scale(halfWidth, halfHeight);
       // In the cloud's own unit circle the shape's rule is the gradient's stops, so the fill
       // and `cloudStrength` can't drift apart. Scaled, it is the ellipse itself.
+      ctx.beginPath();
+      if (wedge) {
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 1, -half, half);
+        ctx.closePath();
+        // The wedge clips the puffs too, so the arc's ends are as hard as `cloudStrength` says.
+        ctx.clip();
+      } else {
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      }
       const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
       for (const d of cloudStops(cloud)) glow.addColorStop(d, paint(strengthAt(cloud, d) * cloud.opacity));
       ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(0, 0, 1, 0, Math.PI * 2);
       ctx.fill();
       if (cloud.look === "gas") {
         for (const puff of cloudInside(cloud)) {
@@ -626,12 +637,13 @@ export class Renderer {
       if (cloud.look !== "dust") continue;
       // Specks are dots of a screen size, so they stay dots however the cloud is stretched.
       for (const speck of cloudInside(cloud)) {
-        const strength = strengthAt(cloud, Math.hypot(speck.x, speck.y)) * cloud.opacity * speck.brightness;
-        if (strength < 0.02) continue;
         const along = speck.x * halfWidth;
         const across = speck.y * halfHeight;
         const x = at.x + along * cos - across * sin;
         const y = at.y + along * sin + across * cos;
+        // The cloud's own rule at that spot, so specks fade at the hole and stop at the arc's ends.
+        const strength = cloudStrength(cloud, at, x, y) * cloud.opacity * speck.brightness;
+        if (strength < 0.02) continue;
         if (!visible(x, y, 2)) continue;
         ctx.fillStyle = paint(strength);
         ctx.beginPath();

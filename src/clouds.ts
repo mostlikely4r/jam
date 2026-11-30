@@ -1,7 +1,7 @@
 /**
- * Clouds: soft, see-through places you fly into. The look and, later, whatever a cloud does to
- * a ship read one strength from 0 to 1 at every point, worked out here from the shape alone, so
- * the drawing and the effect agree. Pure: nothing here reads the sim (docs/clouds-plan.md).
+ * Clouds: soft, see-through places you fly into. The look and whatever a cloud does to a ship
+ * read one strength from 0 to 1 at every point, worked out here from the shape alone, so the
+ * drawing and the effect agree. Pure: nothing here reads the sim (docs/clouds-plan.md).
  */
 import { orbitsAt, type Orbit } from "./sim";
 
@@ -15,9 +15,44 @@ export interface CloudShape {
   height: number;
   /** The hole's edge, as a share of the distance to the cloud's edge. 0 is no hole. */
   ringInner: number;
-  /** How far the fade runs, as the same share. 0 is a hard edge, inside and out. */
+  /** How far the fade runs, as the same share. 0 is a hard edge. */
   falloff: number;
+  /**
+   * How much of the way round the cloud its body covers, in degrees, 1 to 360: a wall with a gap
+   * is an arc of 330 round a body. 360 is all the way round. The ends are hard.
+   */
+  arc: number;
 }
+
+/** What a cloud does to whatever is inside it: dampening as the penalty, nanites as the gift. */
+export type CloudEffectKind = "dampening" | "nanites";
+
+/** One effect a cloud holds, and how much of its own strength it takes, 0 to 1. Effects stack. */
+export interface CloudEffect {
+  kind: CloudEffectKind;
+  strength: number;
+}
+
+/** What the clouds do to a ship at a point: each kind's amount, 0 to 1. */
+export interface CloudAmounts {
+  dampening: number;
+  nanites: number;
+}
+
+/** A cloud as the game holds it, with the effects on it: what `cloudEffects` reads. */
+export interface CloudField extends CloudShape {
+  /** 0 to 1: how strongly its effects work where its strength is 1. */
+  density: number;
+  effects: CloudEffect[];
+  /** Half its longer side, so a point outside that circle is skipped without working the shape. */
+  radius: number;
+  orbits: Orbit[];
+  spinPeriod: number;
+  spinPhase: number;
+}
+
+/** No cloud doing anything: what a ship outside every cloud feels. */
+export const NO_CLOUD_EFFECTS: CloudAmounts = { dampening: 0, nanites: 0 };
 
 /** Where a cloud is at a moment: its centre, and how far it has turned. */
 export interface CloudAt {
@@ -71,6 +106,10 @@ export function cloudStrength(shape: CloudShape, at: CloudAt, x: number, y: numb
   // Into the cloud's own frame, where the ellipse lies along its own axes.
   const along = (dx * cos + dy * sin) / halfWidth;
   const across = (-dx * sin + dy * cos) / halfHeight;
+  // The arc: the cloud covers only that much of the way round itself, centred on its own +x axis,
+  // and is empty outside it. It turns with the cloud, so the gap comes round with the spin.
+  const arc = Math.max(1, Math.min(360, shape.arc));
+  if (arc < 360 && Math.abs(Math.atan2(across, along)) > (arc * Math.PI) / 360) return 0;
   return strengthAt(shape, Math.hypot(along, across));
 }
 
@@ -83,6 +122,26 @@ export function cloudTurn(spinPeriod: number, spinPhase: number, time: number): 
 export function cloudAt(cloud: { orbits: Orbit[]; spinPeriod: number; spinPhase: number }, time: number): CloudAt {
   const { x, y } = orbitsAt(cloud.orbits, time);
   return { x, y, turn: cloudTurn(cloud.spinPeriod, cloud.spinPhase, time) };
+}
+
+/**
+ * What the clouds do at a point: each effect's amount is its strength times the cloud's density
+ * times the cloud's own strength there. Overlapping clouds add up, and each kind is capped at 1.
+ * Pure, and tested: this is the one rule the sim's dampening and nanites both read.
+ */
+export function cloudEffects(clouds: readonly CloudField[], time: number, x: number, y: number): CloudAmounts {
+  const out: CloudAmounts = { ...NO_CLOUD_EFFECTS };
+  for (const cloud of clouds) {
+    const at = cloudAt(cloud, time);
+    // A cloud reaches no further than the circle round it, so a point outside is nothing.
+    if (Math.hypot(x - at.x, y - at.y) > cloud.radius) continue;
+    const strength = cloudStrength(cloud, at, x, y) * clamp01(cloud.density);
+    if (strength <= 0) continue;
+    for (const effect of cloud.effects) out[effect.kind] += clamp01(effect.strength) * strength;
+  }
+  out.dampening = clamp01(out.dampening);
+  out.nanites = clamp01(out.nanites);
+  return out;
 }
 
 /**

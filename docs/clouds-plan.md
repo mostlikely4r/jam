@@ -154,6 +154,25 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 ### Step 2: terrain, one penalty and one gift
 
+**Built 2026-11-30.** What changed from the plan, all small:
+
+- The arc is measured in the cloud's own stretched frame — the unit circle the gradient is drawn
+  in — so a wedge stays a wedge however far the ellipse is stretched. The renderer clips to it,
+  gas puffs included; dust specks read `cloudStrength` at their own spot in the world instead, so
+  they fade at the hole and stop at the arc's ends like the rest of the cloud.
+- Dampening is an exponential bleed of the excess: what is past `cloudSpeed` is kept times
+  `e^(−cloudDrag × amount × dt)` each tick, so the plan's "decays at `cloudDrag × amount` per
+  second" reads as a rate a second and a fast ship coasts down in a few seconds.
+- Nanites keep their own timer (`Ship.mendTimer`), not the dock's `repairTimer`, so a cloud and a
+  dock can't spend each other's points. With nothing to mend the timer goes back to zero.
+- The effect line is in the dev HUD (Tab, `?dev`), the only text HUD the game has.
+- `cloudSpeed` 40 is half the floater's cruise (`clickSpeed`, 80); `cloudDrag` 0.5 and `cloudFuel`
+  1 as proposed; `cloudRepair` 6.25 is a quarter of the dock's `repairSpeed`.
+- `src/designer/world.json` gained only `arc` (360) and `density` (1) on its two clouds, from
+  `npm run world`, and `src/start.json` is re-warmed for the new layout key.
+- Tested as below, plus `mendInCloud` added to the farside list (`src/farside.ts`): out of view
+  nothing mends, and nothing needs to.
+
 Written the same day, after talking about what clouds are for. Build it only after the user has
 tried step 1. If step 1 changes their mind, this step changes first.
 

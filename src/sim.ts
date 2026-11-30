@@ -15,6 +15,7 @@ import { accountOf as ownedAccount, type Account, type Agent, type Owned, ownerL
 import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
+import { cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect } from "./clouds";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
 import { buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
 
@@ -197,6 +198,8 @@ export interface Ship extends Body, Fitting {
   /** All credits spent on repairs and rebuilds. */
   upkeep: number;
   repairTimer: number;
+  /** Seconds of a cloud's nanites saved up toward mending the next point (`docs/clouds-plan.md`, step 2). Not saved. */
+  mendTimer: number;
   trips: number;
   /** What it has heard of what's sold where, passed on at every dock it visits. */
   news: Report[];
@@ -1026,8 +1029,8 @@ export interface AnchorSpec {
 }
 
 /**
- * A cloud from the designer: a soft place with a shape and a look, which nothing collides with.
- * Where it is and how strong it is at a point come from `src/clouds.ts`.
+ * A cloud from the designer: a soft place with a shape, a look, and from step 2 an effect or two,
+ * which nothing collides with. Where it is and what it does at a point come from `src/clouds.ts`.
  */
 export interface CloudSpec {
   id: string;
@@ -1042,9 +1045,15 @@ export interface CloudSpec {
   /** The hole's edge and the fade, as shares of the distance to the cloud's edge. */
   ringInner: number;
   falloff: number;
+  /** How much of the way round it covers, in degrees: 360 is all of it, less is a wall with a gap. */
+  arc: number;
   opacity: number;
   layer: "back" | "front";
   drawOrder: number;
+  /** How strongly its effects work where its strength is 1, 0 to 1. */
+  density: number;
+  /** Dampening and nanites, each with its own strength. They stack. */
+  effects: CloudEffect[];
   /** Half its longer side: what culling measures. */
   radius: number;
   spinPeriod: number;
@@ -2762,6 +2771,19 @@ export class Sim {
     return [this.ship, ...this.pilots.map((pilot) => pilot.ship)];
   }
 
+  /**
+   * What the clouds are doing at a point: how much dampening and nanites a ship there takes,
+   * each 0 to 1 (`docs/clouds-plan.md`, step 2).
+   */
+  cloudsAt(x: number, y: number): CloudAmounts {
+    return this.clouds.length === 0 ? { ...NO_CLOUD_EFFECTS } : cloudEffects(this.clouds, this.clock, x, y);
+  }
+
+  /** What the clouds are doing to a ship: nothing at all to one in a dock, which is left out of them. */
+  cloudsOn(ship: Ship): CloudAmounts {
+    return this.isDocked(ship) ? { ...NO_CLOUD_EFFECTS } : this.cloudsAt(ship.x, ship.y);
+  }
+
   /** Whether a ship is still in the world: flown, or a record waiting to be woken. */
   inWorld(ship: Ship): boolean {
     return (
@@ -3051,6 +3073,7 @@ export class Sim {
       earned: 0,
       upkeep: 0,
       repairTimer: 0,
+      mendTimer: 0,
       trips: 0,
       news: [],
       newsFrom: null,
@@ -6416,6 +6439,7 @@ export class Sim {
     this.collectOre(this.ship);
     this.unloadOre(this.ship, dt);
     this.repairHull(this.ship, dt);
+    this.mendInCloud(this.ship, dt);
     this.refuel(this.ship);
     this.restockAmmo(this.ship);
     this.swapNews(this.ship);
@@ -6425,6 +6449,7 @@ export class Sim {
       this.collectOre(pilot.ship);
       this.unloadOre(pilot.ship, dt);
       this.repairHull(pilot.ship, dt);
+      this.mendInCloud(pilot.ship, dt);
       this.refuel(pilot.ship);
       this.restockAmmo(pilot.ship);
       this.shortOfAmmo(pilot);
@@ -9038,8 +9063,10 @@ export class Sim {
     );
     const forward = this.pushOf(ship, thrust, forwardChange, "thrusterMain", "thrusterReverse", 1, 0, controls.thrust);
     const side = this.pushOf(ship, thrust, sideChange, "thrusterStrafeRight", "thrusterStrafeLeft", 0, 1, controls.strafe);
+    // What the clouds are doing where the ship is: a docked one is left out of them entirely.
+    const inCloud = this.cloudsOn(ship);
     // Whatever fired for real this tick, the turn thrusters included, has burned its fuel.
-    this.burnFuel(ship, dt);
+    this.burnFuel(ship, dt, inCloud.dampening);
     const along = forward.x + side.x;
     const across = forward.y + side.y;
     ship.vx += cos * along - sin * across;
@@ -9052,6 +9079,9 @@ export class Sim {
     }
 
     this.moveShipWithCollision(ship, dt);
+    // Dampening: past the cloud's cap, the excess bleeds off, so a fast ship coasts down to it
+    // rather than hitting a wall. Under the cap nothing changes (`docs/clouds-plan.md`, step 2).
+    if (inCloud.dampening > 0) this.dampenInCloud(ship, inCloud.dampening, dt);
 
     if (ship === this.ship) {
       this.stats.topSpeed = Math.max(this.stats.topSpeed, Math.hypot(ship.vx, ship.vy));
@@ -9170,17 +9200,34 @@ export class Sim {
   }
 
   /**
+   * Dampening at a point: a ship faster than `cloudSpeed` keeps the cap plus what is left of the
+   * excess, which bleeds off at `cloudDrag` a second times the cloud's amount. Speed is the ship's
+   * own, `vx, vy`, so what its field carries it doesn't count.
+   */
+  private dampenInCloud(ship: Ship, amount: number, dt: number): void {
+    const cap = this.tuning.cloudSpeed;
+    const speed = Math.hypot(ship.vx, ship.vy);
+    if (!(speed > cap)) return;
+    const kept = (speed - cap) * Math.exp(-this.tuning.cloudDrag * amount * dt);
+    const scale = (cap + kept) / speed;
+    ship.vx *= scale;
+    ship.vy *= scale;
+  }
+
+  /**
    * What the thrusters that fired this tick took out of a ship's tanks. `firing` is every
    * thruster that really pushed, at the share of its full output it pushed with, so this is
    * the one burn rule for every thruster on every ship: the AI and the player pay alike.
+   * In a cloud that damps, the burn is `1 + cloudFuel` times the usual: more fuel for the fight.
    */
-  private burnFuel(ship: Ship, dt: number): void {
+  private burnFuel(ship: Ship, dt: number, dampening = 0): void {
     if (!this.tuning.fuel) return;
     this.leakFuel(ship, dt);
     if (ship.firing.size === 0) return;
     let output = 0;
     for (const share of ship.firing.values()) output += share;
-    this.burnTanks(ship, this.fuelBurn(output, dt));
+    const damped = 1 + this.tuning.cloudFuel * Math.max(0, Math.min(1, dampening));
+    this.burnTanks(ship, this.fuelBurn(output, dt) * damped);
   }
 
   /**
@@ -11444,6 +11491,44 @@ export class Sim {
       else this.chargeForService(this.accountOf(ship), next.cost, this.serviceBase(ship));
       ship.upkeep += next.cost;
     }
+  }
+
+  /**
+   * A cloud's nanites mend the ship slowly, in the dock's own order: the hull a point at a time,
+   * then its worn modules. They never replace a destroyed module, and they cost nothing: nanites
+   * mend, they don't build (`docs/clouds-plan.md`, step 2). Docked ships are left out.
+   */
+  private mendInCloud(ship: Ship, dt: number): void {
+    const amount = this.cloudsOn(ship).nanites;
+    if (amount <= 0) {
+      ship.mendTimer = 0;
+      return;
+    }
+    ship.mendTimer += dt * this.tuning.cloudRepair * amount;
+    while (ship.mendTimer >= 1) {
+      const next = this.nextMend(ship);
+      // Nothing left to mend: nothing is saved up for later.
+      if (next === null) {
+        ship.mendTimer = 0;
+        return;
+      }
+      ship.mendTimer -= 1;
+      if (next === "hull") ship.hull = Math.min(hullMax(ship.model), ship.hull + 1);
+      else {
+        const module = ship.fit[next]!;
+        module.wear = Math.max(0, module.wear - 1 / this.moduleToughness(module));
+        refresh(ship);
+      }
+    }
+  }
+
+  /** What nanites mend next, in the dock's order: the hull a point at a time, then a worn module. Never a destroyed one. */
+  private nextMend(ship: Ship): MountId | "hull" | null {
+    if (ship.hull < hullMax(ship.model)) return "hull";
+    for (const [mount, module] of Object.entries(ship.fit) as [MountId, Module | undefined][]) {
+      if (module && module.wear > 0 && module.wear < 1) return mount;
+    }
+    return null;
   }
 
   /** How many hull points of hits a module takes before it's destroyed. A ship's core is built tougher. */

@@ -27,17 +27,6 @@ Knobs read by chatter, the new situation line kinds, the cast dealt to every bas
 Bumps `SAVE_VERSION`. Stops for the user to play.
 strong: changes the save format and widens Q-10's regulars record.
 
-## Q-12 · Clouds, step 2: dampening, nanites and the arc · build
-- state: queued
-- who: cheap
-- backlog: S-42
-- plan: docs/clouds-plan.md
-- added: 2026-11-24
-
-The effect machinery, a gap that turns with the cloud, dampening as the penalty and nanites as the
-gift. Ships fly straight through. Waits on the user flying step 1 (Q-11).
-cheap: precise plan; step 1 is played.
-
 ## Q-9 · Faces: settle the shapes · other
 - state: queued
 - who: pair
@@ -189,6 +178,25 @@ Plan a full redesign of docking; the floor is that the old hauler docks again.
 pair: how docking should feel is the user's call.
 
 ## Done
+
+## Q-12 · Clouds, step 2: dampening, nanites and the arc · build
+- state: done
+- done: 2026-11-30
+- who: cheap
+- backlog: S-42
+- plan: docs/clouds-plan.md
+- added: 2026-11-24
+
+The effect machinery, a gap that turns with the cloud, dampening as the penalty and nanites as the
+gift. Ships fly straight through. Waits on the user flying step 1 (Q-11).
+cheap: precise plan; step 1 is played.
+
+Built 2026-11-30: `cloudEffects` in `src/clouds.ts` (each effect is its strength times the density
+times the cloud's strength there, stacked and capped at 1), the arc in degrees from 1 to 360 in the
+shape and in the drawing, dampening as a bleed of the speed past `cloudSpeed` plus more fuel,
+nanites mending the hull then worn modules for nothing, the designer's density, arc and effects
+panel with a wedge on its map, and the effect line in the dev HUD. Stops for the user to try:
+P-26, passed 2026-11-30.
 
 ## Q-62 · Full test run ends on a vitest worker timeout · other
 - state: done

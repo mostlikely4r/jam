@@ -188,6 +188,21 @@ export const DEFAULTS = {
   fuelLeaveLow: 0.1,
   fuelLeaveHigh: 0.25,
   /**
+   * Clouds (`docs/clouds-plan.md`, step 2) do two things to the ships inside: dampening and
+   * nanites. One set of numbers for every cloud; per-cloud values wait for terrain to need them.
+   */
+  /**
+   * Dampening: above this speed a ship's own speed bleeds off toward it. Half the floater's usual
+   * cruise (80), so a cloud is felt by everything from a racer down; one value, for the try.
+   */
+  cloudSpeed: 40,
+  /** Dampening: how fast the excess bleeds off a second at a full cloud. A rate, so a fast ship coasts down. */
+  cloudDrag: 0.5,
+  /** Dampening: extra fuel burnt while thrusting at a full cloud: 1 is double the usual burn. */
+  cloudFuel: 1,
+  /** Nanites: hull points mended a second at a full cloud. A quarter of the dock's speed, so docking stays the quick fix. */
+  cloudRepair: 6.25,
+  /**
    * The chance each second that a pirate, then a defender, keeping watch as a record starts
    * on a ship in its field it would go after. Then both are flown, and the fight is real.
    * Measured from flown ones (`npm run census`): attacks begun per second spent calm in
@@ -596,6 +611,15 @@ export const GROUPS: Group[] = [
       { key: "recordFuelDefender", label: "A defender record burns this much per 1000 flown", min: 0, max: 5, step: 0.01 },
     ],
     switches: [{ key: "fuel", label: "Fuel: thrusters burn it (the fuel experiment)" }],
+  },
+  {
+    title: "Clouds",
+    sliders: [
+      { key: "cloudSpeed", label: "Dampening: a ship's own speed bleeds down to this", min: 0, max: 500, step: 5 },
+      { key: "cloudDrag", label: "Dampening: bleed a second at a full cloud (a rate)", min: 0, max: 4, step: 0.05 },
+      { key: "cloudFuel", label: "Dampening: extra fuel at a full cloud (1 is double)", min: 0, max: 4, step: 0.1 },
+      { key: "cloudRepair", label: "Nanites: hull points mended a second at a full cloud", min: 0, max: 50, step: 0.25 },
+    ],
   },
   {
     title: "Pirate and defender",

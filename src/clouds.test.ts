@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { cloudAt, cloudPuffs, cloudStops, cloudStrength, cloudTurn, strengthAt, type CloudShape } from "./clouds";
+import {
+  cloudAt,
+  cloudEffects,
+  cloudPuffs,
+  cloudStops,
+  cloudStrength,
+  cloudTurn,
+  strengthAt,
+  type CloudField,
+  type CloudShape,
+} from "./clouds";
 
 const cloud = (shape: Partial<CloudShape> = {}): CloudShape => ({
   id: "cloud",
@@ -8,6 +18,7 @@ const cloud = (shape: Partial<CloudShape> = {}): CloudShape => ({
   height: 6000,
   ringInner: 0,
   falloff: 0,
+  arc: 360,
   ...shape,
 });
 
@@ -73,6 +84,90 @@ describe("the strength of a cloud", () => {
     const shape = cloud({ width: 12000, height: 2000 });
     expect(cloudStrength(shape, still, 5000, 0)).toBe(1);
     expect(cloudStrength(shape, still, 0, 1500)).toBe(0);
+  });
+});
+
+describe("the arc", () => {
+  it("is nothing outside it, and follows where the cloud has turned", () => {
+    // A wall with half of the way round open behind it: its +x axis is the middle of the wall.
+    const shape = cloud({ arc: 180 });
+    expect(cloudStrength(shape, still, 1000, 0)).toBe(1);
+    // Behind the wall, well past the ends of it.
+    expect(cloudStrength(shape, still, -500, 800)).toBe(0);
+    expect(cloudStrength(shape, still, -1000, -100)).toBe(0);
+    // Turned a quarter turn, the wall lies the other way.
+    const turned = { x: 0, y: 0, turn: Math.PI / 2 };
+    expect(cloudStrength(shape, turned, 0, 1000)).toBe(1);
+    expect(cloudStrength(shape, turned, 500, -500)).toBe(0);
+    // All the way round, nothing is cut away.
+    expect(cloudStrength(cloud(), still, -1000, 0)).toBe(1);
+  });
+
+  it("measures the way round in the cloud's own frame, so a stretched wedge stays a wedge", () => {
+    // A quarter turn's wedge: 45° each side of the cloud's +x axis, in the cloud's own frame.
+    const shape = cloud({ width: 8000, height: 2000, arc: 90 });
+    // The same 0.3 of the way out on each axis is 45° in that frame, inside the wedge.
+    expect(cloudStrength(shape, still, 1200, 300)).toBe(1);
+    // A touch wider than tall in the cloud's frame is past the wedge's end, though in the world
+    // those two points are only a few degrees apart.
+    expect(cloudStrength(shape, still, 1200, 320)).toBe(0);
+    // And a wall is a wall: straight down its own short side, nothing.
+    expect(cloudStrength(cloud({ width: 8000, height: 2000, arc: 90 }), still, 0, 900)).toBe(0);
+  });
+});
+
+/** A cloud as the game holds one, for the effect tests below. */
+const field = (shape: Partial<CloudField> = {}): CloudField => ({
+  ...cloud(),
+  density: 1,
+  effects: [],
+  radius: 3000,
+  orbits: [],
+  spinPeriod: 0,
+  spinPhase: 0,
+  ...shape,
+});
+
+describe("what the clouds do at a point", () => {
+  it("is nothing from a cloud with no effects, and outside every cloud", () => {
+    expect(cloudEffects([field()], 0, 0, 0)).toEqual({ dampening: 0, nanites: 0 });
+    const damp = field({ effects: [{ kind: "dampening", strength: 1 }] });
+    // Past the circle round it, before the shape is even worked out.
+    expect(cloudEffects([damp], 0, 5000, 0)).toEqual({ dampening: 0, nanites: 0 });
+  });
+
+  it("is the effect's strength times the density, and a cloud can hold both", () => {
+    const both = field({
+      density: 0.5,
+      effects: [
+        { kind: "dampening", strength: 1 },
+        { kind: "nanites", strength: 0.4 },
+      ],
+    });
+    const at = cloudEffects([both], 0, 0, 0);
+    expect(at.dampening).toBeCloseTo(0.5, 9);
+    expect(at.nanites).toBeCloseTo(0.2, 9);
+    // Halfway through the fade it is half of that again.
+    const faded = field({ falloff: 0.5, effects: [{ kind: "nanites", strength: 1 }] });
+    // At the edge, nothing; a quarter of the way in from it, the fade is halfway down.
+    expect(cloudEffects([faded], 0, 2250, 0).nanites).toBeCloseTo(0.5, 9);
+  });
+
+  it("adds overlapping clouds up, and stops at all of it", () => {
+    const one = field({ effects: [{ kind: "dampening", strength: 0.6 }] });
+    const two = field({ effects: [{ kind: "dampening", strength: 0.6 }] });
+    expect(cloudEffects([one, two], 0, 0, 0).dampening).toBeCloseTo(1, 9);
+    expect(cloudEffects([one], 0, 0, 0).dampening).toBeCloseTo(0.6, 9);
+  });
+
+  it("works out where each cloud is at a time, not where it started", () => {
+    // Its centre goes round a 5000 circle every 4000 seconds, starting on the +x axis.
+    const moving = field({ orbits: [{ radius: 5000, period: 4000, phase: 0, sign: 1 }], effects: [{ kind: "nanites", strength: 1 }] });
+    // At 0 the cloud is over the point; a quarter of the way round it is not, and half a way it's
+    // on the far side of its circle.
+    expect(cloudEffects([moving], 0, 5000, 0).nanites).toBe(1);
+    expect(cloudEffects([moving], 1000, 5000, 0).nanites).toBe(0);
+    expect(cloudEffects([moving], 2000, 5000, 0).nanites).toBe(0);
   });
 });
 

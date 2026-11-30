@@ -13,6 +13,7 @@ import { type PartId, type ShipModel, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { DEFAULTS } from "../tuning";
 import { frameHas, override, partMount, partOn, readOverrides, resolveParts, type FramePart, type FramePartKind, type PartOverrides } from "../frameParts";
+import type { CloudEffect, CloudEffectKind } from "../clouds";
 
 export const WORLD_VERSION = 1;
 
@@ -28,6 +29,8 @@ export type CloudLook = (typeof CLOUD_LOOKS)[number];
 /** Which side of the ships a cloud is drawn on: behind the stations, rocks and ships, or over them. */
 export const CLOUD_LAYERS = ["back", "front"] as const;
 export type CloudLayer = (typeof CLOUD_LAYERS)[number];
+/** What a cloud can do to whatever is inside it, as the designer picks it. */
+export const CLOUD_EFFECT_KINDS: readonly CloudEffectKind[] = ["dampening", "nanites"];
 /**
  * The side a spawn point's ships are on (`docs/ai-hulls-plan.md`). For fighters it picks pirate or
  * defender; none leaves a fighter on its template role's own side. Cargo and drones fly on no side yet.
@@ -111,12 +114,22 @@ export interface WorldNode {
   ringInner: number;
   /** Clouds only: how far the edge fades, the same share. 0 is a hard edge. */
   falloff: number;
+  /**
+   * Clouds only: how much of the way round the cloud its body covers, in degrees, 1 to 360,
+   * centred on its own +x axis. 360 is all the way round; 330 round a body is a wall with a gap
+   * that comes round with the spin. The arc's ends are hard.
+   */
+  arc: number;
   /** Clouds only: how much it covers where its strength is 1. */
   opacity: number;
   /** Clouds only: back draws over the planets and under the stations, rocks and ships; front over the ships. */
   layer: CloudLayer;
   /** Clouds only: lower draws first. Ties go in tree order. */
   drawOrder: number;
+  /** Clouds only: how strongly its effects work where its strength is 1, 0 to 1. */
+  density: number;
+  /** Clouds only: what it does to whatever is inside it. Each has its own strength, and they stack. */
+  effects: CloudEffect[];
   /** Spawn points only: the template its ships are made from, by id (`src/templates.ts`). */
   template: string;
   /** Spawn points only: how many ships it makes when a new game starts. */
@@ -273,9 +286,12 @@ export const CLOUD_DEFAULTS: Pick<WorldNode, CloudKey> = {
   height: 3000,
   ringInner: 0,
   falloff: 0.4,
+  arc: 360,
   opacity: 0.5,
   layer: "back",
   drawOrder: 0,
+  density: 1,
+  effects: [],
 };
 
 /** A new spawn point's settings: no template yet, five ships, on no side, home locked. */
@@ -315,7 +331,8 @@ function readFrame(kind: NodeKind, raw: unknown): ShipModel {
 
 export function placeDefaults(kind: NodeKind): Pick<WorldNode, PlaceKey> {
   // A new station has its frame's parts as they come: a shipyard, no projects and no radio until the designer says.
-  const none = { frame: defaultFrame(kind), ...CLOUD_DEFAULTS, ...SPAWN_POINT_DEFAULTS, parts: {}, drops: [] };
+  // Every place gets its own effects list: a new cloud's is empty, and no two clouds may share one.
+  const none = { frame: defaultFrame(kind), ...CLOUD_DEFAULTS, effects: [] as CloudEffect[], ...SPAWN_POINT_DEFAULTS, parts: {}, drops: [] };
   if (kind === "field") return { rocks: 520, rockDrift: 12, rockInflow: 1, ...CARRY.field, ...none };
   if (kind === "station" || kind === "pirate base") return { rocks: 0, rockDrift: 0, rockInflow: 0, ...CARRY.station, ...none };
   return { rocks: 0, rockDrift: 0, rockInflow: 0, carryFull: 0, carryNone: 0, ...none };
@@ -456,7 +473,7 @@ export function changeStation(node: Pick<WorldNode, "frame" | "parts">, change: 
 }
 
 /** A cloud's own settings. Left out of every node that isn't a cloud, so other layouts save as they always did. */
-type CloudKey = "look" | "color" | "width" | "height" | "ringInner" | "falloff" | "opacity" | "layer" | "drawOrder";
+type CloudKey = "look" | "color" | "width" | "height" | "ringInner" | "falloff" | "arc" | "opacity" | "layer" | "drawOrder" | "density" | "effects";
 type SpawnPointKey = "template" | "ships" | "faction" | "homeLocked";
 
 /** Every program there is, by id, in the programs file's order: what a station sells unless its list says otherwise. */
@@ -764,6 +781,15 @@ export function parseWorld(text: string): World | null {
       const share = (key: CloudKey) => Math.min(1, Math.max(0, cloudNum(key)));
       const width = Math.max(1, cloudNum("width"));
       const height = Math.max(1, cloudNum("height"));
+      // A cloud's effects: each a known kind and a share of it. A bad one is dropped, as the shape's are.
+      const effects: CloudEffect[] = Array.isArray(raw.effects)
+        ? raw.effects.flatMap((each) => {
+            if (typeof each !== "object" || each === null) return [];
+            const { kind, strength } = each as Record<string, unknown>;
+            if (!CLOUD_EFFECT_KINDS.includes(kind as CloudEffectKind)) return [];
+            return [{ kind: kind as CloudEffectKind, strength: typeof strength === "number" && Number.isFinite(strength) ? Math.min(1, Math.max(0, strength)) : 1 }];
+          })
+        : [];
       const frame = readFrame(kind, raw.frame);
       return {
         id: raw.id,
@@ -791,9 +817,13 @@ export function parseWorld(text: string): World | null {
         height,
         ringInner: share("ringInner"),
         falloff: share("falloff"),
+        // An arc of 360 is all the way round; 0 or less would be no cloud at all, so it starts at 1.
+        arc: Math.min(360, Math.max(1, cloudNum("arc"))),
         opacity: share("opacity"),
         layer: raw.layer === "front" ? "front" : places.layer,
         drawOrder: Math.round(cloudNum("drawOrder")),
+        density: share("density"),
+        effects,
         template: typeof raw.template === "string" ? raw.template : places.template,
         ships: Math.max(0, Math.floor(num("ships", places.ships))),
         faction: (SPAWN_FACTIONS as readonly unknown[]).includes(raw.faction) ? (raw.faction as SpawnFaction) : places.faction,
@@ -824,14 +854,14 @@ export function parseWorld(text: string): World | null {
  */
 const NODE_KEYS: (keyof WorldNode)[] = [
   "id", "name", "kind", "frame", "radius", "surface", "pull", "pullFull", "pullAccel", "atmosphere", "burnSpeed",
-  "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "look", "color", "width", "height", "ringInner", "falloff", "opacity", "layer", "drawOrder",
+  "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "look", "color", "width", "height", "ringInner", "falloff", "arc", "opacity", "layer", "drawOrder", "density", "effects",
   "template", "ships", "faction", "homeLocked",
   "count", "angleVariance", "orbitVariance", "orbitRadius", "eccentricity", "periapsisAngle", "orbitPeriod", "orbitPhase",
   "spinPeriod", "spinPhase", "children",
 ];
 
 /** The cloud's own settings, in the order they're written. Only a cloud keeps them. */
-const CLOUD_KEYS: CloudKey[] = ["look", "color", "width", "height", "ringInner", "falloff", "opacity", "layer", "drawOrder"];
+const CLOUD_KEYS: CloudKey[] = ["look", "color", "width", "height", "ringInner", "falloff", "arc", "opacity", "layer", "drawOrder", "density", "effects"];
 
 /** A spawn point's own settings. Only a spawn point keeps them. */
 const SPAWN_POINT_KEYS: SpawnPointKey[] = ["template", "ships", "faction", "homeLocked"];
@@ -857,8 +887,8 @@ function ordered(node: Record<string, unknown>): Record<string, unknown> {
 export function stringifyWorld(world: World): string {
   // A spin start angle of 0, and a circular orbit, are left out, so layouts from before they existed read and save the same.
   const left = ["spinPhase", "eccentricity", "periapsisAngle"];
-  // So are no drops, for the same reason.
-  const lists = ["drops"];
+  // So are no drops, and a cloud with no effects, for the same reason.
+  const lists = ["drops", "effects"];
   const isNode = (value: unknown): value is Record<string, unknown> =>
     typeof value === "object" && value !== null && !Array.isArray(value) && "kind" in value && "children" in value;
   const replacer = (key: string, value: unknown) => {

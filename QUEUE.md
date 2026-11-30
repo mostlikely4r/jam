@@ -58,9 +58,9 @@ refuels from your tanks above the reserve, auto-recall before docking and trips,
 button Give drone bay. Stop after step 3 for the user to try.
 strong: a new item type, a new pilot flying owned ships, and the save format.
 
-## Q-43 · Designer defaults reach the ship: turret guns and default programs · build
+## Q-43 · Designer defaults reach the ship: turret guns and default programs · spec
 - state: queued
-- who: cheap
+- who: pair
 - backlog: S-75
 - added: 2026-11-26
 
@@ -68,7 +68,12 @@ Minor. Let a turret mount take a gun as its default part in the hull designer, a
 Default programs into the computer (as far as it has slots) when the hull is bought at a station or
 switched to from the tab menu. Find where a new hull's default parts are fitted and do the programs
 the same way, in both paths; a test for each path.
-cheap: two small fixes with a clear outcome.
+pair: the spec decides where a turret's gun default lives (the turret mount's own field, or an
+entry for the gun mount a turret brings) and how both paths load the hull's Default programs.
+Found while orienting: `hullDefaults()`/`newFitting()` in `src/fitting.ts` already install
+`hullInfo(model).programs`, and both switch paths go through `planHull` → `Sim.changeHull`
+(`src/sim.ts`), which keeps `programs: []`; `buyHull` and the tab menu's `devChangeHull` are the
+two callers.
 
 Also (I-30, 2026-11-30): the designer previews the turret with that gun in it.
 

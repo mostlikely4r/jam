@@ -2,7 +2,7 @@
 
 Written 2026-11-20. Steps 1, 2 and 2b are built, 2026-11-23. Step 3 was rewritten 2026-11-27 on
 top of spec B1 (`docs/recipes-factories-plan.md`); its parts 3.1, 3.2 and 3.3 are built,
-2026-11-28. Step 4 is not built.
+2026-11-28. Step 4 was rewritten 2026-11-30 and is not built.
 
 This is an experiment. Every ship and station gets a visible fuel tank, and thrusters burn fuel.
 Fuel costs credits and flows from the haulers that bring it to stations, then to ships, then
@@ -548,43 +548,199 @@ traffic has thinned the same way.
 
 ## Step 4: running dry
 
-- **Out of fuel** (*decided*): thrusters stop and the ship drifts with its momentum. A drifting
-  record's position is simple: start + velocity × time.
-- **The ping** (*decided*):
-  - A stranded ship sends a call for help. It's separate from today's `distress` (which is one
-    call at a time, for defenders), because many ships can be stranded at once.
-  - Shown as a pulse ring on the ship and a radio line (`src/radio.ts`, `src/chatter.ts`).
-  - It lasts until the ship has fuel again.
-- **Rescue** (*decided* rule, proposal details):
-  - The nearest traffic ship with more than 80% fuel goes, if the burn to reach the stranded
-    ship is less than 10% of its tank (estimated as in step 2's trip home).
-  - One rescuer per stranded ship. Others ignore the ping while a rescuer is on its way.
-  - The rescuer matches the drifting ship's velocity, stops alongside, and the transfer rule
-    does the rest. Then it goes back to what it was doing.
-  - It's the same decision in `src/pilot.ts` for flown and recorded traffic. A recorded rescuer
-    makes a trip to where the drifting ship will be.
-- **Transfer** (*decided* rule, proposal details):
-  - Two ships within `fuelTransferRange` with a small relative speed trade fuel when one is below
-    10% and the other above 50%. Free, no markup.
-  - It flows over a few seconds and is drawn as a line between the ships, like the tractor beam.
-  - It stops when the low ship has enough for its trip home × `fuelReturn`, or the high ship
-    would drop to 50%, whichever comes first. This keeps fuel from going back and forth and
-    rescuers from bleeding themselves dry.
-  - Who trades with whom (proposal): the player, drones, traffic and defenders with each other;
-    pirates only with pirates.
-  - The player gives and receives like anyone else. The tab menu line `fuelPlayerGives` (default
-    on) lets them stop giving.
-- **Nobody comes:** the ship drifts on. It can hit things, and it waits for anyone passing.
-  Nothing rescues it by magic.
-- **Tests:**
-  - A stranded ship drifts and pings.
-  - The nearest eligible traffic comes, a ship that's too far or too empty doesn't, and only one
-    comes.
-  - A transfer starts and stops at the thresholds and doesn't flip back and forth.
-  - A recorded rescue meets the drifting ship.
-- **Census:** strandings, rescues and time stranded per game hour, flown and records.
-- **Try in game:** set `fuelReturn` near 1 and watch traffic run dry and get rescued. Run your
-  own tank dry in a field and wait for help.
+Rewritten 2026-11-30, when the user asked whether traffic would ever refuel ships that run out. The
+2026-11-20 rules stand: they are the user's. Since then lanes and lane haulers (`docs/lanes-prices-plan.md`),
+wingmen (the player's bought ships, `docs/wingman-fits-plan.md`), trip records and wanted ships have
+come in. This rewrite says who rescues whom among them. Nothing here is built yet.
+
+### Why
+
+With fuel on, a ship whose tank is empty already fires nothing and drifts on what it had (`canFire`
+in `src/sim.ts`). That's the "out of fuel" rule, built in step 2. But nothing comes for it, and
+nobody hears it, so a stranded ship drifts until it hits something or leaves the world.
+
+The user's picture (*decided*, 2026-11-20): a stranded ship calls for help, a nearby ship with fuel
+to spare comes and shares it, and nothing rescues it by magic.
+
+Premises:
+
+- Where it comes from: the user's rules from the fuel talk, and their question on 2026-11-30.
+- What's a guess: how often ships run dry in normal play. Traffic goes home at `fuelReturn` × the
+  trip home, and a record never runs dry out of view. Strandings may be rare for AI ships and come
+  mostly from the player, or from a station that runs out (the user's 20-miner test on 2026-11-30
+  drained the starter station fast).
+- The thresholds (80%, 10%, 50%) are the user's. The ping's look and the transfer rate are guesses.
+- That's why the build stops after the in-view slice for the user to try.
+
+### The picture
+
+**Out of fuel** (*decided*, built in step 2): the thrusters stop and the ship drifts with its
+momentum. Nothing changes here.
+
+**The ping** (*decided*; details proposal)
+
+- A ship whose tank reaches 0 with `tuning.fuel` on starts a **fuel call**: `Ship.fuelCall`, the
+  time it started, cleared once its fuel is above 0 again.
+- Many ships can call at once. It's separate from `sim.distress`, which is one call at a time for
+  defenders.
+- **How it shows** (proposal):
+  - a slow pulse ring on the ship, in the fuel colour (`#ffb03a`), drawn in `src/render.ts` like
+    the other ship markers;
+  - one radio line when the call starts, through the `chatter` event (`src/chatter.ts`), with the
+    ship's own name: "Running on fumes out here. Anyone spare some fuel?";
+  - the player's own call shows in the HUD as "Out of fuel: calling for help".
+- **A calling ship stays flown** (proposal): it isn't put to sleep as a trip record while it calls,
+  the same way ships near the viewer stay awake (the wake checks around `src/sim.ts` line 7111). Its
+  drift is then real physics, and a rescuer can meet it.
+
+**Who comes** (*decided* rule: nearest with more than 80% fuel, if the trip costs less than 10% of
+its tank; proposal for who counts)
+
+- **Rescuers** are flown ships:
+  - traffic (`sim.traffic`);
+  - wingmen (`sim.drones`, ships with an owner);
+  - lane haulers (`LanePilot`).
+- A rescuer must have a working tank over 80% full, and the burn to reach the drifting ship must be
+  under 10% of its tank (`fuelPerLength` × the distance to where the drifter will be, as `burnHome`
+  estimates a trip).
+- Ships that never go:
+  - defenders and pirates: they guard and hunt;
+  - bay drones (`docs/drone-bay-plan.md`);
+  - a ship that is docked, towing (`towRock` or a clamp hold), fleeing, or carrying a block job;
+  - the player.
+- **One rescuer per call.** It's chosen from the eligible ships, nearest first, checked every
+  `fuelRescueCheck` seconds (proposal: 2). The call keeps its rescuer, and others ignore it.
+  - If the rescuer is wrecked, or drops under the rules on the way, the call is open again.
+- **The rescue itself.** The rescuer flies to the drifting ship, matches its velocity and holds
+  alongside. Proposal: the pilot's own "fly to a moving point" code, as fighters chase a target.
+  - The transfer does the rest. When the call clears, the rescuer goes back to what it was doing.
+  - A lane hauler keeps its cargo, and its lane job waits.
+- **The rescuer's radio line** (proposal): "On my way. Hold tight." when it's chosen, and "There you
+  go, safe flight." when the call clears. These are heard only when the player could hear them.
+- **Wanted ships** (`docs/wanted-plan.md`) are rescued like anyone (proposal). Fuel is mercy, not
+  justice, and a defender doesn't rescue anyone anyway.
+- **Nobody comes** (*decided*): the ship drifts on. It can hit things, and it waits for anyone
+  passing. Nothing rescues it by magic.
+
+**Transfer** (*decided* rule; details proposal)
+
+- Two ships within `fuelTransferRange` (proposal: 60) of each other, with relative speed under
+  `fuelTransferSpeed` (proposal: 15), trade fuel when one is below 10% and the other above 50%. It's
+  free, with no markup.
+- **Who trades with whom** (proposal): the player, wingmen, traffic, lane haulers and defenders with
+  each other; pirates only with pirates. Bay drones never trade (they refuel in their bay).
+- **How it flows**: at `fuelTransferRate` (proposal: 2 fuel a second), from the giver's tanks
+  (`burnTanks`) into the receiver's. Nothing is made or lost. It's drawn as a beam between the
+  ships in the fuel colour, like the tractor beam, with the giver's ship as the source.
+- **When it stops**, at the first of:
+  - the receiver has enough for its trip home × `fuelReturn`;
+  - the giver would drop to 50%;
+  - they drift apart.
+  - That keeps fuel from flowing back and forth, and rescuers from bleeding themselves dry. A
+    receiver over 10% never pulls from someone else.
+- **The player** gives and receives like anyone else. The tab-menu line `fuelPlayerGives`
+  (default on, in the Fuel group) lets them stop giving.
+- **A ship already heading home**: a receiver goes home as soon as the transfer stops. It now has
+  its trip home × `fuelReturn`, and the usual go-home rule does the rest.
+
+**Out of view** (slice 2)
+
+- **Out of view a record never runs dry** (built, step 3.3): it burns only what its legs were
+  charged and refuels at its dock visit. So a record never calls.
+- **A calling ship far from the player** stays flown (above), so it's already "in view" in the sim's
+  sense. What slice 2 adds is **rescuers that are records**: an eligible record (the same rules,
+  with its tank as the record carries it) answers a call by waking up as a flown ship where its
+  record says it is, then flying the rescue in full.
+- Proposal: a call within `fuelRecordReach` (proposal: 8000) of an eligible record wakes the
+  nearest one. A rescue is rare, so waking one ship is cheaper and simpler than a record trip to a
+  moving point.
+- **The census** (`npm run census`) counts, per game hour, flown and records: strandings, rescues,
+  time spent calling, and fuel transferred.
+
+### The build
+
+#### Slice 1: in view
+
+**4.1. The call.** `Ship.fuelCall`, starting at an empty tank (fuel on) and clearing above 0. The
+pulse ring, the radio line, the HUD line for the player. A calling ship isn't put to sleep as a
+record. Saved with the ship.
+
+**4.2. Transfer.** The rule above, run every tick for close pairs. Proposal: only ships under 10%
+look for a partner, so the check is cheap. Add the beam, `fuelPlayerGives`, and the new tuning
+`fuelTransferRange`, `fuelTransferSpeed` and `fuelTransferRate` in the tab menu's Fuel group.
+
+**4.3. Rescue.**
+
+- In `src/pilot.ts`, choosing the rescuer and flying alongside, for `DronePilot` (traffic and
+  wingmen) and `LanePilot`, with the radio lines and the return to work.
+- If the AI designer (Q-75) has landed first, this is one trigger and one action in its rule set
+  rather than a new branch in `DronePilot.update`.
+- Add `fuelRescueCheck` to the Fuel group.
+
+**4.4. Dev buttons** (`?dev`, the dev panel's Fuel group):
+
+- **Empty my tank** sets the player's fuel to 0.
+- **Strand a miner** empties the tank of the nearest flown traffic ship, so a rescue can be watched
+  without waiting.
+
+**Stop here for the user to try** (a play item). Does a stranded ship read at a glance? Does the
+rescue look like help, not a glitch? Does the transfer stop where it should? Tune the range, speed
+and rate in the Fuel group.
+
+#### Slice 2: out of view
+
+**4.5. Records answer calls.** An eligible record within `fuelRecordReach` wakes and flies the
+rescue.
+
+**4.6. Census.** The counts above in `npm run census`, logged to `docs/parity-log.md` in the
+background. It never gates done.
+
+### Saves
+
+`Ship.fuelCall` and a pilot's rescue (the call it answers) are plain data and save with the ship and
+pilot (`src/save.ts` saves the object graph whole). `SAVE_VERSION` goes up by one. An older save
+loads with no calls: a ship that was already empty starts its call on the first tick.
+
+### How we'll know
+
+- **Unit tests** (in `src/fuel.test.ts`):
+  - A ship that runs its tank empty drifts at its speed and starts a call. Refuelling clears it.
+  - The nearest traffic ship over 80% whose trip costs under 10% of its tank becomes the rescuer.
+    A nearer one at 70%, or one too far, doesn't. Two eligible ships: only one goes.
+  - A wrecked rescuer frees the call, and the next eligible ship takes it.
+  - Docked, towing, fleeing ships, defenders, pirates and the player never go.
+  - A transfer starts at under 10% and over 50% within range and under the relative speed. It
+    stops at the trip home × `fuelReturn`, or at the giver's 50%, or on drifting apart. It doesn't
+    flip back. The total fuel of the two ships is unchanged.
+  - The player gives when `fuelPlayerGives` is on and not when it's off.
+  - Pirates trade only with pirates.
+  - A calling ship isn't put to sleep as a record.
+  - Slice 2: a record in reach wakes and rescues, and one out of reach doesn't.
+- **Existing suites** (`fuel`, `pilot`, `records`, `lanes`, `save`, `sim`) pass. With fuel off,
+  nothing calls, gives or takes.
+- Full check: `npm test`, then `npm run build`.
+
+**Try it:** `npm run dev` with `?dev`, turn fuel on in the tab menu's Fuel group, and fly to the
+starter station's field. Press **Strand a miner**: that miner stops and drifts, a pulse ring shows,
+and the radio says it's out. Within a few seconds a nearby miner says it's on its way, flies over,
+matches its drift, and a fuel beam joins them until the stranded one has enough to get home. Then
+both go back to work. Press **Empty my tank** to try it yourself. Turn off "Player gives fuel" and
+fly next to a stranded ship: no beam.
+
+### Needs first
+
+- Fuel steps 1 to 3 (built 2026-11-23 to 11-28), lane haulers (`LanePilot`, Q-58, built), wingmen
+  (`sim.drones` with an owner, built). Checked 2026-11-30.
+- Nothing queued is needed first. If the AI designer's build (Q-75) lands first, the rescue goes into
+  its rule set (4.3).
+
+### Not in this step
+
+- **Lane haulers giving from the fuel they carry as cargo.** Rescuers give from their own tanks.
+- **Pirates answering calls to hunt stranded ships** (see Not doing).
+- **A paid rescue** (a fee, or a station selling a fuel run). Transfers are free.
+- **A station out of fuel** sending for help: its supply is lanes (more lane haulers on the
+  station ↔ moon port lane is the lever, in the system designer).
 
 ## Not doing
 

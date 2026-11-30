@@ -906,6 +906,11 @@ In a full `npm test` run (56 files, 1,173 tests, 395.56s wall time), `src/pilot.
 
 `npm test` currently takes **395.56s** (~6.6 min wall time, 1,261.20s worker CPU time) rather than ~2.5 min, dominated by a few long-horizon simulation tests: `src/items.test.ts` (**393.7s** across 4 two-game-hour `conservation` tests taking 68s–102s each) and `src/records.test.ts` (**142.6s**, with `sells about as much ore as flown traffic does` taking **126.0s**), followed by `src/sim.test.ts` (104.9s), `src/chart.test.ts` (54.1s), and `src/turnaway.test.ts` (49.8s). Moving or gating the multi-hour conservation and 20-minute parity runs (e.g. to `test:long` or `src/profile/`) would bring `npm test` back toward ~2 minutes without losing the invariant checks.
 
+*Decided* 2026-11-30: the background route. The multi-hour conservation seeds and the long
+records parity test leave `npm test` for a `src/profile` script, as `npm run parity` does: it runs
+in the background, logs to `docs/parity-log.md` and never gates done. Accepted cost: a change can
+break conservation and still count as done until the next background run shows it.
+
 ## S-91 · Agent tooling: long scripts never go through shell quoting
 - status: idea
 - area: Tooling

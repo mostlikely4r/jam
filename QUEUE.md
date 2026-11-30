@@ -217,6 +217,11 @@ strong: new physics, feel-driven, and the save format again.
 AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
 strong: in-view rules and a probe to judge.
 
+## Q-94 · Road to a fun system designed by AI or procedure · spec
+- state: queued
+- backlog: S-77
+- added: 2026-11-30
+
 ## Q-40 · Face cast: first interviews · other
 - state: in progress
 - who: pair
@@ -337,11 +342,6 @@ cheap: clear outcomes, designer only.
 Find where a ship's collision size comes from and make it match the hull's drawn outline, for every
 hull, not only the racer. A test: a big hull (the user's new hauler) collides where its outline is.
 cheap: a bug with a measurable outcome.
-
-## Q-94 · Road to a fun system designed by AI or procedure · spec
-- state: queued
-- backlog: S-77
-- added: 2026-11-30
 
 ## Done
 

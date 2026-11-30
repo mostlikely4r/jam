@@ -23,20 +23,6 @@ a line naming another station (the all-round tractor at the pirate base, a goods
 point the destination there, while the board's own "here" lines stay plain words. Does the traffic
 beam read as the same beam, and do the board's lines look clickable?
 
-## P-29 · The designer's Comes with, and a hull's programs on a change
-- from: Q-93
-- plan: docs/designer-defaults-plan.md
-- added: 2026-11-30
-
-`npm run dev`, open the hull designer (Tab, hull designer page), and pick the floater. On its gun
-mount, set Bare hull comes with to Turret mount: a **Comes with** select appears. Pick Gun 2 and the
-preview shows the turret with the gun in it. Back to Gun 2 as the default: Comes with goes away.
-Save, start a new game in the floater: you have a turret with Gun 2 on it and a full box of rounds.
-Then in a game where you fly the racer, open the tab menu and switch to the floater: its default
-programs (click move, click turn) are yours and loaded in the free slots, and anything you had
-loaded is still loaded. Does the select appear and clear where you'd expect it, and do the programs
-come with the hull?
-
 ## P-30 · Running dry: the call, the fuel beam, a rescue
 - from: Q-91
 - plan: docs/fuel-plan.md
@@ -79,6 +65,21 @@ a wingman your fit and watching it fill in worth it, or is it admin? Does a tow 
 yours?
 
 ## Passed
+
+## P-29 · The designer's Comes with, and a hull's programs on a change
+- from: Q-93
+- plan: docs/designer-defaults-plan.md
+- added: 2026-11-30
+- passed: 2026-11-30
+
+`npm run dev`, open the hull designer (Tab, hull designer page), and pick the floater. On its gun
+mount, set Bare hull comes with to Turret mount: a **Comes with** select appears. Pick Gun 2 and the
+preview shows the turret with the gun in it. Back to Gun 2 as the default: Comes with goes away.
+Save, start a new game in the floater: you have a turret with Gun 2 on it and a full box of rounds.
+Then in a game where you fly the racer, open the tab menu and switch to the floater: its default
+programs (click move, click turn) are yours and loaded in the free slots, and anything you had
+loaded is still loaded. Does the select appear and clear where you'd expect it, and do the programs
+come with the hull?
 
 ## P-28 · Defenders hold on, and traffic holds fire
 - from: Q-82

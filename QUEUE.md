@@ -2,6 +2,28 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-87 · Drone bay, steps 1–3: a collector you can try · build
+- state: queued
+- who: strong
+- backlog: S-105
+- plan: docs/drone-bay-plan.md
+- added: 2026-11-30
+
+The drone bay and collector items, V launches and recalls, the collector throws ore at your ship,
+refuels from your tanks above the reserve, auto-recall before docking and trips, saves, the dev
+button Give drone bay. Stop after step 3 for the user to try.
+strong: a new item type, a new pilot flying owned ships, and the save format.
+
+## Q-88 · Drone bay, steps 4–7: sold at home, Collect tweak, hull defaults, wingman · build
+- state: queued
+- who: cheap
+- backlog: S-105
+- plan: docs/drone-bay-plan.md
+- added: 2026-11-30
+- after: Q-87
+
+cheap: data, one designer field, one tweak and text renames; the plan names the tests.
+
 ## Q-84 · Landing, step 1: ground you can rest on · build
 - state: queued
 - who: cheap

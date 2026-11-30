@@ -1046,3 +1046,21 @@ auto-mine at the belt). Would make the computer something to do during downtime.
 From a talk on 2026-11-30: the Moon port goes onto the Moon's surface as a marked landing site;
 lane haulers fly down and up under the real pull; the player can land anywhere on the moon (no pad
 interactions); a too-fast touch is a knock by speed; ground gets friction. Later bodies become more.
+
+## S-105 · Drone bay: drones as gear that launch from your ship
+- status: specced
+- area: Ships and gear
+- plan: docs/drone-bay-plan.md
+
+From a talk on 2026-11-30: drones that are gear like guns, launched from a drone bay module, using
+the ship's fuel (and ammo for types that shoot); destroyable. First type the collector: catches
+loose ore and throws it on a collision course with your ship. Today's bought drones become
+"wingman" to the player.
+
+## S-106 · Fly-back drones: carry ore or blocks home to the bay
+- status: parked
+- area: Ships and gear
+
+Parked 2026-11-30 from the drone bay talk: a drone that carries what it catches back and unloads in
+the bay, for what a throw can't do: blocks to your clamp, rare pieces you don't want to risk, ore
+picked up at speed. The collector throws instead (docs/drone-bay-plan.md).

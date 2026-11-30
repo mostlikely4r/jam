@@ -1,0 +1,295 @@
+# Drone bay plan
+
+Written 2026-11-30, from a product talk with the user (backlog S-105). Items marked *decided* are the
+user's calls; the rest is proposal, open to veto. Nothing here is built yet.
+
+## Why
+
+Today's "drones" are bought ships that fly their own trips as traffic for you (`DronePilot`,
+`Sim.buyDrone`, `tuning.dronePrice`). The user wants a different thing (*decided*): drones that are
+**gear, like guns**. They launch from your ship, use your fuel (and ammo, for types that shoot) and
+work beside you: shoot rocks, grab ore, attack ships, haul blocks to your clamp, depending on the type.
+
+The first type is the **collector** (*decided*). The idle-mining target in `docs/vision.md` already
+pictures "drones or a tractor bring it into the hold". The collector tests whether drones filling
+your hold while you look away feels better than the tractor alone.
+
+Premises:
+
+- Where it comes from: the user's own picture of the idle-mining moment, and the wish for gear that
+  works for you.
+- What's a guess: that a drone throwing ore at your ship is fun to watch and pays off next to the
+  tractor. The numbers are guesses too: work radius, throw speed, drone tank, refuel rate.
+- That's why step 3 stops for the user to try before the shop, designer and tweak work goes in.
+
+## The picture
+
+**A drone is a small frame carrying ordinary parts** (proposal, agreed in outline).
+
+- The collector is a tiny hull, `collector` in `src/hulls.json`, whose mounts carry:
+  - a small engine;
+  - turn thrusters;
+  - a tractor (the cone `tractor`);
+  - a new tiny fuel tank, `droneTank`.
+- Its behaviour comes from those parts plus one new pilot, `CollectorPilot`. A later combat drone is
+  another small hull with a gun, flown by its own pilot, with no change to the bay.
+- The hull is `aiOnly`, with a new hull use `bayDrone` (named "Bay drone" in `HULL_USE_NAMES`), so
+  no yard sells it and no traffic flies it. The hull art is a small placeholder the user redraws
+  (`docs/hull-art-guide.md`).
+
+**Two items: the bay and the drone** (*decided*: separate items)
+
+- **Drone bay** (`droneBay`, `type: "module"`, a new part kind `droneBay` in `src/parts.ts`). It
+  goes on a new mount type `drone bay`. Its capacity is a part stat, `drones: 2`, edited in the
+  part designer like a tank's `tank` (*decided*: a module property, set in the part designer;
+  the first bay holds 2).
+  - Proposed numbers: about 300 credits, recipe 15 parts A at the workshop, shape 2×2.
+  - Tweaks on the item: see **Tweaks**.
+- **Collector** (`collector`, a new item type `drone` in `ITEM_TYPES` in `src/items.ts`, with
+  `hull: "collector"` naming the frame it launches).
+  - Proposed numbers: about 80 credits, recipe 4 parts A at the workshop, shape 1×1.
+  - It isn't fitted to a mount. It rides inside a drone bay, or in the cargo grid, or in a locker,
+    like any item.
+- **Where a drone sits** (proposal): on the bay's module, as `Module.drones?: DroneAboard[]` in
+  `src/fitting.ts`, beside `loaded`. Each entry is `{ item, wear, fuel }`. It takes no cargo
+  cell, the same way a gun's box doesn't (`docs/gun-box-plan.md`).
+  - At most `drones` entries per bay.
+  - A drone bought, or moved in from the cargo grid in the ship screen, goes into the first bay with
+    room. A bought bay comes empty.
+- **Which hulls get the mount** (proposal): the floater and the racer each get one empty `droneBay`
+  mount, `types: ["drone bay"]`. A new game looks exactly as today until you buy one.
+
+**Launch and recall** (*decided*: hands-off, one key)
+
+- **One key turns the drones active or inactive** (*decided*). Proposal: **V**; G is the clamp,
+  K goes to the program screen in `docs/computer-plan.md`. It toggles `ship.dronesOut`.
+  - Out: each drone in a working bay launches from the bay mount's spot, one every half second.
+  - In: every drone flies home.
+  - A floating word ("Drones out" or "Drones in") shows over the ship, and the key does nothing
+    with no bay or no drone aboard.
+- **A launched drone is a real `Ship`** with `owner` set to your ship. It's flown by
+  `CollectorPilot` and kept in a new `sim.bayDrones` list, apart from `sim.drones` (the wingmen).
+  It knows its bay: mount id and slot.
+- **Home is the bay.** A drone docks when it's within reach of the bay mount's spot. Its ship is
+  removed, and its entry goes back on the module with the fuel and wear it came back with.
+- **Collisions** (proposal): a drone never collides with its own ship or its fellow drones. Your
+  shots pass through your own drones, the same `ownerRoot` rule auto-targeting already uses. Rocks,
+  other ships and their shots hit it as they hit any ship.
+
+**What the collector does** (*decided*: the collision course, not fly-back)
+
+- **Its work area**: a circle round your ship, `droneWorkRadius` (proposal: 600, a guess, larger
+  than `tractorRange` 175, so it works past where your own beam reaches).
+- **Picking ore**: it picks the nearest loose ore in that circle that nobody holds (`ore.caughtBy`
+  empty) and nobody has just thrown. It flies there and catches the ore with its tractor
+  (`caughtBy` = the drone).
+- **The throw.** Once the ore is caught and close (proposal: within 40):
+  - It sets the ore's velocity to your ship's velocity plus `droneThrowSpeed` (proposal: 60, a
+    guess) aimed at where your ship will be when the ore arrives.
+  - It lets go and marks the ore `thrownBy` with a time.
+  - It carries nothing home (*decided*). Your ship's normal pickup (`collectOre`, by touch) takes
+    the ore in, and your own tractor catches it too if fitted.
+- **A miss**: ore that misses drifts on. Once it's been thrown longer than `droneThrowSeconds` ago
+  (proposal: 8), any drone may catch it again.
+- **The drone holds no ore.** It has no cargo bay. `collectOre` and `tractorOn` skip bay drones, so
+  it never fills a hold of its own.
+- **Nothing to do**: with no ore in reach, or your bay full (`cargoSpace` 0), it holds station
+  beside your ship. It doesn't throw ore you can't take.
+- **Who it can't help**: drones work only while your ship is outside a station. Docking and map
+  trips recall them (below).
+- **No guns, no fleeing** (*decided*). Calling them back when a pirate is near is your choice.
+
+**Fuel** (*decided*: its own tank, refilled from the ship)
+
+- A drone burns fuel from its own `droneTank` the way any ship does (`burnFuel`). Proposed
+  capacity: 2, set like `smallTank`'s `tank: 10` in `src/parts.ts`.
+- It comes home on its own when its fuel is below what it needs to get back plus a margin
+  (proposal: a quarter of its tank).
+- **In the bay it refuels from your ship's tanks** (*decided*) at `droneRefuelRate` (proposal: 0.5
+  fuel a second). The fuel moves from your tanks (`burnTanks`) into the drone's entry, so nothing
+  is made from nowhere.
+  - While `dronesOut` is on, a full drone goes out again.
+- **The fuel reserve tweak** (*decided*: default 50%): drones take fuel only while your ship's fuel
+  is above the bay's reserve. Below it, a drone that comes home stays in until you refuel.
+- With `tuning.fuel` off, drones fly free, like everything else.
+
+**Leaving with drones out** (*decided*: auto-recall, the trip waits)
+
+- **Docking or starting a map trip with drones out recalls them first.** The docking or trip waits
+  while they come in, and you can watch them. Proposal: the docking or autopilot step holds until
+  every drone is in or can't come (fuel 0, or destroyed).
+- **Flying away by hand**: drones follow you home to the bay. One that runs dry drifts as a ship
+  with an empty tank. Fly onto it to take it back in, if the bay has room.
+  - If it's left beyond `oreForgetDistance`, it's lost (*decided* earlier: for this slice, left
+    behind means lost).
+- **The dock**: drones never stay out while you're docked. Docking with drones out also turns
+  `dronesOut` off.
+
+**Destroyable** (*decided*)
+
+- A drone has hull points: `hull` on the collector's `HullInfo` (proposal: 20).
+  - Rock hits and shots damage it as any ship.
+  - At 0 it's wrecked through the usual `wreckShip`. Whatever survives drops as loot (the fitting
+    plan's rule), which is the "little scrap". Its entry leaves the bay for good.
+- **Pirates** (proposal): `isDanger` and pirates' target choice treat a drone as its owner. A
+  pirate that would go for you will shoot your drones too.
+
+**Tweaks** (on the `droneBay` item's `tweaks`, like the cargo bay's Keep ammo boxes)
+
+- **Collect: Any loose ore / Targeted only** (*decided*: a tweak; default Any, proposal).
+  - "Targeted only" picks only loose ore that is in your ship's `targets`.
+  - With none targeted, the drones hold station.
+- **Fuel reserve: 0% / 25% / 50% / 75%** (*decided*: default 50%).
+
+**The shop and the hull's defaults**
+
+- **Both items are sold at home** for this slice (*decided*). Built at the home station's workshop
+  from their recipes, they show in its shop like any module and item, and replacement collectors
+  are bought the same way. No unlock tier.
+- **A hull's default equipment can come with drones in its bays** (*decided*).
+  - A new mount field `defaultDrones?: string[]` (item ids) in `src/fitting.ts`'s `Mount` holds
+    them. It's edited in the hull designer (`src/designer/hulls.ts`) next to the mount's default
+    part, and shown only when that default is a drone bay.
+  - A bare hull from the yard, a new game and every AI ship then start with those drones in that
+    bay, full of fuel, the way a default tank comes full.
+  - AI ships carry them but don't launch them in this build.
+
+**Names** (*decided*)
+
+- Every player-facing "drone" that means today's bought ships becomes **"wingman"**. That covers:
+  - the shop cell (`src/main.ts`, "Earns for you");
+  - the radio names (`src/chatter.ts`, "Your drone 1" → "Your wingman 1");
+  - `HULL_USE_NAMES.drone` and the templates name;
+  - the tab menu group "Drones".
+- Code names (`DronePilot`, `sim.drones`, `dronePrice`, the `drone` hull) stay as they are; the
+  AI designer plan turns `DronePilot` into roles.
+- "Drone" from now on means bay drones.
+
+## The build
+
+### Slice 1: a collector you can try
+
+**1. The items and the mount.**
+
+- In `src/parts.ts`: the part kind `droneBay`, the `drones` stat and the `droneTank` part
+  (`kind: "tank"`, `tank: 2`). `drones` goes into `PartStats` so the parts page edits it.
+- In `src/items.ts`: the item type `drone` with its `hull` field.
+- In `src/items.json`: `droneBay`, `droneTank` and `collector`, with recipes, prices and icons.
+- In `src/hulls.json`:
+  - the `drone bay` mount type and `partMounts.droneBay`;
+  - the `collector` hull (mounts with defaults: `floaterMain`, `turnThrusters`, `tractor`,
+    `droneTank`; `aiOnly`, `usedBy: ["bayDrone"]`, `hull: 20`);
+  - an empty `droneBay` mount on the floater and the racer.
+- Run `npm run world` if the world file needs re-warming.
+- `Module.drones` in `src/fitting.ts`.
+- The ship screen (`src/inventory.ts`) shows each drone in the bay as its icon on the bay's tile,
+  with its fuel. Dragging a collector from the grid onto the bay puts it in, and dragging it out
+  takes it out.
+
+**2. Launch, collect, refuel, recall.**
+
+- `ship.dronesOut` and the V key (`src/main.ts`).
+- `sim.bayDrones` and `CollectorPilot` in `src/pilot.ts`, covering:
+  - the work circle, the throw and `thrownBy`;
+  - holding station;
+  - going home on low fuel;
+  - docking into the bay and refuelling there against the reserve.
+- The collision exceptions with the owner, and pirates treating drones as their owner.
+- The auto-recall: docking and map trips wait. Picking up a dry drone by touch.
+- A wrecked drone leaves the bay.
+- New tuning in `src/tuning.ts`, in a new tab-menu group "Bay drones":
+  - `droneWorkRadius` 600
+  - `droneThrowSpeed` 60
+  - `droneThrowSeconds` 8
+  - `droneRefuelRate` 0.5
+  - `droneLaunchGap` 0.5
+- The fuel reserve tweak on the bay item. "Collect" waits for step 5, so it always reads Any.
+
+**3. Saves and the dev button.**
+
+- `SAVE_VERSION` goes from 22 to 23, and `Module.drones` is saved.
+- A save made with drones out stores them as if docked: the fuel and wear they have, back in their
+  bay. `dronesOut` is saved too, so they launch again on load.
+- An older save loads with every bay empty (there were none).
+- A `?dev` button in the dev panel, **Give drone bay**, fits a drone bay with two full collectors
+  on your ship's drone bay mount (the "Give" pattern of `devSet`).
+
+**Stop here for the user to try** (a play item). Is watching ore come at you fun? Does it beat the
+tractor alone? Are the radius, throw speed and fuel right? Tune them in the tab menu's Bay drones
+group.
+
+### Slice 2: the shop, the hull's defaults, the Collect tweak, the names
+
+**4. Sold at home.** Both items are in the home station's stock and recipes, as modules are today.
+Buying a collector with a bay that has room puts it in the bay. Otherwise it goes into the cargo
+grid like any item.
+
+**5. The Collect tweak.** Any / Targeted only, read by `CollectorPilot`.
+
+**6. Hull defaults.**
+
+- `Mount.defaultDrones` and its editor in the hull designer.
+- Every way a ship gets its default fit fills those drones (`makeShip`, the yard's bare hull, the
+  pod's bare-hull choice).
+- The designer's Save writes it into `src/hulls.json`.
+
+**7. Wingman.** The player-facing renames under **Names**.
+
+## How we'll know
+
+- **Unit tests** (a new `src/dronebay.test.ts`, with `src/testing.ts` helpers):
+  - Fitting a bay and two collectors: V launches two ships owned by yours, half a second apart. V
+    again brings both home, and the bay holds both with the fuel they came back with.
+  - Loose ore 400 from a hovering ship: a drone catches it and throws it, and the ore ends up in
+    your hold without your tractor. The drone's own hold stays empty.
+  - Ore your bay has no room for isn't thrown. The drones hold station.
+  - Thrown ore that misses can't be caught again within `droneThrowSeconds`, then can.
+  - A drone low on fuel comes home and refuels from your tanks. Your fuel drops by what it gained.
+  - With your fuel under the reserve, it stays in.
+  - Docking with drones out: no docking until both are in. The same for starting an autopilot trip.
+  - A drone with an empty tank drifts and can be picked up by touch into a bay with room.
+  - A drone at 0 hull is wrecked, drops its surviving parts as loot, and its entry is gone from the
+    bay.
+  - Your own shots pass through your drones. A pirate that would attack you also targets them.
+  - Saves: drones out are stored docked with their fuel. A version 22 save loads with empty bays.
+  - Slice 2: Targeted only takes only targeted ore. A hull with `defaultDrones` starts with them in
+    its bay, full. The shop sells both items at home. No player-facing string says "drone" for a
+    wingman.
+- **Existing suites** pass (`fitting`, `items`, `shop`, `save`, `pilot`, `fuel`, `sim`). The floater
+  and racer gain an empty mount and nothing else.
+- Full check: `npm test`, then `npm run build`.
+
+**Try it:** `npm run dev` with `?dev`, new game in the floater. Open the dev panel (Tab) and press
+**Give drone bay**. Fly into a field, hover beside a rock and shoot it until loose ore drifts away.
+Press **V**: two small drones leave your ship, fly out to the ore and throw it back at you, and the
+ore count in your hold climbs without you moving. Press V again and they come home. Start a map
+trip while they're out: the trip waits for them. Open the ship screen (I): the bay shows both
+drones and their fuel.
+
+## Needs first
+
+- The fuel tanks (`docs/fuel-plan.md`, built), item tweaks on modules (the cargo bay's Keep ammo
+  boxes, built), `Ship.owner` and `ownerRoot` (built), and loose ore as a target (`Targetable`
+  includes `Loose`, built). Checked 2026-11-30.
+- Nothing queued is needed first. If **Cargo bays, step 1** (Q-72) or **Computer, step 1** (Q-80)
+  lands first, keep their mounts and the program screen's K, and leave V for the drones.
+
+## Not in this build
+
+- **Fly-back collecting** (S-106): a drone that carries ore or blocks home and unloads in the bay,
+  for blocks to your clamp, rare pieces and fast flight.
+- **Other drone types**: mining drones (a gun, using your ammo), combat drones for the hunt, block
+  haulers for clamp slice 2.
+- **AI ships launching drones** (they carry default drones but don't use them yet).
+- **Orders to drones**: a rock, a patch, a target beyond the Collect tweak.
+- **Bigger bays, a carrier hull** with a large bay pre-fitted.
+- **Selling the bay only at the far base** for the shopping journey.
+- **Recovering a lost drone** left far behind, and others picking it up.
+
+## Not doing
+
+- **Drones that cost nothing to fly.** Drones burn fuel from the start.
+- **Drones that can't be destroyed.** They can be from the start.
+- **A bay drawn into the hull's art with its size set in the hull designer.** The bay is a module,
+  and its size is a part stat.
+- **Keeping "drone" for today's bought ships.** They're wingmen to the player.

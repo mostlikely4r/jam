@@ -768,6 +768,10 @@ background. It never gates done.
   rescuer, staying flown while it rescues.
 - **Which records may wake** (`sleepingRescuers`): traffic and lane haulers out on a leg or working
   a field. Not one docked at a lane's end, and not one on a tow or block job, as for flown ships.
+  Nor a traffic record still at a dock stay (its next leg's `depart` not yet come): it waits where
+  the dock was when it came in, so `isDocked` misses it, and woken there the turning station takes
+  it back into the dock, which ends the rescue. The first census showed this as a loop: 86 rescues
+  ended docked in an hour, the same three stranded Mk3s woken for every 4 s.
   The tank is what the record carries (`ship.fuel`, burned as it moves).
 - **The census** (`npm run census -- <minutes> <seed> flown|records --fuel`) prints one "running
   dry" line, each count with its rate an hour: strandings, rescues by flown ships, rescues by woken

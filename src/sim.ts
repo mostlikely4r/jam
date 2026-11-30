@@ -11571,13 +11571,15 @@ export class Sim {
 
   /**
    * The traffic ships and lane haulers asleep as records that could wake for a call: out on a leg
-   * or working a field, not docked at a lane's end, and not on a tow or block job.
+   * or working a field, not docked at a lane's end, and not on a tow or block job. Nor one still
+   * staying at a dock before its next leg sets out: it waits where the dock was when it came in,
+   * and woken there the turning station takes it back into the dock, which ends the rescue.
    */
   private sleepingRescuers(): (DronePilot | LanePilot)[] {
     const sleeping: (DronePilot | LanePilot)[] = [];
     for (const pilot of [...this.traffic, ...this.laneHaulers]) {
       const { record } = pilot;
-      if (!record || record.stage === "docked" || record.goal === "tow" || record.goal === "block") continue;
+      if (!record || record.stage === "docked" || record.depart > this.clock || record.goal === "tow" || record.goal === "block") continue;
       sleeping.push(pilot);
     }
     return sleeping;

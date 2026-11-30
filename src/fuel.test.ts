@@ -727,8 +727,18 @@ describe("running dry", () => {
     expect(caller.ship.fuelCall).not.toBeNull();
     expect(sleeper.record).not.toBeNull();
     expect(sleeper.rescuing).toBeNull();
-    // In reach: it wakes where its record has it and flies the rescue.
+    // In reach, but still at a dock stay before its next leg: it sleeps on.
     distanceNow = 2000;
+    const record = sleeper.record!;
+    const { depart, arrive } = record;
+    record.depart = sim.now + 1000;
+    record.arrive = arrive + 1000 + sim.now - depart;
+    look();
+    expect(sleeper.record).not.toBeNull();
+    expect(sleeper.rescuing).toBeNull();
+    record.depart = depart;
+    record.arrive = arrive;
+    // Out on its leg in reach: it wakes where its record has it and flies the rescue.
     look();
     expect(sleeper.record).toBeNull();
     expect(sleeper.rescuing).toBe(caller.ship);

@@ -307,7 +307,12 @@ class ShipPilot {
     const range = tuning.shotSpeed * tuning.shotLife * (turret ? tuning.turretRange : 1);
     const inRange = distance < range * 0.9;
     const steady = turret || !this.burning || this.correctingDirectly;
-    ship.controls.fire = aimed && inRange && steady;
+    // Never through another ship: one on the line out to the rock's far side holds the gun
+    // (`docs/wanted-plan.md`, step 3). A turret reads its own line.
+    const clear =
+      !tuning.holdFireForShips ||
+      sim.lineOfFireClear(ship, turret ? aim : ship.angle, Math.min(distance + rock.radius, range));
+    ship.controls.fire = aimed && inRange && steady && clear;
     return "shooting";
   }
 
@@ -2601,6 +2606,8 @@ export class FighterPilot extends ShipPilot {
   private target: Ship | null = null;
   /** How long each ship has been in view, rising in view and falling out of it. */
   private spotting = new WeakMap<Ship, number>();
+  /** How long its target has been out of the cone in a row, in view all the while. */
+  private outOfCone = 0;
   private lastSeen: { poi: Poi; x: number; y: number } | null = null;
   private patrol: { poi: Poi; x: number; y: number } | null = null;
   private patrolAge = 0;
@@ -2710,6 +2717,7 @@ export class FighterPilot extends ShipPilot {
     if (ship.wrecks !== this.wrecks) {
       this.wrecks = ship.wrecks;
       this.target = null;
+      this.outOfCone = 0;
       this.lastSeen = null;
       this.patrol = null;
       this.headingHome = false;
@@ -2726,6 +2734,7 @@ export class FighterPilot extends ShipPilot {
 
     if (this.shouldRetreat(sim)) {
       this.target = null;
+      this.outOfCone = 0;
       this.lastSeen = null;
       this.headingHome = true;
       if (this.goHome(sim)) return;
@@ -2866,12 +2875,18 @@ export class FighterPilot extends ShipPilot {
   private chooseTarget(sim: Sim): void {
     const { ship } = this;
     if (this.target) {
-      if (this.wants(sim, this.target) && this.sees(sim, this.target)) {
+      // The cone is for spotting: once it has a target it holds it while the target is in view,
+      // even out of the cone, for as long as `keepTargetSeconds` (`docs/wanted-plan.md`, step 2).
+      const inCone = this.sees(sim, this.target);
+      const held = inCone || (this.inView(sim, this.target) && this.outOfCone < sim.tuning.keepTargetSeconds);
+      if (this.wants(sim, this.target) && held) {
+        this.outOfCone = inCone ? 0 : this.outOfCone + TICK;
         this.remember(sim, this.target.x, this.target.y);
         return;
       }
       // Gone from view. The last sight of it is what `lastSeen` already holds.
       this.target = null;
+      this.outOfCone = 0;
     }
     let best = Infinity;
     for (const other of sim.ships) {
@@ -2889,7 +2904,10 @@ export class FighterPilot extends ShipPilot {
         this.target = other;
       }
     }
-    if (this.target) this.remember(sim, this.target.x, this.target.y);
+    if (this.target) {
+      this.outOfCone = 0;
+      this.remember(sim, this.target.x, this.target.y);
+    }
   }
 
   private remember(sim: Sim, x: number, y: number): void {

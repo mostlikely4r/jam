@@ -186,3 +186,24 @@ describe("a hull's name", () => {
     expect(hullName("floaterCopy2")).toBe("Floater Copy2");
   });
 });
+
+describe("marking the nearest hauler wanted (the dev button)", () => {
+  it("marks the traffic ship nearest the player, and says which", () => {
+    const sim = homeSim(1, { ...WORLD, trafficRacers: 2, chatter: true });
+    const [a, b] = sim.traffic;
+    // The player halfway between them, nearer the second.
+    sim.ship.x = (a.ship.x + b.ship.x) / 2;
+    sim.ship.y = (a.ship.y + b.ship.y) / 2;
+    const near = Math.hypot(a.ship.x - sim.ship.x, a.ship.y - sim.ship.y) <= Math.hypot(b.ship.x - sim.ship.x, b.ship.y - sim.ship.y) ? a.ship : b.ship;
+    const name = sim.devMarkWanted();
+    expect(name).not.toBeNull();
+    expect(near.wanted).toBe(true);
+    // Only that one: the other is left alone.
+    expect([a.ship, b.ship].filter((ship) => ship.wanted)).toEqual([near]);
+  });
+
+  it("says nothing with no traffic in the world", () => {
+    const sim = homeSim(1, { ...WORLD });
+    expect(sim.devMarkWanted()).toBeNull();
+  });
+});

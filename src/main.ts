@@ -1553,6 +1553,20 @@ function buildPanel(): void {
       body.append(meet, said);
     }
 
+    if (group.title === "Pirate and defender") {
+      // A chase to watch without waiting for one traffic ship to hit another
+      // (`docs/wanted-plan.md`, step 1).
+      const said = document.createElement("p");
+      const mark = document.createElement("button");
+      mark.textContent = "Mark nearest hauler wanted";
+      mark.addEventListener("click", () => {
+        const name = sim.devMarkWanted();
+        said.textContent = name ? `${name} is wanted` : "No traffic to mark";
+        mark.blur();
+      });
+      body.append(mark, said);
+    }
+
     if (group.title === "Ammo") {
       // Testing ammo without mining it dry: boxes topped up for free, or all but a few rounds spent.
       const said = document.createElement("p");

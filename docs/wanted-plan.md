@@ -1,7 +1,8 @@
 # Wanted plan
 
 Written 2026-11-30, from the user's play the same morning (inbox notes I-17 to I-21, backlog
-S-94, queue Q-65). Nothing here is built yet.
+S-94, queue Q-65). Steps 1–3 are built (Q-82, 2026-11-30); steps 4–5 are Q-83. What the tests
+found and what landed differently is under **Built** at the end.
 
 ## Why
 
@@ -64,8 +65,8 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 ## What to build
 
-1. **Find the causes, with tests that fail today.** In `src/pilot.test.ts` (it has helpers for
-   chases, such as `chased`):
+1. **Find the causes, with tests that fail today.** *Built* — see **Built** for what each test
+   found. In `src/pilot.test.ts` (it has helpers for chases, such as `chased`):
    - A defender with a wanted hauler 400 ahead, crossing its nose at the hauler's cruise speed:
      it keeps the hauler as its target for 15 s, or until the hauler is dead.
    - Two wanted haulers in view of each other, no defender: neither flees.
@@ -76,10 +77,10 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
    nearest the player.
    If the defender test passes today, or fails for another reason than the cone (docking, rocks
    blocking sight, the brake flip), fix that reason instead, and write it in this plan's step 2.
-2. **Defenders hold on.** `FighterPilot.chooseTarget`: keep the target while `wants` holds and
+2. **Defenders hold on.** *Built.* `FighterPilot.chooseTarget`: keep the target while `wants` holds and
    it is `inView`, out of the cone for at most `keepTargetSeconds` in a row. Add
    `keepTargetSeconds` to `src/tuning.ts` with a slider in the "Pirate and defender" group.
-3. **Friendly fire.** Where traffic and drones decide to fire (`ShipPilot.attack`, the
+3. **Friendly fire.** *Built.* Where traffic and drones decide to fire (`ShipPilot.attack`, the
    `controls.fire = aimed && inRange && steady` line in `src/pilot.ts`, and any other place a
    traffic or drone pilot sets `controls.fire`): also require that no other live ship lies within
    its radius plus a shot's width of the shot line, from the muzzle out to the far side of the
@@ -107,7 +108,10 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
    to traffic that isn't wanted; a defender is a danger to a wanted ship that can pay the fine.
    The rest of the flee (`DronePilot.watchForPirates` and `flee`) works as it is: it runs to the
    nearest dock, and the dock is where it pays. Update the comments on `threatens` and
-   `watchForPirates` to say who fears whom.
+   `watchForPirates` to say who fears whom. The first half (a wanted ship is no danger to another
+   wanted one) is **built**, with steps 1–3: step 1's second test needed it, and this plan's
+   **How we'll know** has all three of step 1's tests passing after step 3. What is left here is
+   the defender half.
 
 ## How we'll know
 
@@ -129,6 +133,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   instead of wandering off. **Try it** (after step 5): mark a hauler that has money the same way
   and watch it meet the defender: it bolts for the station, docks, the radio says it paid its fine, its light goes
   out and it goes back to work. As the player, get wanted, dock: the fine comes off your credits.
+  (This is the stop for steps 1–3; the second **Try it** is Q-83's.)
 
 ## Needs first
 
@@ -153,3 +158,48 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 - Fines that grow with what the ship did, or bounties paid to whoever kills a wanted ship.
 - The player reporting others (`judgeHit` still skips the player as a victim).
 - Friendly fire for pirates and defenders.
+
+## Built
+
+2026-11-30, steps 1–3 (Q-82), one build, stopping for the user to try as planned. `npm test` and
+`npm run build` pass. Steps 4–5 are Q-83.
+
+**Step 1, what the tests found.** All three failed on the old code before anything changed.
+
+- *The cone drops the target*, as guessed: a defender whose wanted hauler crosses its nose 400
+  ahead at cruise speed let go of it 17 times between 1.7 s and 1.9 s, every drop at about 23°
+  off the nose (the cone is 45° wide, so 22.5° a side). Nothing else dropped it: it was in range
+  and in clear sight the whole time. (`src/pilot.test.ts`, "a defender keeps a wanted hauler that
+  crosses its nose" — it only asserts while the hauler is well inside vision range, since at
+  cruise speed it outruns the defender out of range after about four seconds.)
+- *Wanted flees wanted*, from the code: two wanted haulers 600 apart, no defender, and one was
+  `fleeing` within two seconds.
+- *Friendly fire* is real but not from opposite sides of a rock: two haulers mining one rock from
+  either side landed no hits at all in 60 s, because the gun's own aim gate keeps a shot within
+  0.7 of the rock's radius of its middle, so it hits the rock and stops, and a rock with real
+  toughness breaks on the first hit and is gathered as pieces. What does land hits is a ship
+  *between* the shooter and its rock — which is what a busy field shows: three hits in a row on
+  one hauler, with the shooter 20–40 away and the victim nearer the rock than it. The test builds
+  that: the shooter 300 from the rock's edge, another hauler on its line 120 in front, 20 s of
+  it. 123 hits on the old code, none with `holdFireForShips` on.
+
+**What landed.**
+
+- **Defenders hold on** (`FighterPilot.chooseTarget`): a new `outOfCone` counter, seconds the
+  target has been in view but out of the cone, reset whenever it's back in the cone and when the
+  target changes; past `keepTargetSeconds` (4, slider in "Pirate and defender") it lets go as
+  before. Pirates get the same stickiness, as the plan said they would.
+- **Friendly fire** is `Sim.lineOfFireClear(ship, angle, distance)`: false when another live ship
+  is within `SHIP_RADIUS + SHOT_WIDTH` of the line, from behind the muzzle out to `distance`.
+  `ShipPilot.attack` asks it for `min(distance to the rock's middle + its radius, the gun's
+  range)`, along the nose or, for a turret, along the turret's own line, behind
+  `tuning.holdFireForShips` (on, a switch in "Traffic"). The line is shared with the pirates'
+  own mining (`FighterPilot.mine`), so pirates hold fire at a rock with a ship in the line too;
+  what pirates and defenders do in a fight (`FighterPilot.fight`), the player's own guns and the
+  auto-mine programs are untouched.
+- **Wanted is no danger to wanted**: the first half of step 5's `threatens` change went in here,
+  because step 1's second test needs it and this plan's **How we'll know** has all three of
+  step 1's tests passing after step 3. The defender half waits for Q-83.
+- **The dev tool**: `Sim.devMarkWanted()` marks the traffic ship nearest the player and returns
+  the name the radio gives it; the button "Mark nearest hauler wanted" sits in the Tab dev
+  panel's "Pirate and defender" group (`?dev`).

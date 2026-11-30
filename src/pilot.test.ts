@@ -823,6 +823,104 @@ describe("pirate and defender", () => {
     });
   });
 
+  // `docs/wanted-plan.md`, steps 1–3: defenders hold on, wanted traffic fears the law not itself,
+  // and traffic holds fire with a ship in its line. The tests came first, and failed as written.
+  describe("wanted: holding on, and holding fire", () => {
+    /** A rock that doesn't break, so a gun keeps working it. */
+    function solidRock(sim: Sim, x: number, y: number, radius: number): void {
+      sim.rocks.push({
+        x,
+        y,
+        px: x,
+        py: y,
+        vx: 0,
+        vy: 0,
+        arriving: false,
+        tier: 1,
+        radius,
+        hp: 100000,
+        angle: 0,
+        prevAngle: 0,
+        spin: 0,
+        shape: [1],
+      });
+    }
+
+    it("a defender keeps a wanted hauler that crosses its nose", async () => {
+      const sim = arena({ defenders: 1, trafficRacers: 1, shotDamage: 0 });
+      const defender = sim.fighters[0];
+      const { ship } = defender;
+      ship.angle = 0;
+      pin(ship, -6000, 0);
+      const hauler = sim.traffic[0].ship;
+      hauler.wanted = true;
+      // 400 ahead of its nose, running across it at a hauler's cruise speed: the nose has to
+      // turn hard to keep up, and the target leaves the 45° cone doing it.
+      const cruise = DEFAULTS.droneCruiseSpeed;
+      const place = (t: number) => pin(hauler, ship.x + 400, ship.y - cruise * t);
+      let t = 0;
+      let held = 0;
+      place(0);
+      await run(sim, 15, () => {
+        // Well inside its vision with nothing in the way, it must not let go. (With damage on,
+        // the hauler would be killed long before; these tests take no hull off.)
+        const distance = Math.hypot(hauler.x - ship.x, hauler.y - ship.y);
+        if (distance < DEFAULTS.visionRange - 100 && sim.clearSight(ship.x, ship.y, hauler.x, hauler.y)) {
+          held++;
+          expect(defender.task).toBe("attacking");
+        }
+        t += TICK;
+        place(t);
+      });
+      // Long enough to see it through the turn across its nose, not just the first look.
+      expect(held).toBeGreaterThan(Math.round(3 / TICK));
+    }, 60000);
+
+    it("two wanted haulers in view of each other don't run from each other", async () => {
+      const sim = arena({ trafficRacers: 2, shotDamage: 0 });
+      const [a, b] = sim.traffic;
+      a.ship.wanted = true;
+      b.ship.wanted = true;
+      const hold = () => {
+        pin(a.ship, -6000, 0);
+        pin(b.ship, -5400, 0);
+      };
+      hold();
+      await run(sim, 2, hold);
+      expect(a.task).not.toBe("fleeing");
+      expect(b.task).not.toBe("fleeing");
+    }, 30000);
+
+    it("a hauler holds fire with a ship in its line, and fires again with the switch off", async () => {
+      /** Twenty seconds of one hauler working a rock with another between it and the rock. */
+      async function hits(holdFireForShips: boolean): Promise<number> {
+        const restore = gunsFireFreely();
+        try {
+          const sim = arena({ trafficRacers: 2, shotDamage: 0, holdFireForShips });
+          const [shooter, between] = sim.traffic;
+          const { x, y } = sim.field;
+          solidRock(sim, x, y, 34);
+          // The shooter 300 from the rock's edge, the other ship on its line, 120 in front.
+          const hold = () => {
+            pin(shooter.ship, x + 34 + 300, y);
+            pin(between.ship, x + 34 + 300 - 120, y);
+          };
+          hold();
+          let hits = 0;
+          await run(sim, 20, () => {
+            hold();
+            hits += sim.events.filter((event) => event.type === "impact").length;
+          });
+          return hits;
+        } finally {
+          restore();
+        }
+      }
+      expect(await hits(true)).toBe(0);
+      expect(await hits(false)).toBeGreaterThan(0);
+    }, 120000);
+  });
+
   describe("pirate base trade", () => {
     function baseWorld(extra: Partial<typeof SOLO & Home> = {}): Sim {
       return arena({ pirates: 1, pirateLimit: 1, chatter: false, blackMarketFirst: 10000, ...extra });

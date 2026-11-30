@@ -139,6 +139,8 @@ export const DEFAULTS = {
   trafficFloaters: 1,
   showTraffic: false,
   trafficFlees: true,
+  /** Traffic and drones don't fire with another ship in the line (`docs/wanted-plan.md`, step 3). */
+  holdFireForShips: true,
   /** Traffic far from the camera runs as trip records instead of flown ships. */
   trafficRecords: true,
   /** Ore a minute a racer, then a floater, mines in a field while it's a record: measured from flown ones. */
@@ -334,6 +336,11 @@ export const DEFAULTS = {
   visionAngle: 45,
   sightLines: true,
   detectSeconds: 1,
+  /**
+   * Seconds a fighter keeps its target while it's out of its cone but still in view
+   * (`docs/wanted-plan.md`, step 2): a ship crossing its nose doesn't shake it off.
+   */
+  keepTargetSeconds: 4,
   shotDamage: 4,
   /** Hits wear the module on the nearest mount, as well as the hull. */
   moduleDamage: true,
@@ -578,6 +585,7 @@ export const GROUPS: Group[] = [
     switches: [
       { key: "showTraffic", label: "Show traffic readouts and arrows" },
       { key: "trafficFlees", label: "Traffic flees from pirates" },
+      { key: "holdFireForShips", label: "Traffic holds fire with a ship in the way" },
       { key: "trafficRecords", label: "Traffic out of view runs as trip records" },
       { key: "fighterRecords", label: "Pirates and defenders out of view run as trip records" },
       { key: "sightLines", label: "Rocks block sight" },
@@ -629,6 +637,7 @@ export const GROUPS: Group[] = [
       { key: "visionRange", label: "Vision range", min: 300, max: 5000, step: 100 },
       { key: "visionAngle", label: "Vision cone (degrees)", min: 10, max: 360, step: 5 },
       { key: "detectSeconds", label: "Seconds in the cone before being spotted", min: 0, max: 5, step: 0.25 },
+      { key: "keepTargetSeconds", label: "Seconds a target is kept outside the cone (in view)", min: 0, max: 15, step: 0.5 },
       { key: "shotDamage", label: "Damage per shot to a ship", min: 0, max: 50, step: 1 },
       { key: "moduleToughness", label: "Hits a part takes before it's destroyed (hull points)", min: 5, max: 200, step: 5 },
       { key: "coreToughness", label: "How much tougher the core parts are", min: 1, max: 10, step: 0.5 },

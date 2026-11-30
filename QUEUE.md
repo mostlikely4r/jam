@@ -25,17 +25,6 @@ The Moon port on the surface as a grounded station with a lit slab, its dock for
 only; lane haulers land nose up against the pull; records pay a measured landing cost.
 strong: new pilot flight against the pull, world.json and designer fields, trip records.
 
-## Q-82 · Wanted, steps 1–3: defenders hold on, friendly fire · build
-- state: queued
-- who: cheap
-- backlog: S-94
-- plan: docs/wanted-plan.md
-- added: 2026-11-30
-
-Tests that show the causes first, then fighters keep a target out of the cone and traffic holds
-fire with a ship in the way (switch in Tab). Stop after step 3 for the user to try.
-cheap: well specified pilot changes, the tests named in the plan cover them.
-
 ## Q-83 · Wanted, steps 4–5: the fine, wanted runs from defenders · build
 - state: queued
 - who: cheap
@@ -287,6 +276,27 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-82 · Wanted, steps 1–3: defenders hold on, friendly fire · build
+- state: done
+- done: 2026-11-30
+- who: cheap
+- backlog: S-94
+- plan: docs/wanted-plan.md
+- added: 2026-11-30
+
+Tests that show the causes first, then fighters keep a target out of the cone and traffic holds
+fire with a ship in the way (switch in Tab). Stop after step 3 for the user to try.
+cheap: well specified pilot changes, the tests named in the plan cover them.
+
+Built 2026-11-30: the three tests in `src/pilot.test.ts` failed on the old code first (a defender
+let go of a hauler crossing its nose, wanted fled wanted, and 123 shots hit a hauler in the line)
+and pass now. `FighterPilot.chooseTarget` keeps a target in view but out of the cone for
+`keepTargetSeconds` (4, a slider); `Sim.lineOfFireClear` holds traffic's and drones' guns when a
+ship is in the line out to the rock's far side, behind `holdFireForShips` (a switch);
+`threatens` no longer calls a wanted ship a danger to another wanted one (step 5's first half,
+needed by step 1's test). Dev tool: "Mark nearest hauler wanted" in Tab's "Pirate and defender"
+group (`Sim.devMarkWanted`). Stops for the user to try: P-28.
 
 ## Q-65 · Pirates and defenders: chase, wear-off, shelter, friendly fire · spec
 - state: done

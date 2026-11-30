@@ -38,6 +38,8 @@ const FOREVER = 1e9;
 const WARM_UP_AWAY = 4e6;
 export const TRAFFIC_SLEEP_DISTANCE = 12000;
 export const SHIP_RADIUS = 12;
+/** A shot's own width: a ship this close to the line is in the way even if the point passes beside it. */
+const SHOT_WIDTH = 2;
 
 /**
  * Where a mount sits, in world units: the ship's own spot plus the mount's offset, turned round
@@ -2805,6 +2807,27 @@ export class Sim {
     );
   }
 
+  /**
+   * Whether a shot from `ship` along `angle` reaches `distance` without passing another live
+   * ship: one within its own radius and a shot's width of the line holds the shot
+   * (`docs/wanted-plan.md`, step 3).
+   */
+  lineOfFireClear(ship: Ship, angle: number, distance: number): boolean {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    for (const other of this.ships) {
+      if (other === ship || other.hull <= 0) continue;
+      const dx = other.x - ship.x;
+      const dy = other.y - ship.y;
+      const along = dx * cos + dy * sin;
+      const across = -dx * sin + dy * cos;
+      if (Math.abs(across) >= SHIP_RADIUS + SHOT_WIDTH) continue;
+      if (along - SHIP_RADIUS > distance || along + SHIP_RADIUS < 0) continue;
+      return false;
+    }
+    return true;
+  }
+
   /** Whether the player has a line of sight to a ship, by the same rules ships use on each other. */
   playerSees(other: Ship): boolean {
     const { ship } = this;
@@ -3962,6 +3985,27 @@ export class Sim {
   /** For the dev panel and tests: wrecks a lane hauler where it is, as pirates would. */
   devWreckHauler(hauler: LanePilot): void {
     this.wreckShip(hauler.ship, true);
+  }
+
+  /**
+   * For the dev panel (`docs/wanted-plan.md`, step 1): the station reports the traffic ship
+   * nearest the player, so a chase can be watched without waiting for traffic to hit each other.
+   * Returns what the radio calls it, or null with no traffic in the world.
+   */
+  devMarkWanted(): string | null {
+    const { ship } = this;
+    let nearest: Ship | null = null;
+    let best = Infinity;
+    for (const { ship: other } of this.traffic) {
+      const distance = Math.hypot(other.x - ship.x, other.y - ship.y);
+      if (distance < best) {
+        best = distance;
+        nearest = other;
+      }
+    }
+    if (!nearest) return null;
+    nearest.wanted = true;
+    return this.chatter.nameOf(this, nearest);
   }
 
   /**
@@ -10264,15 +10308,16 @@ export class Sim {
   }
 
   /**
-   * Whether `attacker` is a danger to `target`. A pirate is to anyone with ore aboard or
-   * marked, and traffic treats a wanted ship as one.
+   * Whether `attacker` is a danger to `target`. A pirate is to anyone with ore aboard or marked,
+   * and traffic fears a wanted ship: a wanted one is no danger to another (`docs/wanted-plan.md`,
+   * step 5 — a ship runs from the law, not from its own kind).
    */
   threatens(attacker: Ship, target: Ship): boolean {
     if (attacker === target || attacker.hull <= 0) return false;
     // A ship already going up is no danger, and shooting it more only wrecks what it would leave.
     if (target.critical > 0) return false;
     if (attacker.faction === "pirate") return target.faction !== "pirate" && (this.oreIn(target) > 0 || target.marked);
-    return attacker.wanted;
+    return attacker.wanted && !target.wanted;
   }
 
   /**

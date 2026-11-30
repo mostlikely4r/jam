@@ -936,7 +936,7 @@ reloading from the bay (when, how long), a dry gun with no box aboard, what the 
 how it shows, and Q-55's no-ammo-at-the-dock and out-of-view rules with magazines in them.
 
 ## S-94 · Pirates and defenders: chase, wear-off, shelter, friendly fire
-- status: specced
+- status: building
 - plan: docs/wanted-plan.md
 - area: World
 

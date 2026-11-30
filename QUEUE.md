@@ -2,6 +2,38 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-72 · Cargo bays, step 1: several bays · build
+- state: queued
+- who: strong
+- backlog: S-99
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+One grid per bay mount, the hauler gets a second bay, the ship screen shows each bay, save version 23.
+strong: reaches every bay reader and the save format.
+
+## Q-73 · Cargo bays, step 2: loose blocks for the player · build
+- state: queued
+- who: strong
+- after: Q-72
+- backlog: S-99
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+Scooped items tumble as blocks, the entry clogs, click to place; the bay room is physical for the player.
+strong: new physics, feel-driven, and the save format again.
+
+## Q-74 · Cargo bays, step 3: traffic packs in view · build
+- state: queued
+- who: strong
+- after: Q-73
+- backlog: S-99
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
+strong: in-view rules and a probe to judge.
+
 ## Q-40 · Face cast: first interviews · other
 - state: in progress
 - who: pair
@@ -65,7 +97,7 @@ cheap: the spec is settled in S-43.
 ## Q-15 · Cargo bays: buying swaps the smallest, unloading starts at the top · build
 - state: queued
 - who: cheap
-- after: Q-70
+- after: Q-72
 - backlog: S-44
 - added: 2026-11-24
 
@@ -158,16 +190,6 @@ Find where a ship's collision size comes from and make it match the hull's drawn
 hull, not only the racer. A test: a big hull (the user's new hauler) collides where its outline is.
 cheap: a bug with a measurable outcome.
 
-## Q-70 · Several cargo bays, and the old hauler's bays · spec
-- state: queued
-- who: pair
-- backlog: S-99
-- added: 2026-11-30
-
-Plan how a ship holds more than one cargo bay, and bring back the old hauler's bays. Q-15 waits on
-it, since its "buying swaps the smallest" assumes the bay model this settles.
-pair: the bay model is the user's call.
-
 ## Q-71 · Docking redesign · spec
 - state: queued
 - who: pair
@@ -178,6 +200,20 @@ Plan a full redesign of docking; the floor is that the old hauler docks again.
 pair: how docking should feel is the user's call.
 
 ## Done
+
+## Q-70 · Several cargo bays, and the old hauler's bays · spec
+- state: done
+- done: 2026-11-30
+- who: pair
+- backlog: S-99
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+Plan how a ship holds more than one cargo bay, and bring back the old hauler's bays. Q-15 waits on
+it, since its "buying swaps the smallest" assumes the bay model this settles.
+pair: the bay model is the user's call.
+
+Specced 2026-11-30: separate bays (hauler only), then loose blocks that clog the entry, then traffic packing in view. Builds are Q-72, Q-73, Q-74.
 
 ## Q-12 · Clouds, step 2: dampening, nanites and the arc · build
 - state: done

@@ -1,0 +1,157 @@
+# Cargo bays plan
+
+Written 2026-11-30, from play the same day (inbox I-29 → S-99, Q-70). A ship has had one cargo bay
+since the inventory plan, and the hauler hull was drawn with only one. This plan lets a hull carry
+several bays, then brings back the loose cargo the item system took out (`docs/item-system-plan.md`,
+"Loose, bouncing ore in the bay. A later step (*decided*)"), now as real blocks that can clog the
+entry. Nothing here is built yet.
+
+Items marked *decided* are the user's calls. The rest is my proposal.
+
+## The picture
+
+**Several bays**
+
+- **Each bay is its own grid with its own entry** (*decided*). Nothing passes from one bay to
+  another in flight. Packing stays the same small puzzle, once per bay.
+- **Only haulers get more than one bay for now** (*decided*). The `hauler` hull gets a second
+  cargo-bay mount; player hulls keep one. Any hull the user draws in the designer may have as many
+  bay mounts as they place.
+- **Scooped things go into the first bay, in mount order, front to back** (mine), whose entry
+  is open and has room. Unloading keeps S-44's rule inside each bay (nearest the entry first), bay
+  by bay in the same order.
+- **The ship screen shows each bay's grid side by side** (mine), and docked you can drag items
+  between bays like between bay and locker. In flight each bay draws its own box.
+- **A lane hauler's room stays `tuning.haulerVolume`** (mine, from the code: lane haulers carry
+  `LanePilot.items` against that number, 480 volume, not their bay grid). Its bays are where that
+  load is drawn: in view, each bay box shows blocks filling it in proportion to the load. Making
+  the bays the hauler's real room would change the lanes' whole economy, and that waits for a
+  reason to want it.
+
+**Loose blocks**
+
+- **Every scooped item arrives loose** (*decided*): ore, ammo boxes, dropped modules, anything
+  the tractor brings in.
+- **Loose items are blocks in their own shape that turn as they tumble, and they can clog the
+  entry** (*decided*).
+- **The bay's room is physical for the player** (*decided*). The bay is full when nothing more can
+  get through the entry. This reverses "Physics deciding ore capacity" in the inventory plan's
+  Not doing list, on purpose.
+- **You clear a clog by placing** (mine): clicking a loose block snaps it into the nearest cell
+  where it sticks, as placing works today. Thrust and turning throw loose blocks about, so a short
+  burn can shake a clog loose.
+- **Traffic in view packs now and then, so you can watch it** (*decided*: "slowly pack so you can
+  see it move about and they take a moment to pack it from time to time"). Out of view nothing
+  changes (mine): fixed room and instant auto-place.
+
+## What to build
+
+### Step 1: several bays
+
+- **Data:** `Placed` (`src/grid.ts`) gains `bay: MountId`, the bay mount it sits in. `ship.hold`
+  stays one list; `ItemPlace { at: "hold"; index }` still indexes it.
+- **`src/sim.ts`:** `bayGrid(ship)` becomes `bays(ship): { mount: MountId; grid: BayGrid }[]`, in
+  mount order, without destroyed ones. Every reader of `bayGrid` (14 in `src/sim.ts`, 2 in
+  `src/inventory.ts`, 1 in `src/render.ts`) moves to it, working per bay: `cargoSpace` is the sum
+  of each bay's room reachable from its own entry, `bayTotal` the sum of the grids, `packed`,
+  `floatingIn`, `holdSpotFor`, `autoPlace`, `settleHold` and `repackHold` take the bay.
+  `placeInBay` tries the bays in order. A destroyed bay lets only its own items drift out.
+- **Hulls:** `src/hulls.json` gives the `hauler` hull a second mount of type `cargo bay`, placed
+  along its long body; the user can move it in the designer. The hull designer
+  (`src/designer/hulls.ts`) already adds mounts; check it allows a second `cargo bay` mount and
+  draws each one's box.
+- **Art:** `bayBox` / `drawBay` in `src/shipArt.ts` draw one box per bay mount. A lane hauler in
+  view fills its boxes front to back with blocks, in proportion to `haulerVolumeUsed / haulerVolume`.
+- **Ship screen** (`src/inventory.ts`): one grid per bay, side by side in mount order, each with its
+  entry marked. Drag between bays when docked.
+- **Buying a bay** (S-44, Q-15): "the smallest fitted bay" picks among all bays. Nothing else in S-44
+  changes; Q-15 builds it after this.
+- **Cargo picks** stay one set per ship (`src/items.ts` already says so).
+- **Save:** `SAVE_VERSION` 23. An older save's hold all goes into the first bay. Regenerate
+  `src/start.json` (`npm run world`).
+- **Dev:** the dev panel's hull switch (`devChangeHull`, `src/main.ts`) already puts the player in
+  the hauler, which is how to try two bays by hand.
+
+*Tests:* two bays each fill from their own entry; scooping overflows from bay 1 into bay 2 when bay
+1 is full or its entry blocked; destroying bay 2 frees only its items; `cargoSpace` sums both;
+dragging between bays when docked; S-44's smallest-bay pick sees both bays; an old save loads into
+the first bay; a one-bay ship behaves exactly as before (the existing bay tests pass unchanged).
+
+*Try it:* `npm run dev` with `?dev`, Tab, switch your hull to the hauler. Open the ship screen (two
+bay grids), fly out and mine: ore fills the front bay, then the back one. Watch a lane hauler leave
+a station: its two boxes show its load.
+
+**Stop here for the user to try.**
+
+### Step 2: loose blocks for the player
+
+- **Loose blocks:** a new `src/looseBay.ts` (the old `src/cargoBin.ts`, removed in 52f1321, is a
+  reference for the feel). Each loose item is a body in its bay's box frame: `{ module, x, y, angle,
+  vx, vy, spin }`, a rectangle the size of its cells. It collides with the box walls, with placed
+  items and with other loose blocks, and feels the ship's acceleration and turning as forces in the
+  box frame. Damped, and asleep when slow, so a quiet bay costs nothing. Seeded, so tests repeat.
+- **`Ship.loose: LooseBlock[]`**, per bay. Loose items are the ship's cargo: they count, they sell
+  (loose first, then placed, as the old locked ore did), they drift out at death or when their bay
+  is destroyed.
+- **Getting in is physical:** a scooped item enters if its block, set just inside the entry, would
+  overlap no loose block and no placed item. If it would, the tractor holds the item at the mouth
+  for `tuning.entryWait` (3 s, mine), trying again each tick, then lets it go to drift free. That is
+  the clog. `cargoSpace` for the player becomes "can the next item get in", and the tractor and
+  meters read that. Placed items keep all of today's rules.
+- **Placing:** clicking a loose block, in flight or on the ship screen, snaps it into the nearest
+  cell where it sticks (same rules as today's placing; it may block the entry, the player's choice).
+  If no such cell exists, nothing happens and the screen says so. Docked, loose blocks can be
+  dragged like any item.
+- **Ship screen:** draws the loose blocks on the bay grid where they are, each frame, lit up as the
+  old loose ore was.
+- **AI ships are unchanged in this step:** they keep instant auto-place.
+- **Save:** loose blocks save with their place and turn (`SAVE_VERSION` 24).
+
+*Tests:* a scooped item arrives loose; a block over the entry stops the next item, which waits
+`entryWait` and then drifts; placing a loose block snaps it to a sticking cell and clears the
+entry; thrust moves loose blocks; selling takes loose before placed; death and a destroyed bay set
+loose blocks adrift; a save round-trips them; an AI miner still auto-places.
+
+*Try it:* `npm run dev`, mine a field with the tractor. Ore and loot tumble in the bay box; keep
+scooping until the entry clogs and the tractor holds a piece at the mouth. Burn hard to shake it,
+or click a block to place it, and scoop again.
+
+**Stop here for the user to try.**
+
+### Step 3: traffic packs in view
+
+- AI ships that scoop (miners, traffic), while in view, get loose blocks as the player does.
+- **Packing:** when its entry clogs, or it holds `tuning.packAfter` (4, mine) loose blocks, the ship
+  stops working and coasts (controls off), and its loose blocks snap one at a time into the spots
+  `autoPlace` picks, `tuning.packEach` (1 s, mine) apart. Then it goes back to work.
+- **Crossing the edge of view:** going out, its loose blocks are auto-placed at once (what won't
+  place goes adrift, as `repackHold` does today). Coming in, what's placed stays placed.
+- An AI in view packs as well as auto-place, just later, so it carries about what it carries out of
+  view; the in-view rules (`docs/in-view-plan.md`) keep anything from vanishing.
+
+*Tests:* an in-view miner's scooped ore arrives loose; it pauses to pack at `packAfter` or a clog,
+then resumes; leaving view auto-places its loose blocks; a probe run of an in-view and an
+out-of-view miner over the same field carries within 10% (log to `docs/parity-log.md`).
+
+*Try it:* `npm run dev`, park near a field with miners at work. Watch their bay boxes fill with
+tumbling blocks, and now and then a miner drift a moment while its blocks click into place.
+
+## How we'll know
+
+The tests in each step, `npm test` and `npm run build`. The question this plan answers: does
+loose, clogging cargo make scooping a small, physical choice (when to place, when to shake) rather
+than admin? **It fails if** clearing clogs feels like a chore on every trip; then raise `entryWait`
+or make the entry wider before dropping the idea.
+
+## Needs first
+
+- Nothing unbuilt. The bay grids, auto-place, the hauler hull, `devChangeHull` and the in-view
+  rules exist. S-44 (Q-15) builds after step 1.
+
+## Not in this build
+
+- **Docking the old hauler:** Q-71 (S-100).
+- **Collision fitting the hull:** Q-69 (S-98).
+- **Bays as a lane hauler's real room**, and a second bay on player hulls.
+- **Per-bay settings** (an ammo-only bay, say). One set of cargo picks per ship.
+- **Items passing between bays in flight.**

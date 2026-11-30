@@ -8,9 +8,9 @@ import type { PartId, ShipModel } from "./parts";
 import { roundTrip } from "./save";
 import { type Base, type Poi, type Sim, type StationSpec, TICK } from "./sim";
 import { DEFAULTS } from "./tuning";
+import { breathe, breatheNow } from "./testing";
 
-// Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
-afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+afterEach(breathe);
 
 const FUEL = "fuel" as PartId;
 /** Traffic and nothing to fight it, as records.test.ts has it: the only difference is how it's run. */
@@ -39,11 +39,12 @@ function parkAway(sim: Sim): void {
   sim.ship.vx = sim.ship.vy = 0;
 }
 
-function run(sim: Sim, seconds: number, each?: () => void): void {
+async function run(sim: Sim, seconds: number, each?: () => void): Promise<void> {
   for (let i = 0; i < Math.round(seconds / TICK); i++) {
     each?.();
     sim.step();
     sim.events.length = 0;
+    await breatheNow(i);
   }
 }
 
@@ -55,11 +56,11 @@ function dockAt(sim: Sim, ship: Sim["ship"], station: Poi): void {
 }
 
 describe("fuel metering", () => {
-  it("burns fuel from every thruster that fires, and the ledger counts it", () => {
+  it("burns fuel from every thruster that fires, and the ledger counts it", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, fuelPerThrust: 0.1 });
     sim.controls.thrust = 1;
     sim.controls.turn = 1;
-    run(sim, 1);
+    await run(sim, 1);
     expect(sim.ship.burned).toBeGreaterThan(0);
     // Nothing has reset the meter yet: it counts what the trip has burned.
     expect(sim.ship.burnTotal).toBe(sim.ship.burned);
@@ -71,40 +72,40 @@ describe("fuel metering", () => {
     expect(sim.ship.burned).toBeGreaterThan(0.1);
   });
 
-  it("burns nothing at all with the switch off, and keeps the ledger as it was", () => {
+  it("burns nothing at all with the switch off, and keeps the ledger as it was", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, fuel: false });
     sim.controls.thrust = 1;
-    run(sim, 1);
+    await run(sim, 1);
     expect(Math.hypot(sim.ship.vx, sim.ship.vy)).toBeGreaterThan(0);
     expect(sim.ship.burned).toBe(0);
     expect(sim.ship.burnTotal).toBe(0);
     expect(sim.itemFlow.get(FUEL)).toBeUndefined();
   });
 
-  it("burns nothing while the ship coasts", () => {
+  it("burns nothing while the ship coasts", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0 });
     sim.ship.vx = 100;
-    run(sim, 1);
+    await run(sim, 1);
     expect(sim.ship.burned).toBe(0);
   });
 
-  it("starts the meter again at a dock, and keeps the total", () => {
+  it("starts the meter again at a dock, and keeps the total", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0 });
     sim.controls.thrust = 1;
-    run(sim, 1);
+    await run(sim, 1);
     const spent = sim.ship.burned;
     expect(spent).toBeGreaterThan(0);
     dockAt(sim, sim.ship, sim.station);
     sim.controls.thrust = 0;
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.ship.burned).toBe(0);
     expect(sim.ship.burnTotal).toBeCloseTo(spent, 9);
   });
 
-  it("keeps the meters in a save", () => {
+  it("keeps the meters in a save", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0 });
     sim.controls.thrust = 1;
-    run(sim, 1);
+    await run(sim, 1);
     const loaded = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0 });
     roundTrip(sim, loaded);
     expect(loaded.ship.burned).toBe(sim.ship.burned);
@@ -115,79 +116,79 @@ describe("fuel metering", () => {
 });
 
 describe("tanks and refuelling", () => {
-  it("runs the tank dry, and then burns nothing at all", () => {
+  it("runs the tank dry, and then burns nothing at all", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0 });
     sim.ship.fuel = 0.05;
     sim.controls.thrust = 1;
-    run(sim, 2);
+    await run(sim, 2);
     // A rustle of fuel and no more: the tank is empty and the thrusters are done.
     expect(sim.ship.fuel).toBe(0);
     expect(sim.ship.burned).toBeCloseTo(0.05, 9);
     expect(sim.ship.firing.size).toBe(0);
   });
 
-  it("doesn't accelerate, or even turn, on an empty tank", () => {
+  it("doesn't accelerate, or even turn, on an empty tank", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0 });
     sim.ship.fuel = 0;
     sim.controls.thrust = 1;
     sim.controls.turn = 1;
-    run(sim, 1);
+    await run(sim, 1);
     expect(Math.hypot(sim.ship.vx, sim.ship.vy)).toBe(0);
     expect(sim.ship.spin).toBe(0);
     expect(sim.ship.firing.size).toBe(0);
     expect(sim.ship.burned).toBe(0);
   });
 
-  it("fills the tank at a dock, at what a unit costs, as far as the ship can pay", () => {
+  it("fills the tank at a dock, at what a unit costs, as far as the ship can pay", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, fuelPrice: 5 });
     const base = sim.bases[0];
     const before = base.account.credits;
     sim.ship.fuel = 0;
     sim.ship.credits = 200;
     dockAt(sim, sim.ship, sim.station);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.ship.fuel).toBe(sim.fuelMax(sim.ship));
     expect(sim.ship.credits).toBe(200 - sim.fuelMax(sim.ship) * 5);
     // The dock it filled at is paid for it, and a full tank buys nothing more.
     expect(base.account.credits).toBe(before + sim.fuelMax(sim.ship) * 5);
     sim.ship.fuel = 3;
     sim.ship.credits = 10;
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.ship.fuel).toBe(5);
     expect(sim.ship.credits).toBe(0);
   });
 
-  it("does nothing at a dock with the switch off", () => {
+  it("does nothing at a dock with the switch off", async () => {
     const sim = homeSim(1, { ...QUIET, fuel: false, trafficRacers: 0, trafficFloaters: 0 });
     sim.ship.fuel = 0;
     sim.ship.credits = 200;
     dockAt(sim, sim.ship, sim.station);
-    run(sim, 0.2);
+    await run(sim, 0.2);
     expect(sim.ship.fuel).toBe(0);
     expect(sim.ship.credits).toBe(200);
   });
 
-  it("heads home with a low tank, rather than out to its field", () => {
+  it("heads home with a low tank, rather than out to its field", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 1, trafficFloaters: 0, trafficRecords: false });
     const pilot = sim.traffic[0];
     const { ship } = pilot;
-    run(sim, 3);
+    await run(sim, 3);
     expect(sim.oreIn(ship)).toBe(0);
     expect(pilot.isHauling).toBe(false);
     // Nearly dry in the field: getting home is the only thing worth doing.
     ship.fuel = 0.05;
-    run(sim, 3);
+    await run(sim, 3);
     expect(pilot.fuelLow(sim)).toBe(true);
     expect(pilot.isHauling).toBe(true);
     const away = Math.hypot(ship.x - sim.station.x, ship.y - sim.station.y);
-    run(sim, 20);
+    await run(sim, 20);
     expect(Math.hypot(ship.x - sim.station.x, ship.y - sim.station.y)).toBeLessThan(away);
   }, 60000);
 
-  it("sends a record with a low tank to a dock instead of its field", () => {
+  it("sends a record with a low tank to a dock instead of its field", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 1, trafficFloaters: 0 });
     parkAway(sim);
-    run(sim, 5, () => parkAway(sim));
+    await run(sim, 5, () => parkAway(sim));
     const pilot = sim.traffic[0];
     const record = pilot.record!;
     expect(record.stage).toBe("mining");
@@ -203,7 +204,7 @@ describe("tanks as modules", () => {
   const hull = (model: "racer" | "floater" | "defender" | "drone" | "pirate") =>
     homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, pirates: 0, defenders: 0, floaterStart: model === "floater", askHull: false });
 
-  it("holds what its tanks hold between them, and every bare hull comes with its own", () => {
+  it("holds what its tanks hold between them, and every bare hull comes with its own", async () => {
     // The hulls that work the field come with two smalls, so step 2's numbers carry over.
     const racer = hull("racer");
     expect(racer.fuelMax(racer.ship)).toBe(20);
@@ -220,7 +221,7 @@ describe("tanks as modules", () => {
     expect(capacity("defender")).toBe(80);
   });
 
-  it("leaks a damaged tank into nothing, and the other keeps what it holds", () => {
+  it("leaks a damaged tank into nothing, and the other keeps what it holds", async () => {
     // A fast leak, so the test doesn't wait a minute and a half.
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, fuelLeak: 0.1 });
     const { ship } = sim;
@@ -228,7 +229,7 @@ describe("tanks as modules", () => {
     ship.tankFuel = { tankLeft: 10, tankRight: 10 };
     ship.fuel = 20;
     ship.fit.tankLeft!.wear = 0.6;
-    run(sim, 20);
+    await run(sim, 20);
     // It leaked out of the damaged one alone, and stopped at nothing rather than draining the ship.
     expect(ship.tankFuel.tankLeft).toBe(0);
     expect(ship.tankFuel.tankRight).toBe(10);
@@ -237,7 +238,7 @@ describe("tanks as modules", () => {
     expect(sim.itemFlow.get(FUEL)).toBeCloseTo(-10, 6);
   });
 
-  it("loses the fuel in a destroyed tank with it, and the room it held", () => {
+  it("loses the fuel in a destroyed tank with it, and the room it held", async () => {
     const sim = hull("racer");
     const { ship } = sim;
     ship.tankFuel = { tankLeft: 10, tankRight: 10 };
@@ -251,7 +252,7 @@ describe("tanks as modules", () => {
     expect(sim.itemFlow.get(FUEL)).toBeCloseTo(-10, 9);
   });
 
-  it("takes a bigger tank aboard empty, and keeps the fuel when it goes", () => {
+  it("takes a bigger tank aboard empty, and keeps the fuel when it goes", async () => {
     const sim = hull("racer");
     const { ship } = sim;
     ship.tankFuel = { tankLeft: 10, tankRight: 10 };
@@ -264,12 +265,12 @@ describe("tanks as modules", () => {
     expect(Object.values(ship.tankFuel).reduce<number>((sum, held) => sum + (held ?? 0), 0)).toBeCloseTo(20, 9);
     // The dock fills the room the new tank brought.
     ship.credits = 1000;
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(ship.fuel).toBe(30);
     expect(ship.tankFuel.tankLeft! + ship.tankFuel.tankRight!).toBeCloseTo(30, 9);
   });
 
-  it("keeps tanks out of the shop and off the boards while the switch is off", () => {
+  it("keeps tanks out of the shop and off the boards while the switch is off", async () => {
     // The public build is the game it was: no tanks to sell, and no station spending on them.
     const off = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, fuel: false });
     expect(off.shopLists("smallTank")).toBe(false);
@@ -281,7 +282,7 @@ describe("tanks as modules", () => {
     expect(on.shopLists("mediumTank")).toBe(true);
   });
 
-  it("keeps each tank's fuel in a save", () => {
+  it("keeps each tank's fuel in a save", async () => {
     const sim = hull("racer");
     sim.ship.tankFuel = { tankLeft: 2.5, tankRight: 7 };
     sim.ship.fuel = 9.5;
@@ -294,7 +295,7 @@ describe("tanks as modules", () => {
 });
 
 describe("fuel out of view", () => {
-  it("burns a record's trip as it goes, at its hull's burn for each 1000 of path", () => {
+  it("burns a record's trip as it goes, at its hull's burn for each 1000 of path", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 1, trafficFloaters: 0, recordFuelRacer: 2 });
     const { ship } = sim.traffic[0];
     // Away from the field and the dock, so its first leg is a trip out rather than a rock to mine.
@@ -355,7 +356,7 @@ function steps(sim: Sim, seconds: number): void {
 }
 
 describe("the supply chain: real stock", () => {
-  it("stocks every station but a fuel-making one once fuel is on, and nothing with it off", () => {
+  it("stocks every station but a fuel-making one once fuel is on, and nothing with it off", async () => {
     const { sim, other, port } = supplyWorld();
     const home = sim.bases[0];
     expect(sim.stockOf(home, FUEL)).toBe(0);
@@ -371,7 +372,7 @@ describe("the supply chain: real stock", () => {
     expect(sim.fuelShare(home)).toBeCloseTo(0.15, 9);
     // A switch turned on later finds the stations stocked as a fresh world would.
     const off = supplyWorld({ fuel: false }).sim;
-    run(off, 1);
+    await run(off, 1);
     expect(off.needsItem(off.bases[0], FUEL)).toBe(false);
     expect(off.stockOf(off.bases[0], FUEL)).toBe(0);
     off.tuning.fuel = true;
@@ -379,7 +380,7 @@ describe("the supply chain: real stock", () => {
     expect(off.stockOf(off.bases[0], FUEL)).toBe(200);
   });
 
-  it("fills a tank from the station's stock, takes it out of storage, and stops at none", () => {
+  it("fills a tank from the station's stock, takes it out of storage, and stops at none", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, fuelPrice: 5 });
     const base = sim.bases[0];
     sim.step();
@@ -387,22 +388,22 @@ describe("the supply chain: real stock", () => {
     sim.ship.fuel = 0;
     sim.ship.credits = 1000;
     dockAt(sim, sim.ship, sim.station);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.ship.fuel).toBe(20);
     expect(sim.stockOf(base, FUEL)).toBe(6);
     expect(sim.ship.credits).toBe(1000 - 20 * 5);
     // Six left: the next fill takes them, and then the ship waits short.
     sim.ship.fuel = 0;
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.ship.fuel).toBe(6);
     expect(sim.stockOf(base, FUEL)).toBe(0);
     expect(sim.fuelHere()).toBe(0);
-    run(sim, 1);
+    await run(sim, 1);
     expect(sim.ship.fuel).toBe(6);
     expect(sim.ship.credits).toBe(1000 - 26 * 5);
   });
 
-  it("brings fuel from the moon port on a lane hauler while the station's price for it beats the port's", () => {
+  it("brings fuel from the moon port on a lane hauler while the station's price for it beats the port's", async () => {
     const { sim, port } = supplyWorld({ haulers: true, stationStartCredits: 10000, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull });
     const home = sim.bases[0];
     sim.step();
@@ -435,7 +436,7 @@ describe("the supply chain: real stock", () => {
     expect(sim.needsItem(port, FUEL)).toBe(false);
   }, 120000);
 
-  it("fuels pirates at their base from nothing, booked in the ledger", () => {
+  it("fuels pirates at their base from nothing, booked in the ledger", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, pirates: 1, fuelPrice: 0 });
     const pirate = sim.fighters.find((pilot) => pilot.ship.faction === "pirate")!.ship;
     // The player by the pirate base, so its pirate is flown and fills at its dock.
@@ -452,7 +453,7 @@ describe("the supply chain: real stock", () => {
     expect((sim.itemFlow.get(FUEL) ?? 0) - flow).toBeCloseTo(pirate.fuel + pirate.burnTotal - burned, 9);
   });
 
-  it("draws the station's tank at its share of the target, and the dev card has a fuel bar", () => {
+  it("draws the station's tank at its share of the target, and the dev card has a fuel bar", async () => {
     const { sim } = supplyWorld();
     const home = sim.bases[0];
     sim.step();
@@ -478,7 +479,7 @@ describe("the supply chain: traffic leaving", () => {
     return { ...made, home, pilot };
   }
 
-  it("rolls each miner's line in the band, once, and keeps it in a save", () => {
+  it("rolls each miner's line in the band, once, and keeps it in a save", async () => {
     const { sim } = supplyWorld({ trafficRacers: 4 });
     const rolled = sim.traffic.map((pilot) => sim.fuelLineOf(pilot));
     for (const line of rolled) {
@@ -497,7 +498,7 @@ describe("the supply chain: traffic leaving", () => {
     expect(line).toBeLessThanOrEqual(0.25);
   });
 
-  it("moves a miner whose line is above the stock to the nearest station above its line, and says so", () => {
+  it("moves a miner whose line is above the stock to the nearest station above its line, and says so", async () => {
     const { sim, home, other, pilot } = shortWorld(10);
     sim.step();
     expect(pilot.ship.home).toBe(other.id);
@@ -516,7 +517,7 @@ describe("the supply chain: traffic leaving", () => {
     expect(loaded.bases[0].moved).toEqual({ in: 0, out: 1 });
   });
 
-  it("keeps a miner whose line is below the stock, and one with nowhere to go", () => {
+  it("keeps a miner whose line is below the stock, and one with nowhere to go", async () => {
     const above = shortWorld(60);
     above.sim.step();
     expect(above.pilot.ship.home).toBe(above.home.id);
@@ -531,7 +532,7 @@ describe("the supply chain: traffic leaving", () => {
     expect(nowhere.pilot.ship.home).toBe(nowhere.home.id);
   });
 
-  it("never moves back to a station it left, nor anywhere its tank can't reach", () => {
+  it("never moves back to a station it left, nor anywhere its tank can't reach", async () => {
     const { sim, home, other, pilot } = shortWorld(10);
     sim.step();
     expect(pilot.ship.home).toBe(other.id);
@@ -551,11 +552,11 @@ describe("the supply chain: traffic leaving", () => {
   });
 
   /** A record of home's one miner, out of view, docking at home with the stock at 10 and its line at the top. */
-  function recordDocking(tuning: Partial<typeof QUIET> = {}) {
+  async function recordDocking(tuning: Partial<typeof QUIET> = {}) {
     const { sim, other } = supplyWorld({ chatter: true, trafficRecords: true, ...tuning });
     const home = sim.bases[0];
     parkAway(sim);
-    run(sim, 5, () => parkAway(sim));
+    await run(sim, 5, () => parkAway(sim));
     const pilot = sim.traffic[0];
     pilot.ship.fuel = 0.05;
     pilot.record!.arrive = sim.now;
@@ -570,8 +571,8 @@ describe("the supply chain: traffic leaving", () => {
     return { sim, home, other, pilot };
   }
 
-  it("says a record's move when the player can hear it", () => {
-    const { sim, other, pilot } = recordDocking({ chatterRange: 1e9 });
+  it("says a record's move when the player can hear it", async () => {
+    const { sim, other, pilot } = await recordDocking({ chatterRange: 1e9 });
     sim.step();
     expect(pilot.record).not.toBeNull();
     expect(pilot.ship.home).toBe(other.id);
@@ -579,8 +580,8 @@ describe("the supply chain: traffic leaving", () => {
     expect(said(sim)).toContain("Fuel's down to 0% here. I'm moving to Ringside.");
   }, 60000);
 
-  it("moves a trip record at its dock visit by the same rule, saying nothing out of earshot", () => {
-    const { sim, home, other, pilot } = recordDocking();
+  it("moves a trip record at its dock visit by the same rule, saying nothing out of earshot", async () => {
+    const { sim, home, other, pilot } = await recordDocking();
     expect(pilot.record!.goal).toBe("dock");
     sim.step();
     // It refuelled from the real stock, then moved, and its next trip is to the new home's field.
@@ -606,14 +607,14 @@ describe("the supply chain: traffic leaving", () => {
     expect(other.moved.out).toBe(1);
   }, 60000);
 
-  it("never moves drones or defenders, and does nothing with fuel off", () => {
+  it("never moves drones or defenders, and does nothing with fuel off", async () => {
     const { sim, home } = shortWorld(10, { testDrones: 1, defenders: 1 });
     const drone = sim.drones[0];
     const defender = sim.fighters.find((pilot) => pilot.ship.faction === "defender")!;
     const homes = [drone.ship.home, defender.ship.home];
     dockAt(sim, drone.ship, home.body);
     dockAt(sim, defender.ship, home.body);
-    run(sim, 0.5);
+    await run(sim, 0.5);
     expect([drone.ship.home, defender.ship.home]).toEqual(homes);
     const off = shortWorld(10);
     off.sim.tuning.fuel = false;

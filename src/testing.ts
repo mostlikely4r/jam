@@ -75,3 +75,24 @@ export function withSupplier(sim: Sim): Sim {
   sim.applyLayout(undefined, [...sim.bases.map((base) => base.spec), supplier]);
   return sim;
 }
+
+/**
+ * A turn of the event loop, for a test that runs minutes of simulation.
+ *
+ * Such a run never looks at its messages: a reply from vitest's main process sits unread past its
+ * 60 s deadline and the whole run ends on "Timeout calling onTaskUpdate", however well the tests
+ * pass. Awaiting between tests only drains promises, so a long run has to give way inside itself
+ * too: `await breatheNow(i)` at the foot of its loop. `setImmediate` rather than `setTimeout`, so
+ * a run pays nothing for the turn.
+ */
+export function breathe(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+/** Sim ticks between turns of the event loop: a few hundred milliseconds of work at worst. */
+const YIELD_EVERY = 300;
+
+/** A turn of the event loop every `YIELD_EVERY` ticks of a run: pass the loop's tick count. */
+export async function breatheNow(tick: number): Promise<void> {
+  if (tick % YIELD_EVERY === YIELD_EVERY - 1) await breathe();
+}

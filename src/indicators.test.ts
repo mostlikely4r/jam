@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { homeFields, homeSim } from "./home";
 import { DEFAULTS } from "./tuning";
 import { bodyAt, isGoodsReport, type Base, type FieldSpec, type Ship, Sim, TICK, type Target } from "./sim";
+import { breathe, breatheNow } from "./testing";
 
-// Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
-afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+afterEach(breathe);
 
 /** A world with nothing else going on: no rocks, no traffic, no pirates, and nothing to buy. */
 const ALONE = {
@@ -24,9 +24,12 @@ const ALONE = {
   stationUnlocks: false,
 };
 
-function run(sim: Sim, seconds: number): void {
+async function run(sim: Sim, seconds: number): Promise<void> {
   const ticks = Math.round(seconds / TICK);
-  for (let i = 0; i < ticks; i++) sim.step();
+  for (let i = 0; i < ticks; i++) {
+    sim.step();
+    await breatheNow(i);
+  }
 }
 
 /** A small world with everything an indicator can point at: a field, its station, a deposit and a planet. */
@@ -67,7 +70,7 @@ describe("the two indicators", () => {
   /** The labels of the arrows showing, in the order they're drawn. */
   const showing = (sim: Sim): string[] => sim.pointers(400, 300).map((each) => each.label);
 
-  it("starts on the tutorial pair: the nearest field and the nearest station", () => {
+  it("starts on the tutorial pair: the nearest field and the nearest station", async () => {
     const sim = indicatorSim();
     expect(sim.pointersManual).toBe(false);
     expect(sim.pointers(400, 300).map((each) => [each.slot, each.label])).toEqual([
@@ -76,7 +79,7 @@ describe("the two indicators", () => {
     ]);
   });
 
-  it("loses the tutorial pair with the first manual set, both slots at once", () => {
+  it("loses the tutorial pair with the first manual set, both slots at once", async () => {
     const sim = indicatorSim();
     sim.toggleHome(sim.bases[0].id);
     expect(sim.pointersManual).toBe(true);
@@ -85,7 +88,7 @@ describe("the two indicators", () => {
     expect(sim.pointers(400, 300)[0].slot).toBe("home");
   });
 
-  it("toggles each slot on its own, and a cleared slot has no arrow", () => {
+  it("toggles each slot on its own, and a cleared slot has no arrow", async () => {
     const sim = indicatorSim();
     const base = sim.bases[0];
     sim.toggleDestination({ poi: sim.field });
@@ -102,7 +105,7 @@ describe("the two indicators", () => {
     expect(showing(sim)).toEqual([]);
   });
 
-  it("only draws one arrow when both slots are on the same place", () => {
+  it("only draws one arrow when both slots are on the same place", async () => {
     const sim = indicatorSim();
     const base = sim.bases[0];
     sim.toggleHome(base.id);
@@ -111,7 +114,7 @@ describe("the two indicators", () => {
     expect(showing(sim)).toEqual(["station"]);
   });
 
-  it("names what each arrow points at, for its tooltip, and has no name for a spot in space", () => {
+  it("names what each arrow points at, for its tooltip, and has no name for a spot in space", async () => {
     const sim = indicatorSim();
     const named = (): string[] => sim.pointers(400, 300).map((each) => `${each.label}: ${each.name}`);
     // The tutorial pair, with the names of what they happened to pick.
@@ -127,23 +130,23 @@ describe("the two indicators", () => {
     expect(named()).toEqual(["space: null", "home: Station"]);
   });
 
-  it("follows a handle round its orbit, and leaves a point where it was put", () => {
+  it("follows a handle round its orbit, and leaves a point where it was put", async () => {
     const sim = indicatorSim();
     const deposit = sim.deposits[0];
     sim.setDestination({ deposit });
     const was = { x: deposit.x, y: deposit.y };
-    run(sim, 5);
+    await run(sim, 5);
     // The station it stands by has gone round, and the deposit with it.
     expect(Math.hypot(deposit.x - was.x, deposit.y - was.y)).toBeGreaterThan(1);
     expect(sim.readTarget({ deposit }, 0, 0)!.dx).toBeCloseTo(deposit.x - sim.ship.x, 6);
     // A point is a pair of numbers: nothing moves it.
     sim.setDestination({ point: { x: 9000, y: 0 } });
-    run(sim, 5);
+    await run(sim, 5);
     expect(sim.ship.destination?.point).toEqual({ x: 9000, y: 0 });
     expect(sim.readTarget(sim.ship.destination!, 0, 0)!.dx).toBeCloseTo(9000 - sim.ship.x, 6);
   });
 
-  it("empties a slot whose place is gone, rather than falling back to the nearest", () => {
+  it("empties a slot whose place is gone, rather than falling back to the nearest", async () => {
     const sim = indicatorSim();
     sim.setDestination({ deposit: sim.deposits[0] });
     sim.toggleHome(sim.bases[0].id);
@@ -151,7 +154,7 @@ describe("the two indicators", () => {
     expect(sim.pointers(400, 300).map((each) => each.slot)).toEqual(["home"]);
   });
 
-  it("hides an arrow once what it points at is on screen, whatever kind it is", () => {
+  it("hides an arrow once what it points at is on screen, whatever kind it is", async () => {
     const sim = indicatorSim();
     const body = sim.bodies[0];
     const goTo = (x: number, y: number) => {
@@ -178,7 +181,7 @@ describe("the two indicators", () => {
     expect(showing(sim)).toEqual(["space"]);
   });
 
-  it("lets a manual arrow reach further than the tutorial pair's two screens", () => {
+  it("lets a manual arrow reach further than the tutorial pair's two screens", async () => {
     const sim = indicatorSim();
     // Far past the field and the station: the tutorial pair gives up at two screens.
     sim.ship.x = sim.ship.px = 0;
@@ -237,7 +240,7 @@ describe("ore news", () => {
     return { base: sim.bases[0], ship: pilot.ship };
   }
 
-  it("puts up the field a sale's ore came from, and not a player's own mining", () => {
+  it("puts up the field a sale's ore came from, and not a player's own mining", async () => {
     const sim = oreSim();
     const { base, ship } = sale(sim);
     // The board's goods prices aside (`docs/lanes-prices-plan.md`, step 4): only ore news here.
@@ -258,7 +261,7 @@ describe("ore news", () => {
     expect(ship.oreField).toBe(ORE_FIELD.id);
   });
 
-  it("stays on the board it was sold at, and out of the ships that carry the rest", () => {
+  it("stays on the board it was sold at, and out of the ships that carry the rest", async () => {
     const sim = oreSim();
     const { base, ship } = sale(sim);
     // The seller docks: the board and the ship swap what they know.
@@ -272,12 +275,12 @@ describe("ore news", () => {
     expect(ship.news.some((report) => report.field)).toBe(false);
   });
 
-  it("ages out with the price news", () => {
+  it("ages out with the price news", async () => {
     const sim = oreSim();
     const { base } = sale(sim);
     sim.tuning.newsLife = 5;
     // Nothing docks, so the board keeps it: the same as any news a board holds.
-    run(sim, 6);
+    await run(sim, 6);
     expect(base.board.some((report) => report.field === ORE_FIELD.id)).toBe(true);
     // A ship docks, and what's too old to trust goes from both.
     const dock = sim.dockPoint(false, sim.station);

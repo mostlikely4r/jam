@@ -5,7 +5,7 @@ import { blueprintItemId, moduleIds } from "./items";
 import { roundTrip } from "./save";
 import { type FieldSpec, isGoodsReport, MAX_HULL, type Poi, type Report, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { placeParts } from "./frameParts";
-import { buyNow, withOreFactory } from "./testing";
+import { buyNow, withOreFactory, breathe, breatheNow } from "./testing";
 
 type Loose = Parameters<typeof placeParts>[0];
 /** A spec with a station's settings named one by one, as they were before they were parts on its frame. */
@@ -20,8 +20,7 @@ function withParts(spec: Partial<StationSpec> & Loose): Partial<StationSpec> {
 // and the choice at the yard have their own tests in fitting.test.ts.
 Object.assign(DEFAULTS, { criticalSeconds: 0, askHull: false });
 
-// Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
-afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+afterEach(breathe);
 
 const WORLD = {
   ...DEFAULTS,
@@ -87,25 +86,26 @@ function dockAt(sim: Sim, ship: Ship, station: Poi): void {
   ship.vx = ship.vy = 0;
 }
 
-function run(sim: Sim, seconds: number, each?: () => boolean | void): void {
+async function run(sim: Sim, seconds: number, each?: () => boolean | void): Promise<void> {
   for (let i = 0; i < Math.round(seconds / TICK); i++) {
     sim.step();
     sim.events.length = 0;
     if (each?.()) return;
+    await breatheNow(i);
   }
 }
 
 describe("a second base", () => {
-  it("is where the designer put it, and turns", () => {
+  it("is where the designer put it, and turns", async () => {
     const { sim, outpost } = world();
     const turned = outpost.rotation;
-    run(sim, 5);
+    await run(sim, 5);
     expect(sim.docks).toEqual([sim.station, outpost]);
     expect(outpost.rotation).not.toBe(turned);
     expect(Math.hypot(outpost.x - sim.extraFields[1].poi.x, outpost.y - sim.extraFields[1].poi.y)).toBeLessThan(8000);
   });
 
-  it("buys ore and repairs out of its own money and store, not the first base's", () => {
+  it("buys ore and repairs out of its own money and store, not the first base's", async () => {
     const { sim, outpost } = world();
     const { ship } = sim;
     const [first, second] = sim.bases;
@@ -115,7 +115,7 @@ describe("a second base", () => {
     const before = { ore: sim.oreCount(first.ore), parts: sim.partA(first), credits: first.account.credits };
     const secondOre = sim.oreCount(second.ore);
     const secondParts = sim.partA(second);
-    run(sim, 20);
+    await run(sim, 20);
     expect(sim.dockedAt(ship)).toBe(outpost);
     expect(sim.oreIn(ship)).toBe(0);
     expect(ship.earned).toBe(5 * sim.plainOrePrice());
@@ -125,7 +125,7 @@ describe("a second base", () => {
     expect({ ore: sim.oreCount(first.ore), parts: sim.partA(first), credits: first.account.credits }).toEqual(before);
   });
 
-  it("has a shop of its own, which sells from its own parts", () => {
+  it("has a shop of its own, which sells from its own parts", async () => {
     const { sim, outpost } = world();
     const { ship } = sim;
     const [first, second] = sim.bases;
@@ -144,7 +144,7 @@ describe("a second base", () => {
     expect(buyNow(sim, ship, "reverse")).toBe(true);
   });
 
-  it("charges a rebuild to the base that does it", () => {
+  it("charges a rebuild to the base that does it", async () => {
     const { sim, outpost } = world({ rebuildCost: 300 });
     const { ship } = sim;
     const [first, second] = sim.bases;
@@ -158,7 +158,7 @@ describe("a second base", () => {
     expect(first.account.credits).toBe(firstCredits);
   });
 
-  it("trades with a lane hauler on the hauler's own account: its spare ore out, paid as it goes", () => {
+  it("trades with a lane hauler on the hauler's own account: its spare ore out, paid as it goes", async () => {
     const { sim } = world({ haulers: true, stationStartCredits: 1000, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull });
     // The first base has an ore factory, so it wants ore; the second has twice its target of it.
     sim.applyLayout(sim.extraFields.map((extra) => extra.spec), [withOreFactory(sim.bases[0].spec), sim.bases[1].spec]);
@@ -166,19 +166,19 @@ describe("a second base", () => {
     second.ore = new Map([["ore", 2 * DEFAULTS.oreTarget]]);
     first.ore = new Map();
     sim.setLanes([{ id: "l1", from: second.id, to: first.id, haulers: 1 }]);
-    run(sim, 1);
+    await run(sim, 1);
     const hauler = sim.laneHaulers[0];
     expect(hauler.ship.credits).toBeLessThan(DEFAULTS.laneStartCredits);
     expect(sim.oreCount(second.ore)).toBeLessThan(2 * DEFAULTS.oreTarget);
     expect(second.account.credits).toBeGreaterThan(1000);
     // It flies its ore over and sells it at the first base, for more than it paid.
-    run(sim, 900, () => hauler.bound === first.id && hauler.traded);
+    await run(sim, 900, () => hauler.bound === first.id && hauler.traded);
     expect(sim.dockedAt(hauler.ship)).toBe(first.body);
     expect(hauler.ship.credits).toBeGreaterThan(DEFAULTS.laneStartCredits);
     expect(first.account.credits).toBeLessThan(1000);
   }, 60000);
 
-  it("keeps what it holds through a save, and a save from before keeps it as new", () => {
+  it("keeps what it holds through a save, and a save from before keeps it as new", async () => {
     const { sim } = world();
     sim.bases[1].ore = new Map([["ore", 77]]);
     sim.bases[1].account.credits = 4321;
@@ -191,7 +191,7 @@ describe("a second base", () => {
     expect(into.bases[0].body).toBe(into.station);
   });
 
-  it("starts the designer's bases out as starter bases on a new game", () => {
+  it("starts the designer's bases out as starter bases on a new game", async () => {
     const { sim } = world();
     sim.bases[1].ore = new Map([["ore", 77]]);
     sim.reset(5);
@@ -200,7 +200,7 @@ describe("a second base", () => {
     expect(sim.bases[0].body).toBe(sim.station);
   });
 
-  it("rebuilds a wreck when it's the nearest with a shipyard, and otherwise the station does", () => {
+  it("rebuilds a wreck when it's the nearest with a shipyard, and otherwise the station does", async () => {
     const wreck = (shipyard: boolean) => {
       const { sim, outpost } = world({}, { shipyard });
       const { ship } = sim;
@@ -216,14 +216,14 @@ describe("a second base", () => {
     expect(none.at).toBe(none.sim.station);
   });
 
-  it("is what the pointers point at from near it, with the field next to it", () => {
+  it("is what the pointers point at from near it, with the field next to it", async () => {
     const { sim, outpost } = world();
     expect(sim.nearestDock(outpost.x + 1000, outpost.y)).toBe(outpost);
     expect(sim.miningFieldAt(outpost.x, outpost.y).id).toBe("second:0");
     expect(sim.nearestDock(sim.station.x, sim.station.y)).toBe(sim.station);
   });
 
-  it("is where traffic near it sells its load", () => {
+  it("is where traffic near it sells its load", async () => {
     const { sim, outpost } = world({ trafficRacers: 1 });
     const { ship } = sim.traffic[0];
     ship.x = ship.px = outpost.x + 1500;
@@ -231,11 +231,11 @@ describe("a second base", () => {
     ship.vx = ship.vy = 0;
     sim.setOre(ship, sim.cargoSpace(ship));
     let soldThere = false;
-    run(sim, 120, () => (soldThere = sim.dockedAt(ship) === outpost && sim.oreIn(ship) === 0));
+    await run(sim, 120, () => (soldThere = sim.dockedAt(ship) === outpost && sim.oreIn(ship) === 0));
     expect(soldThere).toBe(true);
   }, 60000);
 
-  it("takes ships docked in it along when the designer moves it, and goes when it's taken away", () => {
+  it("takes ships docked in it along when the designer moves it, and goes when it's taken away", async () => {
     const { sim, outpost } = world();
     const { ship } = sim;
     dockAt(sim, ship, outpost);
@@ -250,7 +250,7 @@ describe("a second base", () => {
 });
 
 describe("a second base's own defence", () => {
-  it("has defenders of its own from the start, which guard the field by it", () => {
+  it("has defenders of its own from the start, which guard the field by it", async () => {
     const { sim, outpost } = world({ defenders: 1 });
     sim.reset(4);
     const defenders = sim.fighters.filter((pilot) => pilot.ship.faction === "defender").map((pilot) => pilot.ship);
@@ -258,13 +258,13 @@ describe("a second base's own defence", () => {
     const theirs = defenders.find((ship) => ship.home === "outpost:0")!;
     expect(sim.homeBaseOf(theirs)).toBe(sim.bases[1]);
     expect(sim.accountOf(theirs)).toBe(sim.bases[1].account);
-    run(sim, 90);
+    await run(sim, 90);
     const second = sim.extraFields[1].poi;
     expect(Math.hypot(theirs.x - second.x, theirs.y - second.y)).toBeLessThan(9000);
     expect(Math.hypot(theirs.x - outpost.x, theirs.y - outpost.y)).toBeLessThan(15000);
   }, 60000);
 
-  it("replaces its own lost traffic from its own parts, and the first base doesn't", () => {
+  it("replaces its own lost traffic from its own parts, and the first base doesn't", async () => {
     const { sim, outpost } = world({ trafficRacers: 1, defenders: 0, defenderPrice: 0, rebuildCost: 100 });
     const [first, second] = sim.bases;
     const { ship } = sim.traffic[0];
@@ -282,7 +282,7 @@ describe("a second base's own defence", () => {
     expect(sim.dockedAt(sim.traffic[0].ship)).toBe(outpost);
   });
 
-  it("keeps its defenders' home and its lost traffic through a save", () => {
+  it("keeps its defenders' home and its lost traffic through a save", async () => {
     const { sim } = world({ defenders: 1 });
     sim.reset(4);
     sim.bases[1].lostTraffic.push("floater");
@@ -294,7 +294,7 @@ describe("a second base's own defence", () => {
 });
 
 describe("blueprints per base", () => {
-  it("sells a held part only where its blueprint is held, even when shops need no blueprints", () => {
+  it("sells a held part only where its blueprint is held, even when shops need no blueprints", async () => {
     // The all-round tractor is made from one part B (src/items.json): the outpost starts with it.
     const { sim, outpost } = world({}, { unlocked: moduleIds(), items: [{ item: "partB", n: 1 }] });
     const { ship } = sim;
@@ -307,7 +307,7 @@ describe("blueprints per base", () => {
     expect(ship.parts.has("tractorAll")).toBe(true);
   });
 
-  it("isn't sold anywhere when no base holds it", () => {
+  it("isn't sold anywhere when no base holds it", async () => {
     const { sim, outpost } = world();
     const { ship } = sim;
     ship.credits = 100000;
@@ -317,7 +317,7 @@ describe("blueprints per base", () => {
     expect(buyNow(sim, ship, "tractorAll")).toBe(false);
   });
 
-  it("puts what a ship pays toward a blueprint into the base it's docked at", () => {
+  it("puts what a ship pays toward a blueprint into the base it's docked at", async () => {
     // A station that sells nothing and wants a module: it's the one that orders it.
     const { sim, outpost } = world({ stationUnlocks: true, stationCashBuffer: 1e9 }, { unlocked: [], wanted: ["reverse"] });
     const { ship } = sim;
@@ -329,12 +329,12 @@ describe("blueprints per base", () => {
     expect(second.blueprintsOrdered.has("reverse")).toBe(true);
     expect(first.blueprintsOrdered.has("reverse")).toBe(false);
     // With no haulers, what's ordered arrives straight away, at that base only.
-    run(sim, 1);
+    await run(sim, 1);
     expect(sim.unlocked("reverse", second)).toBe(true);
     expect(first.blueprintsOrdered.has("reverse")).toBe(false);
   });
 
-  it("sells only the programs on a station's list, every one without a list, and a blueprint item it comes to hold as well", () => {
+  it("sells only the programs on a station's list, every one without a list, and a blueprint item it comes to hold as well", async () => {
     const { sim, outpost } = world({}, { programs: ["spinStabilizer"] });
     const { ship } = sim;
     const [home, second] = sim.bases;
@@ -352,14 +352,14 @@ describe("blueprints per base", () => {
     expect(sim.unlocked("autopilot", second)).toBe(true);
   });
 
-  it("sells the hulls on a station's list that the hull file has, and none without a list", () => {
+  it("sells the hulls on a station's list that the hull file has, and none without a list", async () => {
     const { sim } = world({}, { hulls: ["floater", "nonsense"] });
     const [home, second] = sim.bases;
     expect(sim.hullsSold(home)).toEqual([]);
     expect(sim.hullsSold(second)).toEqual(["floater"]);
   });
 
-  it("only lets a base that builds projects order them", () => {
+  it("only lets a base that builds projects order them", async () => {
     const { sim, outpost } = world({ stationUnlocks: true, stationCashBuffer: 1e9 });
     const { ship } = sim;
     ship.credits = 100000;
@@ -369,7 +369,7 @@ describe("blueprints per base", () => {
     expect(sim.blueprintQueue(sim.bases[0])).toContain("deposit");
   });
 
-  it("keeps each base's blueprints through a save, as items in its storage", () => {
+  it("keeps each base's blueprints through a save, as items in its storage", async () => {
     const { sim } = world({}, { unlocked: ["gun2"], wanted: ["reverse"] });
     const held = (base: Sim["bases"][number]) => moduleIds().filter((id) => sim.holdsBlueprint(base, id));
     for (const id of moduleIds()) sim.bases[0].stock.delete(blueprintItemId(id) as never);
@@ -386,7 +386,7 @@ describe("blueprints per base", () => {
     expect(into.bases[1].blueprintPaid.get("reverse")).toBe(40);
   });
 
-  it("turns a module's or a program's blueprint held as a flag, as older saves have it, into its item", () => {
+  it("turns a module's or a program's blueprint held as a flag, as older saves have it, into its item", async () => {
     const { sim } = world({}, { unlocked: ["gun2"], programs: ["retro"] });
     sim.bases[1].stock.delete(blueprintItemId("gun2") as never);
     sim.bases[1].blueprints = new Set(["strafe" as never, "autopilot" as never]);
@@ -403,7 +403,7 @@ describe("blueprints per base", () => {
 });
 
 describe("traffic of each base", () => {
-  it("starts at work in the field by its own base, for every base alike", () => {
+  it("starts at work in the field by its own base, for every base alike", async () => {
     const { sim } = world({ trafficRacers: 1, trafficFloaters: 1 });
     sim.reset(1);
     expect(sim.traffic).toHaveLength(4);
@@ -418,7 +418,7 @@ describe("traffic of each base", () => {
 });
 
 describe("traffic away from its base", () => {
-  it("goes back to the field by its own base after selling at another", () => {
+  it("goes back to the field by its own base after selling at another", async () => {
     const { sim, outpost } = world({ trafficRacers: 1, fieldWanderChance: 0, trafficRecords: false });
     sim.reset(1);
     const theirs = sim.traffic.find((pilot) => pilot.ship.home === sim.bases[1].id)!;
@@ -443,7 +443,7 @@ describe("the news board", () => {
     sim.step();
   };
 
-  it("carries word of a held part from the base that sells it to the next dock, with when it was seen", () => {
+  it("carries word of a held part from the base that sells it to the next dock, with when it was seen", async () => {
     const { sim, outpost } = world({}, { unlocked: moduleIds() });
     const { ship } = sim;
     const [first, second] = sim.bases;
@@ -463,7 +463,7 @@ describe("the news board", () => {
     expect(first.board.some((report) => isGoodsReport(report) && report.base === second.id)).toBe(true);
   });
 
-  it("swaps once per stay, keeps the newest word, and drops what's too old", () => {
+  it("swaps once per stay, keeps the newest word, and drops what's too old", async () => {
     const { sim } = world({ newsLife: 600 });
     const { ship } = sim;
     const [first, second] = sim.bases;
@@ -484,7 +484,7 @@ describe("the news board", () => {
     expect(words(ship.news)).toEqual([]);
   });
 
-  it("is said on the radio by a ship that brings word the board didn't have, but not by the player", () => {
+  it("is said on the radio by a ship that brings word the board didn't have, but not by the player", async () => {
     const { sim, outpost } = world({ trafficRacers: 1, trafficRecords: false, chatter: true }, { unlocked: moduleIds() });
     sim.reset(1);
     const theirs = sim.traffic.find((pilot) => pilot.ship.home === sim.bases[1].id)!.ship;
@@ -519,7 +519,7 @@ describe("the news board", () => {
     expect(lines.some((line) => line.includes("on the board"))).toBe(true);
   });
 
-  it("is passed on to the player by the station, once, when they dock where the board has word they hadn't heard", () => {
+  it("is passed on to the player by the station, once, when they dock where the board has word they hadn't heard", async () => {
     const { sim, outpost } = world({ chatter: true });
     const [first, second] = sim.bases;
     first.board = [{ base: second.id, item: "tractorAll", price: 600, seen: sim.now }];
@@ -541,7 +541,7 @@ describe("the news board", () => {
     expect(outpost).toBeDefined();
   });
 
-  it("isn't swapped with pirates or defenders", () => {
+  it("isn't swapped with pirates or defenders", async () => {
     const { sim } = world();
     const [first, second] = sim.bases;
     const ship = sim.ship;
@@ -552,7 +552,7 @@ describe("the news board", () => {
     expect(first.board).toEqual([]);
   });
 
-  it("keeps boards and what ships have heard through a save", () => {
+  it("keeps boards and what ships have heard through a save", async () => {
     const { sim, outpost } = world({}, { unlocked: moduleIds() });
     dockAt(sim, sim.ship, outpost);
     sim.step();

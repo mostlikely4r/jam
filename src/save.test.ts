@@ -5,16 +5,18 @@ import { layoutKey, loadStart, makeStart, roundTrip, type StartFile } from "./sa
 import { Sim, TICK } from "./sim";
 import { applyTuning, changedTuning, DEFAULTS } from "./tuning";
 import { partOn } from "./frameParts";
+import { breatheNow } from "./testing";
 
-function run(sim: Sim, seconds: number): void {
+async function run(sim: Sim, seconds: number): Promise<void> {
   for (let i = 0; i < Math.round(seconds / TICK); i++) {
     sim.step();
     sim.events.length = 0;
+    await breatheNow(i);
   }
 }
 
 describe("kept tuning", () => {
-  it("keeps only what differs from the defaults, so a later default reaches it", () => {
+  it("keeps only what differs from the defaults, so a later default reaches it", async () => {
     const tuning = { ...DEFAULTS, zoom: DEFAULTS.zoom + 0.1, retro: !DEFAULTS.retro, dockDrag: Infinity };
     const kept = JSON.parse(JSON.stringify(changedTuning(tuning)));
     expect(Object.keys(kept).sort()).toEqual(["dockDrag", "retro", "zoom"]);
@@ -24,7 +26,7 @@ describe("kept tuning", () => {
     expect("gone" in back).toBe(false);
   });
 
-  it("brings a save's tweaks back, and leaves an old save's full tuning unread", () => {
+  it("brings a save's tweaks back, and leaves an old save's full tuning unread", async () => {
     const sim = homeSim(3, { ...DEFAULTS, haulerVolume: DEFAULTS.haulerVolume + 7 });
     const into = homeSim(99, { ...DEFAULTS });
     roundTrip(sim, into);
@@ -41,9 +43,9 @@ describe("kept tuning", () => {
 });
 
 describe("save and load", () => {
-  it("carries on from where it was: the ship, the money, the world, and who's linked to whom", () => {
+  it("carries on from where it was: the ship, the money, the world, and who's linked to whom", async () => {
     const sim = homeSim(3, { ...DEFAULTS, haulers: true, depositFree: true, guardsDepositFree: true });
-    run(sim, 30);
+    await run(sim, 30);
     sim.ship.credits = 1234;
     sim.ship.marked = true;
     sim.ores.push({ x: 1, y: 2, px: 1, py: 2, vx: 0, vy: 0, kind: 0, item: "ore", wear: 0, count: 1, from: sim.ship });
@@ -67,11 +69,11 @@ describe("save and load", () => {
     // The same random numbers from here on.
     expect(into.roll()).toBe(sim.roll());
     // And the world goes on.
-    run(into, 10);
+    await run(into, 10);
     expect(into.ship.hull).toBeGreaterThan(0);
   }, 30000);
 
-  it("keeps the regulars and their meetings, still flying the same ships", () => {
+  it("keeps the regulars and their meetings, still flying the same ships", async () => {
     const sim = homeSim(3, { ...DEFAULTS });
     // Asking a name settles them, as the first line of a game would.
     sim.chatter.nameOf(sim, sim.traffic[0].ship);
@@ -90,7 +92,7 @@ describe("save and load", () => {
     }
   }, 30000);
 
-  it("settles the regulars afresh for a save from before they were kept", () => {
+  it("settles the regulars afresh for a save from before they were kept", async () => {
     const sim = homeSim(3, { ...DEFAULTS });
     sim.chatter.nameOf(sim, sim.traffic[0].ship);
     const old = sim.snapshot() as Record<string, unknown>;
@@ -102,7 +104,7 @@ describe("save and load", () => {
     expect(into.regulars!.every((regular) => regular.meetings === 0)).toBe(true);
   }, 30000);
 
-  it("remembers the places found, which a new game forgets", () => {
+  it("remembers the places found, which a new game forgets", async () => {
     const sim = homeSim(1, { ...DEFAULTS });
     expect(sim.discovered.has("dock")).toBe(false);
     sim.ship.x = sim.dockPoint(false, sim.station).x;
@@ -118,7 +120,7 @@ describe("save and load", () => {
     expect(into.discovered.has("dock")).toBe(false);
   });
 
-  it("a save from before the bigger stores loads, and its stations take the room the world gives them", () => {
+  it("a save from before the bigger stores loads, and its stations take the room the world gives them", async () => {
     // Storage is the place's, not the save's: a save carries no station spec, so a station
     // written when 300 cells was a full store comes back with the 1200 the layout says now.
     const before = homeSim(1, { ...DEFAULTS });
@@ -131,7 +133,7 @@ describe("save and load", () => {
     expect(now.storageOf(now.bases[0])).toBe(DEFAULTS.stationStorage);
   });
 
-  it("a ship saved before a field existed gets it as new", () => {
+  it("a ship saved before a field existed gets it as new", async () => {
     const sim = homeSim(1, { ...DEFAULTS });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     delete (sim.ship as any).wanted;
@@ -140,7 +142,7 @@ describe("save and load", () => {
     expect(into.ship.wanted).toBe(false);
   });
 
-  it("carries a pilot's program tweaks, and a save from before them gives each ship its own", () => {
+  it("carries a pilot's program tweaks, and a save from before them gives each ship its own", async () => {
     const sim = homeSim(1, { ...DEFAULTS });
     sim.devSet(sim.ship, "targeting", true);
     sim.setTweak(sim.ship, "targeting", "boxPicks", "ships");
@@ -224,7 +226,7 @@ describe("the shipped start", () => {
 });
 
 describe("a save from before each turret had its own gun mount", () => {
-  it("puts the one gun mount's gun on the first turret's own", () => {
+  it("puts the one gun mount's gun on the first turret's own", async () => {
     const sim = homeSim(1, { ...DEFAULTS });
     sim.ship.model = "floater";
     sim.ship.fit.gun = { part: "turret", wear: 0 };

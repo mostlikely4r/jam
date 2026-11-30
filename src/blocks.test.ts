@@ -5,9 +5,9 @@ import { finishConstruction, isBuilt, startConstruction } from "./construction";
 import { OLDEST_SAVE, roundTrip } from "./save";
 import { DEFAULTS } from "./tuning";
 import { type Block, dockOf, hasPart, Sim, TICK, trades, working } from "./sim";
+import { breathe, breatheNow } from "./testing";
 
-// Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
-afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+afterEach(breathe);
 
 /** A still world: no traffic or pirates, no rocks, and a station with parts to spare. */
 const WORLD = {
@@ -38,10 +38,11 @@ const WORLD = {
   depositGap: 300,
 };
 
-function run(sim: Sim, seconds: number): void {
+async function run(sim: Sim, seconds: number): Promise<void> {
   for (let i = 0; i < Math.round(seconds / TICK); i++) {
     sim.step();
     sim.events.length = 0;
+    await breatheNow(i);
   }
 }
 
@@ -52,18 +53,18 @@ function dock(sim: Sim): void {
 }
 
 /** A world with a funded deposit building, its first blocks at the pad, and the player docked with a clamp. */
-function building(settings: Partial<typeof WORLD> = {}): Sim {
+async function building(settings: Partial<typeof WORLD> = {}): Promise<Sim> {
   const sim = homeSim(1, { ...WORLD, ...settings });
   dock(sim);
   sim.ship.credits = 100000;
   expect(sim.fundBlueprint(sim.ship, "deposit")).toBe(true);
   sim.devSet(sim.ship, "clamp", true);
-  run(sim, 1);
+  await run(sim, 1);
   return sim;
 }
 
 /** Takes a job if it has none, then takes the block from the pad and lets it go at its site. */
-function carry(sim: Sim, base = sim.bases[0]): Block {
+async function carry(sim: Sim, base = sim.bases[0]): Promise<Block> {
   if (!sim.blockJobFor(sim.ship)) expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
   const pad = sim.blockSpot(base);
   Object.assign(sim.ship, { x: pad.x, y: pad.y, px: pad.x, py: pad.y, vx: 0, vy: 0 });
@@ -75,28 +76,28 @@ function carry(sim: Sim, base = sim.bases[0]): Block {
   // A tick for the clamp to carry it where the ship now is, then it's let go of there.
   sim.step();
   sim.releaseTow(sim.ship);
-  run(sim, 2);
+  await run(sim, 2);
   return held;
 }
 
 describe("construction blocks", () => {
-  it("are made at the station's pad from spare part A, never past the reserve or the two it holds", () => {
-    const sim = building({ depositParts: 50 });
+  it("are made at the station's pad from spare part A, never past the reserve or the two it holds", async () => {
+    const sim = await building({ depositParts: 50 });
     const base = sim.bases[0];
     expect(sim.deposits).toHaveLength(1);
     // Spare parts make blocks, up to the pad's room and the project's need.
     expect(base.blocks).toHaveLength(2);
     expect(sim.partA(base)).toBe(1000 - 20);
-    run(sim, 5);
+    await run(sim, 5);
     expect(base.blocks).toHaveLength(2);
     // Parts held back for repairs make no block.
-    const short = building({ stationStartParts: 25, stationReserveParts: 20 });
+    const short = await building({ stationStartParts: 25, stationReserveParts: 20 });
     expect(short.bases[0].blocks).toHaveLength(0);
     expect(short.partA(short.bases[0])).toBe(25);
   });
 
-  it("takes the deposit when a job is taken, and pays it back with the project's share when placed", () => {
-    const sim = building({ depositParts: 10, depositPrice: 1000 });
+  it("takes the deposit when a job is taken, and pays it back with the project's share when placed", async () => {
+    const sim = await building({ depositParts: 10, depositPrice: 1000 });
     const base = sim.bases[0];
     const deposit = sim.deposits[0];
     const depositWorth = sim.blockDeposit();
@@ -110,7 +111,7 @@ describe("construction blocks", () => {
     expect(deposit.build.blocks).toBe(1);
     expect(deposit.build.left).toBe(10);
     dock(sim);
-    carry(sim, base);
+    await carry(sim, base);
     expect(deposit.build.left).toBe(0);
     expect(deposit.build.used).toBe(10);
     // The deposit comes back, and the whole purse with it.
@@ -121,8 +122,8 @@ describe("construction blocks", () => {
     expect(sim.ship.earned).toBeGreaterThanOrEqual(1000);
   });
 
-  it("takes the block by the pad, and says where it waits from too far off", () => {
-    const sim = building({ depositParts: 10 });
+  it("takes the block by the pad, and says where it waits from too far off", async () => {
+    const sim = await building({ depositParts: 10 });
     expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
     // Far out, G says where the block is instead of just "nothing in reach".
     Object.assign(sim.ship, { x: 40000, y: 40000, px: 40000, py: 40000, vx: 0, vy: 0 });
@@ -135,8 +136,8 @@ describe("construction blocks", () => {
     expect(isBlock(sim.ship.tow!)).toBe(true);
   });
 
-  it("takes a block back from where it was let go of", () => {
-    const sim = building({ depositParts: 10 });
+  it("takes a block back from where it was let go of", async () => {
+    const sim = await building({ depositParts: 10 });
     expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
     const pad = sim.blockSpot(sim.bases[0]);
     Object.assign(sim.ship, { x: pad.x, y: pad.y, px: pad.x, py: pad.y, vx: 0, vy: 0 });
@@ -149,8 +150,8 @@ describe("construction blocks", () => {
     expect(sim.ship.tow).toBe(block);
   });
 
-  it("keeps the deposit with the base when a block breaks, and loses its parts", () => {
-    const sim = building({ depositParts: 10 });
+  it("keeps the deposit with the base when a block breaks, and loses its parts", async () => {
+    const sim = await building({ depositParts: 10 });
     const base = sim.bases[0];
     const deposit = sim.deposits[0];
     expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
@@ -169,28 +170,28 @@ describe("construction blocks", () => {
     expect(sim.ship.credits).toBe(credits);
   });
 
-  it("finishes a multi-block project only when the last block is placed", () => {
-    const sim = building({ depositParts: 30, depositPrice: 900 });
+  it("finishes a multi-block project only when the last block is placed", async () => {
+    const sim = await building({ depositParts: 30, depositPrice: 900 });
     const base = sim.bases[0];
     const deposit = sim.deposits[0];
     expect(deposit.build.blocks).toBe(3);
     for (let i = 0; i < 2; i++) {
       if (i > 0) dock(sim);
-      carry(sim, base);
-      if (i === 0) run(sim, 2);
+      await carry(sim, base);
+      if (i === 0) await run(sim, 2);
       expect(deposit.build.left).toBe(20 - i * 10);
       expect(sim.unlocked("deposit")).toBe(false);
     }
     dock(sim);
-    carry(sim, base);
+    await carry(sim, base);
     expect(deposit.build.left).toBe(0);
     expect(sim.unlocked("deposit")).toBe(true);
     // The whole purse went out over the three blocks.
     expect(deposit.build.paid).toBe(900);
   });
 
-  it("gives a deposit back when its project finishes without its block", () => {
-    const sim = building({ depositParts: 10 });
+  it("gives a deposit back when its project finishes without its block", async () => {
+    const sim = await building({ depositParts: 10 });
     const base = sim.bases[0];
     const deposit = sim.deposits[0];
     const worth = sim.blockDeposit();
@@ -203,28 +204,28 @@ describe("construction blocks", () => {
     sim.blocks.push(extra);
     const before = sim.ship.credits;
     // Another block finishes the project; the one still out there can never be placed.
-    carry(sim, base);
+    await carry(sim, base);
     expect(deposit.build.left).toBe(0);
     expect(sim.blocks).not.toContain(extra);
     // Its deposit came back, on top of the finished one's pay.
     expect(sim.ship.credits).toBe(before + worth + 1000);
   });
 
-  it("leaves the station's own turrets a stock build, with no trip to make", () => {
-    const sim = building({ depositParts: 10, stationGuardParts: 10, stationGuardPrice: 500 });
+  it("leaves the station's own turrets a stock build, with no trip to make", async () => {
+    const sim = await building({ depositParts: 10, stationGuardParts: 10, stationGuardPrice: 500 });
     const base = sim.bases[0];
     dock(sim);
     sim.ship.credits = 100000;
     expect(sim.fundBlueprint(sim.ship, "stationGuards")).toBe(true);
     const before = sim.partA(base);
-    run(sim, 3);
+    await run(sim, 3);
     expect(sim.unlocked("stationGuards")).toBe(true);
     expect(sim.partA(base)).toBeCloseTo(before - 10, 6);
     expect(base.blocks.every((job) => job.site === sim.deposits[0])).toBe(true);
   });
 
-  it("saves blocks waiting, held and in the open", () => {
-    const sim = building({ depositParts: 30 });
+  it("saves blocks waiting, held and in the open", async () => {
+    const sim = await building({ depositParts: 30 });
     const base = sim.bases[0];
     // One taken and let go of in the open.
     if (!sim.blockJobFor(sim.ship)) expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
@@ -235,7 +236,7 @@ describe("construction blocks", () => {
     sim.releaseTow(sim.ship);
     Object.assign(loose, { x: 40000, y: 40000, px: 40000, py: 40000, vx: 0, vy: 0 });
     // Another made and waiting, and one taken and held.
-    run(sim, 1);
+    await run(sim, 1);
     dock(sim);
     expect(sim.takeBlockJob(sim.ship)).not.toBeNull();
     Object.assign(sim.ship, { x: pad.x, y: pad.y, px: pad.x, py: pad.y, vx: 0, vy: 0 });
@@ -264,26 +265,26 @@ describe("construction blocks", () => {
 });
 
 describe("construction, the generic way things are built", () => {
-  it("turrets built from blocks take the same blocks and money as the deposit's", () => {
-    const sim = building({ depositParts: 10, guardsDepositFree: false, depositGuardParts: 20, depositGuardPrice: 600 });
+  it("turrets built from blocks take the same blocks and money as the deposit's", async () => {
+    const sim = await building({ depositParts: 10, guardsDepositFree: false, depositGuardParts: 20, depositGuardPrice: 600 });
     const base = sim.bases[0];
-    carry(sim, base);
+    await carry(sim, base);
     expect(sim.unlocked("deposit")).toBe(true);
     dock(sim);
     expect(sim.fundBlueprint(sim.ship, "depositGuards")).toBe(true);
-    run(sim, 1);
+    await run(sim, 1);
     const guards = sim.batteries.find((battery) => battery.id === "depositGuards")!;
     expect(guards.build).toMatchObject({ left: 20, used: 0, purse: 600, blocks: 2, paid: 0 });
     for (let i = 0; i < 2; i++) {
       dock(sim);
-      carry(sim, base);
+      await carry(sim, base);
     }
     expect(guards.build).toMatchObject({ left: 0, used: 20, paid: 600 });
     expect(sim.unlocked("depositGuards")).toBe(true);
   });
 
-  it("a construction site can't trade, and a station frame being built can't be docked at", () => {
-    const sim = building({ depositParts: 20 });
+  it("a construction site can't trade, and a station frame being built can't be docked at", async () => {
+    const sim = await building({ depositParts: 20 });
     const deposit = sim.deposits[0];
     Object.assign(sim.ship, { x: deposit.x, y: deposit.y, px: deposit.x, py: deposit.y, vx: 0, vy: 0 });
     sim.setOre(sim.ship, 5);
@@ -304,10 +305,10 @@ describe("construction, the generic way things are built", () => {
     expect(sim.dockedAt()).toBe(station);
   });
 
-  it("loads a version 11 save with a deposit half built, and finishes it with the blocks it had left", () => {
-    const sim = building({ depositParts: 30, depositPrice: 900 });
+  it("loads a version 11 save with a deposit half built, and finishes it with the blocks it had left", async () => {
+    const sim = await building({ depositParts: 30, depositPrice: 900 });
     const base = sim.bases[0];
-    carry(sim, base);
+    await carry(sim, base);
     const deposit = sim.deposits[0];
     deposit.ore.set("ore", 7);
     expect(deposit.build).toMatchObject({ left: 20, used: 10, paid: 300 });
@@ -325,10 +326,10 @@ describe("construction, the generic way things are built", () => {
     // Two more blocks finish it, and the rest of the purse goes out.
     into.ship.credits = 100000;
     into.devSet(into.ship, "clamp", true);
-    run(into, 1);
+    await run(into, 1);
     for (let i = 0; i < 2; i++) {
       dock(into);
-      carry(into, into.bases[0]);
+      await carry(into, into.bases[0]);
     }
     expect(isBuilt(back.build)).toBe(true);
     expect(back.build.paid).toBe(900);

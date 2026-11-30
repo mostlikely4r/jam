@@ -8,7 +8,7 @@ import { MAX_HULL, SHIP_RADIUS, STATION_HALF, Sim, TICK } from "./sim";
 import { ClickPilot } from "./pilot";
 import { partOf as partInfo } from "./parts";
 import { frameMountSpot } from "./frameParts";
-import { buyNow, gunsFireFreely, withSupplier } from "./testing";
+import { buyNow, gunsFireFreely, withSupplier, breathe, breatheNow } from "./testing";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -47,12 +47,12 @@ function bought(ship: { parts: Set<import("./parts").PartId> }): string[] {
 }
 
 /**
- * These tests run minutes of simulation without ever letting the worker look at its
- * messages: awaiting between tests only drains promises. A reply from the main process then
- * sits unread past Vitest's timeout and the run ends with "Timeout calling onTaskUpdate".
- * A real turn of the event loop after each test lets those replies through.
+ * These tests run minutes of simulation without ever letting the worker look at its messages, so
+ * a reply from the main process sits unread past Vitest's deadline and the run ends with
+ * "Timeout calling onTaskUpdate". Each `run` hands the loop a turn as it goes (`breathe` in
+ * `testing.ts`); this one clears what a short run leaves between tests.
  */
-afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+afterEach(breathe);
 
 /** One drone that stays bare unless a test says otherwise. */
 const SOLO = {
@@ -80,12 +80,13 @@ const SOLO = {
   fighterRecords: false,
 };
 
-function run(sim: Sim, seconds: number, each?: () => void): void {
+async function run(sim: Sim, seconds: number, each?: () => void): Promise<void> {
   const ticks = Math.round(seconds / TICK);
   for (let i = 0; i < ticks; i++) {
     sim.step();
     each?.();
     sim.events.length = 0;
+    await breatheNow(i);
   }
 }
 
@@ -97,11 +98,11 @@ function placeInDock(sim: Sim, ship: Sim["ship"]): void {
 }
 
 describe("drone", () => {
-  it("mines, hauls to the dock, sells, and goes back for more", () => {
+  it("mines, hauls to the dock, sells, and goes back for more", async () => {
     const sim = homeSim(1, { ...SOLO });
     const { ship } = sim.drones[0];
     let breaks = 0;
-    run(sim, 420, () => {
+    await run(sim, 420, () => {
       breaks += sim.events.filter((event) => event.type === "break").length;
     });
     expect(ship.trips).toBeGreaterThanOrEqual(2);
@@ -113,16 +114,16 @@ describe("drone", () => {
     // 420 s of simulation: about 20 s alone, and past 30 when the whole suite is busy.
   }, 60000);
 
-  it("only fires what it has", () => {
+  it("only fires what it has", async () => {
     const sim = homeSim(1, { ...SOLO, retro: true });
     const used = new Set<string>();
-    run(sim, 60, () => {
+    await run(sim, 60, () => {
       for (const thruster of sim.drones[0].ship.firing.keys()) used.add(thruster);
     });
     expect([...used].sort()).toEqual(["thrusterMain", "thrusterRotateLeft", "thrusterRotateRight"]);
   }, 30000);
 
-  it("restarts in the dock without its cargo when wrecked, and that isn't a trip", () => {
+  it("restarts in the dock without its cargo when wrecked, and that isn't a trip", async () => {
     const sim = homeSim(1, { ...SOLO, safeImpactSpeed: 0, damagePerSpeed: 100 });
     const { ship } = sim.drones[0];
     // Its owner pays the rebuild: the hull's worth.
@@ -131,7 +132,7 @@ describe("drone", () => {
     ship.vx = 400;
     sim.rocks.push(sim.makeRock(2, ship.x + 80, ship.y, 0, 0));
     let dockedWhenRebuilt = false;
-    run(sim, 1, () => {
+    await run(sim, 1, () => {
       if (ship.wrecks === 1 && ship.hull === MAX_HULL && sim.oreIn(ship) === 0) {
         dockedWhenRebuilt ||= sim.isDocked(ship);
       }
@@ -142,44 +143,44 @@ describe("drone", () => {
     expect(sim.ship.wrecks).toBe(0);
   });
 
-  it("delivers what it has when the field runs out, then waits", () => {
+  it("delivers what it has when the field runs out, then waits", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0 });
     const { ship } = sim.drones[0];
     sim.setOre(ship, 3);
-    run(sim, 180);
+    await run(sim, 180);
     expect(ship.credits).toBe(3 * sim.plainOrePrice());
     expect(sim.drones[0].task).toBe("idle");
   }, 30000);
 
-  it("leaves the player's cargo and wrecks alone", () => {
+  it("leaves the player's cargo and wrecks alone", async () => {
     const sim = homeSim(1, { ...SOLO });
     sim.setOre(sim.ship, 2);
-    run(sim, 30);
+    await run(sim, 30);
     expect(sim.oreIn(sim.ship)).toBeGreaterThanOrEqual(2);
     expect(sim.ship.wrecks).toBe(0);
   }, 30000);
 
-  it("buys parts with its own earnings when it's empty in the dock, in order", () => {
+  it("buys parts with its own earnings when it's empty in the dock, in order", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0, droneParts: 5 });
     const { ship } = sim.drones[0];
     placeInDock(sim, ship);
     ship.credits = 320;
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(bought(ship)).toEqual(["reverse", "spinStabilizer"]);
     expect(ship.credits).toBe(20);
     expect(bought(sim.ship)).toEqual([]);
   });
 
-  it("stops buying at the limit", () => {
+  it("stops buying at the limit", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0, droneParts: 1 });
     const { ship } = sim.drones[0];
     placeInDock(sim, ship);
     ship.credits = 1000;
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(bought(ship)).toEqual(["spinStabilizer"]);
   });
 
-  it("sells a new drone only in the dock, for the price, and up to the limit", () => {
+  it("sells a new drone only in the dock, for the price, and up to the limit", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0, testDrones: 0, droneLimit: 1 });
     sim.ship.credits = DEFAULTS.dronePrice;
     expect(sim.buyDrone(sim.ship)).toBeNull();
@@ -197,7 +198,7 @@ describe("drone", () => {
     expect(sim.buyDrone(sim.ship)).toBeNull();
   });
 
-  it("buys a drone only after everything on its parts list", () => {
+  it("buys a drone only after everything on its parts list", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0, droneParts: 1, droneLimit: 5 });
     const { ship } = sim.drones[0];
     placeInDock(sim, ship);
@@ -211,38 +212,38 @@ describe("drone", () => {
     expect(ship.credits).toBe(0);
   });
 
-  it("flies a bought drone through the same loop", () => {
+  it("flies a bought drone through the same loop", async () => {
     const sim = homeSim(1, { ...SOLO, testDrones: 0, droneLimit: 1 });
     placeInDock(sim, sim.ship);
     sim.ship.credits = DEFAULTS.dronePrice;
     const drone = sim.buyDrone(sim.ship)!;
-    run(sim, 420);
+    await run(sim, 420);
     expect(drone.ship.trips).toBeGreaterThanOrEqual(1);
   }, 30000);
 
-  it("stays at the drone limit on its own earnings", () => {
+  it("stays at the drone limit on its own earnings", async () => {
     const sim = homeSim(1, { ...SOLO, testDrones: 1, droneLimit: 2, dronePrice: 50 });
-    run(sim, 420);
+    await run(sim, 420);
     expect(sim.drones).toHaveLength(2);
   }, 30000);
 
-  it("repairs before buying anything", () => {
+  it("repairs before buying anything", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0, droneParts: 5, repairCost: 2 });
     const { ship } = sim.drones[0];
     placeInDock(sim, ship);
     ship.hull = 50;
     ship.credits = 150;
-    run(sim, 0.5);
+    await run(sim, 0.5);
     expect(sim.drones[0].task).toBe("repairing");
     expect(bought(ship)).toEqual([]);
-    run(sim, 2);
+    await run(sim, 2);
     expect(ship.hull).toBe(MAX_HULL);
     expect(ship.credits).toBe(50);
     expect(ship.upkeep).toBe(100);
     expect(bought(ship)).toEqual([]);
   });
 
-  it("heads home early on a low hull when it can pay", () => {
+  it("heads home early on a low hull when it can pay", async () => {
     const sim = homeSim(1, { ...SOLO, repairCost: 2 });
     const { ship } = sim.drones[0];
     ship.hull = 20;
@@ -251,7 +252,7 @@ describe("drone", () => {
     expect(sim.drones[0].task).toBe("to station");
   });
 
-  it("keeps mining on a low hull when it has no way to pay", () => {
+  it("keeps mining on a low hull when it has no way to pay", async () => {
     const sim = homeSim(1, { ...SOLO, repairCost: 2 });
     const { ship } = sim.drones[0];
     ship.hull = 20;
@@ -259,27 +260,27 @@ describe("drone", () => {
     expect(sim.drones[0].task).not.toBe("to station");
   });
 
-  it("works off a rebuild's debt instead of stopping", () => {
+  it("works off a rebuild's debt instead of stopping", async () => {
     const sim = homeSim(1, { ...SOLO, repairCost: 2, rebuildCost: 300 });
     const { ship } = sim.drones[0];
     ship.credits = -100;
-    run(sim, 420);
+    await run(sim, 420);
     expect(ship.trips).toBeGreaterThanOrEqual(2);
     expect(ship.credits).toBeGreaterThan(-100);
   }, 30000);
 
   describe("a drone the player bought", () => {
-    it("buys upgrades from the player's money, leaving the player a buffer", () => {
+    it("buys upgrades from the player's money, leaving the player a buffer", async () => {
       const sim = homeSim(1, { ...SOLO, testDrones: 0, rockCount: 0, droneBuffer: 500, dronePrice: 500 });
       placeInDock(sim, sim.ship);
       sim.ship.credits = 500;
       const drone = sim.buyDrone(sim.ship)!;
       placeInDock(sim, drone.ship);
       sim.ship.credits = 500 + sim.partPrice("reverse") - 1;
-      run(sim, 1, () => placeInDock(sim, drone.ship));
+      await run(sim, 1, () => placeInDock(sim, drone.ship));
       expect(bought(drone.ship)).toEqual([]);
       sim.ship.credits = 500 + sim.partPrice("reverse");
-      run(sim, 1, () => placeInDock(sim, drone.ship));
+      await run(sim, 1, () => placeInDock(sim, drone.ship));
       expect(drone.ship.parts.has("reverse")).toBe(true);
       expect(sim.ship.credits).toBe(500);
       expect(drone.ship.credits).toBe(0);
@@ -293,12 +294,12 @@ describe("drone", () => {
       return sim;
     }
 
-    it("earns for the player", () => {
+    it("earns for the player", async () => {
       const sim = owned();
       const { ship } = sim.drones[0];
       expect(ship.owner).toBe(sim.ship);
       expect(sim.ship.credits).toBe(0);
-      run(sim, 420);
+      await run(sim, 420);
       expect(ship.trips).toBeGreaterThanOrEqual(1);
       expect(ship.credits).toBe(0);
       expect(ship.earned).toBeGreaterThan(0);
@@ -306,26 +307,26 @@ describe("drone", () => {
       expect(sim.ship.credits).toBe(ship.earned - ship.upkeep);
     }, 30000);
 
-    it("is repaired from the player's account", () => {
+    it("is repaired from the player's account", async () => {
       const sim = owned({ repairCost: 2 });
       const { ship } = sim.drones[0];
       sim.ship.credits = 100;
       ship.hull = 90;
-      run(sim, 1);
+      await run(sim, 1);
       expect(ship.hull).toBe(MAX_HULL);
       expect(sim.ship.credits).toBe(80);
       expect(ship.upkeep).toBe(20);
     });
 
-    it("never buys drones, and never takes the player below the buffer", () => {
+    it("never buys drones, and never takes the player below the buffer", async () => {
       const sim = owned({ droneParts: 5, droneBuffer: 500 });
       sim.ship.credits = 5000;
-      run(sim, 2);
+      await run(sim, 2);
       expect(sim.drones.length).toBe(1);
       expect(sim.ship.credits).toBeGreaterThanOrEqual(500);
     });
 
-    it("leaves other drones keeping their own money", () => {
+    it("leaves other drones keeping their own money", async () => {
       const sim = homeSim(1, { ...SOLO, droneLimit: 5, dronePrice: 500 });
       const rival = sim.drones[0].ship;
       placeInDock(sim, rival);
@@ -337,39 +338,39 @@ describe("drone", () => {
   });
 
   describe("traffic", () => {
-    it("starts as one of each ship, apart from drones", () => {
+    it("starts as one of each ship, apart from drones", async () => {
       const sim = homeSim(1, { ...DEFAULTS, pirates: 0, defenders: 0 });
       expect(sim.drones.length).toBe(0);
       expect(sim.traffic.map((pilot) => pilot.ship.model)).toEqual(["racer", "floater"]);
       expect(sim.traffic[1].ship.parts.has("gun2")).toBe(true);
     });
 
-    it("buys the upgrades it can use, never drones, and keeps a buffer", () => {
+    it("buys the upgrades it can use, never drones, and keeps a buffer", async () => {
       const sim = homeSim(1, { ...SOLO, testDrones: 0, trafficRacers: 1, rockCount: 0, trafficBuffer: 400 });
       const { ship } = sim.traffic[0];
       placeInDock(sim, ship);
       ship.credits = sim.partPrice("reverse") + 399;
-      run(sim, 1, () => placeInDock(sim, ship));
+      await run(sim, 1, () => placeInDock(sim, ship));
       expect(bought(ship)).toEqual([]);
       ship.credits = 100000;
-      run(sim, 2, () => placeInDock(sim, ship));
+      await run(sim, 2, () => placeInDock(sim, ship));
       expect(bought(ship)).toEqual(["bay", "reverse", "spinStabilizer", "strafe"]);
       expect(sim.traffic.length).toBe(1);
       expect(sim.drones.length).toBe(0);
     });
 
-    it("new-ship traffic buys a tractor and a turret first", () => {
+    it("new-ship traffic buys a tractor and a turret first", async () => {
       const sim = homeSim(1, { ...SOLO, testDrones: 0, trafficFloaters: 1, rockCount: 0 });
       const { ship } = sim.traffic[0];
       placeInDock(sim, ship);
       ship.credits = sim.partPrice("tractor") + sim.partPrice("turret") + 400;
-      run(sim, 2, () => placeInDock(sim, ship));
+      await run(sim, 2, () => placeInDock(sim, ship));
       expect(ship.parts.has("tractor")).toBe(true);
       expect(ship.parts.has("turret")).toBe(true);
       expect(ship.parts.has("reverse")).toBe(false);
     });
 
-    it("traffic with a turret mines with it, aiming without turning", () => {
+    it("traffic with a turret mines with it, aiming without turning", async () => {
       const sim = homeSim(1, {
         ...SOLO,
         testDrones: 0,
@@ -381,21 +382,21 @@ describe("drone", () => {
       const pilot = sim.traffic[0];
       sim.devSet(pilot.ship, "turret", true);
       let turned = 0;
-      run(sim, 240, () => {
+      await run(sim, 240, () => {
         if (pilot.task === "shooting") for (const angle of Object.values(pilot.ship.turretAngles)) turned = Math.max(turned, Math.abs(angle ?? 0));
       });
       expect(pilot.ship.trips + sim.oreIn(pilot.ship)).toBeGreaterThan(0);
       expect(turned).toBeGreaterThan(0.3);
     }, 60000);
 
-    it("doesn't count against the player's drone limit", () => {
+    it("doesn't count against the player's drone limit", async () => {
       const sim = homeSim(1, { ...SOLO, testDrones: 0, trafficRacers: 2, droneLimit: 1, rockCount: 0 });
       placeInDock(sim, sim.ship);
       sim.ship.credits = 1000;
       expect(sim.buyDrone(sim.ship)).not.toBeNull();
     });
 
-    it.each(["racer", "floater"])("a %s completes the mining loop", (model) => {
+    it.each(["racer", "floater"])("a %s completes the mining loop", async (model) => {
       const sim = homeSim(1, {
         ...SOLO,
         testDrones: 0,
@@ -405,19 +406,19 @@ describe("drone", () => {
         fieldRadius: 1200,
       });
       const { ship } = sim.traffic[0];
-      run(sim, 600);
+      await run(sim, 600);
       expect(ship.trips).toBeGreaterThanOrEqual(1);
       expect(ship.credits).toBeGreaterThan(0);
     }, 60000);
   });
 
-  it("goes back to a rock it gave up on when nothing else is left", () => {
+  it("goes back to a rock it gave up on when nothing else is left", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0 });
     const drone = sim.drones[0];
     const rock = sim.makeRock(1, drone.ship.x + 400, drone.ship.y, 0, 0);
     sim.rocks.push(rock);
     (drone as unknown as { ignored: WeakSet<object> }).ignored.add(rock);
-    run(sim, 30);
+    await run(sim, 30);
     expect(sim.rocks.includes(rock)).toBe(false);
   }, 30000);
 
@@ -427,22 +428,22 @@ describe("drone", () => {
     ["strafe", ["strafe"]],
     ["reverse and strafe", ["reverse", "strafe"]],
     ["everything", PARTS.filter((part) => !part.bay).map((part) => part.id)],
-  ] as const)("still completes trips with %s", (_name, parts) => {
+  ] as const)("still completes trips with %s", async (_name, parts) => {
     const sim = homeSim(1, { ...SOLO });
     const { ship } = sim.drones[0];
     for (const part of parts) sim.devSet(ship, part, true);
-    run(sim, 420);
+    await run(sim, 420);
     expect(ship.trips).toBeGreaterThanOrEqual(1);
     expect(ship.wrecks).toBe(0);
   }, 30000);
 
-  it("uses reverse when it has it, and strafe when it has it", () => {
+  it("uses reverse when it has it, and strafe when it has it", async () => {
     const sim = homeSim(1, { ...SOLO });
     const { ship } = sim.drones[0];
     sim.devSet(ship, "reverse", true);
     sim.devSet(ship, "strafe", true);
     const used = new Set<string>();
-    run(sim, 120, () => {
+    await run(sim, 120, () => {
       for (const thruster of ship.firing.keys()) used.add(thruster);
     });
     expect(used.has("thrusterReverse")).toBe(true);
@@ -478,7 +479,7 @@ describe("pirate and defender", () => {
     ship.vy = 0;
   }
 
-  it("the pirate starts away from the field, opposite the station, and the defender in the dock", () => {
+  it("the pirate starts away from the field, opposite the station, and the defender in the dock", async () => {
     const sim = homeSim(1, { ...SOLO, testDrones: 0, pirates: 1, defenders: 1 });
     const pirate = sim.fighters[0].ship;
     const defender = sim.fighters[1].ship;
@@ -496,7 +497,7 @@ describe("pirate and defender", () => {
     }
   });
 
-  it("sees only inside its cone and range", () => {
+  it("sees only inside its cone and range", async () => {
     const sim = arena({ pirates: 1, defenders: 0 });
     const pilot = sim.fighters[0];
     const { x, y } = pilot.ship;
@@ -512,7 +513,7 @@ describe("pirate and defender", () => {
     expect(at(DEFAULTS.visionRange + 50, 0)).toBe(false);
   });
 
-  it("a pirate chases and kills what it sees, and the wreck is charged", () => {
+  it("a pirate chases and kills what it sees, and the wreck is charged", async () => {
     const sim = arena({ pirates: 1, defenders: 0, rebuildCost: 300 });
     // Pirates go for cargo, so the ship it should go after carries some.
     sim.setOre(sim.ship, 5);
@@ -530,7 +531,7 @@ describe("pirate and defender", () => {
     expect(sim.ship.credits).toBe(-sim.hullPrice(sim.ship.model));
   }, 30000);
 
-  it("a pirate goes to the last place it saw a ship, then back to patrolling", () => {
+  it("a pirate goes to the last place it saw a ship, then back to patrolling", async () => {
     const sim = arena({ pirates: 1, defenders: 0, shotDamage: 0 });
     // Pirates go for cargo, so the ship it should go after carries some.
     sim.setOre(sim.ship, 5);
@@ -540,7 +541,7 @@ describe("pirate and defender", () => {
     const seenX = ship.x + 700;
     const seenY = ship.y;
     pin(sim.ship, seenX, seenY);
-    run(sim, 0.5);
+    await run(sim, 0.5);
     expect(pilot.task).toBe("attacking");
     // Gone, somewhere behind it and out of range.
     pin(sim.ship, ship.x - 5000, ship.y);
@@ -556,7 +557,7 @@ describe("pirate and defender", () => {
     expect(pilot.task).toBe("patrolling");
   }, 30000);
 
-  it("a pirate leaves a docked ship alone, and shots can't hurt it there", () => {
+  it("a pirate leaves a docked ship alone, and shots can't hurt it there", async () => {
     const sim = arena({ pirates: 1, defenders: 0 });
     const pilot = sim.fighters[0];
     placeInDock(sim, sim.ship);
@@ -577,22 +578,22 @@ describe("pirate and defender", () => {
       precise: false,
       from: pilot.ship,
     });
-    run(sim, 0.2);
+    await run(sim, 0.2);
     expect(sim.ship.hull).toBe(before);
   });
 
-  it("a defender ignores everyone but pirates", () => {
+  it("a defender ignores everyone but pirates", async () => {
     const sim = arena({ pirates: 0, defenders: 1 });
     const pilot = sim.fighters[0];
     pilot.ship.angle = 0;
     pin(pilot.ship, 0, 0);
     pin(sim.ship, 500, 0);
-    run(sim, 2);
+    await run(sim, 2);
     expect(pilot.task).not.toBe("attacking");
     expect(sim.ship.damageTaken).toBe(0);
   }, 30000);
 
-  it("a defender attacks a pirate it sees", () => {
+  it("a defender attacks a pirate it sees", async () => {
     const sim = arena({ pirates: 1, defenders: 1 });
     const pirate = sim.fighters[0];
     const defender = sim.fighters[1];
@@ -604,14 +605,14 @@ describe("pirate and defender", () => {
     expect(defender.task).toBe("attacking");
   });
 
-  it("a defender with no target goes to a ship under fire", () => {
+  it("a defender with no target goes to a ship under fire", async () => {
     const sim = arena({ pirates: 0, defenders: 1 });
     const defender = sim.fighters[0];
     pin(defender.ship, 0, 0);
     defender.ship.angle = Math.PI;
     pin(sim.ship, 1500, 0);
     sim.distress = { ship: sim.ship, age: 0 };
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(defender.task).toBe("responding");
     const start = Math.hypot(sim.ship.x - defender.ship.x, sim.ship.y - defender.ship.y);
     for (let i = 0; i < Math.round(8 / TICK); i++) {
@@ -621,7 +622,7 @@ describe("pirate and defender", () => {
     expect(Math.hypot(sim.ship.x - defender.ship.x, sim.ship.y - defender.ship.y)).toBeLessThan(start - 200);
   }, 30000);
 
-  it("a pirate killed comes back at its start", () => {
+  it("a pirate killed comes back at its start", async () => {
     // The base has the money for a rebuild, all of it kept back from spending on gear.
     const sim = arena({ pirates: 1, defenders: 0, pirateReserve: 100000 });
     const { ship } = sim.fighters[0];
@@ -641,13 +642,13 @@ describe("pirate and defender", () => {
       precise: false,
       from: sim.ship,
     });
-    run(sim, 0.2);
+    await run(sim, 0.2);
     expect(ship.wrecks).toBe(1);
     expect(ship.hull).toBe(MAX_HULL);
     expect(Math.hypot(ship.x - startX, ship.y - startY)).toBeLessThan(100);
   });
 
-  it("a rebuilt pirate forgets what it was doing", () => {
+  it("a rebuilt pirate forgets what it was doing", async () => {
     const sim = arena({ pirates: 1, defenders: 0, shotDamage: 0 });
     // Pirates go for cargo, so the ship it should go after carries some.
     sim.setOre(sim.ship, 5);
@@ -682,7 +683,7 @@ describe("pirate and defender", () => {
       });
     }
 
-    it("a rock hides a ship from a pirate, unless the switch is off", () => {
+    it("a rock hides a ship from a pirate, unless the switch is off", async () => {
       const sim = arena({ pirates: 1, defenders: 0 });
       const pilot = sim.fighters[0];
       const { x, y } = pilot.ship;
@@ -698,7 +699,7 @@ describe("pirate and defender", () => {
       expect(pilot.sees(sim, sim.ship)).toBe(true);
     });
 
-    it("the player's line of sight follows the same rules as a ship's", () => {
+    it("the player's line of sight follows the same rules as a ship's", async () => {
       const sim = arena({ pirates: 1, defenders: 0 });
       const { ship } = sim.fighters[0];
       pin(sim.ship, ship.x + 900, ship.y);
@@ -710,7 +711,7 @@ describe("pirate and defender", () => {
       expect(sim.playerSees(ship)).toBe(false);
     });
 
-    it("a pirate has to keep a ship in its cone for a moment to spot it", () => {
+    it("a pirate has to keep a ship in its cone for a moment to spot it", async () => {
       const sim = arena({ pirates: 1, defenders: 0, shotDamage: 0, detectSeconds: 1 });
       // Pirates go for cargo, so the ship it should go after carries some.
       sim.setOre(sim.ship, 5);
@@ -721,16 +722,16 @@ describe("pirate and defender", () => {
         pin(pilot.ship, 0, 0);
         pin(sim.ship, 900, 0);
       };
-      run(sim, 0.5, hold);
+      await run(sim, 0.5, hold);
       expect(pilot.task).not.toBe("attacking");
       expect(pilot.spotted(sim, sim.ship)).toBeGreaterThan(0.4);
       expect(pilot.spotted(sim, sim.ship)).toBeLessThan(0.6);
-      run(sim, 0.6, hold);
+      await run(sim, 0.6, hold);
       expect(pilot.task).toBe("attacking");
       expect(pilot.spotted(sim, sim.ship)).toBe(1);
     });
 
-    it("spotting fades again if the ship gets out of the cone in time", () => {
+    it("spotting fades again if the ship gets out of the cone in time", async () => {
       const sim = arena({ pirates: 1, defenders: 0, shotDamage: 0, detectSeconds: 1 });
       const pilot = sim.fighters[0];
       const hold = (dx: number) => () => {
@@ -739,13 +740,13 @@ describe("pirate and defender", () => {
         pin(pilot.ship, 0, 0);
         pin(sim.ship, dx, 0);
       };
-      run(sim, 0.5, hold(900));
-      run(sim, 0.25, hold(-900));
+      await run(sim, 0.5, hold(900));
+      await run(sim, 0.25, hold(-900));
       expect(pilot.spotted(sim, sim.ship)).toBeLessThan(0.4);
       expect(pilot.task).not.toBe("attacking");
     });
 
-    it("a pirate stops attacking a ship that goes behind a rock, and goes to look for it", () => {
+    it("a pirate stops attacking a ship that goes behind a rock, and goes to look for it", async () => {
       const sim = arena({ pirates: 1, defenders: 0, shotDamage: 0 });
       // Pirates go for cargo, so the ship it should go after carries some.
       sim.setOre(sim.ship, 5);
@@ -753,10 +754,10 @@ describe("pirate and defender", () => {
       const { x, y } = pilot.ship;
       pilot.ship.angle = 0;
       pin(sim.ship, x + 900, y);
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(pilot.task).toBe("attacking");
       addRock(sim, x + 500, y, 150);
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(pilot.task).toBe("searching");
     });
 
@@ -775,13 +776,13 @@ describe("pirate and defender", () => {
       return { sim, pilot, pirate, startX, startY };
     }
 
-    it("traffic runs for the station on seeing a pirate behind it, waits, and goes back out", () => {
+    it("traffic runs for the station on seeing a pirate behind it, waits, and goes back out", async () => {
       const { sim, pilot, pirate } = chased();
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(pilot.task).toBe("fleeing");
       const tasks = new Set<string>();
       // Out of view from here on, and it keeps running anyway.
-      run(sim, 90, () => {
+      await run(sim, 90, () => {
         pin(pirate, sim.station.x + 20000, sim.station.y);
         tasks.add(pilot.task);
         if (pilot.task === "sheltering") expect(sim.isDocked(pilot.ship)).toBe(true);
@@ -791,33 +792,33 @@ describe("pirate and defender", () => {
       expect(pilot.task).not.toBe("sheltering");
     }, 30000);
 
-    it("traffic stays in the dock while a pirate is in view", () => {
+    it("traffic stays in the dock while a pirate is in view", async () => {
       const { sim, pilot, pirate } = chased();
       placeInDock(sim, pilot.ship);
       // Marked, so unloading its cargo in the dock doesn't make it safe.
       pilot.ship.marked = true;
-      run(sim, 40, () => pin(pirate, sim.station.x + 1000, sim.station.y));
+      await run(sim, 40, () => pin(pirate, sim.station.x + 1000, sim.station.y));
       expect(pilot.task).toBe("sheltering");
       expect(sim.isDocked(pilot.ship)).toBe(true);
     }, 30000);
 
-    it("traffic doesn't run from a pirate behind a rock", () => {
+    it("traffic doesn't run from a pirate behind a rock", async () => {
       const { sim, pilot, startX, startY } = chased();
       addRock(sim, startX - 400, startY - 400, 150);
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(pilot.task).not.toBe("fleeing");
     });
 
-    it("traffic doesn't run with the switch off", () => {
+    it("traffic doesn't run with the switch off", async () => {
       const { sim, pilot } = chased({ trafficFlees: false });
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(pilot.task).not.toBe("fleeing");
     });
 
-    it("the player's drones don't run", () => {
+    it("the player's drones don't run", async () => {
       const { sim, pilot } = chased({ trafficRacers: 0, testDrones: 1 });
       expect(sim.drones).toContain(pilot);
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(pilot.task).not.toBe("fleeing");
     });
   });
@@ -827,7 +828,7 @@ describe("pirate and defender", () => {
       return arena({ pirates: 1, pirateLimit: 1, chatter: false, blackMarketFirst: 10000, ...extra });
     }
 
-    it("sells a full hold at the deposit's price, only to an empty hold close by", () => {
+    it("sells a full hold at the deposit's price, only to an empty hold close by", async () => {
       const sim = baseWorld({ pirateStartOre: 100, pirateStartCredits: 0 });
       const base = sim.pirateBase!;
       sim.ship.credits = 1000;
@@ -860,7 +861,7 @@ describe("pirate and defender", () => {
       return pilot;
     }
 
-    it("traffic leaving the dock with money can buy a full load at the deposit and bring it home", () => {
+    it("traffic leaving the dock with money can buy a full load at the deposit and bring it home", async () => {
       const sim = arena({
         trafficRacers: 1,
         haulers: false,
@@ -885,7 +886,7 @@ describe("pirate and defender", () => {
       expect(pilot.ship.trips).toBe(1);
     }, 30000);
 
-    it("traffic can buy from the pirates, who leave it alone on the way in", () => {
+    it("traffic can buy from the pirates, who leave it alone on the way in", async () => {
       const sim = baseWorld({ trafficRacers: 1, pirateStartOre: 100, pirateStartCredits: 0 });
       const pilot = trader(sim, true);
       for (let i = 0; i < Math.round(200 / TICK) && sim.pirateCredits === 0; i++) {
@@ -899,7 +900,7 @@ describe("pirate and defender", () => {
       expect(pilot.ship.damageTaken).toBe(0);
     }, 30000);
 
-    it("traffic won't buy from the pirates while marked, or for a while after they killed it", () => {
+    it("traffic won't buy from the pirates while marked, or for a while after they killed it", async () => {
       const sim = baseWorld({ trafficRacers: 1, pirateStartOre: 100, pirateGrudgeSeconds: 100 });
       const pilot = trader(sim, true);
       const source = () => sim.bestTrade(pilot)?.source ?? null;
@@ -915,7 +916,7 @@ describe("pirate and defender", () => {
       expect(source()).toBeNull();
     });
 
-    it("traffic keeps mining when no trade it knows of beats its mining by the edge", () => {
+    it("traffic keeps mining when no trade it knows of beats its mining by the edge", async () => {
       const sim = baseWorld({ trafficRacers: 1, pirateStartOre: 100 });
       const pilot = trader(sim, true);
       const plan = sim.bestTrade(pilot)!;
@@ -929,7 +930,7 @@ describe("pirate and defender", () => {
       expect(pilot.tradePays(sim, plan)).toBe(false);
     });
 
-    it("the black market comes in, buys what's left, and leaves the way it came", () => {
+    it("the black market comes in, buys what's left, and leaves the way it came", async () => {
       const sim = baseWorld({ pirateStartOre: 40, pirateStartCredits: 0, blackMarketFirst: 1, blackMarketShare: 0.5 });
       const stages = new Set<string>();
       for (let i = 0; i < Math.round(200 / TICK); i++) {
@@ -944,7 +945,7 @@ describe("pirate and defender", () => {
       expect(sim.pirateCredits).toBe(200);
     }, 30000);
 
-    it("the black market neither comes nor goes on screen", () => {
+    it("the black market neither comes nor goes on screen", async () => {
       const sim = baseWorld({ pirateStartOre: 40, pirateStartCredits: 0, blackMarketFirst: 1 });
       const base = sim.pirateBase!;
       // Zoomed out over the pirate base, the lane's far end on screen: it waits.
@@ -971,7 +972,7 @@ describe("pirate and defender", () => {
       expect(sim.blackMarket).toBeNull();
     }, 30000);
 
-    it("pirates at home buy parts from it, then a new hull once all are fitted, up to the most", () => {
+    it("pirates at home buy parts from it, then a new hull once all are fitted, up to the most", async () => {
       const sim = baseWorld({ pirateStartCredits: 100000, blackMarketFirst: 1, pirateCapMax: 2 });
       const first = sim.fighters[0].ship;
       const base = sim.pirateBase!;
@@ -994,7 +995,7 @@ describe("pirate and defender", () => {
       sim.shots.push({ x, y: target.y, px: x, py: target.y, vx: 800, vy: 0, life: 1, precise: false, from });
     }
     /** Steps the world, keeping what was said. */
-    function listen(sim: Sim, seconds: number, each?: () => void): string[] {
+    async function listen(sim: Sim, seconds: number, each?: () => void): Promise<string[]> {
       const said: string[] = [];
       for (let i = 0; i < Math.round(seconds / TICK); i++) {
         sim.step();
@@ -1017,17 +1018,17 @@ describe("pirate and defender", () => {
       return { sim, pilot, hold };
     }
 
-    it("a pirate leaves an empty ship alone, and goes for one with cargo", () => {
+    it("a pirate leaves an empty ship alone, and goes for one with cargo", async () => {
       const empty = facing();
-      run(empty.sim, 0.5, empty.hold);
+      await run(empty.sim, 0.5, empty.hold);
       expect(empty.pilot.task).not.toBe("attacking");
       const loaded = facing();
       loaded.sim.setOre(loaded.sim.ship, 5);
-      run(loaded.sim, 0.5, loaded.hold);
+      await run(loaded.sim, 0.5, loaded.hold);
       expect(loaded.pilot.task).toBe("attacking");
     });
 
-    it("one hit on any pirate marks you with all of them, empty hold or not, until you die", () => {
+    it("one hit on any pirate marks you with all of them, empty hold or not, until you die", async () => {
       const { sim, pilot, hold } = facing({ pirates: 2 });
       const other = sim.fighters[1].ship;
       const each = () => {
@@ -1036,19 +1037,19 @@ describe("pirate and defender", () => {
       };
       each();
       hit(sim, sim.ship, other);
-      const said = listen(sim, 0.5, each);
+      const said = await listen(sim, 0.5, each);
       expect(sim.ship.marked).toBe(true);
       expect(said).toContain("You'll regret that.");
       // The pirate that wasn't hit goes for the empty ship too.
       expect(pilot.task).toBe("attacking");
       sim.tuning.shotDamage = 500;
       hit(sim, pilot.ship, sim.ship);
-      listen(sim, 0.1, each);
+      await listen(sim, 0.1, each);
       expect(sim.ship.wrecks).toBe(1);
       expect(sim.ship.marked).toBe(false);
     });
 
-    it("traffic that hits a pirate is marked too, and empty traffic doesn't run from pirates otherwise", () => {
+    it("traffic that hits a pirate is marked too, and empty traffic doesn't run from pirates otherwise", async () => {
       const sim = arena({ pirates: 1, trafficRacers: 1, shotDamage: 0 });
       const pirate = sim.fighters[0].ship;
       const traffic = sim.traffic[0].ship;
@@ -1060,12 +1061,12 @@ describe("pirate and defender", () => {
       pin(pirate, -4000, 0);
       pin(traffic, -3400, 0);
       hit(sim, traffic, pirate);
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(traffic.marked).toBe(true);
       expect(sim.threatens(pirate, traffic)).toBe(true);
     });
 
-    it("a few hits close together get you reported once the victim reaches the station", () => {
+    it("a few hits close together get you reported once the victim reaches the station", async () => {
       const sim = arena({ trafficRacers: 1, defenders: 1, shotDamage: 0 });
       const pilot = sim.traffic[0];
       const dock = sim.dockPoint(false, sim.station);
@@ -1074,19 +1075,19 @@ describe("pirate and defender", () => {
       let said: string[] = [];
       for (let i = 0; i < 3; i++) {
         hit(sim, sim.ship, pilot.ship);
-        said = said.concat(listen(sim, 0.2));
+        said = said.concat(await listen(sim, 0.2));
       }
       expect(said).toContain("Stop shooting at me! I'm reporting you.");
       expect(pilot.task).toBe("fleeing");
       expect(sim.ship.wanted).toBe(false);
-      for (let i = 0; i < 60 && !sim.ship.wanted; i++) said = said.concat(listen(sim, 1, () => pin(sim.ship, dock.x + 5000, dock.y)));
+      for (let i = 0; i < 60 && !sim.ship.wanted; i++) said = said.concat(await listen(sim, 1, () => pin(sim.ship, dock.x + 5000, dock.y)));
       expect(sim.ship.wanted).toBe(true);
       expect(said.some((text) => text.includes("You're wanted"))).toBe(true);
       // Traffic now flees you, and the defender wants you, but the dock still lets you in.
       expect(sim.threatens(sim.ship, pilot.ship)).toBe(true);
     }, 30000);
 
-    it("a victim near a defender reports to it on the spot", () => {
+    it("a victim near a defender reports to it on the spot", async () => {
       const sim = arena({ trafficRacers: 1, defenders: 1, shotDamage: 0 });
       const pilot = sim.traffic[0];
       const defender = sim.fighters[0].ship;
@@ -1099,25 +1100,25 @@ describe("pirate and defender", () => {
       let said: string[] = [];
       for (let i = 0; i < 3; i++) {
         hit(sim, sim.ship, pilot.ship);
-        said = said.concat(listen(sim, 0.2, spot));
+        said = said.concat(await listen(sim, 0.2, spot));
       }
       expect(sim.ship.wanted).toBe(true);
       expect(said.some((text) => text.includes("You're wanted"))).toBe(true);
       expect(said).not.toContain("Stop shooting at me! I'm reporting you.");
     });
 
-    it("hits spread out are forgotten", () => {
+    it("hits spread out are forgotten", async () => {
       const sim = arena({ trafficRacers: 1, shotDamage: 0, grudgeFadeSeconds: 10 });
       const pilot = sim.traffic[0];
       for (let i = 0; i < 4; i++) {
         hit(sim, sim.ship, pilot.ship);
-        listen(sim, 12);
+        await listen(sim, 12);
         expect(pilot.task).not.toBe("fleeing");
       }
       expect(sim.ship.wanted).toBe(false);
     }, 30000);
 
-    it("the law and your own drones don't report", () => {
+    it("the law and your own drones don't report", async () => {
       const sim = arena({ testDrones: 1, defenders: 1, shotDamage: 0 });
       const drone = sim.drones[0];
       drone.ship.owner = sim.ship;
@@ -1126,7 +1127,7 @@ describe("pirate and defender", () => {
       for (let i = 0; i < 5; i++) {
         hit(sim, sim.ship, drone.ship);
         hit(sim, defender, sim.ship);
-        listen(sim, 0.2);
+        await listen(sim, 0.2);
       }
       expect(drone.task).not.toBe("fleeing");
       expect(defender.wanted).toBe(false);
@@ -1135,7 +1136,7 @@ describe("pirate and defender", () => {
       for (let i = 0; i < 3; i++) {
         pin(defender, 0, 0);
         hit(sim, sim.ship, defender);
-        listen(sim, 0.2);
+        await listen(sim, 0.2);
       }
       // The defender is the station's own: its word is enough.
       expect(sim.ship.wanted).toBe(true);
@@ -1144,9 +1145,9 @@ describe("pirate and defender", () => {
 
   describe("radio chatter", () => {
     type Line = Extract<Sim["events"][number], { type: "chatter" }>;
-    function listen(sim: Sim, seconds: number, each?: () => void): Line[] {
+    async function listen(sim: Sim, seconds: number, each?: () => void): Promise<Line[]> {
       const heard: Line[] = [];
-      run(sim, seconds, () => {
+      await run(sim, seconds, () => {
         each?.();
         for (const event of sim.events) if (event.type === "chatter") heard.push(event);
       });
@@ -1168,19 +1169,19 @@ describe("pirate and defender", () => {
       from: sim.ship,
     });
 
-    it("traffic thanks the player for ore the player broke loose far away, once in a while", () => {
+    it("traffic thanks the player for ore the player broke loose far away, once in a while", async () => {
       const sim = arena({ trafficRacers: 1 });
       const { ship } = sim.traffic[0];
       pin(sim.ship, ship.x + 3000, ship.y);
       sim.ores.push(looseOre(sim, ship.x, ship.y));
-      const first = listen(sim, 0.1);
+      const first = await listen(sim, 0.1);
       expect(first.some((line) => line.speaker === ship && pool(line, "thanks", THANKS).includes(line.text))).toBe(true);
       sim.ores.push(looseOre(sim, ship.x, ship.y));
-      const second = listen(sim, 0.1);
+      const second = await listen(sim, 0.1);
       expect(second.filter((line) => line.speaker === ship)).toEqual([]);
     });
 
-    it("traffic leaves ore near the player alone unless it broke it loose itself; your drones take it", () => {
+    it("traffic leaves ore near the player alone unless it broke it loose itself; your drones take it", async () => {
       const cases = [
         { name: "near you, not its own", near: true, own: false, drone: false, taken: false },
         { name: "near you, its own", near: true, own: true, drone: false, taken: true },
@@ -1195,7 +1196,7 @@ describe("pirate and defender", () => {
         sim.ores.push(ore);
         const playerAt = () => pin(sim.ship, ore.x, ore.y + (test.near ? 120 : 3000));
         playerAt();
-        run(sim, 15, () => {
+        await run(sim, 15, () => {
           playerAt();
           return false;
         });
@@ -1203,16 +1204,16 @@ describe("pirate and defender", () => {
       }
     });
 
-    it("no thanks for ore picked up right next to the player, or ore nobody shot", () => {
+    it("no thanks for ore picked up right next to the player, or ore nobody shot", async () => {
       const sim = arena({ trafficRacers: 1 });
       const { ship } = sim.traffic[0];
       pin(sim.ship, ship.x + 100, ship.y);
       sim.ores.push(looseOre(sim, ship.x, ship.y));
       sim.ores.push({ ...looseOre(sim, ship.x, ship.y), from: null });
-      expect(listen(sim, 0.1).filter((line) => THANKS.includes(line.text))).toEqual([]);
+      expect((await listen(sim, 0.1)).filter((line) => THANKS.includes(line.text))).toEqual([]);
     });
 
-    it("a ship a pirate shoots calls a mayday, heard from anywhere", () => {
+    it("a ship a pirate shoots calls a mayday, heard from anywhere", async () => {
       const sim = arena({ trafficRacers: 1, pirates: 1, shotDamage: 1 });
       const { ship } = sim.traffic[0];
       const pirate = sim.fighters[0].ship;
@@ -1221,7 +1222,7 @@ describe("pirate and defender", () => {
       pin(pirate, -400, 0);
       pin(sim.ship, 50000, 0);
       sim.shots.push({ x: -30, y: 0, px: -30, py: 0, vx: 800, vy: 0, life: 1, precise: false, from: pirate });
-      const heard = listen(sim, 0.2, () => {
+      const heard = await listen(sim, 0.2, () => {
         pin(ship, 0, 0);
         pin(pirate, -400, 0);
       });
@@ -1233,7 +1234,7 @@ describe("pirate and defender", () => {
       expect(sim.hears({ ...mayday!, mayday: false })).toBe(false);
     });
 
-    it("settles Gus and Pip at the player's home base, and leaves the rest of the traffic plain", () => {
+    it("settles Gus and Pip at the player's home base, and leaves the rest of the traffic plain", async () => {
       const sim = arena({ trafficRacers: 3 });
       const [first, second, third] = sim.traffic.map((pilot) => pilot.ship);
       expect(sim.chatter.nameOf(sim, first)).toBe("Gus");
@@ -1242,7 +1243,7 @@ describe("pirate and defender", () => {
 
       pin(sim.ship, first.x + 3000, first.y);
       sim.ores.push(looseOre(sim, first.x, first.y));
-      const heard = listen(sim, 0.1);
+      const heard = await listen(sim, 0.1);
       const line = heard.find((each) => each.speaker === first)!;
       expect(line.name).toBe("Gus");
       expect(line.face).toEqual({ voice: "gus", mood: "happy" });
@@ -1257,7 +1258,7 @@ describe("pirate and defender", () => {
         return sim.regulars!.find((regular) => regular.voice === "gus")!;
       };
 
-      it("knows the player by the two tweaks: stranger, regular, friend", () => {
+      it("knows the player by the two tweaks: stranger, regular, friend", async () => {
         const tweaks = { regularMeetings: 3, friendMeetings: 10 };
         expect(familiarity(0, tweaks)).toBe("stranger");
         expect(familiarity(2, tweaks)).toBe("stranger");
@@ -1266,7 +1267,7 @@ describe("pirate and defender", () => {
         expect(familiarity(1, { regularMeetings: 1, friendMeetings: 2 })).toBe("regular");
       });
 
-      it("falls back a level for a kind the level didn't write, then to the shared list", () => {
+      it("falls back a level for a kind the level didn't write, then to the shared list", async () => {
         // Gus wrote no friend line for buying a part: his regular one is said.
         expect(voiceLines("gus", "bought", "friend")).toEqual(voiceLines("gus", "bought", "regular"));
         expect(voiceLines("gus", "bought", "regular")).not.toEqual(voiceLines("gus", "bought", "stranger"));
@@ -1277,90 +1278,90 @@ describe("pirate and defender", () => {
         expect(voiceLines("generic", "field", "friend")).toBeUndefined();
       });
 
-      it("counts a meeting once a window while the player is in radio range, not every tick", () => {
+      it("counts a meeting once a window while the player is in radio range, not every tick", async () => {
         const sim = arena({ trafficRacers: 2 });
         const gus = gusOf(sim);
         const ship = gus.ship!;
         pin(sim.ship, ship.x + sim.tuning.chatterRange + 500, ship.y);
-        listen(sim, 1, () => pin(sim.ship, ship.x + sim.tuning.chatterRange + 500, ship.y));
+        await listen(sim, 1, () => pin(sim.ship, ship.x + sim.tuning.chatterRange + 500, ship.y));
         expect(gus.meetings).toBe(0);
-        listen(sim, 5, () => pin(sim.ship, ship.x + 200, ship.y));
+        await listen(sim, 5, () => pin(sim.ship, ship.x + 200, ship.y));
         expect(gus.meetings).toBe(1);
         // Once the window has gone by, staying near is a meeting again.
         gus.lastMet = sim.now - MEETING_WINDOW - 1;
-        listen(sim, 1, () => pin(sim.ship, ship.x + 200, ship.y));
+        await listen(sim, 1, () => pin(sim.ship, ship.x + 200, ship.y));
         expect(gus.meetings).toBe(2);
       });
 
-      it("counts a thanks for ore the player broke loose as one more meeting", () => {
+      it("counts a thanks for ore the player broke loose as one more meeting", async () => {
         const sim = arena({ trafficRacers: 2 });
         const gus = gusOf(sim);
         const ship = gus.ship!;
         pin(sim.ship, ship.x + 3000, ship.y);
         sim.ores.push(looseOre(sim, ship.x, ship.y));
-        listen(sim, 0.1, () => pin(sim.ship, ship.x + 3000, ship.y));
+        await listen(sim, 0.1, () => pin(sim.ship, ship.x + 3000, ship.y));
         expect(gus.meetings).toBe(1);
       });
 
-      it("says the lines of the level the meetings reached, by the tweaks", () => {
-        const thanked = (meetings: number) => {
+      it("says the lines of the level the meetings reached, by the tweaks", async () => {
+        const thanked = async (meetings: number) => {
           const sim = arena({ trafficRacers: 2, regularMeetings: 1, friendMeetings: 2 });
           const gus = gusOf(sim);
           gus.meetings = meetings;
           const ship = gus.ship!;
           pin(sim.ship, ship.x + 3000, ship.y);
           sim.ores.push(looseOre(sim, ship.x, ship.y));
-          return listen(sim, 0.1, () => pin(sim.ship, ship.x + 3000, ship.y)).find((line) => line.speaker === ship)!.text;
+          return (await listen(sim, 0.1, () => pin(sim.ship, ship.x + 3000, ship.y))).find((line) => line.speaker === ship)!.text;
         };
-        expect(voiceLines("gus", "thanks", "stranger")).toContain(thanked(0));
-        expect(voiceLines("gus", "thanks", "regular")).toContain(thanked(1));
-        expect(voiceLines("gus", "thanks", "friend")).toContain(thanked(2));
+        expect(voiceLines("gus", "thanks", "stranger")).toContain(await thanked(0));
+        expect(voiceLines("gus", "thanks", "regular")).toContain(await thanked(1));
+        expect(voiceLines("gus", "thanks", "friend")).toContain(await thanked(2));
       });
     });
 
-    it("traffic turning for home says so, then asks for the dock once close and is cleared", () => {
+    it("traffic turning for home says so, then asks for the dock once close and is cleared", async () => {
       const sim = arena({ trafficRacers: 1 });
       const pilot = sim.traffic[0];
       const name = sim.chatter.nameOf(sim, pilot.ship);
       const dock = sim.dockPoint(false, sim.station);
       pin(pilot.ship, dock.x + 2500, dock.y);
       sim.setOre(pilot.ship, LOAD);
-      const far = listen(sim, 3, () => pin(pilot.ship, dock.x + 2500, dock.y));
+      const far = await listen(sim, 3, () => pin(pilot.ship, dock.x + 2500, dock.y));
       expect(far.some((line) => line.speaker === pilot.ship && pool(line, "heading_back", HEADING_BACK).includes(line.text))).toBe(true);
       expect(far.some((line) => line.speaker === null && line.text.includes(name))).toBe(false);
-      const near = listen(sim, 3, () => pin(pilot.ship, dock.x + 600, dock.y));
+      const near = await listen(sim, 3, () => pin(pilot.ship, dock.x + 600, dock.y));
       expect(near.some((line) => line.speaker === pilot.ship && pool(line, "approach", APPROACH).includes(line.text))).toBe(true);
       expect(near.some((line) => line.speaker === null && line.text === `Roger, ${name}, cleared to dock.`)).toBe(true);
     });
 
-    it("traffic leaving the station for the field says so, and the station sees it off", () => {
+    it("traffic leaving the station for the field says so, and the station sees it off", async () => {
       const sim = arena({ trafficRacers: 1 });
       const pilot = sim.traffic[0];
       const name = sim.chatter.nameOf(sim, pilot.ship);
       const dock = sim.dockPoint(false, sim.station);
       pin(pilot.ship, dock.x, dock.y);
       sim.setOre(pilot.ship, LOAD);
-      const heard = listen(sim, 60);
+      const heard = await listen(sim, 60);
       const out = heard.findIndex((line) => line.speaker === pilot.ship && pool(line, "outbound", OUTBOUND).includes(line.text));
       expect(out).toBeGreaterThanOrEqual(0);
       expect(heard.slice(out).some((line) => line.speaker === null && line.text.includes(name))).toBe(true);
     });
 
-    it("traffic buying a part says what it bought, and the station answers", () => {
+    it("traffic buying a part says what it bought, and the station answers", async () => {
       const sim = arena({ trafficRacers: 1 });
       const pilot = sim.traffic[0];
       const dock = sim.dockPoint(false, sim.station);
       pin(pilot.ship, dock.x, dock.y);
       pilot.ship.credits = 100000;
       expect(buyNow(sim, pilot.ship, "reverse")).toBe(true);
-      const heard = listen(sim, 2);
+      const heard = await listen(sim, 2);
       const said = heard.find((line) => line.speaker === pilot.ship);
       expect(said?.text).toContain("reverse thruster");
       expect(pool(said!, "bought", BOUGHT).some((text) => said!.text === text.replace("{part}", "reverse thruster"))).toBe(true);
       expect(heard.some((line) => line.speaker === null && line.text.includes(sim.chatter.nameOf(sim, pilot.ship)))).toBe(true);
     });
 
-    it("station news goes out to everyone, other station talk only nearby", () => {
+    it("station news goes out to everyone, other station talk only nearby", async () => {
       const sim = arena({});
       pin(sim.ship, sim.station.x + 50000, sim.station.y);
       sim.chatter.depositBuilt(sim, sim.station);
@@ -1369,12 +1370,12 @@ describe("pirate and defender", () => {
       expect(news && sim.hears({ ...news, broadcast: false })).toBe(false);
     });
 
-    it("says nothing with the switch off", () => {
+    it("says nothing with the switch off", async () => {
       const sim = arena({ trafficRacers: 1, chatter: false });
       const pilot = sim.traffic[0];
       pin(pilot.ship, sim.station.x + 2500, sim.station.y);
       sim.setOre(pilot.ship, LOAD);
-      expect(listen(sim, 3)).toEqual([]);
+      expect(await listen(sim, 3)).toEqual([]);
     });
   });
 
@@ -1390,7 +1391,7 @@ describe("pirate and defender", () => {
       return sim;
     }
 
-    it("the first tier is always open, and the rest need a blueprint", () => {
+    it("the first tier is always open, and the rest need a blueprint", async () => {
       const sim = shopWorld();
       sim.ship.credits = 100000;
       expect(sim.unlocked("spinStabilizer")).toBe(true);
@@ -1399,7 +1400,7 @@ describe("pirate and defender", () => {
       expect(sim.buyDrone(sim.ship)).toBeNull();
     });
 
-    it("the station buys the next blueprint only from credits beyond its buffer, and announces it", () => {
+    it("the station buys the next blueprint only from credits beyond its buffer, and announces it", async () => {
       const sim = shopWorld();
       const first = sim.blueprintQueue(sim.bases[0])[0];
       expect(first).toBe("reverse");
@@ -1414,7 +1415,7 @@ describe("pirate and defender", () => {
       expect(sim.events.some((event) => event.type === "chatter" && event.text.includes("reverse thruster"))).toBe(true);
     });
 
-    it("goes through the tiers in order, cheapest first", () => {
+    it("goes through the tiers in order, cheapest first", async () => {
       const sim = shopWorld();
       const queue = sim.blueprintQueue(sim.bases[0]);
       const tiers = queue.map((id) => (id === "deposit" || id === "stationGuards" || id === "depositGuards" ? 3 : id === "drone" ? 2 : id.startsWith("hull:") ? 4 : partOf(id as PartId).tier));
@@ -1423,7 +1424,7 @@ describe("pirate and defender", () => {
       expect(queue.slice(-2)).toEqual(["deposit", "stationGuards"]);
     });
 
-    it("paying toward a blueprint moves it to the front, and paying it all stocks it", () => {
+    it("paying toward a blueprint moves it to the front, and paying it all stocks it", async () => {
       const sim = shopWorld();
       const price = sim.blueprintPrice("tractor");
       sim.ship.credits = 100;
@@ -1439,7 +1440,7 @@ describe("pirate and defender", () => {
       expect(sim.unlocked("tractor")).toBe(true);
     });
 
-    it("the station finishes paying what someone started", () => {
+    it("the station finishes paying what someone started", async () => {
       const sim = shopWorld();
       sim.ship.credits = 100;
       sim.fundBlueprint(sim.ship, "tractor");
@@ -1449,7 +1450,7 @@ describe("pirate and defender", () => {
       expect(sim.bases[0].account.credits).toBe(300);
     });
 
-    it("a paid blueprint at a station no lane serves arrives at once, out of nothing, and is announced", () => {
+    it("a paid blueprint at a station no lane serves arrives at once, out of nothing, and is announced", async () => {
       const sim = shopWorld({ haulers: true, stationPartsTarget: 0, chatter: true });
       sim.ship.credits = 100000;
       expect(sim.servedByLane(sim.bases[0])).toBe(false);
@@ -1479,14 +1480,15 @@ describe("pirate and defender", () => {
         return sim;
       }
 
-      function run(sim: Sim, seconds: number): void {
-        for (let time = 0; time < seconds; time += TICK) {
+      async function run(sim: Sim, seconds: number): Promise<void> {
+        for (let i = 0; i < Math.round(seconds / TICK); i++) {
           sim.step();
           sim.events.length = 0;
+          await breatheNow(i);
         }
       }
 
-      it("takes part payments, and moves to the front of the queue for them", () => {
+      it("takes part payments, and moves to the front of the queue for them", async () => {
         const sim = projectWorld();
         expect(sim.blueprintQueue(sim.bases[0])[0]).not.toBe("deposit");
         sim.ship.credits = 400;
@@ -1511,7 +1513,7 @@ describe("pirate and defender", () => {
         for (let t = 0; t < 3; t += TICK) sim.step();
       }
 
-      it("once funded it's carried out in blocks, and only opens when the last one is placed", () => {
+      it("once funded it's carried out in blocks, and only opens when the last one is placed", async () => {
         const sim = projectWorld({ floaterStart: true });
         sim.ship.credits = 2000;
         sim.fundBlueprint(sim.ship, "deposit");
@@ -1522,7 +1524,7 @@ describe("pirate and defender", () => {
         expect(sim.blueprintQueue(sim.bases[0])).not.toContain("deposit");
         const deposit = sim.deposits[0];
         const partsBefore = sim.partA(sim.bases[0]);
-        run(sim, 1);
+        await run(sim, 1);
         // A block waits at the pad, made from the station's parts: the deposit isn't built yet.
         expect(sim.bases[0].blocks).toHaveLength(1);
         expect(sim.partA(sim.bases[0])).toBeCloseTo(partsBefore - sim.blockSize(), 6);
@@ -1533,7 +1535,7 @@ describe("pirate and defender", () => {
         expect(deposit.build.used).toBeCloseTo(10, 6);
       });
 
-      it("doesn't carry anything until it opens", () => {
+      it("doesn't carry anything until it opens", async () => {
         const sim = projectWorld();
         sim.ship.credits = 1000;
         sim.fundBlueprint(sim.ship, "deposit");
@@ -1546,35 +1548,35 @@ describe("pirate and defender", () => {
         expect(sim.ship.frame).not.toBe(deposit);
       });
 
-      it("stops at the station's reserve, and starts again when more parts come", () => {
+      it("stops at the station's reserve, and starts again when more parts come", async () => {
         const sim = projectWorld({ stationStartParts: 25, depositParts: 50 });
         sim.ship.credits = 1000;
         sim.fundBlueprint(sim.ship, "deposit");
-        run(sim, 20);
+        await run(sim, 20);
         // Five spare past the reserve is no block: nothing has left the station's stock.
         expect(sim.partA(sim.bases[0])).toBeCloseTo(25, 6);
         expect(sim.bases[0].blocks).toHaveLength(0);
         expect(sim.deposits[0].build.left).toBeCloseTo(50, 6);
         sim.bases[0].stock.set("partA", 100);
-        run(sim, 1);
+        await run(sim, 1);
         expect(sim.bases[0].blocks.length).toBeGreaterThan(0);
         expect(sim.unlocked("deposit")).toBe(false);
       });
 
-      it("the station pays for it itself out of what it can spare", () => {
+      it("the station pays for it itself out of what it can spare", async () => {
         const sim = projectWorld();
         sim.bases[0].blueprintPaid.set("deposit", 999);
         sim.bases[0].account.credits = 300;
-        run(sim, 1);
+        await run(sim, 1);
         expect(sim.blueprintLeft("deposit")).toBe(1);
         expect(sim.deposits).toHaveLength(0);
         sim.bases[0].account.credits = 301;
-        run(sim, 1);
+        await run(sim, 1);
         expect(sim.deposits).toHaveLength(1);
         expect(sim.bases[0].account.credits).toBe(300);
       });
 
-      it("isn't delivered: it's built", () => {
+      it("isn't delivered: it's built", async () => {
         const sim = projectWorld({ haulers: true, stationPartsTarget: 0, depositBuildRate: 0.1, depositParts: 1000 });
         sim.ship.credits = 1000;
         sim.fundBlueprint(sim.ship, "deposit");
@@ -1583,7 +1585,7 @@ describe("pirate and defender", () => {
         expect(sim.bases[0].blueprintsOrdered.has("deposit")).toBe(true);
       }, 30000);
 
-      it("the testing switch finishes one being built", () => {
+      it("the testing switch finishes one being built", async () => {
         const sim = projectWorld({ depositBuildRate: 0.1, depositParts: 1000 });
         sim.ship.credits = 1000;
         sim.fundBlueprint(sim.ship, "deposit");
@@ -1594,7 +1596,7 @@ describe("pirate and defender", () => {
       });
     });
 
-    it("you can only pay in while docked", () => {
+    it("you can only pay in while docked", async () => {
       const sim = shopWorld();
       sim.ship.credits = 100;
       sim.ship.x += 3000;
@@ -1602,7 +1604,7 @@ describe("pirate and defender", () => {
       expect(sim.fundBlueprint(sim.ship, "tractor")).toBe(false);
     });
 
-    it("the turret only fits the new ship", () => {
+    it("the turret only fits the new ship", async () => {
       const sim = arena();
       placeInDock(sim, sim.ship);
       sim.ship.credits = 100000;
@@ -1622,7 +1624,7 @@ describe("pirate and defender", () => {
       return arena({ tractorRange: 500, ...extra });
     }
 
-    it("a full ship leaves ore where it is", () => {
+    it("a full ship leaves ore where it is", async () => {
       const sim = bayWorld();
       const { ship } = sim;
       sim.setOre(ship, 10);
@@ -1632,7 +1634,7 @@ describe("pirate and defender", () => {
       expect(sim.ores).toHaveLength(1);
     });
 
-    it("takes what fits from a bigger piece and leaves the rest", () => {
+    it("takes what fits from a bigger piece and leaves the rest", async () => {
       const sim = bayWorld();
       const { ship } = sim;
       sim.setOre(ship, 9);
@@ -1642,7 +1644,7 @@ describe("pirate and defender", () => {
       expect(sim.ores[0].count).toBe(2);
     });
 
-    it("bays add room and weight, one at a time on the section mount", () => {
+    it("bays add room and weight, one at a time on the section mount", async () => {
       const sim = bayWorld();
       const { ship } = sim;
       const light = sim.shipWeight(ship);
@@ -1655,7 +1657,7 @@ describe("pirate and defender", () => {
       expect(sim.shipWeight(ship)).toBeGreaterThan(light);
     });
 
-    it("a tractor doesn't pull ore a full ship can't take", () => {
+    it("a tractor doesn't pull ore a full ship can't take", async () => {
       const sim = bayWorld();
       const { ship } = sim;
       sim.devSet(ship, "tractor", true);
@@ -1668,7 +1670,7 @@ describe("pirate and defender", () => {
       expect(Math.hypot(ore.vx, ore.vy)).toBeLessThan(1);
     });
 
-    it("an AI ship delivers at the share of its bay it's set to", () => {
+    it("an AI ship delivers at the share of its bay it's set to", async () => {
       const sim = bayWorld({ trafficRacers: 1, chatter: false, deliverShare: 0.5 });
       const pilot = sim.traffic[0];
       expect(sim.deliveryLoad(pilot.ship)).toBe(5);
@@ -1678,7 +1680,7 @@ describe("pirate and defender", () => {
       expect(sim.deliveryLoad(pilot.ship)).toBe(20);
     });
 
-    it("buying at a deposit stops when the bay is full", () => {
+    it("buying at a deposit stops when the bay is full", async () => {
       const sim = bayWorld({ depositFree: true, haulers: false });
       sim.step();
       const deposit = sim.deposits[0];
@@ -1722,19 +1724,19 @@ describe("pirate and defender", () => {
 
     const outside = 2000;
 
-    it("shoots a pirate in reach and doesn't shoot one out of reach", () => {
+    it("shoots a pirate in reach and doesn't shoot one out of reach", async () => {
       const near = guardWorld();
       const nearPirate = near.fighters[0].ship;
-      run(near, 3, () => pin(nearPirate, near.station.x + 900, near.station.y));
+      await run(near, 3, () => pin(nearPirate, near.station.x + 900, near.station.y));
       expect(nearPirate.damageTaken).toBeGreaterThan(0);
 
       const far = guardWorld();
       const farPirate = far.fighters[0].ship;
-      run(far, 3, () => pin(farPirate, far.station.x + outside, far.station.y));
+      await run(far, 3, () => pin(farPirate, far.station.x + outside, far.station.y));
       expect(farPirate.damageTaken).toBe(0);
     });
 
-    it("the station's float in an arc facing the field, so its far side is open", () => {
+    it("the station's float in an arc facing the field, so its far side is open", async () => {
       const sim = guardWorld({ stationGuardCount: 4, stationGuardArc: 60, stationGuardDistance: 450 });
       const { guns } = sim.batteries[0];
       const facing = Math.atan2(sim.field.y - sim.station.y, sim.field.x - sim.station.x);
@@ -1749,7 +1751,7 @@ describe("pirate and defender", () => {
       expect(sim.inGuardRange(sim.station.x - Math.cos(facing) * 1400, sim.station.y - Math.sin(facing) * 1400)).toBe(false);
     });
 
-    it("its shots pass everyone but pirates", () => {
+    it("its shots pass everyone but pirates", async () => {
       const sim = guardWorld();
       const { ship } = sim;
       pin(ship, sim.station.x + 3000, sim.station.y);
@@ -1758,72 +1760,72 @@ describe("pirate and defender", () => {
       const from = sim.batteries[0].guns[0].gun;
       const shot = (x: number, y: number) => ({ x, y, px: x, py: y, vx: 1000, vy: 0, life: 0.2, precise: false, from, guard: true });
       sim.shots.push(shot(ship.x - 60, ship.y), shot(pirate.x - 60, pirate.y));
-      run(sim, 0.15, () => {
+      await run(sim, 0.15, () => {
         pin(ship, sim.station.x + 3000, sim.station.y);
       });
       expect(ship.damageTaken).toBe(0);
       expect(pirate.damageTaken).toBeGreaterThan(0);
     });
 
-    it("a hurt pirate breaks off a fight and goes home", () => {
+    it("a hurt pirate breaks off a fight and goes home", async () => {
       const sim = guardWorld({ guardsStationFree: false });
       const pilot = sim.fighters[0];
       pin(sim.ship, sim.field.x, sim.field.y);
       pin(pilot.ship, sim.ship.x + 500, sim.ship.y);
-      run(sim, 0.1, () => pin(sim.ship, sim.field.x, sim.field.y));
+      await run(sim, 0.1, () => pin(sim.ship, sim.field.x, sim.field.y));
       expect(pilot.task).toBe("attacking");
       pilot.ship.hull = 20;
-      run(sim, 0.1, () => pin(sim.ship, sim.field.x, sim.field.y));
+      await run(sim, 0.1, () => pin(sim.ship, sim.field.x, sim.field.y));
       expect(pilot.task).toBe("heading home");
     });
 
-    it("with retreating off, it fights on", () => {
+    it("with retreating off, it fights on", async () => {
       const sim = guardWorld({ guardsStationFree: false, pirateRetreats: false });
       const pilot = sim.fighters[0];
       pin(sim.ship, sim.field.x, sim.field.y);
       pin(pilot.ship, sim.ship.x + 500, sim.ship.y);
       pilot.ship.hull = 20;
-      run(sim, 0.1, () => pin(sim.ship, sim.field.x, sim.field.y));
+      await run(sim, 0.1, () => pin(sim.ship, sim.field.x, sim.field.y));
       expect(pilot.task).toBe("attacking");
     });
 
-    it("a healthy pirate won't start on a ship under the guns, but will on one outside them", () => {
+    it("a healthy pirate won't start on a ship under the guns, but will on one outside them", async () => {
       const inside = guardWorld();
       const inPilot = inside.fighters[0];
       const hold = (sim: Sim, shipAt: number, pirateAt: number) => {
         pin(sim.ship, sim.station.x + shipAt, sim.station.y);
         pin(sim.fighters[0].ship, sim.station.x + pirateAt, sim.station.y);
       };
-      run(inside, 0.5, () => hold(inside, 1000, 2000));
+      await run(inside, 0.5, () => hold(inside, 1000, 2000));
       expect(inPilot.task).not.toBe("attacking");
 
       const out = guardWorld();
-      run(out, 0.5, () => hold(out, 1800, 2500));
+      await run(out, 0.5, () => hold(out, 1800, 2500));
       expect(out.fighters[0].task).toBe("attacking");
     });
 
-    it("a pirate already on a chase follows it under the guns", () => {
+    it("a pirate already on a chase follows it under the guns", async () => {
       const sim = guardWorld();
       const pilot = sim.fighters[0];
-      run(sim, 0.2, () => {
+      await run(sim, 0.2, () => {
         pin(sim.ship, sim.station.x + 1800, sim.station.y);
         pin(pilot.ship, sim.station.x + 2300, sim.station.y);
       });
       expect(pilot.task).toBe("attacking");
-      run(sim, 0.2, () => {
+      await run(sim, 0.2, () => {
         pin(sim.ship, sim.station.x + 1000, sim.station.y);
         pin(pilot.ship, sim.station.x + 1500, sim.station.y);
       });
       expect(pilot.task).toBe("attacking");
     });
 
-    it("a pirate leaves ore under the guns alone", () => {
+    it("a pirate leaves ore under the guns alone", async () => {
       const sim = guardWorld({ visionAngle: 0 });
       const pilot = sim.fighters[0];
       pin(pilot.ship, sim.station.x + 1500, sim.station.y);
       const ore = { x: sim.station.x + 1000, y: sim.station.y, px: 0, py: 0, vx: 0, vy: 0, kind: 0, item: "ore" as PartId, wear: 0, count: 1 };
       sim.ores.push(ore);
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(pilot.task).not.toBe("gathering");
     });
 
@@ -1850,7 +1852,7 @@ describe("pirate and defender", () => {
         return sim;
       }
 
-      it("station turrets are paid for, built from parts, and only then fire", () => {
+      it("station turrets are paid for, built from parts, and only then fire", async () => {
         const sim = projectWorld();
         expect(sim.fundBlueprint(sim.ship, "stationGuards")).toBe(true);
         expect(sim.unlocked("stationGuards")).toBe(false);
@@ -1869,7 +1871,7 @@ describe("pirate and defender", () => {
         expect(sim.inGuardRange(sim.station.x, sim.station.y)).toBe(true);
       });
 
-      it("deposit turrets wait for a deposit to stand on", () => {
+      it("deposit turrets wait for a deposit to stand on", async () => {
         const sim = projectWorld();
         expect(sim.blueprintQueue(sim.bases[0])).not.toContain("depositGuards");
         expect(sim.fundBlueprint(sim.ship, "depositGuards")).toBe(false);
@@ -1880,13 +1882,13 @@ describe("pirate and defender", () => {
         expect(sim.batteries[0].host).toBe(sim.deposits[0]);
       });
 
-      it("deposit turrets go with their deposit, and move with it", () => {
+      it("deposit turrets go with their deposit, and move with it", async () => {
         const sim = arena({ depositFree: true, guardsDepositFree: true, fieldOrbitPeriod: 600, orbitPeriod: 300, chatter: false, haulers: false });
         sim.step();
         sim.step();
         const battery = sim.batteries[0];
         const deposit = sim.deposits[0];
-        run(sim, 2);
+        await run(sim, 2);
         for (const guard of battery.guns) {
           const dx = guard.x - deposit.x;
           const dy = guard.y - deposit.y;
@@ -1928,13 +1930,13 @@ describe("pirate and defender", () => {
     describe("carrying", () => {
       const moving = { fieldOrbitPeriod: 600, orbitPeriod: 300 };
 
-      it("carries a ship inside its ring along with it", () => {
+      it("carries a ship inside its ring along with it", async () => {
         const sim = depositWorld(moving);
         const deposit = sim.deposits[0];
         const startX = deposit.x;
         const startY = deposit.y;
         moveTo(sim.ship, deposit.x + 50, deposit.y);
-        run(sim, 5, () => false);
+        await run(sim, 5, () => false);
         expect(Math.hypot(deposit.x - startX, deposit.y - startY)).toBeGreaterThan(10);
         expect(sim.ship.x - deposit.x).toBeCloseTo(50, 6);
         expect(sim.ship.y - deposit.y).toBeCloseTo(0, 6);
@@ -1944,15 +1946,15 @@ describe("pirate and defender", () => {
 
       const kits = [[], ["reverse"], ["strafe"], ["reverse", "strafe"]] as const;
       /** How far the ship slides against the deposit in ten seconds after its order is done. */
-      function driftAfter(sim: Sim): number {
+      async function driftAfter(sim: Sim): Promise<number> {
         const deposit = sim.deposits[0];
         const dx = sim.ship.x - deposit.x;
         const dy = sim.ship.y - deposit.y;
-        run(sim, 10, () => false);
+        await run(sim, 10, () => false);
         return Math.hypot(sim.ship.x - deposit.x - dx, sim.ship.y - deposit.y - dy);
       }
 
-      it("a stop inside it trims away the last of the speed with real thrusters, at part throttle", () => {
+      it("a stop inside it trims away the last of the speed with real thrusters, at part throttle", async () => {
         for (const kit of kits) {
           const sim = depositWorld(moving);
           const deposit = sim.deposits[0];
@@ -1964,7 +1966,7 @@ describe("pirate and defender", () => {
           ship.px = ship.x - 30 * TICK;
           expect(sim.orderStop()).toBe(true);
           let trims = 0;
-          run(sim, 30, () => {
+          await run(sim, 30, () => {
             if (sim.clickPilot.task !== "settling") return false;
             for (const level of ship.firing.values()) if (level > 0 && level < 1) trims++;
             return false;
@@ -1972,11 +1974,11 @@ describe("pirate and defender", () => {
           expect(sim.clickPilot.active, kit.join()).toBe(false);
           expect(trims, kit.join()).toBeGreaterThan(0);
           expect(sim.depositAt()).toBe(deposit);
-          expect(driftAfter(sim), kit.join()).toBeLessThan(0.05);
+          expect(await driftAfter(sim), kit.join()).toBeLessThan(0.05);
         }
       });
 
-      it("a move and stop ends on its spot, at rest, with or without side thrusters", () => {
+      it("a move and stop ends on its spot, at rest, with or without side thrusters", async () => {
         for (const kit of kits) {
           const sim = depositWorld(moving);
           const deposit = sim.deposits[0];
@@ -1985,17 +1987,17 @@ describe("pirate and defender", () => {
           for (const part of kit) sim.devSet(ship, part, true);
           moveTo(ship, deposit.x - 80, deposit.y);
           expect(sim.orderMove(deposit.x + 60, deposit.y + 30)).toBe(true);
-          run(sim, 30, () => false);
+          await run(sim, 30, () => false);
           expect(sim.clickPilot.active, kit.join()).toBe(false);
           // The spot rides along with the deposit from the moment it's ordered. A ship that
           // has to turn around to brake lands within a wider circle.
           const circle = kit.some((part) => part === "strafe") ? 1 : 2.5;
           expect(Math.hypot(ship.x - deposit.x - 60, ship.y - deposit.y - 30), kit.join()).toBeLessThan(circle);
-          expect(driftAfter(sim), kit.join()).toBeLessThan(0.05);
+          expect(await driftAfter(sim), kit.join()).toBeLessThan(0.05);
         }
       });
 
-      it("leaves a ship outside its ring to the POIs", () => {
+      it("leaves a ship outside its ring to the POIs", async () => {
         const sim = depositWorld(moving);
         const deposit = sim.deposits[0];
         moveTo(sim.ship, deposit.x + sim.tuning.depositReach + 20, deposit.y);
@@ -2013,7 +2015,7 @@ describe("pirate and defender", () => {
       ship.vy = 0;
     }
 
-    it("stands just outside the field on the station's side, and goes with the switch", () => {
+    it("stands just outside the field on the station's side, and goes with the switch", async () => {
       const sim = depositWorld();
       const deposit = sim.deposits[0];
       const { field, station } = sim;
@@ -2024,7 +2026,7 @@ describe("pirate and defender", () => {
       expect(sim.deposits).toHaveLength(0);
     });
 
-    it("every credit and ore traces through a drop, a purchase and the station", () => {
+    it("every credit and ore traces through a drop, a purchase and the station", async () => {
       const sim = depositWorld();
       const deposit = sim.deposits[0];
       moveTo(sim.ship, deposit.x, deposit.y);
@@ -2042,7 +2044,7 @@ describe("pirate and defender", () => {
       expect(sim.bases[0].account.credits).toBe(stationBefore + 40);
     });
 
-    it("only takes what fits, only sells what you can pay for, and only in reach", () => {
+    it("only takes what fits, only sells what you can pay for, and only in reach", async () => {
       const sim = depositWorld({ depositCapacity: 5 });
       const deposit = sim.deposits[0];
       moveTo(sim.ship, deposit.x, deposit.y);
@@ -2067,44 +2069,45 @@ describe("pirate and defender", () => {
       return pilot;
     }
 
-    function run(sim: Sim, seconds: number, done: () => boolean): void {
-      for (let time = 0; time < seconds && !done(); time += TICK) {
+    async function run(sim: Sim, seconds: number, done: () => boolean): Promise<void> {
+      for (let i = 0; i < Math.round(seconds / TICK) && !done(); i++) {
         sim.step();
         sim.events.length = 0;
+        await breatheNow(i);
       }
     }
 
-    it("traffic that chooses to save the trip drops its load and goes back to work", () => {
+    it("traffic that chooses to save the trip drops its load and goes back to work", async () => {
       const sim = depositWorld({ trafficRacers: 1, depositDropChance: 1, chatter: false });
       const pilot = loaded(sim, LOAD);
-      run(sim, 200, () => sim.oreCount(sim.deposits[0].ore) > 0);
+      await run(sim, 200, () => sim.oreCount(sim.deposits[0].ore) > 0);
       expect(sim.oreCount(sim.deposits[0].ore)).toBe(LOAD);
       expect(sim.oreIn(pilot.ship)).toBe(0);
       expect(pilot.ship.credits).toBeGreaterThanOrEqual(LOAD * 3);
     }, 30000);
 
-    it("traffic flies a full load home if it doesn't choose the deposit", () => {
+    it("traffic flies a full load home if it doesn't choose the deposit", async () => {
       const sim = depositWorld({ trafficRacers: 1, chatter: false });
       const pilot = loaded(sim, LOAD);
-      run(sim, 300, () => pilot.ship.trips > 0);
+      await run(sim, 300, () => pilot.ship.trips > 0);
       expect(pilot.ship.trips).toBe(1);
       expect(sim.oreCount(sim.deposits[0].ore)).toBe(0);
     }, 30000);
 
-    it("a badly damaged ship takes its load to the station it's going to for repairs", () => {
+    it("a badly damaged ship takes its load to the station it's going to for repairs", async () => {
       const sim = depositWorld({ trafficRacers: 1, depositDropChance: 1, chatter: false });
       const pilot = loaded(sim, LOAD);
       pilot.ship.hull = 10;
-      run(sim, 300, () => pilot.ship.trips > 0);
+      await run(sim, 300, () => pilot.ship.trips > 0);
       expect(pilot.ship.trips).toBe(1);
       expect(sim.oreCount(sim.deposits[0].ore)).toBe(0);
     }, 30000);
 
-    it("a full deposit sends the load on to the station", () => {
+    it("a full deposit sends the load on to the station", async () => {
       const sim = depositWorld({ trafficRacers: 1, depositDropChance: 1, depositCapacity: 2, chatter: false });
       sim.deposits[0].ore = new Map([["ore", 2]]);
       const pilot = loaded(sim, LOAD);
-      run(sim, 300, () => pilot.ship.trips > 0);
+      await run(sim, 300, () => pilot.ship.trips > 0);
       expect(pilot.ship.trips).toBe(1);
       expect(sim.oreCount(sim.deposits[0].ore)).toBe(2);
     }, 30000);
@@ -2122,7 +2125,7 @@ describe("pirate and defender", () => {
       return sim;
     }
 
-    it("is a ship of the hauler hull, on its own account, docked at its first end", () => {
+    it("is a ship of the hauler hull, on its own account, docked at its first end", async () => {
       const sim = laneWorld();
       sim.step();
       expect(sim.laneHaulers).toHaveLength(1);
@@ -2133,23 +2136,23 @@ describe("pirate and defender", () => {
       expect(sim.ships).toContain(ship);
     });
 
-    it("waits at its end with nothing worth carrying either way, and asks again after a while", () => {
+    it("waits at its end with nothing worth carrying either way, and asks again after a while", async () => {
       const sim = laneWorld();
       sim.step();
       const hauler = sim.laneHaulers[0];
       expect(hauler.idle).toBe(true);
       expect(hauler.task).toBe("waiting");
       expect(hauler.ship.credits).toBe(DEFAULTS.laneStartCredits);
-      run(sim, DEFAULTS.laneWait / 2);
+      await run(sim, DEFAULTS.laneWait / 2);
       expect(sim.dockedAt(hauler.ship)).toBe(sim.bases[0].body);
       // Ore piles up at home: worth taking to the supplier's factory now.
       sim.bases[0].ore.set("ore" as PartId, 3 * DEFAULTS.oreTarget);
-      run(sim, DEFAULTS.laneWait);
+      await run(sim, DEFAULTS.laneWait);
       expect(hauler.idle).toBe(false);
       expect(hauler.items.get("ore" as PartId) ?? 0).toBeGreaterThan(0);
     });
 
-    it("flies its load to the other end, docks there and sells it for more than it paid", () => {
+    it("flies its load to the other end, docks there and sells it for more than it paid", async () => {
       const sim = laneWorld();
       sim.bases[0].ore.set("ore" as PartId, 3 * DEFAULTS.oreTarget);
       sim.step();
@@ -2188,85 +2191,85 @@ describe("pirate and defender", () => {
       return arena({ trafficRacers: 1, rebuildCost: 300, ...extra });
     }
 
-    function wreck(sim: Sim, ship: Sim["ship"]): void {
+    async function wreck(sim: Sim, ship: Sim["ship"]): Promise<void> {
       pin(ship, 0, 0);
       ship.hull = 1;
       shoot(sim, ship, sim.ship);
-      run(sim, 0.2);
+      await run(sim, 0.2);
     }
 
-    it("a wreck's cargo stays where it died", () => {
+    it("a wreck's cargo stays where it died", async () => {
       const sim = traffic();
       const { ship } = sim.traffic[0];
       ship.credits = 300;
       sim.setOre(ship, 4);
-      wreck(sim, ship);
+      await wreck(sim, ship);
       expect(sim.oreIn(ship)).toBe(0);
       expect(sim.ores.length).toBe(4);
       for (const piece of sim.ores) expect(Math.hypot(piece.x, piece.y)).toBeLessThan(100);
     });
 
-    it("traffic that can pay is rebuilt and charged", () => {
+    it("traffic that can pay is rebuilt and charged", async () => {
       const sim = traffic();
       const { ship } = sim.traffic[0];
       ship.credits = sim.hullPrice(ship.model) + 200;
-      wreck(sim, ship);
+      await wreck(sim, ship);
       expect(sim.traffic.length).toBe(1);
       expect(ship.credits).toBe(200);
       expect(ship.hull).toBe(MAX_HULL);
     });
 
-    it("a rebuilt traffic ship spends the yard's parts A, as any service does", () => {
+    it("a rebuilt traffic ship spends the yard's parts A, as any service does", async () => {
       const sim = traffic();
       const { ship } = sim.traffic[0];
       const yard = sim.nearestBase(ship.x, ship.y, true);
       const before = sim.partA(yard);
       ship.credits = sim.hullPrice(ship.model);
-      wreck(sim, ship);
+      await wreck(sim, ship);
       expect(sim.traffic.length).toBe(1);
       // The hull's worth in parts A, at 20 credits of service a part.
       expect(before - sim.partA(yard)).toBe(Math.floor(sim.hullPrice(ship.model) / 20));
     });
 
-    it("traffic that can't pay is gone for good, and early death means no ship", () => {
+    it("traffic that can't pay is gone for good, and early death means no ship", async () => {
       const sim = traffic();
-      wreck(sim, sim.traffic[0].ship);
+      await wreck(sim, sim.traffic[0].ship);
       expect(sim.traffic.length).toBe(0);
-      run(sim, 1);
+      await run(sim, 1);
     });
 
-    it("a regular whose ship is gone for good keeps who they are and their meetings, shipless", () => {
+    it("a regular whose ship is gone for good keeps who they are and their meetings, shipless", async () => {
       const sim = traffic();
       const { ship } = sim.traffic[0];
       sim.chatter.nameOf(sim, ship);
       const [gus] = sim.regulars!;
       expect(gus.ship).toBe(ship);
       gus.meetings = 4;
-      wreck(sim, ship);
+      await wreck(sim, ship);
       expect(sim.traffic.length).toBe(0);
       expect(gus).toMatchObject({ voice: "gus", ship: null, meetings: 4 });
     });
 
-    it("a player's drone is gone if the player can't pay", () => {
+    it("a player's drone is gone if the player can't pay", async () => {
       const sim = arena({ rebuildCost: 300, dronePrice: 100, droneLimit: 5 });
       placeInDock(sim, sim.ship);
       sim.ship.credits = 100;
       const drone = sim.buyDrone(sim.ship)!;
-      wreck(sim, drone.ship);
+      await wreck(sim, drone.ship);
       expect(sim.drones.length).toBe(0);
     });
 
-    it("the player still rebuilds on credit", () => {
+    it("the player still rebuilds on credit", async () => {
       const sim = arena({ rebuildCost: 300 });
       sim.ship.hull = 1;
       shoot(sim, sim.ship, sim.ship);
       sim.shots[0].from = sim.fighters[0]?.ship ?? ({} as Sim["ship"]);
-      run(sim, 0.2);
+      await run(sim, 0.2);
       expect(sim.ship.wrecks).toBe(1);
       expect(sim.ship.credits).toBe(-sim.hullPrice(sim.ship.model));
     });
 
-    it("once the wreck has played out, the station says what the new ship cost and that the record is clean", () => {
+    it("once the wreck has played out, the station says what the new ship cost and that the record is clean", async () => {
       const sim = arena({ rebuildCost: 300 });
       pin(sim.ship, sim.station.x + 3000, sim.station.y);
       sim.ship.hull = 1;
@@ -2282,28 +2285,28 @@ describe("pirate and defender", () => {
       expect(said).toContain(`We've rebuilt your ship. That's ${sim.hullPrice(sim.ship.model)} credits. Fresh hull, clean record.`);
     });
 
-    it("the player's rebuilt ship starts in the dock, safe from what wrecked it", () => {
+    it("the player's rebuilt ship starts in the dock, safe from what wrecked it", async () => {
       const sim = arena();
       pin(sim.ship, sim.station.x + 3000, sim.station.y);
       sim.ship.hull = 1;
       shoot(sim, sim.ship, { ...sim.ship });
-      run(sim, 0.2);
+      await run(sim, 0.2);
       expect(sim.ship.wrecks).toBe(1);
       expect(sim.isDocked()).toBe(true);
     });
 
-    it("a pirate is rebuilt from its base's money until the money runs out", () => {
+    it("a pirate is rebuilt from its base's money until the money runs out", async () => {
       const sim = arena({ pirates: 1, pirateLimit: 1, rebuildCost: 300 });
       const { ship } = sim.fighters[0];
       sim.pirateCredits = sim.hullPrice(ship.model);
-      wreck(sim, ship);
+      await wreck(sim, ship);
       expect(sim.fighters.length).toBe(1);
       expect(sim.pirateCredits).toBe(0);
-      wreck(sim, ship);
+      await wreck(sim, ship);
       expect(sim.fighters.length).toBe(0);
     });
 
-    it("the base builds pirates from money beyond its reserve, up to its cap", () => {
+    it("the base builds pirates from money beyond its reserve, up to its cap", async () => {
       const sim = arena({
         pirates: 1,
         pirateLimit: 2,
@@ -2323,17 +2326,17 @@ describe("pirate and defender", () => {
       expect(sim.fighters.length).toBe(2);
     });
 
-    it("pirates leave each other alone", () => {
+    it("pirates leave each other alone", async () => {
       const sim = arena({ pirates: 2 });
       const [one, two] = sim.fighters;
       one.ship.angle = 0;
       pin(two.ship, one.ship.x + 500, one.ship.y);
       expect(one.sees(sim, two.ship)).toBe(true);
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(one.task).not.toBe("attacking");
     });
 
-    it("a pirate repairs with its base's money, and the station's parts are left alone", () => {
+    it("a pirate repairs with its base's money, and the station's parts are left alone", async () => {
       const sim = arena({
         pirates: 1,
         pirateLimit: 1,
@@ -2344,12 +2347,12 @@ describe("pirate and defender", () => {
       const pilot = sim.fighters[0];
       pilot.ship.hull = 50;
       expect(sim.canRepair(pilot.ship)).toBe(true);
-      run(sim, 0.5);
+      await run(sim, 0.5);
       expect(sim.pirateCredits).toBeLessThan(2);
       expect(sim.partA(sim.bases[0])).toBe(7);
     });
 
-    it("a pirate with nothing to hunt mines rocks and takes the ore to its base", () => {
+    it("a pirate with nothing to hunt mines rocks and takes the ore to its base", async () => {
       const sim = arena({
         pirates: 1,
         pirateLimit: 1,
@@ -2371,19 +2374,19 @@ describe("pirate and defender", () => {
       expect(sim.oreCount(sim.pirateOre)).toBeGreaterThanOrEqual(2);
     }, 60000);
 
-    it("a defender with nothing to hunt doesn't mine", () => {
+    it("a defender with nothing to hunt doesn't mine", async () => {
       const sim = arena({ defenders: 1, visionAngle: 0, rockCount: 20 });
       const pilot = sim.fighters[0];
-      run(sim, 5);
+      await run(sim, 5);
       expect(pilot.task).toBe("patrolling");
     });
 
-    it("a pirate collects loose ore with no target and sells it into its base's pile", () => {
+    it("a pirate collects loose ore with no target and sells it into its base's pile", async () => {
       const sim = arena({ pirates: 1, pirateStartOre: 0 });
       const pilot = sim.fighters[0];
       const { ship } = pilot;
       sim.ores.push(ore(ship.x + 300, ship.y));
-      run(sim, 1);
+      await run(sim, 1);
       expect(pilot.task).toBe("gathering");
       let ticks = 0;
       while (sim.oreCount(sim.pirateOre) === 0 && ticks < Math.round(120 / TICK)) {
@@ -2396,7 +2399,7 @@ describe("pirate and defender", () => {
       expect(sim.bases[0].account.credits).toBe(DEFAULTS.stationStartCredits);
     }, 30000);
 
-    it("a defender brings ore home to the station's pile, at no cost to the station", () => {
+    it("a defender brings ore home to the station's pile, at no cost to the station", async () => {
       const sim = arena({ defenders: 1, stationStartCredits: 0, stationStartOre: 0 });
       const { ship } = sim.fighters[0];
       sim.ores.push(ore(ship.x + 800, ship.y + 800));
@@ -2410,12 +2413,12 @@ describe("pirate and defender", () => {
       expect(ship.credits).toBe(0);
     }, 30000);
 
-    it("selling ore adds to the pile and takes credits from the station, even below zero", () => {
+    it("selling ore adds to the pile and takes credits from the station, even below zero", async () => {
       const sim = traffic({ stationStartOre: 0, stationStartCredits: 0 });
       const { ship } = sim.traffic[0];
       placeInDock(sim, ship);
       sim.setOre(ship, 3);
-      run(sim, 1);
+      await run(sim, 1);
       expect(sim.oreCount(sim.bases[0].ore)).toBe(3);
       expect(ship.credits).toBe(3 * sim.plainOrePrice());
       expect(sim.bases[0].account.credits).toBe(-3 * sim.plainOrePrice());
@@ -2431,55 +2434,55 @@ describe("pirate and defender", () => {
         stationStartParts: 0,
       };
 
-      it("builds no defenders, whatever its ore, until a traffic ship is lost", () => {
+      it("builds no defenders, whatever its ore, until a traffic ship is lost", async () => {
         const sim = traffic({ ...STOCK, stationStartParts: 5000 });
         sim.step();
         expect(sim.fighters.length).toBe(0);
-        wreck(sim, sim.traffic[0].ship);
+        await wreck(sim, sim.traffic[0].ship);
         expect(sim.fighters.length).toBe(1);
       });
 
-      it("a defender gets no second one while nothing is lost, and only one while something is", () => {
+      it("a defender gets no second one while nothing is lost, and only one while something is", async () => {
         const sim = traffic({ ...STOCK, defenders: 1, trafficRacers: 2, stationStartParts: 5000 });
         sim.step();
         expect(sim.fighters.length).toBe(1);
-        wreck(sim, sim.traffic[0].ship);
-        run(sim, 1);
+        await wreck(sim, sim.traffic[0].ship);
+        await run(sim, 1);
         expect(sim.fighters.length).toBe(1);
         expect(sim.traffic.length).toBe(2);
       });
 
-      it("a wrecked defender isn't rebuilt, and is replaced only when traffic is lost", () => {
+      it("a wrecked defender isn't rebuilt, and is replaced only when traffic is lost", async () => {
         const sim = traffic({ ...STOCK, defenders: 1, stationStartParts: 5000 });
-        wreck(sim, sim.fighters[0].ship);
-        run(sim, 1);
+        await wreck(sim, sim.fighters[0].ship);
+        await run(sim, 1);
         expect(sim.fighters.length).toBe(0);
-        wreck(sim, sim.traffic[0].ship);
-        run(sim, 1);
+        await wreck(sim, sim.traffic[0].ship);
+        await run(sim, 1);
         expect(sim.fighters.length).toBe(1);
         expect(sim.traffic.length).toBe(1);
       });
 
-      it("traffic that can pay is still lost when the pile is empty, but the player isn't", () => {
+      it("traffic that can pay is still lost when the pile is empty, but the player isn't", async () => {
         const sim = traffic({ ...STOCK });
         const { ship } = sim.traffic[0];
         ship.credits = 1000;
-        wreck(sim, ship);
+        await wreck(sim, ship);
         expect(sim.traffic.length).toBe(0);
         expect(sim.bases[0].lostTraffic).toEqual(["racer"]);
         sim.ship.hull = 1;
         shoot(sim, sim.ship, { ...sim.ship });
-        run(sim, 0.2);
+        await run(sim, 0.2);
         expect(sim.ship.wrecks).toBe(1);
         expect(sim.ship.credits).toBe(-sim.hullPrice(sim.ship.model));
         expect(sim.partA(sim.bases[0])).toBe(0);
       });
 
-      it("parts bring a dead system back: a defender first, then the lost traffic", () => {
+      it("parts bring a dead system back: a defender first, then the lost traffic", async () => {
         // A frame that makes a racer 1,400 credits: 70 parts A, at 20 credits of service a part.
         const sim = traffic({ ...STOCK, rebuildCost: 330 });
         expect(sim.hullPrice("racer")).toBe(1400);
-        wreck(sim, sim.traffic[0].ship);
+        await wreck(sim, sim.traffic[0].ship);
         sim.step();
         expect(sim.fighters.length).toBe(0);
         expect(sim.traffic.length).toBe(0);
@@ -2498,7 +2501,7 @@ describe("pirate and defender", () => {
         expect(sim.partA(sim.bases[0])).toBe(20);
       });
 
-      it("a station out of parts is revived once a lane hauler brings it parts", () => {
+      it("a station out of parts is revived once a lane hauler brings it parts", async () => {
         const sim = traffic({
           ...STOCK,
           stationStartOre: 0,
@@ -2512,30 +2515,30 @@ describe("pirate and defender", () => {
         // The parts come from a station that has them, over a lane.
         withSupplier(sim);
         sim.stockItem(sim.bases[1], "partA" as PartId, 500);
-        wreck(sim, sim.traffic[0].ship);
+        await wreck(sim, sim.traffic[0].ship);
         placeInDock(sim, sim.ship);
-        run(sim, 3, () => placeInDock(sim, sim.ship));
+        await run(sim, 3, () => placeInDock(sim, sim.ship));
         expect(sim.fighters.length).toBe(0);
         sim.setLanes([{ id: "l1", from: sim.bases[1].id, to: sim.bases[0].id, haulers: 1 }]);
-        run(sim, 400, () => placeInDock(sim, sim.ship));
+        await run(sim, 400, () => placeInDock(sim, sim.ship));
         expect(sim.fighters.length).toBe(1);
       }, 30000);
 
-      it("repairs use parts, stop when they run out, and start again when more arrive", () => {
+      it("repairs use parts, stop when they run out, and start again when more arrive", async () => {
         const sim = arena({ ...STOCK, repairCost: 2, stationStartParts: 1, repairSpeed: 100 });
         placeInDock(sim, sim.ship);
         sim.ship.hull = 50;
         sim.ship.credits = 1000;
-        run(sim, 2, () => placeInDock(sim, sim.ship));
+        await run(sim, 2, () => placeInDock(sim, sim.ship));
         expect(sim.ship.hull).toBeGreaterThanOrEqual(59);
         expect(sim.ship.hull).toBeLessThanOrEqual(60);
         expect(sim.canRepair(sim.ship)).toBe(false);
         sim.bases[0].stock.set("partA", 100);
-        run(sim, 2, () => placeInDock(sim, sim.ship));
+        await run(sim, 2, () => placeInDock(sim, sim.ship));
         expect(sim.ship.hull).toBe(100);
       });
 
-      it("a part needs ore in the pile, and selling it back puts it whole in the store", () => {
+      it("a part needs ore in the pile, and selling it back puts it whole in the store", async () => {
         const sim = arena({ ...STOCK, stationReserveParts: Infinity });
         placeInDock(sim, sim.ship);
         sim.ship.credits = 10000;
@@ -2550,18 +2553,18 @@ describe("pirate and defender", () => {
         expect(sim.stockOf(sim.bases[0], id)).toBe(1);
       });
 
-      it("a damaged ship doesn't wait in the dock for ore that may never come", () => {
+      it("a damaged ship doesn't wait in the dock for ore that may never come", async () => {
         const sim = homeSim(1, { ...SOLO, ...STOCK, testDrones: 0, trafficRacers: 1, repairCost: 2 });
         const pilot = sim.traffic[0];
         placeInDock(sim, pilot.ship);
         pilot.ship.hull = 10;
         pilot.ship.credits = 1000;
-        run(sim, 20);
+        await run(sim, 20);
         expect(sim.isDocked(pilot.ship)).toBe(false);
       }, 30000);
     });
 
-    it("a kill for good leaves its cargo and the pirate carries on", () => {
+    it("a kill for good leaves its cargo and the pirate carries on", async () => {
       const sim = arena({ pirates: 1, trafficRacers: 1, rebuildCost: 300 });
       const pirate = sim.fighters[0].ship;
       const prey = sim.traffic[0].ship;
@@ -2570,7 +2573,7 @@ describe("pirate and defender", () => {
       sim.setOre(prey, 2);
       for (let i = 0; i < Math.round(30 / TICK) && sim.traffic.length > 0; i++) sim.step();
       expect(sim.traffic.length).toBe(0);
-      run(sim, 2);
+      await run(sim, 2);
       // Whichever pirate picks it up: the base may have sent out another.
       const pirates = sim.fighters.map((each) => each.ship).filter((ship) => ship.faction === "pirate");
       const held = pirates.reduce((sum, ship) => sum + sim.oreIn(ship) + ship.earned / sim.plainOrePrice(), 0);
@@ -2578,10 +2581,10 @@ describe("pirate and defender", () => {
     }, 30000);
   });
 
-  it("shots don't hit whoever fired them", () => {
+  it("shots don't hit whoever fired them", async () => {
     const sim = arena();
     sim.controls.fire = true;
-    run(sim, 1);
+    await run(sim, 1);
     expect(sim.ship.damageTaken).toBe(0);
   });
 });
@@ -2624,7 +2627,7 @@ describe("click orders", () => {
     return { ended: -1, nose };
   }
 
-  it("a hull without side thrusters lands 50 units on, in a few seconds, without tumbling", () => {
+  it("a hull without side thrusters lands 50 units on, in a few seconds, without tumbling", async () => {
     const sim = alone();
     const { ship } = sim;
     park(ship, 40000, 40000, Math.PI / 3);
@@ -2642,7 +2645,7 @@ describe("click orders", () => {
     expect((nose * 180) / Math.PI).toBeLessThan(360);
   }, 30000);
 
-  it("a hull with side thrusters still lands on the spot itself", () => {
+  it("a hull with side thrusters still lands on the spot itself", async () => {
     const sim = alone();
     const { ship } = sim;
     sim.devSet(ship, "strafe", true);
@@ -2656,7 +2659,7 @@ describe("click orders", () => {
     expect(Math.hypot(ship.vx, ship.vy)).toBeLessThan(1);
   }, 30000);
 
-  it("a strong reverse takes a short move backwards without turning round", () => {
+  it("a strong reverse takes a short move backwards without turning round", async () => {
     const sim = alone();
     const { ship } = sim;
     sim.devSet(ship, "reverse", true);
@@ -2671,7 +2674,7 @@ describe("click orders", () => {
     expect(Math.hypot(ship.vx, ship.vy)).toBeLessThan(1);
   }, 30000);
 
-  it("with nothing but the main, the same move backwards turns the nose round and burns instead", () => {
+  it("with nothing but the main, the same move backwards turns the nose round and burns instead", async () => {
     const sim = alone();
     const { ship } = sim;
     park(ship, 40000, 40000, 0);
@@ -2684,7 +2687,7 @@ describe("click orders", () => {
     expect(Math.hypot(ship.x - 39940, ship.y - 40000)).toBeLessThan(10);
   }, 30000);
 
-  it("with side thrusters, a diagonal move slides while the nose comes round", () => {
+  it("with side thrusters, a diagonal move slides while the nose comes round", async () => {
     const sim = alone();
     const { ship } = sim;
     sim.devSet(ship, "strafe", true);
@@ -2724,14 +2727,14 @@ describe("click orders", () => {
     return fastest;
   }
 
-  it("a top speed of 100 holds a long click move under it, where the trip's own rule would run", () => {
+  it("a top speed of 100 holds a long click move under it, where the trip's own rule would run", async () => {
     expect(fastest("trip")).toBeGreaterThan(200);
     const held = fastest("100");
     expect(held).toBeLessThan(100);
     expect(held).toBeGreaterThan(50);
   }, 30000);
 
-  it("the relative speed limit sets how much of the top speed a move holds: 60% by default, the limit when asked", () => {
+  it("the relative speed limit sets how much of the top speed a move holds: 60% by default, the limit when asked", async () => {
     // The default is the 60% a flight always held to, so the two rates read as a share of the cap.
     expect(fastest("100")).toBeCloseTo(60, -1);
     expect(fastest("100", "75")).toBeCloseTo(75, -1);
@@ -2742,7 +2745,7 @@ describe("click orders", () => {
     expect(whole).toBeLessThan(100);
   }, 30000);
 
-  it("a top speed of 50 cap that's over the trip's own rule changes nothing", () => {
+  it("a top speed of 50 cap that's over the trip's own rule changes nothing", async () => {
     const sim = alone();
     const { ship } = sim;
     sim.devSet(ship, "clickMove", true);
@@ -2768,7 +2771,7 @@ describe("click orders", () => {
       sim.step();
     }
 
-    it("docks at three points of the station's orbit, a click at a time", () => {
+    it("docks at three points of the station's orbit, a click at a time", async () => {
       for (const warm of [0, 300, 600]) {
         const sim = alone();
         sim.warmUp(warm);
@@ -2794,7 +2797,7 @@ describe("click orders", () => {
       }
     }, 60000);
 
-    it("a click with no click-to-move is refused, and the order goes when the part does", () => {
+    it("a click with no click-to-move is refused, and the order goes when the part does", async () => {
       const racer = homeSim(1, { ...SOLO, testDrones: 0, floaterStart: false });
       expect(racer.ship.parts.has("clickMove")).toBe(false);
       expect(racer.orderMove(racer.station.x, racer.station.y)).toBe(false);
@@ -2802,10 +2805,10 @@ describe("click orders", () => {
       edge(sim);
       const berth = sim.dockPoint(false, sim.station);
       expect(sim.orderMove(berth.x, berth.y)).toBe(true);
-      run(sim, 2);
+      await run(sim, 2);
       expect(sim.clickPilot.active).toBe(true);
       sim.devSet(sim.ship, "clickMove", false);
-      run(sim, 0.1);
+      await run(sim, 0.1);
       expect(sim.clickPilot.active).toBe(false);
     });
   });
@@ -2836,7 +2839,7 @@ describe("click orders", () => {
       return { x: dx * cos + dy * sin, y: -dx * sin + dy * cos };
     }
 
-    it("comes round the station to its berth from the far side, planner or no planner", () => {
+    it("comes round the station to its berth from the far side, planner or no planner", async () => {
       for (const planner of [false, true]) {
         for (const warm of [0, 300]) {
           const sim = alone();
@@ -2861,7 +2864,7 @@ describe("click orders", () => {
       }
     }, 120000);
 
-    it("still goes round a station it is only passing", () => {
+    it("still goes round a station it is only passing", async () => {
       const sim = alone();
       sim.devSet(sim.ship, "clickRoute", true);
       const from = stationSpot(sim, -900, 0);
@@ -2882,7 +2885,7 @@ describe("click orders", () => {
       expect(localOf(sim).x).toBeGreaterThan(STATION_HALF + DOCK_OFFSET);
     }, 60000);
 
-    it("stoppingDistance is the inverse of stoppingSpeed, with and without a reverse thruster", () => {
+    it("stoppingDistance is the inverse of stoppingSpeed, with and without a reverse thruster", async () => {
       for (const reverse of [false, true]) {
         const sim = alone();
         if (reverse) sim.devSet(sim.ship, "reverse", true);
@@ -2896,7 +2899,7 @@ describe("click orders", () => {
       }
     });
 
-    it("a fast course sees a rock far enough ahead to miss it", () => {
+    it("a fast course sees a rock far enough ahead to miss it", async () => {
       const sim = alone();
       const { ship } = sim;
       // Where the game puts it, by the home field: rocks out here belong to the field and
@@ -2923,7 +2926,7 @@ describe("click orders", () => {
       expect(ship.hull).toBe(hull);
     }, 60000);
 
-    it("a slow flight sees exactly what it saw before", () => {
+    it("a slow flight sees exactly what it saw before", async () => {
       const sim = alone();
       const probe = new Probe(sim.ship);
       sim.devSet(sim.ship, "clickRoute", true);
@@ -2937,7 +2940,7 @@ describe("click orders", () => {
       expect(probe.heading(sim, target)).toEqual({ x: 1, y: 0 });
     });
 
-    it("a click order with no planner still flies straight", () => {
+    it("a click order with no planner still flies straight", async () => {
       const sim = alone();
       const probe = new Probe(sim.ship);
       const from = { x: sim.ship.x, y: sim.ship.y };

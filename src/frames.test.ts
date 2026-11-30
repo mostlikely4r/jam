@@ -8,9 +8,13 @@ import { homeSim } from "./home";
 import { DEFAULTS } from "./tuning";
 import { stationArtState } from "./artState";
 import { orbitsAt, type Poi, Sim, TICK } from "./sim";
+import { breatheNow } from "./testing";
 
-function run(sim: Sim, seconds: number): void {
-  for (let i = 0; i < Math.round(seconds / TICK); i++) sim.step();
+async function run(sim: Sim, seconds: number): Promise<void> {
+  for (let i = 0; i < Math.round(seconds / TICK); i++) {
+    sim.step();
+    await breatheNow(i);
+  }
 }
 
 /** A quiet home: no rocks, no ships but the player's, and a station that turns once a minute. */
@@ -38,9 +42,9 @@ function localTo(poi: Poi, x: number, y: number): { x: number; y: number } {
 }
 
 describe("a station's place and body", () => {
-  it("are one spot while nothing pushes it, the place on its rails", () => {
+  it("are one spot while nothing pushes it, the place on its rails", async () => {
     const sim = quiet();
-    run(sim, 3);
+    await run(sim, 3);
     const { body } = sim.bases[0];
     const rails = orbitsAt(body.place.orbits, sim.now);
     expect(body.place.x).toBeCloseTo(rails.x, 6);
@@ -50,9 +54,9 @@ describe("a station's place and body", () => {
     expect(sim.station).toBe(body);
   });
 
-  it("given an offset, stands off its place, and carries from where it is, turning with its spin", () => {
+  it("given an offset, stands off its place, and carries from where it is, turning with its spin", async () => {
     /** A rock let go beside the station, its body pushed `by` away from the field, and where it went. */
-    const trial = (by: number) => {
+    const trial = async (by: number) => {
       const sim = quiet();
       const { body } = sim.bases[0];
       const away = Math.atan2(body.y - sim.field.y, body.x - sim.field.x);
@@ -61,12 +65,12 @@ describe("a station's place and body", () => {
       const rock = sim.makeRock(0, body.x + 250, body.y - 120, 0, 0);
       sim.rocks.push(rock);
       const turned = body.rotation;
-      run(sim, 20);
+      await run(sim, 20);
       const rails = orbitsAt(body.place.orbits, sim.now);
       return { sim, body, rails, turned, rock: localTo(body, rock.x, rock.y), carrier: sim.nearestPoi(rock.x, rock.y) };
     };
-    const still = trial(0);
-    const pushed = trial(1500);
+    const still = await trial(0);
+    const pushed = await trial(1500);
     // The place kept to its rails; the body stood at its offset from it the whole way.
     expect(pushed.body.place.x).toBeCloseTo(pushed.rails.x, 6);
     expect(pushed.body.place.y).toBeCloseTo(pushed.rails.y, 6);
@@ -88,13 +92,13 @@ describe("a station's place and body", () => {
     expect(later.y - railsLater.y).toBeCloseTo(pushed.body.offset.y, 6);
   });
 
-  it("leaves a field's carrying on its place: a field is its own place", () => {
+  it("leaves a field's carrying on its place: a field is its own place", async () => {
     const sim = quiet();
     const field = sim.extraFields[0].poi;
     const rock = sim.makeRock(0, field.x + 400, field.y + 300, 0, 0);
     sim.rocks.push(rock);
     const start = localTo(field, rock.x, rock.y);
-    run(sim, 20);
+    await run(sim, 20);
     const rails = orbitsAt(field.orbits!, sim.now);
     expect(field.x).toBeCloseTo(rails.x, 6);
     const now = localTo(field, rock.x, rock.y);
@@ -102,7 +106,7 @@ describe("a station's place and body", () => {
     expect(now.y).toBeCloseTo(start.y, 4);
   });
 
-  it("lights its approach for the nearest ship closing on its dock, and nothing for one holding still", () => {
+  it("lights its approach for the nearest ship closing on its dock, and nothing for one holding still", async () => {
     const sim = quiet();
     const station = sim.station;
     const dock = sim.dockPoint(false, station);

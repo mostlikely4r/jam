@@ -5,13 +5,12 @@ import { roundTrip } from "./save";
 import { DEFAULTS } from "./tuning";
 import { expectedOre, type Rock, SHIP_RADIUS, Sim, STATION_HALF, TICK, TOW_GAP } from "./sim";
 import { frameMountSpot } from "./frameParts";
-import { buyNow } from "./testing";
+import { buyNow, breathe, breatheNow } from "./testing";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
 
-// Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
-afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+afterEach(breathe);
 
 /** A still world: no traffic, no pirates, no haulers, and no rocks but the ones a test lays. */
 const WORLD = {
@@ -52,11 +51,12 @@ function rock(sim: Sim, tier: number, x: number, y: number, vx = 0, vy = 0): Roc
   return made;
 }
 
-function run(sim: Sim, seconds: number): void {
+async function run(sim: Sim, seconds: number): Promise<void> {
   const ticks = Math.round(seconds / TICK);
   for (let i = 0; i < ticks; i++) {
     sim.step();
     sim.events.length = 0;
+    await breatheNow(i);
   }
 }
 
@@ -75,7 +75,7 @@ function gap(sim: Sim, at: Rock): number {
 }
 
 describe("the clamp", () => {
-  it("grabs the nearest rock in reach", () => {
+  it("grabs the nearest rock in reach", async () => {
     const sim = world();
     const further = beside(sim, 0, DEFAULTS.clampRange - 2);
     const nearer = beside(sim, 0, 10, true);
@@ -87,7 +87,7 @@ describe("the clamp", () => {
     expect(nearer.held).toBe("tow");
   });
 
-  it("refuses a rock too far off, or drifting too fast, and says why", () => {
+  it("refuses a rock too far off, or drifting too fast, and says why", async () => {
     const sim = world();
     beside(sim, 0, DEFAULTS.clampRange + 20);
     expect(sim.toggleClamp()).toBe(false);
@@ -103,7 +103,7 @@ describe("the clamp", () => {
     expect(sim.ship.tow).toBe(fast);
   });
 
-  it("weighs the ship down by the whole rock, and holds it where the clamp hangs it", () => {
+  it("weighs the ship down by the whole rock, and holds it where the clamp hangs it", async () => {
     const sim = world();
     const heavy = beside(sim, 2, 10);
     const weight = sim.shipWeight(sim.ship);
@@ -113,14 +113,14 @@ describe("the clamp", () => {
     expect(sim.shipWeight(sim.ship)).toBeCloseTo(weight + sim.rockMass(heavy) * DEFAULTS.towMassScale, 6);
     expect(sim.shipResponse(sim.ship)).toBeLessThan(response);
 
-    run(sim, 1);
+    await run(sim, 1);
     // It stays at the clamp's arm's length, turning with the ship rather than drifting.
     expect(gap(sim, heavy)).toBeCloseTo(TOW_GAP, 6);
     expect(heavy.held).toBe("tow");
     expect(sim.ship.tow).toBe(heavy);
   });
 
-  it("keeps a held rock out of its field, out of a sleeping field, and off everyone's guns", () => {
+  it("keeps a held rock out of its field, out of a sleeping field, and off everyone's guns", async () => {
     const sim = world();
     // Far outside the field, and flying, where a loose rock would be a stray.
     Object.assign(sim.ship, { x: 0, y: 40000, px: 0, py: 40000 });
@@ -133,7 +133,7 @@ describe("the clamp", () => {
     sim.selectTarget(sim.ship, out);
     expect(sim.ship.targets).toEqual([]);
 
-    run(sim, DEFAULTS.rockStraySeconds + 2);
+    await run(sim, DEFAULTS.rockStraySeconds + 2);
     expect(sim.rocks).toContain(out);
     expect(out.strayed).toBeUndefined();
     // The field it was nowhere near fell asleep without it.
@@ -141,7 +141,7 @@ describe("the clamp", () => {
     for (const sleeping of sim.sleeping.values()) expect(sleeping.rocks).not.toContain(out);
   });
 
-  it("lets go of it where it is, carrying the ship's motion at that spot", () => {
+  it("lets go of it where it is, carrying the ship's motion at that spot", async () => {
     const sim = world();
     const held = beside(sim, 1, 20);
     expect(sim.toggleClamp()).toBe(true);
@@ -163,7 +163,7 @@ describe("the clamp", () => {
     expect(round.vy).toBeCloseTo(2 * spot.x, 6);
   });
 
-  it("takes no damage from a gentle touch, and cracks on a hard one", () => {
+  it("takes no damage from a gentle touch, and cracks on a hard one", async () => {
     /** A rock held, with another one a hair inside its reach, so they touch on the next tick. */
     const touching = () => {
       const sim = world();
@@ -193,7 +193,7 @@ describe("the clamp", () => {
     expect(hard.sim.ship.tow!.held).toBe("tow");
   });
 
-  it("knocks other ships out of the way, and is knocked by them", () => {
+  it("knocks other ships out of the way, and is knocked by them", async () => {
     const sim = world({ testDrones: 1, droneParts: 0, droneLimit: 1 });
     const held = beside(sim, 2, 10);
     expect(sim.toggleClamp()).toBe(true);
@@ -210,7 +210,7 @@ describe("the clamp", () => {
     expect(other.vx).toBeGreaterThan(0);
   });
 
-  it("cracks on what it would have stepped over at speed: its path is swept, not just where it lands", () => {
+  it("cracks on what it would have stepped over at speed: its path is swept, not just where it lands", async () => {
     const sim = world();
     const held = beside(sim, 2, 10);
     expect(sim.toggleClamp()).toBe(true);
@@ -224,19 +224,19 @@ describe("the clamp", () => {
     expect(sim.rocks).not.toContain(held);
   });
 
-  it("lets go when the clamp is taken off its mount", () => {
+  it("lets go when the clamp is taken off its mount", async () => {
     const sim = world();
     const held = beside(sim, 1, 20);
     expect(sim.toggleClamp()).toBe(true);
     sim.devSet(sim.ship, "clamp", false);
-    run(sim, TICK * 4);
+    await run(sim, TICK * 4);
     expect(sim.ship.tow).toBeNull();
     expect(held.held).toBeUndefined();
   });
 });
 
 describe("a whole rock", () => {
-  it("is worth what mining it gives, times the bonus", () => {
+  it("is worth what mining it gives, times the bonus", async () => {
     // The tiers' averages at the default ore chance: about 0.45, 2.0 and 6.4 ore.
     expect(expectedOre(0, 0.45)).toBeCloseTo(0.45, 6);
     expect(expectedOre(1, 0.45)).toBeCloseTo(2.025, 6);
@@ -247,7 +247,7 @@ describe("a whole rock", () => {
     expect(sim.wholeOre(2)).toBe(13);
   });
 
-  it("matches what breaking it all the way down really gives, over many rocks", () => {
+  it("matches what breaking it all the way down really gives, over many rocks", async () => {
     const sim = world();
     /** Every ore a rock and all its pieces give, broken one after another. */
     const oreOf = (tier: number): number => {
@@ -276,7 +276,7 @@ describe("a whole rock", () => {
 });
 
 describe("the station's catch and refinery", () => {
-  it("catches a rock let go of near it, pulls it in slowly, and hands it to the refinery", () => {
+  it("catches a rock let go of near it, pulls it in slowly, and hands it to the refinery", async () => {
     const sim = world();
     const base = sim.bases[0];
     const spot = sim.refinerySpot(base);
@@ -284,16 +284,16 @@ describe("the station's catch and refinery", () => {
     letGo.releasedBy = sim.ship;
     expect(base.refining).toBeNull();
 
-    run(sim, TICK);
+    await run(sim, TICK);
     expect(letGo.held).toBe("catch");
-    run(sim, 20);
+    await run(sim, 20);
     expect(base.refining).not.toBeNull();
     expect(sim.rocks).not.toContain(letGo);
     expect(base.refining!.owner).toBe(sim.ship);
     expect(base.refining!.total).toBe(sim.wholeOre(2));
   });
 
-  it("lets the clamp take a caught rock back, rather than having it stuck in the dock", () => {
+  it("lets the clamp take a caught rock back, rather than having it stuck in the dock", async () => {
     const sim = world();
     const base = sim.bases[0];
     const held = beside(sim, 2, 10);
@@ -310,16 +310,16 @@ describe("the station's catch and refinery", () => {
     expect(sim.ship.tow).toBe(held);
     expect(held.held).toBe("tow");
     // And the station doesn't take it again while the clamp has it.
-    run(sim, TICK * 4);
+    await run(sim, TICK * 4);
     expect(held.held).toBe("tow");
     expect(base.refining).toBeNull();
   });
 
-  it("pays an ore out where the rock is, so the credits can be seen coming in", () => {
+  it("pays an ore out where the rock is, so the credits can be seen coming in", async () => {
     const sim = world();
     const base = sim.bases[0];
     const price = partOf("ore").price;
-    takeIn(sim, 1);
+    await takeIn(sim, 1);
     // The station goes round its orbit, so the payout is judged against the pad as it was then.
     let paid: { x: number; y: number; amount: number } | null = null;
     let pad: { x: number; y: number } | null = null;
@@ -335,7 +335,7 @@ describe("the station's catch and refinery", () => {
     expect(Math.hypot(paid!.x - pad!.x, paid!.y - pad!.y)).toBeLessThan(2);
   });
 
-  it("says what happened to a rock it lets go of, so the hand-over isn't a guess", () => {
+  it("says what happened to a rock it lets go of, so the hand-over isn't a guess", async () => {
     const sim = world();
     const base = sim.bases[0];
     const held = beside(sim, 1, 10);
@@ -354,7 +354,7 @@ describe("the station's catch and refinery", () => {
 
     // And while its refinery is busy, another rock drifts on.
     const busy = world();
-    takeIn(busy, 1);
+    await takeIn(busy, 1);
     const at = busy.dockPoint(false, busy.bases[0].body);
     Object.assign(busy.ship, { x: at.x, y: at.y, px: at.x, py: at.y, vx: 0, vy: 0 });
     beside(busy, 1, 10);
@@ -363,42 +363,42 @@ describe("the station's catch and refinery", () => {
     expect(busy.note?.text).toMatch(/still working one/);
   });
 
-  it("goes round a station, not through it, when the rock is let go of on the dock side", () => {
+  it("goes round a station, not through it, when the rock is let go of on the dock side", async () => {
     const sim = world();
     const base = sim.bases[0];
     const dock = sim.dockPoint(false, base.body);
     const let_go = rock(sim, 2, dock.x, dock.y);
     let_go.releasedBy = sim.ship;
-    run(sim, 60);
+    await run(sim, 60);
     // It found the pad round the far side without knocking on the station on the way.
     expect(base.refining).not.toBeNull();
     expect(base.refining!.total).toBe(sim.wholeOre(2));
     expect(let_go.hp).toBe(6);
   });
 
-  it("catches only a rock that was let go of, so a broken one's pieces stay loose", () => {
+  it("catches only a rock that was let go of, so a broken one's pieces stay loose", async () => {
     const sim = world();
     const base = sim.bases[0];
     const spot = sim.refinerySpot(base);
     const piece = rock(sim, 0, spot.x - 200, spot.y);
-    run(sim, TICK * 2);
+    await run(sim, TICK * 2);
     expect(piece.held).toBeUndefined();
     expect(base.refining).toBeNull();
 
     piece.releasedBy = sim.ship;
-    run(sim, TICK);
+    await run(sim, TICK);
     expect(piece.held).toBe("catch");
   });
 
-  it("pays its owner ore by ore, into the station's store from its account", () => {
+  it("pays its owner ore by ore, into the station's store from its account", async () => {
     const sim = world();
     const base = sim.bases[0];
     const price = partOf("ore").price;
     const before = { ore: base.ore.get("ore") ?? 0, credits: sim.ship.credits, account: base.account.credits, flow: sim.itemFlow.get("ore") ?? 0 };
-    takeIn(sim, 2);
+    await takeIn(sim, 2);
     const refining = base.refining!;
 
-    run(sim, DEFAULTS.refineSeconds + TICK * 2);
+    await run(sim, DEFAULTS.refineSeconds + TICK * 2);
     expect(refining.left).toBe(refining.total - 1);
     expect(base.ore.get("ore")).toBe(before.ore + 1);
     expect(sim.ship.credits).toBe(before.credits + price);
@@ -406,36 +406,36 @@ describe("the station's catch and refinery", () => {
     expect(sim.itemFlow.get("ore")).toBe(before.flow + 1);
 
     // On until the rock is gone.
-    run(sim, DEFAULTS.refineSeconds * (refining.total + 1));
+    await run(sim, DEFAULTS.refineSeconds * (refining.total + 1));
     expect(base.refining).toBeNull();
     expect(base.ore.get("ore")).toBe(before.ore + refining.total);
     expect(sim.ship.credits).toBe(before.credits + price * refining.total);
   });
 
-  it("works it beside the station, clear of its box and away from the dock", () => {
+  it("works it beside the station, clear of its box and away from the dock", async () => {
     const sim = world();
     const base = sim.bases[0];
-    takeIn(sim, 2);
+    await takeIn(sim, 2);
     const spot = sim.refinerySpot(base);
     const dock = sim.dockPoint(false, base.body);
     // Opposite the dock, and far enough out that a big rock clears the station's box.
     expect(Math.hypot(spot.x - dock.x, spot.y - dock.y)).toBeCloseTo(2 * DOCK_OFFSET, 6);
     expect(Math.hypot(spot.x - base.body.x, spot.y - base.body.y)).toBeGreaterThan(STATION_HALF + base.refining!.radius);
     // And it turns with the station, staying on that side.
-    run(sim, 1);
+    await run(sim, 1);
     const moved = sim.refinerySpot(base);
     expect(Math.hypot(moved.x - base.body.x, moved.y - base.body.y)).toBeCloseTo(DOCK_OFFSET, 6);
   });
 
-  it("pauses while the station has no room, and carries on when there is", () => {
+  it("pauses while the station has no room, and carries on when there is", async () => {
     const sim = world();
     const base = sim.bases[0];
-    takeIn(sim, 1);
+    await takeIn(sim, 1);
     const refining = base.refining!;
     const left = refining.left;
     expect(sim.stationTip(base).text).toMatch(/Refinery: \d+ ore at 10 each/);
     sim.tuning.stationStorage = 1;
-    run(sim, DEFAULTS.refineSeconds * 3);
+    await run(sim, DEFAULTS.refineSeconds * 3);
     expect(refining.left).toBe(left);
     expect(refining.timer).toBe(0);
     // The station's tooltip says why the refinery is waiting.
@@ -443,17 +443,17 @@ describe("the station's catch and refinery", () => {
 
     sim.tuning.stationStorage = 100000;
     // It picks up where it stopped: the ore it was waiting to give out comes at once.
-    run(sim, TICK * 2);
+    await run(sim, TICK * 2);
     expect(refining.left).toBe(left - 1);
   });
 });
 
 describe("saving", () => {
-  it("keeps the rock a clamp holds and the one a refinery is working", () => {
+  it("keeps the rock a clamp holds and the one a refinery is working", async () => {
     const sim = world();
     beside(sim, 1, 20);
     expect(sim.toggleClamp()).toBe(true);
-    takeIn(sim, 2);
+    await takeIn(sim, 2);
     sim.bases[0].refining!.left -= 3;
 
     const into = homeSim(99, { ...WORLD });
@@ -470,21 +470,21 @@ describe("saving", () => {
     expect(refining.total).toBe(sim.wholeOre(2));
     expect(refining.owner).toBe(into.ship);
     // And it carries on from there, still held and still refining.
-    run(into, DEFAULTS.refineSeconds + TICK * 2);
+    await run(into, DEFAULTS.refineSeconds + TICK * 2);
     expect(into.bases[0].refining!.left).toBe(left - 1);
     expect(into.ship.tow!.held).toBe("tow");
   });
 });
 
 /** Hands the station a whole rock at its refinery spot, as a catch would, and lets it arrive. */
-function takeIn(sim: Sim, tier: number): void {
+async function takeIn(sim: Sim, tier: number): Promise<void> {
   const base = sim.bases[0];
   const spot = sim.refinerySpot(base);
   const at = rock(sim, tier, spot.x, spot.y);
   at.releasedBy = sim.ship;
   at.held = "catch";
   at.catcher = base.id;
-  run(sim, TICK * 2);
+  await run(sim, TICK * 2);
   expect(base.refining).not.toBeNull();
 }
 
@@ -526,7 +526,7 @@ describe("tow control", () => {
     return { worst, released, refining: base.refining, held };
   }
 
-  it("keeps a held rock under the safe speed on the way to the station, and hands it over", () => {
+  it("keeps a held rock under the safe speed on the way to the station, and hands it over", async () => {
     const sim = towShip();
     const base = sim.bases[0];
     const held = beside(sim, 2, 10);
@@ -543,7 +543,7 @@ describe("tow control", () => {
     expect(trip.refining?.total).toBe(sim.wholeOre(2));
   });
 
-  it("without the program the same trip takes the straight line it always did, with no room for the load", () => {
+  it("without the program the same trip takes the straight line it always did, with no room for the load", async () => {
     /** Flies the pair past the station to a spot beyond it, and says how near the rock came. */
     const passStation = (program: boolean) => {
       const sim = world();
@@ -578,11 +578,11 @@ describe("tow control", () => {
     expect(wide.hp).toBe(6);
   });
 
-  it("waits beside the pad while the refinery works another rock, then hands over", () => {
+  it("waits beside the pad while the refinery works another rock, then hands over", async () => {
     const sim = towShip();
     const base = sim.bases[0];
     // Its refinery is busy with a rock for the length of the test.
-    takeIn(sim, 1);
+    await takeIn(sim, 1);
     sim.tuning.refineSeconds = 1000;
     const held = beside(sim, 1, 10);
     expect(sim.toggleClamp()).toBe(true);
@@ -607,7 +607,7 @@ describe("tow control", () => {
     expect(sim.ship.tow).toBeNull();
   });
 
-  it("routes round a body with room for the load, and plain without it", () => {
+  it("routes round a body with room for the load, and plain without it", async () => {
     const sim = towShip();
     // The home has no body of its own: put one across the way, as a planet would be.
     sim.bodies = [{ name: "Planet", kind: "planet", radius: 4000, surface: "death", pullStart: 9000, pullFull: 5000, pullAccel: 150, atmosphere: 4600, burnSpeed: 300, spinPeriod: 0, orbits: [] }];
@@ -660,7 +660,7 @@ describe("tow traffic", () => {
     sim.accountOf(pilot.ship).credits = 10000;
   }
 
-  it("turns a floater that has bought everything else, buying Tow control then the clamp", () => {
+  it("turns a floater that has bought everything else, buying Tow control then the clamp", async () => {
     const sim = towWorld({ trafficFloaters: 1, towShipChance: 1, trafficBuffer: 0 });
     const pilot = sim.traffic[0];
     atDock(sim, pilot);
@@ -678,7 +678,7 @@ describe("tow traffic", () => {
     expect(pilot.ship.parts.has("tractor")).toBe(false);
   });
 
-  it("keeps most of a base's traffic mining", () => {
+  it("keeps most of a base's traffic mining", async () => {
     const sim = towWorld({ trafficFloaters: 3, towShipChance: 1, trafficBuffer: 0 });
     sim.traffic[0].towShip = true;
     expect(sim.towShareFull(sim.traffic[1].ship)).toBe(true);
@@ -689,7 +689,7 @@ describe("tow traffic", () => {
     expect(second.towShip).toBe(false);
   });
 
-  it("takes a whole rock to the refinery, which pays it for the ore that comes out", () => {
+  it("takes a whole rock to the refinery, which pays it for the ore that comes out", async () => {
     const sim = towWorld({ trafficFloaters: 1, clickSpeed: 200 });
     const pilot = sim.traffic[0];
     readyTow(sim, pilot);
@@ -714,7 +714,7 @@ describe("tow traffic", () => {
     expect(pilot.ship.earned).toBeGreaterThan(0);
   }, 30000);
 
-  it("never lets two tow ships pick the same rock", () => {
+  it("never lets two tow ships pick the same rock", async () => {
     const sim = towWorld({ trafficFloaters: 2 });
     const [a, b] = sim.traffic;
     for (const pilot of [a, b]) {
@@ -730,7 +730,7 @@ describe("tow traffic", () => {
     expect([a.ship.tow, b.ship.tow].filter((held) => held === big)).toHaveLength(1);
   });
 
-  it("lets go of its load when it flees", () => {
+  it("lets go of its load when it flees", async () => {
     const sim = towWorld({ trafficFloaters: 1, pirates: 1 });
     const pilot = sim.traffic[0];
     readyTow(sim, pilot);
@@ -755,7 +755,7 @@ describe("tow traffic", () => {
     sim.ship.vx = sim.ship.vy = 0;
   }
 
-  it("a tow record takes a rock from a sleeping field and fills the refinery on arrival", () => {
+  it("a tow record takes a rock from a sleeping field and fills the refinery on arrival", async () => {
     const sim = towWorld({ trafficFloaters: 1, clickSpeed: 200 });
     const pilot = sim.traffic[0];
     readyTow(sim, pilot);
@@ -777,7 +777,7 @@ describe("tow traffic", () => {
     expect(base.refining!.owner).toBe(pilot.ship);
   }, 30000);
 
-  it("a tow record woken mid-trip is a flown ship holding its rock", () => {
+  it("a tow record woken mid-trip is a flown ship holding its rock", async () => {
     const sim = towWorld({ trafficFloaters: 1, clickSpeed: 200 });
     const pilot = sim.traffic[0];
     readyTow(sim, pilot);
@@ -799,7 +799,7 @@ describe("tow traffic", () => {
     expect(pilot.ship.tow!.held).toBe("tow");
   }, 30000);
 
-  it("a block record takes a block from the pad and places it at the site", () => {
+  it("a block record takes a block from the pad and places it at the site", async () => {
     const sim = towWorld({
       trafficFloaters: 1,
       clickSpeed: 200,

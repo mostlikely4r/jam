@@ -23,7 +23,7 @@ import { roundTrip } from "./save";
 import { DEFAULTS } from "./tuning";
 import { type FieldSpec, type Loose, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { placeParts } from "./frameParts";
-import { buyNow, withOreFactory, withoutAmmo } from "./testing";
+import { buyNow, withOreFactory, withoutAmmo, breathe, breatheNow } from "./testing";
 
 type LooseStation = Parameters<typeof placeParts>[0];
 /** A spec with a station's settings named one by one, as they were before they were parts on its frame. */
@@ -37,8 +37,7 @@ function withParts(spec: Partial<StationSpec> & LooseStation): Partial<StationSp
 // Written for wrecks that happen at once, with a bare hull straight away (see stations.test.ts).
 Object.assign(DEFAULTS, { criticalSeconds: 0, askHull: false });
 
-// Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
-afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+afterEach(breathe);
 
 const ORE = "oreB" as PartId;
 const PART = "partB" as PartId;
@@ -49,7 +48,7 @@ const PART_A = "partA" as PartId;
 const MODULES = PARTS.filter((part) => part.kind !== "cockpit").map((part) => part.id);
 
 describe("the items file", () => {
-  it("loads every good as an ore, a part or a module, with whole shapes and a real recipe", () => {
+  it("loads every good as an ore, a part or a module, with whole shapes and a real recipe", async () => {
     expect(ITEMS.length).toBeGreaterThanOrEqual(4);
     const ids = ITEMS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -74,12 +73,12 @@ describe("the items file", () => {
     }
   });
 
-  it("gives every module exactly one module item, and names a module for every module item", () => {
+  it("gives every module exactly one module item, and names a module for every module item", async () => {
     expect(moduleItems().map((item) => item.id).sort()).toEqual([...MODULES].sort());
     for (const item of moduleItems()) expect(partOf(item.id as PartId).kind).not.toBe("cockpit");
   });
 
-  it("keeps each recipe on what it makes, and runs it on the factory its condition names", () => {
+  it("keeps each recipe on what it makes, and runs it on the factory its condition names", async () => {
     expect(recipeFor("partB")).toEqual({ makes: "partB", inputs: [{ item: "oreB", n: 2 }], conditions: { factory: "ore" }, time: 2 });
     expect(recipeFor("partA")).toEqual({ makes: "partA", inputs: [{ item: "ore", n: 2 }], conditions: { factory: "ore" }, time: 2 });
     expect(recipeFor("oreB")).toBeUndefined();
@@ -103,7 +102,7 @@ describe("the items file", () => {
     }
   });
 
-  it("starts an item's volume as the area of its shape, for a module as well", () => {
+  it("starts an item's volume as the area of its shape, for a module as well", async () => {
     for (const item of ITEMS) if (item.volume === undefined) expect(volumeOf(item.id as PartId)).toBe(item.shape.w * item.shape.h);
     expect(volumeOf("tractorAll")).toBe(4);
     // Every part keeps what it took: the cells of its shape, or one.
@@ -114,7 +113,7 @@ describe("the items file", () => {
     expect(partOf(PLAIN).kind).toBe("item");
   });
 
-  it("takes a module's own values from its item", () => {
+  it("takes a module's own values from its item", async () => {
     const keep = itemsFileNow();
     try {
       const edited: ItemsFile = JSON.parse(JSON.stringify(keep));
@@ -137,7 +136,7 @@ describe("the items file", () => {
     expect(partOf("tractorAll").price).toBe(600);
   });
 
-  it("answers for a part, an item or a module alike", () => {
+  it("answers for a part, an item or a module alike", async () => {
     expect(thingOf("tractorAll")).toMatchObject({ label: "All-round tractor", isItem: true, type: "module", volume: 4, price: 600 });
     const ore = thingOf(PLAIN)!;
     expect(ore).toMatchObject({ label: itemDef(PLAIN)!.name, isItem: true, type: "ore", price: itemDef(PLAIN)!.price });
@@ -147,7 +146,7 @@ describe("the items file", () => {
     expect(thingOf("cockpitKite")).toMatchObject({ isItem: false, type: null });
   });
 
-  it("turns away an item whose id is a part's or is taken, and drops a recipe naming what doesn't exist", () => {
+  it("turns away an item whose id is a part's or is taken, and drops a recipe naming what doesn't exist", async () => {
     const keep = itemsFileNow();
     const ore = keep.items.find((each) => each.type === "ore")!;
     try {
@@ -172,7 +171,7 @@ describe("the items file", () => {
     expect(ITEMS.map((item) => item.id)).toEqual(keep.items.map((item) => item.id));
   });
 
-  it("round-trips an edited item and its recipe through the file, the glow colour included", () => {
+  it("round-trips an edited item and its recipe through the file, the glow colour included", async () => {
     const keep = itemsFileNow();
     try {
       const edited: ItemsFile = JSON.parse(JSON.stringify(keep));
@@ -199,13 +198,13 @@ describe("the items file", () => {
     expect(itemsFileNow()).toEqual(keep);
   });
 
-  it("is what the file on disk holds", () => {
+  it("is what the file on disk holds", async () => {
     expect(itemsFileNow()).toEqual(SHIPPED_ITEMS);
   });
 });
 
 describe("the programs file", () => {
-  it("loads programs of their own: no item, no module, and each one a part the game can fit", () => {
+  it("loads programs of their own: no item, no module, and each one a part the game can fit", async () => {
     expect(PROGRAMS.length).toBeGreaterThanOrEqual(8);
     const ids = PROGRAMS.map((program) => program.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -219,7 +218,7 @@ describe("the programs file", () => {
     expect(programsFileNow()).toEqual(SHIPPED_PROGRAMS);
   });
 
-  it("round-trips an edited program through the file", () => {
+  it("round-trips an edited program through the file", async () => {
     const keep = programsFileNow();
     try {
       const edited = JSON.parse(JSON.stringify(keep)) as typeof keep;
@@ -317,21 +316,22 @@ function dockAt(sim: Sim, ship: Ship, station: Poi): void {
   ship.vx = ship.vy = 0;
 }
 
-function run(sim: Sim, seconds: number): void {
+async function run(sim: Sim, seconds: number): Promise<void> {
   for (let i = 0; i < Math.round(seconds / TICK); i++) {
     sim.step();
     sim.events.length = 0;
+    await breatheNow(i);
   }
 }
 
 /** Puts the player in the far field, awake, and returns a rock there. */
-function rockInFar(sim: Sim): { rock: Sim["rocks"][number] } {
+async function rockInFar(sim: Sim): Promise<{ rock: Sim["rocks"][number] }> {
   const field = sim.miningFields().find((each) => each.id === "far:0")!;
   const { ship } = sim;
   ship.x = ship.px = field.poi.x;
   ship.y = ship.py = field.poi.y;
   ship.vx = ship.vy = 0;
-  run(sim, 1);
+  await run(sim, 1);
   const rock = sim.rocks.find((each) => sim.miningFieldAt(each.x, each.y).id === "far:0")!;
   expect(rock).toBeDefined();
   return { rock };
@@ -361,9 +361,9 @@ function counted(sim: Sim, id: PartId): number {
 }
 
 describe("drops", () => {
-  it("breaks a rock into plain ore items, one for every ore roll the chance gives", () => {
+  it("breaks a rock into plain ore items, one for every ore roll the chance gives", async () => {
     const { sim } = world({}, {}, null);
-    const { rock } = rockInFar(sim);
+    const { rock } = await rockInFar(sim);
     const before = sim.ores.length;
     sim.breakRock(rock);
     const dropped = sim.ores.slice(before);
@@ -375,9 +375,9 @@ describe("drops", () => {
     }
   });
 
-  it("yields a field's item on top, one roll for each ore roll, counted in the ledger", () => {
+  it("yields a field's item on top, one roll for each ore roll, counted in the ledger", async () => {
     const { sim } = world();
-    const { rock } = rockInFar(sim);
+    const { rock } = await rockInFar(sim);
     const before = sim.ores.length;
     const rolls = rock.tier + 1;
     sim.breakRock(rock);
@@ -387,11 +387,11 @@ describe("drops", () => {
     expect(sim.itemFlow.get(ORE)).toBe(rolls);
   });
 
-  it("yields nothing extra in a field without drops, and draws nothing extra from the random stream", () => {
+  it("yields nothing extra in a field without drops, and draws nothing extra from the random stream", async () => {
     // Worlds from one seed with the same rock to break: the far field has no drops, an empty list, or a drop of chance 0.
-    const draws = (drops: FieldSpec["drops"] | null) => {
+    const draws = async (drops: FieldSpec["drops"] | null) => {
       const { sim } = world({}, {}, drops);
-      const { rock } = rockInFar(sim);
+      const { rock } = await rockInFar(sim);
       let calls = 0;
       const own = (sim as unknown as { random: () => number }).random;
       (sim as unknown as { random: () => number }).random = () => (calls++, own());
@@ -402,25 +402,25 @@ describe("drops", () => {
       expect(sim.itemFlow.get(ORE)).toBeUndefined();
       return { calls, rolls: rock.tier + 1 };
     };
-    const none = draws(null);
-    const empty = draws([]);
-    const zero = draws([{ item: "oreB", chance: 1e-9 }]);
+    const none = await draws(null);
+    const empty = await draws([]);
+    const zero = await draws([{ item: "oreB", chance: 1e-9 }]);
     expect(empty.calls).toBe(none.calls);
     expect(zero.calls - none.calls).toBe(zero.rolls);
   });
 
-  it("drops nothing for an item that isn't in the file", () => {
+  it("drops nothing for an item that isn't in the file", async () => {
     const { sim } = world({}, {}, [{ item: "ghost", chance: 1 }]);
-    const { rock } = rockInFar(sim);
+    const { rock } = await rockInFar(sim);
     const loot = sim.loot.length;
     sim.breakRock(rock);
     expect(sim.loot.length).toBe(loot);
     expect(sim.ores.every((ore) => ore.item === PLAIN)).toBe(true);
   });
 
-  it("a flung piece is one loose piece worth several ore", () => {
+  it("a flung piece is one loose piece worth several ore", async () => {
     const { sim } = world({ flingChance: 1, flingOreAmount: 3 });
-    const { rock } = rockInFar(sim);
+    const { rock } = await rockInFar(sim);
     const before = sim.ores.length;
     sim.breakRock(rock, sim.ship, true);
     const flung = sim.ores.slice(before).filter((ore) => ore.count > 1);
@@ -430,7 +430,7 @@ describe("drops", () => {
 });
 
 describe("the tractor", () => {
-  it("catches any ore item, ore B as well as plain ore, and leaves a part or a module where it is", () => {
+  it("catches any ore item, ore B as well as plain ore, and leaves a part or a module where it is", async () => {
     const { sim } = world({}, {}, null);
     const { ship } = sim;
     sim.devSet(ship, "tractorAll", true);
@@ -439,7 +439,7 @@ describe("the tractor", () => {
     const around = (item: PartId, count = 1): Loose => loose(item, ship.x + near, ship.y, count);
     sim.ores.push(around(PLAIN), around(ORE));
     sim.loot.push(around(PART), around("bay"));
-    run(sim, 0.2);
+    await run(sim, 0.2);
     // Both ores are caught and pulled; the part and the module are untouched.
     expect(sim.ores.filter((ore) => ore.caughtBy === ship)).toHaveLength(2);
     expect(sim.loot.every((loot) => loot.caughtBy === undefined)).toBe(true);
@@ -447,48 +447,48 @@ describe("the tractor", () => {
 });
 
 describe("pickup and sale", () => {
-  it("puts a piece of ore in the bay on a spot that sticks when a ship flies through it", () => {
+  it("puts a piece of ore in the bay on a spot that sticks when a ship flies through it", async () => {
     const { sim } = world();
     const { ship } = sim;
     sim.ores.push(loose(PLAIN, ship.x + 30, ship.y));
     expect(sim.bayGrid(ship)).not.toBeNull();
     ship.vx = 60;
-    run(sim, 1);
+    await run(sim, 1);
     expect(sim.ores).toHaveLength(0);
     expect(sim.oreIn(ship)).toBe(1);
     expect(ship.hold[0].turned === true || ship.hold[0].turned === false).toBe(true);
   });
 
-  it("leaves it loose when the bay is full", () => {
+  it("leaves it loose when the bay is full", async () => {
     const { sim } = world();
     const { ship } = sim;
     sim.setOre(ship, sim.cargoSpace(ship));
     expect(sim.cargoSpace(ship)).toBe(0);
     sim.ores.push(loose(PLAIN, ship.x + 20, ship.y));
     ship.vx = 60;
-    run(sim, 0.7);
+    await run(sim, 0.7);
     expect(sim.ores).toHaveLength(1);
     expect(sim.oreIn(ship)).toBe(sim.bayTotal(ship));
   });
 
-  it("puts in as much of a flung piece as fits, and leaves the rest loose", () => {
+  it("puts in as much of a flung piece as fits, and leaves the rest loose", async () => {
     const { sim } = world();
     const { ship } = sim;
     sim.setOre(ship, sim.cargoSpace(ship) - 1);
     const before = sim.oreIn(ship);
     sim.ores.push(loose(PLAIN, ship.x + 20, ship.y, 3));
     ship.vx = 60;
-    run(sim, 0.7);
+    await run(sim, 0.7);
     expect(sim.oreIn(ship)).toBe(before + 1);
     expect(sim.ores[0].count).toBe(2);
   });
 
-  it("sells each ore item for its own price into the station's store, taking its volume", () => {
+  it("sells each ore item for its own price into the station's store, taking its volume", async () => {
     const { sim, outpost } = world();
     const { ship } = sim;
     const base = sim.bases[1];
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.baseAt(ship)).toBe(base);
     ship.hold.push(sim.holdSpotFor(ship, { part: ORE, wear: 0 })!);
     const credits = ship.credits;
@@ -502,17 +502,17 @@ describe("pickup and sale", () => {
     expect(sim.storageUsed(base) - used).toBe(volumeOf(ORE));
   });
 
-  it("sells loose ore at the dock, each piece at its own price, into the station's ore", () => {
+  it("sells loose ore at the dock, each piece at its own price, into the station's ore", async () => {
     const { sim, outpost } = world({}, {}, null);
     const { ship } = sim;
     const base = sim.bases[1];
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     const plainBefore = base.ore.get(PLAIN) ?? 0;
     ship.hold.push(sim.holdSpotFor(ship, { part: PLAIN, wear: 0 })!);
     ship.hold.push(sim.holdSpotFor(ship, { part: ORE, wear: 0 })!);
     const credits = ship.credits;
-    run(sim, 1);
+    await run(sim, 1);
     expect(sim.oreIn(ship)).toBe(0);
     expect(ship.credits).toBe(credits + itemDef(PLAIN)!.price + itemDef(ORE)!.price);
     expect(base.ore.get(PLAIN)).toBe(plainBefore + 1);
@@ -521,7 +521,7 @@ describe("pickup and sale", () => {
     expect(base.stock.get(ORE) ?? 0).toBe(0);
   });
 
-  it("sells what a quick click picks: a shift click in the bay, docked, and nothing out in space", () => {
+  it("sells what a quick click picks: a shift click in the bay, docked, and nothing out in space", async () => {
     const { sim, outpost } = world();
     const { ship } = sim;
     // Out in space the same call is turned down, so a shift click there sells nothing.
@@ -532,19 +532,19 @@ describe("pickup and sale", () => {
     expect(ship.credits).toBe(credits);
     // In a dock it is the sale the Sell button makes: the item goes and the credits come.
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.baseAt(ship)).not.toBeNull();
     expect(sim.sellItem(ship, { at: "hold", index: 0 })).toBe(true);
     expect(ship.hold).toHaveLength(0);
     expect(ship.credits).toBe(credits + itemDef(ORE)!.price);
   });
 
-  it("refuses when the station has no room, with the reason, and keeps the item", () => {
+  it("refuses when the station has no room, with the reason, and keeps the item", async () => {
     const { sim, outpost } = world({ stationStartParts: 0 }, { storage: 400 });
     const { ship } = sim;
     const base = sim.bases[1];
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     // The locker takes its free rows; fill all but one cell of what's left.
     base.stock.set(PART, sim.storageFree(base) - 1);
     expect(sim.storageFree(base)).toBe(1);
@@ -569,7 +569,7 @@ describe("a station's tooltip", () => {
     return { sim, base };
   }
 
-  it("pays for as much of the hold as its free room takes, and says how much of it", () => {
+  it("pays for as much of the hold as its free room takes, and says how much of it", async () => {
     const { sim, base } = stationWith(volumeOf(PLAIN) + volumeOf(ORE), [PLAIN, ORE, PLAIN]);
     const sale = sim.oreSale(base, sim.ship);
     expect(sale).toMatchObject({ sold: 2, total: 3, credits: itemDef(PLAIN)!.price + itemDef(ORE)!.price, takes: true });
@@ -582,7 +582,7 @@ describe("a station's tooltip", () => {
     expect(lines).toContain("Hauler: none coming");
   });
 
-  it("says what a whole hold would fetch, and what the station holds", () => {
+  it("says what a whole hold would fetch, and what the station holds", async () => {
     const { sim, base } = stationWith(200, [ORE, ORE]);
     base.account.credits = -250;
     const lines = sim.stationTip(base, sim.ship).text.split("\n");
@@ -592,7 +592,7 @@ describe("a station's tooltip", () => {
     expect(sim.stationTip(base, sim.ship).full).toBe(false);
   });
 
-  it("puts a red cross on a full station, with an empty hold as well", () => {
+  it("puts a red cross on a full station, with an empty hold as well", async () => {
     const { sim, base } = stationWith(volumeOf(PLAIN) - 1);
     const tip = sim.stationTip(base, sim.ship);
     expect(tip.full).toBe(true);
@@ -603,7 +603,7 @@ describe("a station's tooltip", () => {
     expect(room.sim.stationTip(room.base, room.sim.ship).full).toBe(false);
   });
 
-  it("crosses out a station with no room for the ore aboard, and says so", () => {
+  it("crosses out a station with no room for the ore aboard, and says so", async () => {
     const { sim, base } = stationWith(0, [PLAIN]);
     const tip = sim.stationTip(base, sim.ship);
     expect(tip.full).toBe(true);
@@ -614,7 +614,7 @@ describe("a station's tooltip", () => {
 describe("a lane hauler and the items", () => {
   const LANES = { haulers: true, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, stationPartsTarget: 0, itemTarget: 0 };
 
-  it("takes ore B and plain ore to a station with an ore factory, whose factory makes part B from them", () => {
+  it("takes ore B and plain ore to a station with an ore factory, whose factory makes part B from them", async () => {
     const { sim } = world(LANES, { items: [] });
     const [home, base] = sim.bases;
     home.ore.clear();
@@ -635,12 +635,12 @@ describe("a lane hauler and the items", () => {
     }
     expect(hauler.items.get(ORE) ?? 0).toBe(0);
     // In time, part B is made where the ore went, out of the ore it holds.
-    run(sim, 60);
+    await run(sim, 60);
     expect(home.stock.get(PART) ?? 0).toBeGreaterThan(0);
     expect(sim.itemFlow.get(PART)).toBe(home.stock.get(PART));
   }, 60000);
 
-  it("never carries past its volume", () => {
+  it("never carries past its volume", async () => {
     const { sim } = world({ ...LANES, haulerVolume: 5 }, { items: [] });
     const [home, base] = sim.bases;
     home.ore.clear();
@@ -655,13 +655,13 @@ describe("a lane hauler and the items", () => {
 });
 
 describe("the shop", () => {
-  it("locks the 360 tractor without part B in stock, says what's missing, and a buy spends one", () => {
+  it("locks the 360 tractor without part B in stock, says what's missing, and a buy spends one", async () => {
     const { sim, outpost } = world({}, { items: [] });
     const { ship } = sim;
     const base = sim.bases[1];
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.canSupply(base, "tractorAll")).toBe(false);
     expect(sim.missingFor(base, "tractorAll")).toContain(`1 ${itemDef("partB")!.name}`);
     expect(buyNow(sim, ship, "tractorAll")).toBe(false);
@@ -675,26 +675,26 @@ describe("the shop", () => {
     expect(ship.parts.has("tractorAll")).toBe(true);
   });
 
-  it("lets a whole tractor in the store be bought without part B", () => {
+  it("lets a whole tractor in the store be bought without part B", async () => {
     const { sim, outpost } = world({}, { items: [] });
     const { ship } = sim;
     const base = sim.bases[1];
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     base.stock.set("tractorAll", 1);
     expect(sim.canSupply(base, "tractorAll")).toBe(true);
     expect(buyNow(sim, ship, "tractorAll")).toBe(true);
     expect(base.stock.get(PART) ?? 0).toBe(0);
   });
 
-  it("sells a program for its price, taking nothing from the station's parts A", () => {
+  it("sells a program for its price, taking nothing from the station's parts A", async () => {
     const { sim, outpost } = world({}, { items: [] });
     const { ship } = sim;
     const base = sim.bases[1];
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     const parts = sim.partA(base);
     const before = ship.credits;
     const price = sim.partPrice("meters");
@@ -705,13 +705,13 @@ describe("the shop", () => {
     expect(ship.software.has("meters")).toBe(true);
   });
 
-  it("keeps traffic from buying the tractor without part B", () => {
+  it("keeps traffic from buying the tractor without part B", async () => {
     const { sim, outpost } = world({}, { items: [] });
     const base = sim.bases[1];
     const ship = sim.ship;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.wouldUse(ship, "tractorAll")).toBe(false);
     sim.stockItem(base, PART, 1);
     expect(sim.wouldUse(ship, "tractorAll")).toBe(true);
@@ -719,72 +719,72 @@ describe("the shop", () => {
 });
 
 describe("part A", () => {
-  it("is what a repair spends, and a station with too little refuses", () => {
+  it("is what a repair spends, and a station with too little refuses", async () => {
     const { sim, outpost } = world({ repairCost: 20, repairSpeed: 100, stationStartParts: 3 }, { items: [] });
     const { ship } = sim;
     const base = sim.bases[1];
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
     ship.hull = 90;
-    run(sim, 1);
+    await run(sim, 1);
     // 20 credits of service is one part A, and each hull point costs that.
     expect(sim.partA(base)).toBe(0);
     expect(ship.hull).toBe(93);
     expect(sim.canRepair(ship)).toBe(false);
     ship.hull = 50;
-    run(sim, 1);
+    await run(sim, 1);
     expect(ship.hull).toBeLessThanOrEqual(53);
   });
 
-  it("is what a defender is built from", () => {
+  it("is what a defender is built from", async () => {
     const { sim } = world({ defenders: 0, trafficRacers: 1, stationStartParts: 30, defenderPrice: 500 }, { items: [] });
     const base = sim.bases[0];
     (sim as unknown as { removeShip(ship: Ship): void }).removeShip(sim.traffic[0].ship);
-    run(sim, 1);
+    await run(sim, 1);
     expect(sim.fighters.some((pilot) => pilot.ship.faction === "defender" && pilot.ship.home === base.id)).toBe(true);
     // 500 credits of parts is 25 parts A, spent whole.
     expect(sim.partA(base)).toBe(5);
   });
 
-  it("is what a drone is bought with", () => {
+  it("is what a drone is bought with", async () => {
     const { sim, outpost } = world({ dronePrice: 400, stationStartParts: 30, droneLimit: 5 }, { items: [] });
     const { ship } = sim;
     const base = sim.bases[1];
     ship.credits = 10000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.buyDrone(ship)).not.toBeNull();
     expect(sim.partA(base)).toBe(10);
   });
 
-  it("is what a project is built from", () => {
+  it("is what a project is built from", async () => {
     const { sim, outpost } = world({ depositPrice: 1000, depositParts: 15, stationReserveParts: 0, stationStartParts: 40 }, { items: [], projects: true });
     const { ship } = sim;
     const base = sim.bases[1];
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.fundBlueprint(ship, "deposit")).toBe(true);
-    run(sim, 1);
+    await run(sim, 1);
     // The parts leave the station's stock to make blocks at its pad, for carrying out to the site.
     expect(sim.unlocked("deposit", base)).toBe(false);
     expect(base.blocks).toHaveLength(2);
     expect(sim.partA(base)).toBe(20);
   });
 
-  it("buys a module with none in store by spending its recipe", () => {
+  it("buys a module with none in store by spending its recipe", async () => {
     const { sim, outpost } = world({ stationStartParts: 100 }, { items: [] });
     const { ship } = sim;
     const base = sim.bases[1];
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     const recipe = recipeFor("reverse")!;
     expect(buyNow(sim, ship, "reverse")).toBe(true);
     expect(sim.partA(base)).toBe(100 - recipe.inputs[0].n);
   });
 
-  it("runs a recipe that yields more than one whole, and puts the spare in the store", () => {
+  it("runs a recipe that yields more than one whole, and puts the spare in the store", async () => {
     const keep = itemsFileNow();
     const edited = JSON.parse(JSON.stringify(keep)) as ItemsFile;
     const reverse = edited.items.find((item) => item.id === "reverse")!;
@@ -796,7 +796,7 @@ describe("part A", () => {
       const base = sim.bases[1];
       ship.credits = 100000;
       dockAt(sim, ship, outpost);
-      run(sim, 0.1);
+      await run(sim, 0.1);
       const parts = counted(sim, PART_A);
       const partsFlow = sim.itemFlow.get(PART_A) ?? 0;
       expect(buyNow(sim, ship, "reverse")).toBe(true);
@@ -815,13 +815,13 @@ describe("part A", () => {
 });
 
 describe("the blueprint lists", () => {
-  it("sells a module only where it's unlocked, and orders only one the station wants", () => {
+  it("sells a module only where it's unlocked, and orders only one the station wants", async () => {
     const { sim, outpost } = world({ stationUnlocks: true, stationCashBuffer: 1e9 }, { unlocked: ["gun2"], wanted: ["reverse"] });
     const { ship } = sim;
     const base = sim.bases[1];
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.unlocked("gun2", base)).toBe(true);
     expect(sim.unlocked("reverse", base)).toBe(false);
     expect(buyNow(sim, ship, "gun2")).toBe(true);
@@ -836,7 +836,7 @@ describe("the blueprint lists", () => {
     expect(sim.shopLists("strafe", base)).toBe(false);
   });
 
-  it("has every shipped station with a shop want every module but the all-round tractor", () => {
+  it("has every shipped station with a shop want every module but the all-round tractor", async () => {
     const { sim } = world();
     useLayout(shippedWorld(), linkTo(sim));
     expect(sim.bases.length).toBeGreaterThan(1);
@@ -848,7 +848,7 @@ describe("the blueprint lists", () => {
     }
   });
 
-  it("prices a blueprint at the module item's own blueprint price", () => {
+  it("prices a blueprint at the module item's own blueprint price", async () => {
     const { sim } = world();
     const price = itemDef("navComputer")!.blueprintPrice;
     expect(sim.blueprintPrice("navComputer")).toBe(price);
@@ -857,13 +857,13 @@ describe("the blueprint lists", () => {
 });
 
 describe("saving", () => {
-  it("round-trips items in a bay, a locker, a store, a lane hauler and loose, and the ledger", () => {
+  it("round-trips items in a bay, a locker, a store, a lane hauler and loose, and the ledger", async () => {
     const { sim, outpost } = world({ haulers: true });
     const { ship } = sim;
     const base = sim.bases[1];
     sim.setLanes([{ id: "l1", from: base.id, to: sim.bases[0].id, haulers: 1 }]);
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     const hauler = sim.laneHaulers[0];
     expect(hauler).toBeDefined();
     ship.hold.push(sim.holdSpotFor(ship, { part: ORE, wear: 0 })!);
@@ -889,9 +889,9 @@ describe("saving", () => {
 });
 
 describe("a field that falls asleep", () => {
-  it("keeps loose ore where it was, none made twice or lost without the ledger seeing it", () => {
+  it("keeps loose ore where it was, none made twice or lost without the ledger seeing it", async () => {
     const { sim } = world({}, {}, null);
-    rockInFar(sim);
+    await rockInFar(sim);
     const field = sim.miningFields().find((each) => each.id === "far:0")!;
     const start = counted(sim, PLAIN);
     while (sim.ores.length === 0) {
@@ -904,7 +904,7 @@ describe("a field that falls asleep", () => {
     expect(counted(sim, PLAIN)).toBe(start + (sim.itemFlow.get(PLAIN) ?? 0));
     // The player goes home, far off: the field sleeps.
     dockAt(sim, sim.ship, sim.station);
-    run(sim, 600);
+    await run(sim, 600);
     expect(sim.sleeping.has("far:0")).toBe(true);
     expect(counted(sim, PLAIN)).toBe(start + (sim.itemFlow.get(PLAIN) ?? 0));
     expect(sim.ores.length).toBeLessThanOrEqual(dropped);
@@ -937,7 +937,7 @@ describe("conservation", () => {
         ship.hull = 100;
         if (sim.oreIn(ship) > 0) {
           dockAt(sim, ship, outpost);
-          run(sim, 0.1);
+          await run(sim, 0.1);
           sold += sim.oreIn(ship);
           while (ship.hold.length > 0 && sim.sellItem(ship, { at: "hold", index: 0 })) {
             /* sold */

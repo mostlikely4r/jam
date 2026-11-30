@@ -11,15 +11,14 @@ import { SHIP, worth } from "./pricing";
 import { roundTrip } from "./save";
 import { type Base, type FieldSpec, isGoodsReport, type Poi, type Report, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { type LanePilot } from "./pilot";
-import { withOreFactory } from "./testing";
+import { withOreFactory, breathe, breatheNow } from "./testing";
 import { DEFAULTS } from "./tuning";
 
 // Recipes and factories, slice 2 (`docs/recipes-factories-plan.md`, steps 3-6): blueprints as
 // items, the hole, the hub gone, and blocks as items. B1's stand-in route is gone: lane haulers
 // (`docs/lanes-prices-plan.md`, step 3) carry what it carried, tested here on B1's world.
 
-// Long runs never give the worker a turn of the event loop otherwise (see pilot.test.ts).
-afterEach(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+afterEach(breathe);
 
 const PLAIN = "ore" as PartId;
 const PART_A = "partA" as PartId;
@@ -96,16 +95,17 @@ function dockAt(sim: Sim, ship: Ship, station: Poi): void {
   ship.vx = ship.vy = 0;
 }
 
-function run(sim: Sim, seconds: number, until?: () => boolean): void {
+async function run(sim: Sim, seconds: number, until?: () => boolean): Promise<void> {
   for (let i = 0; i < Math.round(seconds / TICK); i++) {
     sim.step();
     sim.events.length = 0;
     if (until?.()) return;
+    await breatheNow(i);
   }
 }
 
 describe("blueprint items", () => {
-  it("puts the modules a station starts out selling in its storage as blueprint items, and sells only those", () => {
+  it("puts the modules a station starts out selling in its storage as blueprint items, and sells only those", async () => {
     const { sim } = world({}, { outpost: { unlocked: ["gun2"] } });
     const base = sim.bases[1];
     expect(sim.stockOf(base, blueprintItemId("gun2") as PartId)).toBe(1);
@@ -117,29 +117,29 @@ describe("blueprint items", () => {
     expect(sim.unlocked("gun2", base)).toBe(false);
   });
 
-  it("at a station no lane serves, arrives at once, out of nothing, as it always has", () => {
+  it("at a station no lane serves, arrives at once, out of nothing, as it always has", async () => {
     const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { unlocked: [], wanted: ["reverse"] } });
     const base = sim.bases[1];
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.fetchedByLane(base, blueprintItemId("reverse") as PartId)).toBe(false);
     const stationCredits = base.account.credits;
     expect(sim.fundBlueprint(ship, "reverse")).toBe(true);
     expect(base.account.credits).toBe(stationCredits);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.unlocked("reverse", base)).toBe(true);
   });
 
-  it("with a lane to a hole, is fetched by its hauler and paid for by the station on delivery; then the shop sells the module", () => {
+  it("with a lane to a hole, is fetched by its hauler and paid for by the station on delivery; then the shop sells the module", async () => {
     const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { unlocked: [], wanted: ["reverse"] } });
     const [, base, port] = sim.bases;
     sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 0 }]);
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     // A lane with no haulers brings nothing: one with a hauler does.
     const item = blueprintItemId("reverse") as PartId;
     expect(sim.fetchedByLane(base, item)).toBe(false);
@@ -151,27 +151,27 @@ describe("blueprint items", () => {
     // What was funded goes to the station, which pays for it on delivery.
     expect(base.account.credits).toBe(stationCredits + sim.blueprintPrice("reverse"));
     // The hole has made one by now; the hauler at the port buys it for the base.
-    run(sim, 5, () => (sim.laneHaulers[0]?.items.get(item) ?? 0) > 0);
+    await run(sim, 5, () => (sim.laneHaulers[0]?.items.get(item) ?? 0) > 0);
     const hauler = sim.laneHaulers[0];
     expect(hauler.items.get(item)).toBe(1);
     expect(sim.unlocked("reverse", base)).toBe(false);
-    run(sim, 600, () => hauler.bound === base.id && hauler.traded);
+    await run(sim, 600, () => hauler.bound === base.id && hauler.traded);
     expect(sim.holdsBlueprint(base, "reverse")).toBe(true);
     expect(base.blueprintsOrdered.has("reverse")).toBe(false);
     expect(sim.unlocked("reverse", base)).toBe(true);
     expect(hauler.items.has(item)).toBe(false);
   }, 60000);
 
-  it("waits on order while the hole has none to sell", () => {
+  it("waits on order while the hole has none to sell", async () => {
     const { sim } = world({ haulers: true }, { holeSpeed: 0, outpost: { unlocked: [], wanted: ["reverse"] } });
     const [, base, port] = sim.bases;
     sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
     base.blueprintPaid.set("reverse", sim.blueprintPrice("reverse") - 1);
     sim.ship.credits = 100;
     dockAt(sim, sim.ship, base.body);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.fundBlueprint(sim.ship, "reverse")).toBe(true);
-    run(sim, 300);
+    await run(sim, 300);
     expect(base.blueprintsOrdered.has("reverse")).toBe(true);
     expect(sim.unlocked("reverse", base)).toBe(false);
   }, 60000);
@@ -185,7 +185,7 @@ describe("hull blueprint items", () => {
   const FLOATER = hullBlueprintId("floater");
   const FLOATER_ITEM = blueprintItemId(FLOATER) as PartId;
 
-  it("exist for every hull: 1×1, made by a hole from nothing, and read back to their hull", () => {
+  it("exist for every hull: 1×1, made by a hole from nothing, and read back to their hull", async () => {
     for (const model of SHIP_MODELS) {
       const item = itemDef(blueprintItemId(hullBlueprintId(model)))!;
       expect(item).toBeDefined();
@@ -197,7 +197,7 @@ describe("hull blueprint items", () => {
     }
   });
 
-  it("cost 1.5 times the hull, or the hull page's own blueprint price, and the item is worth the same", () => {
+  it("cost 1.5 times the hull, or the hull page's own blueprint price, and the item is worth the same", async () => {
     const { sim } = world();
     const was = HULL_INFO.floater.blueprintPrice;
     try {
@@ -213,7 +213,7 @@ describe("hull blueprint items", () => {
     }
   });
 
-  it("are seeded from a station's hull list, and only a held one is sold", () => {
+  it("are seeded from a station's hull list, and only a held one is sold", async () => {
     const { sim } = world({}, { outpost: { hulls: ["floater"] } });
     const base = sim.bases[1];
     expect(sim.holdsBlueprint(base, FLOATER)).toBe(true);
@@ -222,32 +222,32 @@ describe("hull blueprint items", () => {
     expect(sim.hullsSold(base)).toEqual([]);
   });
 
-  it("a wanted hull isn't for sale but can be funded, and with no lane arrives at once; then it's sold", () => {
+  it("a wanted hull isn't for sale but can be funded, and with no lane arrives at once; then it's sold", async () => {
     const { sim, outpost } = world({}, { outpost: { wanted: [FLOATER] } });
     const base = sim.bases[1];
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.hullsSold(base)).toEqual([]);
     expect(sim.hullsListed(base)).toEqual(["floater"]);
     expect(sim.planHull(ship, "floater")).toEqual({ refused: "Not sold here" });
     const credits = ship.credits;
     expect(sim.fundBlueprint(ship, FLOATER)).toBe(true);
     expect(ship.credits).toBe(credits - sim.blueprintPrice(FLOATER));
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.holdsBlueprint(base, FLOATER)).toBe(true);
     expect(base.blueprintsOrdered.has(FLOATER)).toBe(false);
     expect(sim.hullsSold(base)).toEqual(["floater"]);
     expect("refused" in sim.planHull(ship, "floater")).toBe(false);
   });
 
-  it("a hull neither held nor wanted isn't listed and can't be funded", () => {
+  it("a hull neither held nor wanted isn't listed and can't be funded", async () => {
     const { sim, outpost } = world({}, { outpost: { wanted: [FLOATER] } });
     const base = sim.bases[1];
     sim.ship.credits = 100000;
     dockAt(sim, sim.ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.hullsListed(base)).not.toContain("racer");
     expect(sim.fundBlueprint(sim.ship, hullBlueprintId("racer"))).toBe(false);
     // Nor a hull the hull file doesn't fly.
@@ -256,33 +256,33 @@ describe("hull blueprint items", () => {
     expect(sim.fundBlueprint(sim.ship, hullBlueprintId("station"))).toBe(false);
   });
 
-  it("with a lane to a hole, is fetched by its hauler; then the shop sells the hull", () => {
+  it("with a lane to a hole, is fetched by its hauler; then the shop sells the hull", async () => {
     const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { wanted: [FLOATER] } });
     const [, base, port] = sim.bases;
     sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.fetchedByLane(base, FLOATER_ITEM)).toBe(true);
     // A hull's blueprint costs more than a new hauler has: the station pays the hole, not the hauler.
     expect(sim.blueprintPrice(FLOATER)).toBeGreaterThan(sim.tuning.laneStartCredits);
     expect(sim.fundBlueprint(ship, FLOATER)).toBe(true);
     expect(base.blueprintsOrdered.has(FLOATER)).toBe(true);
     // The hole makes it among every other blueprint, so it may take the hauler a trip to come by it.
-    run(sim, 1200, () => (sim.laneHaulers[0]?.items.get(FLOATER_ITEM) ?? 0) > 0);
+    await run(sim, 1200, () => (sim.laneHaulers[0]?.items.get(FLOATER_ITEM) ?? 0) > 0);
     const hauler = sim.laneHaulers[0];
     expect(hauler.items.get(FLOATER_ITEM)).toBe(1);
     // Paid at the hole's price, by the station: the hauler alone couldn't have afforded it.
     expect(hauler.paid.get(FLOATER_ITEM)).toBe(sim.blueprintPrice(FLOATER));
     expect(sim.hullsSold(base)).toEqual([]);
-    run(sim, 600, () => hauler.bound === base.id && hauler.traded);
+    await run(sim, 600, () => hauler.bound === base.id && hauler.traded);
     expect(sim.holdsBlueprint(base, FLOATER)).toBe(true);
     expect(base.blueprintsOrdered.has(FLOATER)).toBe(false);
     expect(sim.hullsSold(base)).toEqual(["floater"]);
   }, 60000);
 
-  it("come last in a station's own queue: only once it holds every module and program it wants", () => {
+  it("come last in a station's own queue: only once it holds every module and program it wants", async () => {
     const programs = PROGRAMS.map((program) => program.id as PartId).filter((id) => id !== STARMAP);
     const { sim } = world({}, { outpost: { unlocked: [], programs, wanted: ["reverse", STARMAP, FLOATER] } });
     const base = sim.bases[1];
@@ -303,7 +303,7 @@ describe("hull blueprint items", () => {
     expect(sim.blueprintQueue(base)).not.toContain(FLOATER);
   });
 
-  it("a save from version 17 keeps its stations' hulls for sale, and a funded hull not yet delivered survives a save", () => {
+  it("a save from version 17 keeps its stations' hulls for sale, and a funded hull not yet delivered survives a save", async () => {
     const { sim } = world({}, { outpost: { hulls: ["floater"], wanted: [hullBlueprintId("racer")] } });
     const base = sim.bases[1];
     // A save from before: its stations hold no hull items, and it says nothing of them.
@@ -335,7 +335,7 @@ describe("program blueprint items", () => {
   /** Every program but the star map: the list a station that wants the star map starts with. */
   const ALL_BUT_STARMAP = () => PROGRAMS.map((program) => program.id as PartId).filter((id) => id !== STARMAP);
 
-  it("exist for every program: 1×1, the program's icon marked, made by a hole, at 75% of its price", () => {
+  it("exist for every program: 1×1, the program's icon marked, made by a hole, at 75% of its price", async () => {
     for (const program of PROGRAMS) {
       const item = itemDef(blueprintItemId(program.id))!;
       expect(item).toBeDefined();
@@ -352,7 +352,7 @@ describe("program blueprint items", () => {
     expect(worth(STARMAP_ITEM, sim.tuning)).toBe(sim.blueprintPrice(STARMAP));
   });
 
-  it("a station with no program list starts with every program's item and sells every program, tiers or not", () => {
+  it("a station with no program list starts with every program's item and sells every program, tiers or not", async () => {
     const { sim } = world();
     const base = sim.bases[1];
     for (const program of PROGRAMS) {
@@ -364,7 +364,7 @@ describe("program blueprint items", () => {
     expect(sim.unlocked(STARMAP, base)).toBe(false);
   });
 
-  it("a station with a list starts with just those, and one off it nor wanted isn't listed nor fundable", () => {
+  it("a station with a list starts with just those, and one off it nor wanted isn't listed nor fundable", async () => {
     const { sim, outpost } = world({}, { outpost: { programs: ["retro" as PartId] } });
     const base = sim.bases[1];
     expect(sim.unlocked("retro" as PartId, base)).toBe(true);
@@ -372,52 +372,52 @@ describe("program blueprint items", () => {
     expect(sim.holdsBlueprint(base, STARMAP)).toBe(false);
     sim.ship.credits = 100000;
     dockAt(sim, sim.ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.shopLists(STARMAP, base)).toBe(false);
     expect(sim.fundBlueprint(sim.ship, STARMAP)).toBe(false);
     // Nor will the station fund it itself.
     expect(sim.blueprintQueue(base)).not.toContain(STARMAP);
   });
 
-  it("a wanted program is listed, not for sale, can be funded with the switch off, and with no lane arrives at once; then it's sold", () => {
+  it("a wanted program is listed, not for sale, can be funded with the switch off, and with no lane arrives at once; then it's sold", async () => {
     const { sim, outpost } = world({ stationUnlocks: false }, { outpost: { programs: ALL_BUT_STARMAP(), wanted: [STARMAP] } });
     const base = sim.bases[1];
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.shopLists(STARMAP, base)).toBe(true);
     expect(sim.unlocked(STARMAP, base)).toBe(false);
     const credits = ship.credits;
     expect(sim.fundBlueprint(ship, STARMAP)).toBe(true);
     expect(ship.credits).toBe(credits - sim.blueprintPrice(STARMAP));
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.holdsBlueprint(base, STARMAP)).toBe(true);
     expect(base.blueprints.has(STARMAP)).toBe(false);
     expect(base.blueprintsOrdered.has(STARMAP)).toBe(false);
     expect(sim.unlocked(STARMAP, base)).toBe(true);
   });
 
-  it("with a lane to a hole, is fetched by its hauler; then the shop sells the program", () => {
+  it("with a lane to a hole, is fetched by its hauler; then the shop sells the program", async () => {
     const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { programs: ALL_BUT_STARMAP(), wanted: [STARMAP] } });
     const [, base, port] = sim.bases;
     sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(sim.fetchedByLane(base, STARMAP_ITEM)).toBe(true);
     expect(sim.fundBlueprint(ship, STARMAP)).toBe(true);
-    run(sim, 1200, () => (sim.laneHaulers[0]?.items.get(STARMAP_ITEM) ?? 0) > 0);
+    await run(sim, 1200, () => (sim.laneHaulers[0]?.items.get(STARMAP_ITEM) ?? 0) > 0);
     const hauler = sim.laneHaulers[0];
     expect(hauler.items.get(STARMAP_ITEM)).toBe(1);
     expect(sim.unlocked(STARMAP, base)).toBe(false);
-    run(sim, 600, () => hauler.bound === base.id && hauler.traded);
+    await run(sim, 600, () => hauler.bound === base.id && hauler.traded);
     expect(sim.holdsBlueprint(base, STARMAP)).toBe(true);
     expect(sim.unlocked(STARMAP, base)).toBe(true);
   }, 60000);
 
-  it("a save from version 21 keeps its stations' programs for sale, flags become items, and a funded one survives", () => {
+  it("a save from version 21 keeps its stations' programs for sale, flags become items, and a funded one survives", async () => {
     const outpost = { programs: ["retro" as PartId, "targeting" as PartId], wanted: [STARMAP, "autopilot" as PartId] };
     const { sim } = world({}, { outpost });
     const base = sim.bases[1];
@@ -452,18 +452,18 @@ describe("program blueprint items", () => {
 });
 
 describe("the hole", () => {
-  it("makes fuel and blueprints at its rate into its storage, fields no ships and funds nothing", () => {
+  it("makes fuel and blueprints at its rate into its storage, fields no ships and funds nothing", async () => {
     const { sim } = world({ trafficRacers: 1, defenders: 1 }, { holeSpeed: 100 });
     const port = sim.bases[2];
     expect(sim.fieldsShips(port)).toBe(false);
     expect(sim.traffic.every((pilot) => pilot.ship.home !== port.id)).toBe(true);
     expect(sim.fighters.every((pilot) => pilot.ship.home !== port.id)).toBe(true);
     // A blueprint is 60 s of work, 0.6 s at ×100: every one of them, then fuel, up to their targets.
-    run(sim, 6);
+    await run(sim, 6);
     const blueprints = () => EVERY_MODULE.filter((id) => sim.holdsBlueprint(port, id)).length;
     expect(blueprints()).toBeGreaterThanOrEqual(9);
     expect(blueprints()).toBeLessThanOrEqual(11);
-    run(sim, 24);
+    await run(sim, 24);
     expect(blueprints()).toBe(EVERY_MODULE.length);
     expect(sim.stockOf(port, "fuel" as PartId)).toBe(100);
     expect(port.factories[0].state).toEqual({ is: "idle" });
@@ -473,7 +473,7 @@ describe("the hole", () => {
     expect(card.notes).toContain("Rate: Fuel every 0.01 s, a blueprint every 0.60 s");
   });
 
-  it("buys any ore at its price, and what it takes leaves the world", () => {
+  it("buys any ore at its price, and what it takes leaves the world", async () => {
     const { sim, port } = world();
     const base = sim.bases[2];
     const { ship } = sim;
@@ -483,7 +483,7 @@ describe("the hole", () => {
     const flow = sim.itemFlow.get(PLAIN) ?? 0;
     const held = base.ore.get(PLAIN) ?? 0;
     expect(sim.oreSale(base, ship).takes).toBe(true);
-    run(sim, 3);
+    await run(sim, 3);
     expect(sim.oreIn(ship)).toBe(0);
     expect(ship.credits).toBe(credits + itemDef("ore")!.price);
     expect(base.ore.get(PLAIN) ?? 0).toBe(held);
@@ -505,7 +505,7 @@ describe("lane haulers", () => {
     return { sim, home, factory, hauler: sim.laneHaulers[0] };
   }
 
-  it("knows its two ends, and buys the best margin per cell first, up to its bay", () => {
+  it("knows its two ends, and buys the best margin per cell first, up to its bay", async () => {
     const { sim, home, factory, hauler } = lane({ haulerVolume: 20 });
     expect(sim.laneEnds(hauler)).toEqual([home, factory]);
     expect(hauler.idle).toBe(true);
@@ -520,7 +520,7 @@ describe("lane haulers", () => {
     expect(hauler.items.has(PLAIN)).toBe(false);
   });
 
-  it("never sells for less than it paid, and waits rather than carry it at a loss", () => {
+  it("never sells for less than it paid, and waits rather than carry it at a loss", async () => {
     const { sim, home, hauler } = lane();
     hauler.items.set(PART_A, 5);
     hauler.paid.set(PART_A, 5 * 1000);
@@ -535,7 +535,7 @@ describe("lane haulers", () => {
     expect(hauler.ship.credits).toBeGreaterThan(credits);
   });
 
-  it("with a full bay of what won't sell, waits rather than cross for a load it has no room for", () => {
+  it("with a full bay of what won't sell, waits rather than cross for a load it has no room for", async () => {
     const { sim, home, factory, hauler } = lane({ haulerVolume: 10 });
     // Ten part A bought dear: they sell for less than that at either end.
     hauler.items.set(PART_A, 10);
@@ -550,7 +550,7 @@ describe("lane haulers", () => {
     expect(sim.laneTrade(hauler, home)).toBe("go");
   });
 
-  it("keeps back a tank of fuel's worth with fuel on", () => {
+  it("keeps back a tank of fuel's worth with fuel on", async () => {
     const { sim, home, hauler } = lane({ fuel: true });
     home.ore.set(PLAIN, 3 * DEFAULTS.oreTarget);
     const reserve = sim.fuelMax(hauler.ship) * sim.fuelUnitPrice(home);
@@ -561,7 +561,7 @@ describe("lane haulers", () => {
     expect(hauler.items.get(PLAIN) ?? 0).toBeGreaterThan(0);
   });
 
-  it("is replaced after laneRespawn when lost, with fresh credits, and its cargo leaves the world with it", () => {
+  it("is replaced after laneRespawn when lost, with fresh credits, and its cargo leaves the world with it", async () => {
     const { sim, home, hauler } = lane({ laneRespawn: 60 });
     hauler.items.set(PART_A, 3);
     hauler.ship.credits = 5;
@@ -569,9 +569,9 @@ describe("lane haulers", () => {
     sim.devWreckHauler(hauler);
     expect(sim.laneHaulers).toHaveLength(0);
     expect(sim.itemFlow.get(PART_A)).toBe(flow - 3);
-    run(sim, 55);
+    await run(sim, 55);
     expect(sim.laneHaulers).toHaveLength(0);
-    run(sim, 10);
+    await run(sim, 10);
     expect(sim.laneHaulers).toHaveLength(1);
     const next = sim.laneHaulers[0];
     expect(next).not.toBe(hauler);
@@ -579,7 +579,7 @@ describe("lane haulers", () => {
     expect(sim.dockedAt(next.ship)).toBe(home.body);
   }, 60000);
 
-  it("keeps working for a new owner, trading from the owner's account, and pays a station's new account", () => {
+  it("keeps working for a new owner, trading from the owner's account, and pays a station's new account", async () => {
     const { sim, home, hauler } = lane();
     const owner = sim.ship;
     owner.credits = 1000;
@@ -595,7 +595,7 @@ describe("lane haulers", () => {
     expect(home.account.credits).toBeLessThan(0);
   });
 
-  it("keeps its lane, its cargo and where it's bound through a save; a save from before lanes spawns them fresh", () => {
+  it("keeps its lane, its cargo and where it's bound through a save; a save from before lanes spawns them fresh", async () => {
     const { sim, factory, hauler } = lane();
     hauler.items.set(PART_A, 4);
     hauler.paid.set(PART_A, 40);
@@ -621,7 +621,7 @@ describe("lane haulers", () => {
     expect(old.laneHaulers).toHaveLength(1);
   });
 
-  it("a save with the hub's counts puts them in an ore factory's storage", () => {
+  it("a save with the hub's counts puts them in an ore factory's storage", async () => {
     const { sim } = world();
     const snapshot = sim.snapshot() as unknown as { hub: Map<PartId, number> };
     snapshot.hub = new Map([[PART_A, 5], ["partB" as PartId, 2]]);
@@ -633,16 +633,16 @@ describe("lane haulers", () => {
   });
 
   // Out of view (`docs/lanes-prices-plan.md`, step 5): a lane hauler is a `lane` trip record.
-  it("far from the camera is a record: it trades at an end against real storage, flies by route time, and is flown again when the camera comes", () => {
+  it("far from the camera is a record: it trades at an end against real storage, flies by route time, and is flown again when the camera comes", async () => {
     const { sim, home, factory, hauler } = lane();
     // The player far off: nothing near the lane is in view.
     Object.assign(sim.ship, { x: 5e6, y: 5e6, px: 5e6, py: 5e6, vx: 0, vy: 0 });
     home.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(hauler.record).not.toBeNull();
     expect(hauler.record!.goal).toBe("lane");
     // It asks again after its wait, buys at home, and sets off for the factory base by route time.
-    run(sim, 900, () => hauler.record?.stage === "travel");
+    await run(sim, 900, () => hauler.record?.stage === "travel");
     const leg = hauler.record!;
     expect([leg.stage, leg.target]).toEqual(["travel", factory.id]);
     expect(leg.arrive - leg.depart).toBeGreaterThan(10);
@@ -655,19 +655,19 @@ describe("lane haulers", () => {
     roundTrip(sim, into);
     expect(into.laneHaulers[0].record).toEqual(leg);
     // It arrives when the record says, and sells into the factory base's real storage.
-    run(sim, leg.arrive - sim.now + 1);
+    await run(sim, leg.arrive - sim.now + 1);
     expect(hauler.record!.stage).toBe("docked");
     expect(hauler.items.get(PART_A) ?? 0).toBeLessThan(carried);
     expect(factory.stock.get(PART_A) ?? 0).toBeGreaterThan(0);
     expect(sim.laneMoved("l1")).toBeGreaterThan(0);
     // The camera comes: it's flown again, in the dock.
     Object.assign(sim.ship, { x: hauler.ship.x + 500, y: hauler.ship.y, px: hauler.ship.x + 500, py: hauler.ship.y });
-    run(sim, 0.1);
+    await run(sim, 0.1);
     expect(hauler.record).toBeNull();
     expect(sim.dockedAt(hauler.ship)).toBe(factory.body);
   }, 60000);
 
-  it("counts a round trip once it has come in to an end three times, its spawn the first; an idle lane is settled", () => {
+  it("counts a round trip once it has come in to an end three times, its spawn the first; an idle lane is settled", async () => {
     const { sim, home, factory, hauler } = lane();
     // Nothing to carry: it waits idle, and a dead lane is as warm as it gets.
     expect(hauler.idle).toBe(true);
@@ -709,11 +709,11 @@ describe("traders", () => {
     return { base: base.id, item: id, price: sim.price(sim.at(base), SHIP, id), buys: sim.buysHere(base, id) ? sim.price(SHIP, sim.at(base), id) : 0, seen: sim.now };
   }
 
-  it("boards post each good's price as they swap news: what the station sells at and buys at, seen now", () => {
+  it("boards post each good's price as they swap news: what the station sells at and buys at, seen now", async () => {
     const { sim, factory } = market({ trafficRacers: 0 });
     factory.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
     dockAt(sim, sim.ship, factory.body);
-    run(sim, 0.1);
+    await run(sim, 0.1);
     const report = factory.board.find((each) => each.base === factory.id && each.item === PART_A)!;
     expect(isGoodsReport(report)).toBe(true);
     expect(report.price).toBe(sim.price(sim.at(factory), SHIP, PART_A));
@@ -722,7 +722,7 @@ describe("traders", () => {
     expect(sim.ship.news.some((each) => each.base === factory.id && each.item === PART_A)).toBe(true);
   });
 
-  it("finds the trade its news says pays best, and a stale report can send it to a shortage already filled", () => {
+  it("finds the trade its news says pays best, and a stale report can send it to a shortage already filled", async () => {
     const { sim, home, factory, pilot } = market();
     // The factory base is glutted with part A, home has none: dear there, cheap here.
     factory.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
@@ -753,14 +753,14 @@ describe("traders", () => {
     expect(pilot.ship.credits - credits).toBeLessThan(plan.sell * bought);
   });
 
-  it("trades only when it beats its mining by the edge, flies it, sells it, and decides again at its next dock", () => {
+  it("trades only when it beats its mining by the edge, flies it, sells it, and decides again at its next dock", async () => {
     const { sim, home, factory, pilot } = market();
     factory.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
     pilot.ship.news = [priceNews(sim, home, PART_A)];
     dockAt(sim, pilot.ship, factory.body);
     // Its mining earns next to nothing: the trade wins.
     pilot.rates = [0.001];
-    run(sim, 30, () => pilot.carrying !== null);
+    await run(sim, 30, () => pilot.carrying !== null);
     expect(pilot.carrying).toMatchObject({ to: home.id, item: PART_A });
     const carried = pilot.ship.hold.filter((placed) => placed.module.part === PART_A).length;
     expect(carried).toBeGreaterThan(0);
@@ -772,7 +772,7 @@ describe("traders", () => {
     roundTrip(sim, into);
     expect(into.traffic[0].carrying).toEqual(pilot.carrying);
     expect(into.traffic[0].rates).toEqual([0.001]);
-    run(sim, 1200, () => pilot.carrying === null);
+    await run(sim, 1200, () => pilot.carrying === null);
     expect(pilot.carrying).toBeNull();
     expect(home.stock.get(PART_A) ?? 0).toBeGreaterThan(0);
     expect(sim.flowCounts.tradeRuns).toBe(1);
@@ -780,7 +780,7 @@ describe("traders", () => {
     expect(pilot.rates).toEqual([0.001]);
   }, 60000);
 
-  it("sells ore where its news says ore pays best, less the trip at what its mining earns, its home counted higher", () => {
+  it("sells ore where its news says ore pays best, less the trip at what its mining earns, its home counted higher", async () => {
     const { sim, home, factory, pilot } = market();
     // Just out of home's dock with a load: home is the nearest.
     const dock = sim.dockPoint(false, home.body);
@@ -809,7 +809,7 @@ describe("traders", () => {
 });
 
 describe("blocks as items", () => {
-  it("are as big as the block item's recipe says, and made by the workshop out of the parts it holds", () => {
+  it("are as big as the block item's recipe says, and made by the workshop out of the parts it holds", async () => {
     expect(itemDef("block")!.recipe!.inputs).toEqual([{ item: "partA", n: 10 }]);
     const keep = itemsFileNow();
     const edited = JSON.parse(JSON.stringify(keep)) as ItemsFile;

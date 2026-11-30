@@ -2,19 +2,8 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-62 · Full test run ends on a vitest worker timeout · other
-- state: queued
-- who: cheap
-- backlog: S-92
-- added: 2026-11-29
-
-Make `npm test` exit 0: every test passes, but the run ends on `[vitest-worker]: Timeout calling
-"onTaskUpdate"`, on clean HEAD too. Steps to try and done-when are in S-92. Top of the queue: until
-it's fixed no build can pass the full check as AGENTS.md writes it.
-cheap: config and measuring, no game code.
-
 ## Q-40 · Face cast: first interviews · other
-- state: queued
+- state: in progress
 - who: pair
 - after: Q-39
 - backlog: S-39
@@ -127,6 +116,26 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-62 · Full test run ends on a vitest worker timeout · other
+- state: done
+- done: 2026-11-30
+- who: cheap
+- backlog: S-92
+- added: 2026-11-29
+
+Make `npm test` exit 0: every test passes, but the run ends on `[vitest-worker]: Timeout calling
+"onTaskUpdate"`, on clean HEAD too. Steps to try and done-when are in S-92. Top of the queue: until
+it's fixed no build can pass the full check as AGENTS.md writes it.
+cheap: config and measuring, no game code.
+
+Built 2026-11-30: a long test blocks the worker's event loop, so vitest's 60 s reply deadline runs
+out before the worker reads the reply. Measured: one test alone taking 76 s reproduced it with
+nothing else running, so no pool or worker count could have helped, and vitest exposes no knob for
+that deadline. The `run` helpers are async now and hand the loop a turn every 300 sim ticks, through
+`breathe` and `breatheNow` in `src/testing.ts`, in all 16 test files that had one; the per-file
+`afterEach` yields became `afterEach(breathe)`. Three full runs in a row exit 0 with all 1,248 tests
+in them; the slowest test went from 152 s to 99 s and the run from 304 s to 251–259 s.
 
 ## Q-55 · Ammo, steps 5–6: no ammo at the dock, and out of view · build
 - state: done

@@ -4,28 +4,6 @@
 Triage with the user: each note becomes a backlog item, a queue entry or a direct fix, or is dropped;
 then delete it here. Format: see vibeview/FORMAT.md -->
 
-## I-17 · Defenders lose interest in pirate-marked traffic
-- added: 2026-11-30 10:01
-
-More often than not, even when the pirate is really close and in front of them.
-
-## I-18 · Pirate-marked traffic never wears out
-- added: 2026-11-30 10:01
-
-## I-19 · Pirate-marked traffic flees toward other pirate-marked traffic
-- added: 2026-11-30 10:01
-
-## I-20 · Pirates sheltering in the station stay pirates forever
-- added: 2026-11-30 10:01
-
-Defenders not attacking them in the station is fine, but the mark has to wear out (pay a fine), or
-they get killed at some point, or they keep flying so they can be killed later.
-
-## I-21 · Traffic needs friendly fire detection
-- added: 2026-11-30 10:01
-
-With a flag in the tab menu to turn it off.
-
 ## I-22 · Haulers on a long trip flicker four thrusters
 - added: 2026-11-30 10:01
 

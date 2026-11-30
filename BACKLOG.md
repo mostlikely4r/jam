@@ -930,3 +930,16 @@ emptying the ammo first; playing P-16 they found themselves firing the gun just 
 last ore. The gun's own box keeps a ship armed with no ammo taking cells. Open for the spec:
 reloading from the bay (when, how long), a dry gun with no box aboard, what the dock refills first,
 how it shows, and Q-55's no-ammo-at-the-dock and out-of-view rules with magazines in them.
+
+## S-94 · Pirates and defenders: chase, wear-off, shelter, friendly fire
+- status: idea
+- area: World
+
+From play on 2026-11-30 (inbox I-17 to I-21):
+- Defenders lose interest in pirate-marked traffic more often than not, even close and in front.
+- The pirate mark never wears out.
+- A pirate flees toward other pirate-marked traffic.
+- Pirates sheltering in the station are left alone, which is fine, but then they stay pirates
+  forever. Either the mark wears out (they pay a fine), they get killed at some point, or they
+  keep flying so they can be killed later.
+- Traffic needs friendly fire detection, with a flag in the tab menu to turn it off.

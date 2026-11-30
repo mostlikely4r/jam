@@ -115,6 +115,15 @@ Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the sh
 the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
 cheap: small and visible, with a clear outcome.
 
+## Q-65 · Pirates and defenders: chase, wear-off, shelter, friendly fire · spec
+- state: queued
+- who: pair
+- backlog: S-94
+- added: 2026-11-30
+
+One plan for inbox notes I-17 to I-21, from play on 2026-11-30. The open calls are in S-94.
+pair: how the pirate mark ends is the user's call.
+
 ## Done
 
 ## Q-62 · Full test run ends on a vitest worker timeout · other

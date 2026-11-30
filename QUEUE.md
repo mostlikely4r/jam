@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-95 · AI system, steps 1–2: play a saved layout, the brief, the first sealed design · build
-- state: queued
-- who: strong
-- backlog: S-77
-- plan: docs/ai-system-plan.md
-- added: 2026-11-30
-
-A `?dev&layout=<name>` switch with its own save slots, then a fresh agent follows the brief and
-designs, seals and builds the first system. Its reply names only the system and how to play it.
-strong: the design is the test, and it may add code anywhere behind the layout.
-
 ## Q-96 · AI system, step 3: play, rate, open the seal · other
 - state: queued
 - who: pair
@@ -339,6 +328,18 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-95 · AI system, steps 1–2: play a saved layout, the brief, the first sealed design · build
+- state: done
+- done: 2026-11-30
+- who: strong
+- backlog: S-77
+- plan: docs/ai-system-plan.md
+- added: 2026-11-30
+
+A `?dev&layout=<name>` switch with its own save slots, then a fresh agent follows the brief and
+designs, seals and builds the first system. Its reply names only the system and how to play it.
+strong: the design is the test, and it may add code anywhere behind the layout.
 
 ## Q-91 · Fuel, step 4.1–4.4: running dry in view, the call, transfer, rescue · build
 - state: done

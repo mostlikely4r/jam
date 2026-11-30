@@ -225,6 +225,8 @@ export class Designer {
   private readonly status: HTMLDivElement;
   /** Why the draft in play may be out of date, or null when it isn't (or there is none). */
   draftNote: string | null = null;
+  /** Whether edits are kept in the browser as the draft: not while a saved layout is in play. */
+  private keepDraft = true;
   private readonly clock: HTMLSpanElement;
   private readonly playButton: HTMLButtonElement;
   private world: World;
@@ -371,6 +373,17 @@ export class Designer {
     return stringifyWorld(this.world);
   }
 
+  /**
+   * Plays a saved layout instead of the draft (`?dev&layout=<name>`, `docs/ai-system-plan.md`
+   * step 1). The draft in the browser is left alone, and edits made from here on aren't kept as one.
+   */
+  useWorld(world: World, note: string): void {
+    this.keepDraft = false;
+    this.draftNote = note;
+    this.status.textContent = note;
+    this.replace(world);
+  }
+
   /** Hands the game this layout. It isn't kept as a draft unless it was edited: see `changed`. */
   linkToGame(): void {
     useLayout(this.world, this.game);
@@ -457,6 +470,13 @@ export class Designer {
    * shipped one, as after starting over, leaves no draft.
    */
   private changed(): void {
+    // A saved layout in play: the draft stays as it was.
+    if (this.keepDraft) this.keep();
+    this.passTimer = 0.25;
+    this.passJob = null;
+  }
+
+  private keep(): void {
     try {
       const text = stringifyWorld(this.world);
       if (text === shippedText()) this.forgetDraft();
@@ -468,8 +488,6 @@ export class Designer {
     } catch {
       // Storage off or full: the file buttons still work.
     }
-    this.passTimer = 0.25;
-    this.passJob = null;
   }
 
   private replace(world: World): void {
@@ -481,7 +499,15 @@ export class Designer {
     this.fitView();
   }
 
+  /** The shipped world file is never written from a saved layout's game, nor warmed from it. */
+  private layoutInPlay(): boolean {
+    if (this.keepDraft) return false;
+    this.status.textContent = "A saved layout is in play: Save and Warm up would write it over src/designer/world.json, so they are off. Change a layout through its recipe (npm run layout).";
+    return true;
+  }
+
   private async saveFile(): Promise<void> {
+    if (this.layoutInPlay()) return;
     try {
       const response = await fetch("/__world", { method: "POST", body: stringifyWorld(this.world) });
       this.status.textContent = response.ok ? "Saved to src/designer/world.json" : `Couldn't save (${response.status})`;
@@ -495,6 +521,7 @@ export class Designer {
    * result as the world new games start in (npm run warm -- minutes seed --ship).
    */
   private async warmStart(): Promise<void> {
+    if (this.layoutInPlay()) return;
     const answer = window.prompt("Game minutes to run before a player joins (it takes about half a second each):", "60");
     if (answer === null) return;
     const minutes = Math.max(1, Math.round(Number(answer) || 60));

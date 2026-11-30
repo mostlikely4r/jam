@@ -9,6 +9,7 @@
  *           npm run layout -- <recipe> --save name write src/designer/layouts/name.json
  */
 import { moduleIds } from "../items";
+import type { PartId } from "../parts";
 import { linkedNodes } from "./link";
 import { FLIGHTS, sharedParent, tripSpread } from "./trips";
 import { bodyDefaults, changeStation, closestApproach, isBody, stationSettings, makeChild, parentOf, walk, type NodeKind, type World, type WorldNode } from "./world";
@@ -132,7 +133,94 @@ export const MOON_PORT_PARTS = {
   shipyard: null,
 };
 
+/**
+ * The first AI-designed system (`docs/ai-system-plan.md`, step 2). Its design and what it was
+ * for are sealed in `docs/ai-systems/quill-design.md` until the user has played it.
+ */
+function quill(world: World): string[] {
+  const star = world.root;
+  star.name = "Quill";
+  const planet = star.children[0];
+  planet.name = "Ashgrove";
+  const { field: shingle, station: dock, pirates } = linkedNodes(world);
+  if (!shingle || !dock || !pirates) throw new Error("The seed has no home field, station or pirate base");
+  shingle.name = "Shingle";
+  dock.name = "Shingle Dock";
+  dock.spawns = ["racer", "floater"];
+  shingle.children = shingle.children.filter((child) => child !== pirates);
+  const add = (parent: WorldNode, kind: NodeKind, name: string, settings: Partial<WorldNode>): WorldNode => {
+    const node = makeChild(world, parent, kind);
+    Object.assign(node, { name }, settings);
+    parent.children.push(node);
+    return node;
+  };
+  const kepler = (radius: number) => Math.round(3600 * Math.pow(radius / 20000, 1.5));
+
+  changeStation(dock, {
+    unlocked: ["reverse", "strafe", "gun2", "tractor", "smallBay", "bay", "turnThrusters", "floaterMain", "racerMain", "basicComputer"],
+    wanted: ["reverse", "strafe", "gun2", "tractor", "smallBay", "bay", "turnThrusters", "floaterMain", "racerMain", "basicComputer", "flightComputer"],
+    programs: ["spinStabilizer", "meters", "clickMove", "clickTurn", "targeting", "relativeLines", "starmap"],
+  });
+
+  const stillwater = add(planet, "field", "Stillwater", { orbitRadius: 110000, orbitPeriod: kepler(110000), orbitPhase: 140, spinPeriod: 2400, rocks: 420, drops: [{ item: "oreB", chance: 0.25 }] });
+  add(stillwater, "cloud", "Stillwater haze", {
+    orbitRadius: 0,
+    orbitPeriod: 0,
+    spinPeriod: 3000,
+    look: "gas",
+    color: "#6fc7b8",
+    width: 15000,
+    height: 12000,
+    radius: 7500,
+    falloff: 0.35,
+    opacity: 0.45,
+    layer: "back",
+    density: 0.8,
+    effects: [
+      { kind: "dampening", strength: 1 },
+      { kind: "nanites", strength: 0.5 },
+    ],
+  });
+  add(stillwater, "spawn point", "Stillwater miners", { orbitRadius: 0, orbitPeriod: 0, radius: 3000, template: "Defneders", ships: 4, faction: "none", homeLocked: false });
+
+  const corvid = add(planet, "moon", "Corvid", { radius: 3000, ...bodyDefaults("moon", 3000), orbitRadius: 420000, orbitPeriod: kepler(420000), orbitPhase: 300 });
+  const reach = add(corvid, "field", "Corvid reach", { orbitRadius: 22000, orbitPeriod: 5600, orbitPhase: 0, rocks: 520 });
+  const yard = add(reach, "station", "Corvid Yard", { radius: 300, orbitRadius: dock.orbitRadius, orbitPeriod: dock.orbitPeriod, orbitPhase: 0, spinPeriod: 420, spawns: [] });
+  const automation = ["targeting", "relativeLines", "turretTracking", "autoMine", "autoMine2", "autoTarget", "faceTarget", "spinStabilizer", "meters", "clickMove", "clickTurn", "clickRoute", "starmap"];
+  changeStation(yard, {
+    shipyard: true,
+    radio: true,
+    unlocked: [...EVERY_MODULE],
+    wanted: [...EVERY_MODULE_BUT_360],
+    programs: automation as PartId[],
+    hulls: ["floaterCopy", "floater", "racer"],
+    items: [
+      { item: "partB", n: 40 },
+      { item: "ammo", n: 40 },
+    ],
+  });
+  add(reach, "spawn point", "Corvid miners", { orbitRadius: 0, orbitPeriod: 0, radius: 3000, template: "Defneders", ships: 3, faction: "none", homeLocked: true });
+
+  const gravel = add(corvid, "field", "Gravel", { orbitRadius: 22000, orbitPeriod: 5600, orbitPhase: 180, radius: 3500, rocks: 220 });
+  Object.assign(pirates, { orbitRadius: 6000, orbitPeriod: 700, orbitPhase: 0 });
+  gravel.children.push(pirates);
+
+  world.lanes = [{ id: "quill-lane", from: `${dock.id}:0`, to: `${yard.id}:0`, haulers: 2 }];
+
+  const lines = [`${star.name}: ${planet.name}, ${shingle.name} and ${dock.name}, ${stillwater.name}, ${corvid.name} with ${reach.name}, ${yard.name} and ${gravel.name}.`];
+  for (const [from, to] of [[dock, stillwater], [dock, yard], [stillwater, yard]] as const) {
+    const span = tripSpan(world, from, to);
+    lines.push(`Trips from ${from.name} to ${to.name} over ${minutes(span)}:`, ...tripReport(world, from, to, span));
+  }
+  return lines;
+}
+
 export const RECIPES: Record<string, Recipe> = {
+  "ai-quill": {
+    about: "The first AI-designed system, sealed until played (docs/ai-system-plan.md).",
+    start: "seed",
+    apply: quill,
+  },
   factories: {
     about: "Recipes and factories: an ore factory on Planet base and on Ringside, and the moon port, a hole round the home station's moon making fuel and blueprints.",
     start: "shipped",

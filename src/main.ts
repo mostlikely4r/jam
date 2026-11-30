@@ -6,8 +6,8 @@ import { FaceGallery } from "./designer/faces";
 import { Designer } from "./designer/designer";
 import { applyTo, shipMarks, useLayout, type GameLink } from "./designer/link";
 import { shippedWorld } from "./designer/shipped";
-import { layoutKey, loadGame, loadStart, saveGame, saveInfo, type SaveSlot, type StartFile } from "./save";
-import { stringifyWorld } from "./designer/world";
+import { layoutKey, loadGame, loadStart, saveGame, saveInfo, useSaveLayout, type SaveSlot, type StartFile } from "./save";
+import { parseWorld, stringifyWorld, type World } from "./designer/world";
 import { Audio } from "./audio";
 import { MUSIC_TIMING, type MusicMode, MusicPlayer, MusicScheduler, musicSettingsFrom, nowPlayingText, usableTracks } from "./music";
 import musicList from "./music.json";
@@ -97,6 +97,13 @@ let idleSeconds = Infinity;
 let oreBefore = 0;
 /** `?dev` on the address shows the tuning panel, the status lines and every pointer. */
 const dev = new URLSearchParams(location.search).has("dev");
+/**
+ * `?dev&layout=<name>`: a new game in `src/designer/layouts/<name>.json` instead of the shipped
+ * world, with saves of its own (`docs/ai-system-plan.md`, step 1). Only in dev.
+ */
+const layoutName = dev ? new URLSearchParams(location.search).get("layout")?.trim() || null : null;
+/** What became of the layout asked for, shown on the start menu and in the dev status lines. */
+let layoutNote: string | null = null;
 renderer.dev = dev;
 hud.hidden = !dev;
 const pauseBox = document.querySelector("#pause .box") as HTMLDivElement;
@@ -303,7 +310,10 @@ function showStart(): void {
   const notice = document.createElement("p");
   notice.className = "notice";
   notice.textContent = "JAM needs a keyboard and mouse. Come back on a computer.";
-  startBox.replaceChildren(title, sub, ...(touchOnly ? [notice] : []), ...saveButtons(), cards, hint);
+  const layoutLine = document.createElement("p");
+  layoutLine.className = "notice";
+  layoutLine.textContent = layoutNote ?? "";
+  startBox.replaceChildren(title, sub, ...(touchOnly ? [notice] : []), ...(layoutNote ? [layoutLine] : []), ...saveButtons(), cards, hint);
 }
 
 function chooseShip(model: ShipModel): void {
@@ -2214,6 +2224,7 @@ function frame(now: number): void {
     // Why the radio faces do or don't nod: the tempo they're swaying to, or what's stopping them.
     const beat = beatNow();
     hud.textContent = [
+      ...(layoutNote ? [layoutNote] : []),
       `Speed ${Math.round(speed)}  (top ${Math.round(sim.stats.topSpeed)})`,
       `Spin  ${Math.round((sim.ship.spin * 180) / Math.PI)} deg/s  Retro ${sim.ship.parts.has("retro") ? (tuning.retro ? "ON" : "off") : "none"}`,
       `Hull  [${"#".repeat(hullBars)}${".".repeat(10 - hullBars)}]`,
@@ -2254,10 +2265,35 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
-buildPanel();
-layOut();
-showStart();
-requestAnimationFrame(frame);
+/**
+ * The layout named on the address, read the way the designer's Load reads one, and handed to the
+ * designer so laying out and restarting use it. Its key differs from the start file's, so its games
+ * start cold. Missing or unreadable, the shipped world plays, with its own saves, and the screen says so.
+ */
+async function loadNamedLayout(): Promise<void> {
+  if (!layoutName || !designer) return;
+  let world: World | null = null;
+  try {
+    const response = /^[\w-]+$/.test(layoutName) ? await fetch(`/__world?layout=${encodeURIComponent(layoutName)}`) : null;
+    world = response?.ok ? parseWorld(await response.text()) : null;
+  } catch {
+    world = null;
+  }
+  if (!world) {
+    layoutNote = `No layout ${layoutName}`;
+    return;
+  }
+  layoutNote = `Layout ${layoutName}, cold start`;
+  useSaveLayout(layoutName);
+  designer.useWorld(world, layoutNote);
+}
+
+void loadNamedLayout().then(() => {
+  buildPanel();
+  layOut();
+  showStart();
+  requestAnimationFrame(frame);
+});
 
 // Same commands a player uses, for automated tests and LLMs driving the game.
 Object.assign(window, {

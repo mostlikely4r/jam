@@ -1,6 +1,7 @@
 # AI system plan
 
-Written 2026-11-30, from the Q-94 spec session (backlog S-77). Nothing here is built yet.
+Written 2026-11-30, from the Q-94 spec session (backlog S-77). Steps 1 and 2 *built* 2026-11-30 (Q-95);
+step 3 waits for the user's play.
 
 ## Why
 
@@ -43,7 +44,7 @@ Items marked *decided* are the user's calls in the spec session. The rest is my 
 
 ## What to build
 
-### 1. Play a saved layout (mine)
+### 1. Play a saved layout (mine) — *built*
 
 A dev URL switch: `?dev&layout=<name>` starts a new game in `src/designer/layouts/<name>.json`
 instead of the shipped world.
@@ -64,7 +65,7 @@ instead of the shipped world.
 - Tests: the save key with and without a layout (existing keys unchanged); a layout game
   restarted keeps its layout.
 
-### 2. Write the brief, then the first design (sealed)
+### 2. Write the brief, then the first design (sealed) — *built*
 
 **The brief**: `docs/ai-system-brief.md`, what any designing agent follows, now and for later
 tries. It says, in the agent's words to itself:
@@ -134,6 +135,20 @@ A pair session after the user has played.
 - **Try it**: run `npm run dev`, open `http://localhost:5173/?dev&layout=ai-<name>`, and play a
   new game from the start for the time the agent named, without reading
   `docs/ai-systems/<name>-design.md`. Expect a system you haven't seen. Then write your play note.
+
+## What changed from the plan (steps 1–2)
+
+- Step 1: the designer takes a layout through `useWorld(world, note)`. While a layout is in play
+  the designer's draft in the browser is left alone: edits made in it aren't kept as the draft, so
+  a layout game never writes over the user's own designer work. Its Save and Warm up buttons are
+  off too (review finding), so a layout is never written over `src/designer/world.json`. The note ("Layout <name>, cold
+  start", or "No layout <name>") shows on the start menu, in the pause menu and at the top of the
+  dev status lines. Saves go through `slotKey` in `src/save.ts`; the layout name is used as is, so
+  `?dev&layout=ai-<name>` saves to `jam-save-auto:ai-<name>`.
+- Step 2: the brief is `docs/ai-system-brief.md`; the first design is sealed in
+  `docs/ai-systems/`. Its saved layout has a test (`src/designer/ai-layouts.test.ts`) that it is
+  what its recipe makes, names only things there are, and runs. It added no item, hull or program,
+  so there is no shipped-world shop walk to add.
 
 ## Needs first
 

@@ -44,6 +44,23 @@ function loads(version: number): boolean {
 export const SAVE_SLOTS = { auto: "jam-save-auto", manual: "jam-save-manual" } as const;
 export type SaveSlot = keyof typeof SAVE_SLOTS;
 
+/**
+ * The saved layout a game plays in (`?dev&layout=<name>`), or null for the shipped world. A layout
+ * game saves to its own slots, so it never loads into or over the normal game, and the other way
+ * round (`docs/ai-system-plan.md`, step 1).
+ */
+let saveLayout: string | null = null;
+
+/** From here on, saves go to the slots of this layout (null: the shipped world's own). */
+export function useSaveLayout(layout: string | null): void {
+  saveLayout = layout;
+}
+
+/** Where a slot lives in storage: the shipped game's keys as they always were, a layout's with its name added. */
+export function slotKey(slot: SaveSlot, layout: string | null = saveLayout): string {
+  return layout ? `${SAVE_SLOTS[slot]}:${layout}` : SAVE_SLOTS[slot];
+}
+
 interface SaveFile {
   version: number;
   /** When it was saved, for showing next to Continue and Load. */
@@ -119,7 +136,7 @@ function decode({ root, table }: Encoded): unknown {
 export function saveGame(sim: Sim, slot: SaveSlot): boolean {
   try {
     const file: SaveFile = { version: SAVE_VERSION, savedAt: Date.now(), data: encode(sim.snapshot()) };
-    localStorage.setItem(SAVE_SLOTS[slot], JSON.stringify(file));
+    localStorage.setItem(slotKey(slot), JSON.stringify(file));
     return true;
   } catch {
     return false;
@@ -129,7 +146,7 @@ export function saveGame(sim: Sim, slot: SaveSlot): boolean {
 /** What's in a slot, if anything: when it was saved, and whether this version can load it. */
 export function saveInfo(slot: SaveSlot): { savedAt: number; fits: boolean } | null {
   try {
-    const raw = localStorage.getItem(SAVE_SLOTS[slot]);
+    const raw = localStorage.getItem(slotKey(slot));
     if (!raw) return null;
     const file = JSON.parse(raw) as SaveFile;
     return { savedAt: file.savedAt, fits: loads(file.version) };
@@ -141,7 +158,7 @@ export function saveInfo(slot: SaveSlot): { savedAt: number; fits: boolean } | n
 /** Loads a slot into the world. Returns whether it worked; if not, the world is left as it was. */
 export function loadGame(sim: Sim, slot: SaveSlot): boolean {
   try {
-    const raw = localStorage.getItem(SAVE_SLOTS[slot]);
+    const raw = localStorage.getItem(slotKey(slot));
     if (!raw) return false;
     const file = JSON.parse(raw) as SaveFile;
     if (!loads(file.version)) return false;
@@ -153,7 +170,7 @@ export function loadGame(sim: Sim, slot: SaveSlot): boolean {
 }
 
 export function forgetSave(slot: SaveSlot): void {
-  localStorage.removeItem(SAVE_SLOTS[slot]);
+  localStorage.removeItem(slotKey(slot));
 }
 
 /** For tests: a save and load through plain JSON, without storage. */

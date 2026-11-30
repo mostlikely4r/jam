@@ -2,6 +2,28 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-82 · Wanted, steps 1–3: defenders hold on, friendly fire · build
+- state: queued
+- who: cheap
+- backlog: S-94
+- plan: docs/wanted-plan.md
+- added: 2026-11-30
+
+Tests that show the causes first, then fighters keep a target out of the cone and traffic holds
+fire with a ship in the way (switch in Tab). Stop after step 3 for the user to try.
+cheap: well specified pilot changes, the tests named in the plan cover them.
+
+## Q-83 · Wanted, steps 4–5: the fine, wanted runs from defenders · build
+- state: queued
+- who: cheap
+- backlog: S-94
+- plan: docs/wanted-plan.md
+- added: 2026-11-30
+- after: Q-82
+
+A wanted ship pays a fine on docking or is turned out; wanted traffic fears defenders, not each other.
+cheap: clear rules and tests; touches money and trip records but not the save format.
+
 ## Q-80 · Computer, step 1: CPU and RAM, the computers, the program screen · build
 - state: queued
 - who: strong
@@ -199,15 +221,6 @@ Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the sh
 the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
 cheap: small and visible, with a clear outcome.
 
-## Q-65 · Pirates and defenders: chase, wear-off, shelter, friendly fire · spec
-- state: queued
-- who: pair
-- backlog: S-94
-- added: 2026-11-30
-
-One plan for inbox notes I-17 to I-21, from play on 2026-11-30. The open calls are in S-94.
-pair: how the pirate mark ends is the user's call.
-
 ## Q-66 · AI thrusters: no flicker, no reverse cruising, honest turn rate · build
 - state: queued
 - who: cheap
@@ -251,6 +264,18 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-65 · Pirates and defenders: chase, wear-off, shelter, friendly fire · spec
+- state: done
+- done: 2026-11-30
+- who: pair
+- backlog: S-94
+- added: 2026-11-30
+
+One plan for inbox notes I-17 to I-21, from play on 2026-11-30. The open calls are in S-94.
+pair: how the pirate mark ends is the user's call.
+Specced 2026-11-30 as `docs/wanted-plan.md`: fine at the dock, wanted runs from defenders,
+defenders hold their target, traffic holds fire with a ship in the way. Builds are Q-82, Q-83.
 
 ## Q-13 · Small fixes: fitting by mounts, news links, traffic beams, tank art · build
 - state: done

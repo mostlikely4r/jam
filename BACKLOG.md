@@ -985,3 +985,10 @@ From play on 2026-11-30 (inbox I-26, I-27, I-32, I-33):
 - Snapping changes with the grid: when the grid goes to a different level, the snap step follows.
 - Adding a new part, or copying an existing one (like a new, larger fuel tank), isn't possible yet.
 - 4 should not be the largest scale for parts.
+
+## S-98 · Collision fits the hull's outline
+- status: idea
+- area: World
+
+From play on 2026-11-30 (inbox I-25): larger ships seem to have limited collision; the user's new
+hauler collides with less than its drawn hull. Maybe the same racer-sized scale as S-56.

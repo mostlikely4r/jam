@@ -158,6 +158,16 @@ Four designer fixes; the list is the S-97 text in BACKLOG.md. A test for each wh
 allows (scale, snap step, copy, the limit), the rest checked by hand in the designer.
 cheap: clear outcomes, designer only.
 
+## Q-69 · Collision fits the hull's outline · build
+- state: queued
+- who: cheap
+- backlog: S-98
+- added: 2026-11-30
+
+Find where a ship's collision size comes from and make it match the hull's drawn outline, for every
+hull, not only the racer. A test: a big hull (the user's new hauler) collides where its outline is.
+cheap: a bug with a measurable outcome.
+
 ## Done
 
 ## Q-62 · Full test run ends on a vitest worker timeout · other

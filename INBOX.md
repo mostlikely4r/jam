@@ -4,11 +4,6 @@
 Triage with the user: each note becomes a backlog item, a queue entry or a direct fix, or is dropped;
 then delete it here. Format: see vibeview/FORMAT.md -->
 
-## I-25 · Larger ships have a smaller collision box than the hull
-- added: 2026-11-30 10:01
-
-My new hauler seems to collide with less than its drawn hull.
-
 ## I-29 · Multiple cargo bays, and the old hauler's cargo bays
 - added: 2026-11-30 10:01
 

@@ -1,5 +1,5 @@
-import { computerSize, thrustOf } from "./fitting";
-import { DRONE_BUY_ORDER, type PartId, type ThrusterRole } from "./parts";
+import { computerSize, type MountId, thrustOf } from "./fitting";
+import { DRONE_BUY_ORDER, isProgram, type PartId, type ShipModel, type ThrusterRole } from "./parts";
 import { pickOf } from "./programs";
 import { planRoute, type Route, type Vec } from "./route";
 import {
@@ -943,6 +943,21 @@ export function pickTurnAway(weights: Record<TurnAway, number>, roll: number): T
   return last;
 }
 
+/**
+ * A wingman's goal fit: the hull, the part on each mount and the programs loaded, which it buys
+ * toward by itself (`docs/wingman-fits-plan.md`). Wear, ammo, fuel and the hold aren't part of it.
+ */
+export interface GoalFit {
+  model: ShipModel;
+  fit: Partial<Record<MountId, PartId>>;
+  programs: PartId[];
+}
+
+/** A goal set at a dock, waiting for the wingman's next dock: a fit, or null for Its own list. */
+export interface GoalOrder {
+  goal: GoalFit | null;
+}
+
 /** Flies a ship through the mining loop: shoot rocks, gather ore, haul it to the dock, and go back. */
 export class DronePilot extends ShipPilot {
   /** What the drone is doing, in words for the display. */
@@ -965,6 +980,10 @@ export class DronePilot extends ShipPilot {
   buys: "drones" | "upgrades" | "nothing" = "drones";
   /** Whether it runs for the station when it sees a pirate. */
   flees = false;
+  /** A wingman's goal fit, which it buys toward; null is Its own list, today's buying. */
+  goal: GoalFit | null = null;
+  /** A goal set at a dock and not yet taken: it becomes `goal` the next time the wingman docks. */
+  pendingGoal: GoalOrder | null = null;
   /** A ship that attacked it, which it's running home to report. */
   private reporting: Ship | null = null;
   private fleeing = false;
@@ -1089,6 +1108,14 @@ export class DronePilot extends ShipPilot {
     controls.stabilize = false;
     this.correctingDirectly = false;
     ship.aim = null;
+
+    // A goal set at a dock waits for this one's next dock: the station network carries it.
+    if (this.pendingGoal && sim.isDocked(ship)) {
+      this.goal = this.pendingGoal.goal;
+      this.pendingGoal = null;
+    }
+    // A wingman's job follows its parts: a working clamp and Tow control make it a tow ship.
+    if (ship.owner && this.buys === "upgrades") this.towShip = sim.hasClamp(ship) && ship.software.has("towControl");
 
     this.watchForPirates(sim);
     if (this.fleeing) {
@@ -1487,6 +1514,10 @@ export class DronePilot extends ShipPilot {
     const { ship } = this;
     if (this.buys === "nothing") return;
     if (this.buys === "upgrades") {
+      if (ship.owner) {
+        this.shopForOwner(sim);
+        return;
+      }
       if (this.considerTow(sim)) return;
       // A tow ship stays one: it buys the tow pair and nothing that would swap the clamp out.
       if (this.towShip) {
@@ -1495,9 +1526,7 @@ export class DronePilot extends ShipPilot {
       }
       const next = sim.wishlistFor(ship)[0];
       if (!next) return;
-      // The player's drones spend the player's money, so they leave it a bigger cushion.
-      const buffer = ship.owner ? sim.tuning.droneBuffer : sim.tuning.trafficBuffer;
-      if (sim.accountOf(ship).credits - sim.partPrice(next) >= buffer) sim.buyPart(ship, next);
+      if (sim.accountOf(ship).credits - sim.partPrice(next) >= sim.bufferOf(ship)) sim.buyPart(ship, next);
       return;
     }
     if (ship.owner) return;
@@ -1505,6 +1534,27 @@ export class DronePilot extends ShipPilot {
     const next = allowed.find((part) => sim.wouldUse(ship, part));
     if (next) sim.buyPart(ship, next);
     else sim.buyDrone(ship);
+  }
+
+  /**
+   * A wingman's shopping, with your money and above `droneBuffer`. Tow control is loaded if it's a
+   * tow ship, and its goal's programs if it owns them. Then the next thing on its list: with a
+   * goal, the first entry this station sells (one it can't buy here waits for another dock); with
+   * Its own list, the first, as traffic does.
+   */
+  private shopForOwner(sim: Sim): void {
+    const { ship, goal } = this;
+    const load = (id: PartId) => {
+      if (!ship.software.has(id) || ship.programs.includes(id)) return;
+      if (this.makeRoom(sim, goal?.programs ?? [])) sim.setProgram(ship, id, true);
+    };
+    if (this.towShip) load("towControl");
+    for (const id of goal?.programs ?? []) load(id);
+    const wishes = sim.wishlistFor(ship);
+    const next = goal ? wishes.find((id) => sim.sellsHere(ship, id)) : wishes[0];
+    if (!next || sim.accountOf(ship).credits - sim.partPrice(next) < sim.bufferOf(ship)) return;
+    if (goal && isProgram(next) && !this.makeRoom(sim, goal.programs)) return;
+    sim.buyPart(ship, next);
   }
 
   /**
@@ -1528,8 +1578,7 @@ export class DronePilot extends ShipPilot {
   private buyTow(sim: Sim): boolean {
     const { ship } = this;
     const credits = sim.accountOf(ship).credits;
-    const buffer = ship.owner ? sim.tuning.droneBuffer : sim.tuning.trafficBuffer;
-    const affords = (id: PartId) => credits - sim.partPrice(id) >= buffer;
+    const affords = (id: PartId) => credits - sim.partPrice(id) >= sim.bufferOf(ship);
     if (!ship.software.has("towControl")) {
       if (!sim.canBuy(ship, "towControl") || !sim.unlocked("towControl")) return false;
       if (!affords("towControl")) return true;
@@ -1551,12 +1600,17 @@ export class DronePilot extends ShipPilot {
     return false;
   }
 
-  /** Unloads the least useful program to make room for Tow control: the turn program goes first. */
-  private makeRoom(sim: Sim): void {
+  /**
+   * Unloads the least useful program to make room for another: the turn program goes first. Never
+   * one in `keep`, or Tow control on a tow ship. Answers whether there's room now.
+   */
+  private makeRoom(sim: Sim, keep: PartId[] = []): boolean {
     const { ship } = this;
-    if (ship.programs.length < computerSize(ship)) return;
-    const drop = ship.programs.includes("clickTurn") ? "clickTurn" : ship.programs[ship.programs.length - 1];
-    sim.setProgram(ship, drop, false);
+    if (ship.programs.length < computerSize(ship)) return true;
+    const kept = (id: PartId) => keep.includes(id) || (this.towShip && id === "towControl");
+    const spare = ship.programs.filter((id) => !kept(id));
+    const drop = spare.includes("clickTurn") ? "clickTurn" : spare[spare.length - 1];
+    return drop !== undefined && sim.setProgram(ship, drop, false);
   }
 
   /** Whether it has what a tow run needs: a clamp that works, and Tow control loaded. */
@@ -1580,7 +1634,7 @@ export class DronePilot extends ShipPilot {
         this.towMining = false;
         this.working = this.pickField(sim).id;
         // A block job first, if its base has one it can pay for and still keep its buffer.
-        if (!sim.blockJobFor(ship)) sim.takeBlockJob(ship, sim.tuning.trafficBuffer);
+        if (!sim.blockJobFor(ship)) sim.takeBlockJob(ship, sim.bufferOf(ship));
       }
       const job = sim.blockJobFor(ship);
       if (job) {

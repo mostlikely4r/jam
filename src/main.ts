@@ -1000,7 +1000,7 @@ function updateShop(): void {
   const locker = base ? sim.lockerAt(base) : null;
   fillShopBars();
   const orders = base ? sim.ordersAt(base).map((order) => `${order.makes}${order.progress >= 1 ? "!" : ""}`).join() : "";
-  const state = `${shopOpen} ${tuning.fuel} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""}`;
+  const state = `${shopOpen} ${tuning.fuel} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""} ${wingmenState()}`;
   if (state === shopState) return;
   shopState = state;
   shop.hidden = !docked || !shopOpen;
@@ -1066,7 +1066,77 @@ function updateShop(): void {
     grid.append(head, ...cells);
   }
   shop.append(grid);
+  appendWingmen();
   appendNews();
+}
+
+/** What the Wingmen section shows, for the shop's change key: each wingman's hull, fit, goal and pending goal. */
+function wingmenState(): string {
+  return JSON.stringify(
+    sim.wingmen().map((pilot) => [
+      pilot.ship.model,
+      Object.values(pilot.ship.fit).map((module) => module && `${module.part}${module.wear >= 1 ? "x" : ""}`),
+      pilot.ship.programs,
+      pilot.goal,
+      pilot.pendingGoal,
+    ]),
+  );
+}
+
+/**
+ * The Wingmen section (`docs/wingman-fits-plan.md`, step 3): a row per wingman of yours, with its
+ * hull and fit, its goal with what's still missing dimmed, and Copy my fit / Its own list. A new
+ * goal waits for the wingman's next dock.
+ */
+function appendWingmen(): void {
+  const wingmen = sim.wingmen();
+  if (wingmen.length === 0) return;
+  const heading = document.createElement("h2");
+  heading.textContent = "Wingmen";
+  heading.className = "news";
+  shop.append(heading);
+  const icon = (id: PartId, dim = false) => {
+    const el = iconEl(partOf(id).icon, 16);
+    el.title = partOf(id).label;
+    if (dim) el.style.opacity = "0.35";
+    return el;
+  };
+  const line = (...parts: (string | HTMLElement)[]) => {
+    const p = document.createElement("p");
+    p.className = "news wingman";
+    p.append(...parts);
+    return p;
+  };
+  for (const pilot of wingmen) {
+    const { ship, goal } = pilot;
+    const fitted = Object.values(ship.fit).flatMap((module) => (module ? [icon(module.part, module.wear >= 1)] : []));
+    const programs = ship.programs.map((id) => icon(id));
+    shop.append(line(`Wingman ${sim.drones.indexOf(pilot) + 1} · ${hullName(ship.model)} `, ...fitted, ...programs));
+    if (!goal) shop.append(line("Goal: Its own list"));
+    else {
+      // What's still missing is dimmed: a mount without the goal's part (or with it destroyed), a program not loaded.
+      const has = (mount: string, id: PartId) => ship.fit[mount]?.part === id && ship.fit[mount]!.wear < 1;
+      const mounts = Object.entries(goal.fit).flatMap(([mount, id]) => (id ? [icon(id, !has(mount, id))] : []));
+      const wanted = goal.programs.map((id) => icon(id, !ship.programs.includes(id)));
+      shop.append(line(`Goal: ${hullName(goal.model)} `, ...mounts, ...wanted));
+    }
+    if (pilot.pendingGoal) shop.append(line(`Waiting: ${pilot.pendingGoal.goal ? "new goal" : "Its own list"} at next dock`));
+    const copy = document.createElement("button");
+    copy.className = "small";
+    copy.textContent = "Copy my fit";
+    copy.addEventListener("click", () => {
+      sim.orderGoal(pilot, sim.fitOf(sim.ship));
+      copy.blur();
+    });
+    const own = document.createElement("button");
+    own.className = "small";
+    own.textContent = "Its own list";
+    own.addEventListener("click", () => {
+      sim.orderGoal(pilot, null);
+      own.blur();
+    });
+    shop.append(copy, " ", own);
+  }
 }
 
 /** The hull the player clicked to buy, waiting on their yes: the shop asks once before trading in. */
@@ -1705,7 +1775,25 @@ function buildPanel(): void {
       const dockRow = document.createElement("div");
       dockRow.className = "row";
       dockRow.append(dockNow, dockPick);
-      body.append(note, row, programRow, hullRow, said, money, dockRow, fast);
+      // Wingman fits (`docs/wingman-fits-plan.md`): money for them to buy with, and a dock to take a goal at.
+      const rich = document.createElement("button");
+      rich.textContent = "Wingmen rich";
+      rich.addEventListener("click", () => {
+        sim.devWingmenRich();
+        said.textContent = "20,000 credits in your account";
+        rich.blur();
+      });
+      const wingDock = document.createElement("button");
+      wingDock.textContent = "Wingmen dock now";
+      wingDock.addEventListener("click", () => {
+        const moved = sim.devWingmenDock();
+        said.textContent = moved > 0 ? `${moved} wingm${moved === 1 ? "an" : "en"} at home dock` : "You have no wingmen";
+        wingDock.blur();
+      });
+      const wingRow = document.createElement("div");
+      wingRow.className = "row";
+      wingRow.append(rich, wingDock);
+      body.append(note, row, programRow, hullRow, said, money, dockRow, fast, wingRow);
     }
   }
 

@@ -24,18 +24,6 @@ pair: needs the user's play and verdict.
 
 strong: wakes trip records into flown ships, in the records code.
 
-## Q-89 · Wingman fits, steps 1–3: goals, job from the parts, the Wingmen list · build
-- state: queued
-- who: strong
-- backlog: S-107
-- plan: docs/wingman-fits-plan.md
-- added: 2026-11-30
-
-Each wingman gets a goal fit (Copy my fit / Its own list) set at a dock and taken at its next dock;
-its wishlist becomes what's missing; a clamp plus Tow control makes it a tow ship. Dev buttons
-Wingmen rich and Wingmen dock now. Stop after step 3 for the user to try.
-strong: changes the traffic pilot's buying and tow rules, plus a new dock-screen section.
-
 ## Q-90 · Wingman fits, steps 4–5: the hull swap and saves · build
 - state: queued
 - who: strong
@@ -328,6 +316,19 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-89 · Wingman fits, steps 1–3: goals, job from the parts, the Wingmen list · build
+- state: done
+- done: 2026-11-30
+- who: strong
+- backlog: S-107
+- plan: docs/wingman-fits-plan.md
+- added: 2026-11-30
+
+Each wingman gets a goal fit (Copy my fit / Its own list) set at a dock and taken at its next dock;
+its wishlist becomes what's missing; a clamp plus Tow control makes it a tow ship. Dev buttons
+Wingmen rich and Wingmen dock now. Stop after step 3 for the user to try.
+strong: changes the traffic pilot's buying and tow rules, plus a new dock-screen section.
 
 ## Q-95 · AI system, steps 1–2: play a saved layout, the brief, the first sealed design · build
 - state: done

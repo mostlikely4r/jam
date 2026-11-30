@@ -3,18 +3,35 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-26 · Clouds: a wall with a gap that damps, and gas that mends
+- from: Q-12
+- plan: docs/clouds-plan.md
+- added: 2026-11-30
+
+`npm run dev` with `?dev`, and open the designer (O). Pick the Front dust cloud by the field and turn
+it into a ring round it: Hole's edge 0.7, Arc 300, a slow Spin period (180, three minutes a turn), and an effect:
+dampening at 1. Pick the Gas cloud and give it nanites at 1. Then a new game (R) with traffic on and
+fly to that field. Fly in fast: you sink to the cap and the fuel meter drops faster while you burn
+(the dev HUD names Dampening and its amount). Wait for the gap and fly through it: no drag. Take a
+knock from a rock and drift inside the gas: the hull mends slowly, then a worn module, and nothing is
+charged for it. Does a slow cloud read as terrain you choose to cross, or a place to avoid? Is the
+cap (40, half the floater's usual cruise of 80) and the extra fuel right for the field's rare drops, and
+is 300 degrees and a three-minute turn the right wait for the gap? All four numbers are in the Tab
+menu's Clouds group, and each cloud's own density and effect strengths are in the designer.
+
+## Passed
+
 ## P-25 · Ammo shortage: miners take trade runs, then move away
 - from: Q-55
 - plan: docs/ammo-plan.md
 - added: 2026-11-29
+- passed: 2026-11-30
 
 `?dev`, open the chart (C). In the system designer, turn Planet base's ammo factory off and speed up
 time. The home Station's ammo bar falls. Its miners take trade runs, then move to Ringside one by
 one, saying so on the radio, and the Station's card counts them out. (A miner moves to the nearest
 station holding ammo, so while Planet base still has its stock they may go there first. With fuel
 on, only within a tank's reach.)
-
-## Passed
 
 ## P-24 · Program blueprints: fund the star map at Planet base
 - from: Q-61

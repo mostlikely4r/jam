@@ -2,6 +2,27 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-75 · AI designer, steps 1–2: the engine, traffic as rules, the Minds page · build
+- state: queued
+- who: strong
+- backlog: S-101
+- plan: docs/ai-designer-plan.md
+- added: 2026-11-30
+- after: Q-74
+
+strong: rewrites traffic's decision ladder in `DronePilot` and touches the save format.
+Waits on Q-74, which changes the same ladder. Stop after step 2 for the user to try.
+
+## Q-76 · AI designer, step 3: out of view through the same rules · build
+- state: queued
+- who: strong
+- backlog: S-101
+- plan: docs/ai-designer-plan.md
+- added: 2026-11-30
+- after: Q-75
+
+strong: changes how trip records decide (`Sim.startRecord`, `nextLeg`) and the far-side list.
+
 ## Q-72 · Cargo bays, step 1: several bays · build
 - state: queued
 - who: strong

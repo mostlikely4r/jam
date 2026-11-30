@@ -1006,3 +1006,13 @@ hauler's cargo bays. Touches S-44 (Q-15), which waits on it.
 
 From play on 2026-11-30 (inbox I-31): a full redesign of the docking system, at least enough to get
 the old hauler docking back.
+
+## S-101 · AI designer: strategies, triggers and actions
+- status: specced
+- area: AI
+- plan: docs/ai-designer-plan.md
+
+From a talk on 2026-11-30: shape what AI ships do from the designer, modelled on the user's cmangos
+playerbots engine. Roles are lists of strategies, strategies are trigger → actions rules with a
+relevance; triggers and actions are code, the designer composes them. Traffic first, one rule set
+in and out of view, a Mind log behind `?dev`.

@@ -432,6 +432,12 @@ export class Renderer {
     this.updateParticles(frameSeconds);
     this.drawFloats(frameSeconds);
     this.drawTractor(sim, ship, shipX, shipY, alpha, true);
+    // Every other ship that pulls ore draws the same lines to what its beam has caught, traffic
+    // included; the faint cone at full range stays the player's own (S-45, I-2).
+    for (const other of sim.ships) {
+      if (other === ship) continue;
+      this.drawTractor(sim, other, lerp(other.px, other.x, alpha), lerp(other.py, other.y, alpha), alpha, false);
+    }
     for (const pilot of sim.traffic) {
       // A trip record is always far out of view: nothing to draw.
       if (pilot.record) continue;
@@ -450,11 +456,7 @@ export class Renderer {
       if (tuning.showTraffic) this.drawTask(sim, pilot, x, y, "#d8c08a");
     }
     for (const pilot of sim.fighters) if (!pilot.record) this.drawFighter(sim, pilot, alpha);
-    for (const drone of sim.drones) {
-      const other = drone.ship;
-      this.drawTractor(sim, other, lerp(other.px, other.x, alpha), lerp(other.py, other.y, alpha), alpha, false);
-      this.drawDrone(sim, drone, alpha);
-    }
+    for (const drone of sim.drones) this.drawDrone(sim, drone, alpha);
     if (!sim.down?.exploded) this.drawShip(ship, shipX, shipY, alpha, [200, 215, 235]);
     this.drawNote(sim, shipX, shipY);
     if (sim.down && sim.down.stage === "pod") this.drawPod(sim.down, alpha);
@@ -739,7 +741,10 @@ export class Renderer {
     }
   }
 
-  /** A line to each piece of ore the beam has caught, and for the player a faint cone at full range of each tractor. */
+  /**
+   * A line to each piece of ore the beam has caught, and for the player a faint cone at full range
+   * of each tractor. Any ship that pulls ore gets its lines (`draw`); the cone is the player's own.
+   */
   private drawTractor(
     sim: Sim,
     ship: Ship,

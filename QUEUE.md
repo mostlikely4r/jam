@@ -123,18 +123,6 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
-## Q-13 · Small fixes: fitting by mounts, news links, traffic beams, tank art · build
-- state: in progress
-- who: cheap
-- backlog: S-45
-- added: 2026-11-24
-
-Four independent fixes; the decided spec is the S-45 text in BACKLOG.md. The first, fit by mounts
-(I-7), was built 2026-11-25 with the hull buying fixes; the tank art one is settled too, by S-60
-(Q-26): a width of 2 on each tank's part page in the designer. News links and traffic beams are
-left.
-cheap: the spec is settled in S-45.
-
 ## Q-14 · Face target faces any target, main or closest · build
 - state: queued
 - who: cheap
@@ -242,6 +230,20 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-13 · Small fixes: fitting by mounts, news links, traffic beams, tank art · build
+- state: done
+- done: 2026-11-30
+- who: cheap
+- backlog: S-45
+- added: 2026-11-24
+
+Four independent fixes; the decided spec is the S-45 text in BACKLOG.md, and all four are built
+(the fourth, tank art, settled by S-60). Built 2026-11-30: the board's lines moved to
+`src/newsBoard.ts`, each carrying where its click points the destination (ore to its field, a price
+to the base that has it, "here" staying words), with four tests; and in `render.ts` every ship that
+pulls ore draws its beam lines, the faint full-range cone still the player's own. The drawn beam is
+for a look: P-27.
 
 ## Q-71 · Docking redesign · spec
 - state: done

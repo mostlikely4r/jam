@@ -12,9 +12,10 @@ import { Audio } from "./audio";
 import { MUSIC_TIMING, type MusicMode, MusicPlayer, MusicScheduler, musicSettingsFrom, nowPlayingText, usableTracks } from "./music";
 import musicList from "./music.json";
 import { Radio, type Beat } from "./radio";
-import { type Base, type Battery, type Deposit, DEPOSIT_REACH, isGoodsReport, PLAIN_ORE, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
+import { type Base, type Battery, type Deposit, DEPOSIT_REACH, PLAIN_ORE, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
 import { blocksToGo, isBuilt } from "./construction";
 import { type DragStart, ORDER_RING, Renderer } from "./render";
+import { newsLines } from "./newsBoard";
 import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
 import { fullCharges, hullBlueprintId, ITEMS, itemDef, itemsOf } from "./items";
 import { PROGRAM_PARTS } from "./programs";
@@ -1317,40 +1318,13 @@ function takeBlock(): void {
   if (!panel.hidden) buildPanel();
 }
 
-/** One line of the dock's board: what it says, and the field an ore line names for the click. */
-interface NewsLine {
-  text: string;
-  field?: string;
-}
-
-/** The dock's news board, newest first: what's sold where, at what price, and how long ago it was seen. */
-function newsLines(): NewsLine[] {
-  const base = sim.baseAt();
-  if (!base) return [];
-  return [...base.board]
-    .sort((a, b) => b.seen - a.seen)
-    .map((report) => {
-      const item = PARTS.find((part) => part.id === report.item)?.label ?? report.item;
-      if (report.field) return { text: `${item} mined in ${sim.fieldName(report.field)}`, field: report.field };
-      const where = report.base === base.id ? "here" : `at ${sim.baseName(report.base)}`;
-      const minutes = Math.floor((sim.now - report.seen) / 60);
-      const age = minutes < 1 ? "just now" : minutes < 120 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
-      // A board's goods price (`docs/lanes-prices-plan.md`, step 4): what it sells at, and buys at.
-      if (isGoodsReport(report)) {
-        const buys = report.buys! > 0 ? `, buys at ${report.buys}` : ", doesn't buy";
-        return { text: `${item} ${where}: sells at ${report.price}${buys}, seen ${age}` };
-      }
-      return { text: `${item} ${where}, ${report.price} credits, seen ${age}` };
-    });
-}
-
 /** Changes when the board does, or a minute passes, so the ages stay right. */
 function newsState(): string {
-  return newsLines().map((line) => line.text).join("|");
+  return newsLines(sim, sim.baseAt()).map((line) => line.text).join("|");
 }
 
 function appendNews(): void {
-  const lines = newsLines();
+  const lines = newsLines(sim, sim.baseAt());
   const heading = document.createElement("h2");
   heading.textContent = "News board";
   heading.className = "news";
@@ -1363,26 +1337,25 @@ function appendNews(): void {
     return;
   }
   for (const line of lines) {
-    if (!line.field) {
+    // A line that names a place to go is a button that points the destination there: a field its
+    // ore came from, or a base that has what it sells.
+    if (!line.target) {
       const item = document.createElement("p");
       item.className = "news";
       item.textContent = line.text;
       shop.append(item);
       continue;
     }
-    // An ore line is a button: it points the destination at the field it names.
-    const ore = document.createElement("button");
-    ore.type = "button";
-    ore.className = "ore";
-    ore.textContent = line.text;
-    const field = sim.miningFields().find((each) => each.id === line.field);
-    if (field) {
-      ore.addEventListener("click", () => {
-        sim.toggleDestination({ poi: field.poi });
-        ore.blur();
-      });
-    } else ore.disabled = true;
-    shop.append(ore);
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "ore";
+    go.textContent = line.text;
+    const target = line.target;
+    go.addEventListener("click", () => {
+      sim.toggleDestination(target);
+      go.blur();
+    });
+    shop.append(go);
   }
 }
 

@@ -368,24 +368,26 @@ Tests: swap over the smallest bay with cargo moved; no swap when the new bay isn
 to locker, then to the new bay, then refusal; unload order follows the entry.
 
 ## S-45 · Small fixes: fitting by mounts, news links, traffic beams, tank art
-- status: specced
+- status: built
 - area: Polish
 - effort: S
 - from: I-1, I-2, I-3, I-7
 
-Four independent fixes, one change each; the first is built, the last is settled elsewhere, two
-are left.
+Four independent fixes, one change each; all four are built.
 - **Fit by mounts (I-7).** *Built 2026-11-25*, with the hull buying fixes: `fits` is gone from
   parts altogether, so mounts alone decide. The racer has a tractor mount but the shop said the
   tractor can't fit: `tractor` carried `fits: ["floater"]` in `src/parts.ts`, which overrode the
   hull's mounts. *Decided:* mounts decide. Drop the hand-written `fits` from `tractor` and `turret` (any other
   part too), so any hull with a matching mount takes the part. Test: the racer can buy and fit
   the tractor.
-- **News links (I-1).** Every news board line that names a place gets the click link that sets
-  the destination. The all-round tractor (360) line has none today; check every line kind.
-- **Traffic tractor beams (I-2).** Traffic that uses a tractor pulls ore but draws no beam. Draw
-  the same beam lines the player's tractor draws (render.ts, the per-ore lines; the faint
-  full-range cone stays player-only).
+- **News links (I-1).** *Built 2026-11-30* (Q-13): every board line that names a place to go
+  carries its target and is a click that points the destination there — ore to the field it came
+  from, a price to the base that has it, the all-round tractor's line included; the board you're
+  docked at says "here" and stays words. The lines moved to `src/newsBoard.ts` so a test checks
+  each kind (`src/newsBoard.test.ts`).
+- **Traffic tractor beams (I-2).** *Built 2026-11-30* (Q-13): every ship that pulls ore draws the
+  same beam lines to what it has caught, in `render.ts`; the faint full-range cone stays the
+  player's own.
 - **Longer tank art (I-3).** *Decided:* fuel tanks draw twice as long on the ship
   (`src/shipArt.ts`). Visual only: grid shape, inventory and fuel held stay the same. Check the
   hulls in the designer that the longer tank still sits on the hull.

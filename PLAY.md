@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-27 · News board links, and traffic tractor beams
+- from: Q-13
+- added: 2026-11-30
+
+`npm run dev`, with traffic on. Find a traffic miner scooping loose ore: it now draws the same faint
+teal lines to each piece that the player's tractor draws, and only the player's beam shows the wide
+cone at full range. Then dock and read the news board: the ore lines still click to their field, and
+a line naming another station (the all-round tractor at the pirate base, a goods price) clicks to
+point the destination there, while the board's own "here" lines stay plain words. Does the traffic
+beam read as the same beam, and do the board's lines look clickable?
+
 ## Passed
 
 ## P-26 · Clouds: a wall with a gap that damps, and gas that mends

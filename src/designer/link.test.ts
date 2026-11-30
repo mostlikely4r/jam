@@ -11,6 +11,7 @@ const settingsOf = (node: Pick<WorldNode, "frame" | "parts">) => stationSettings
 /** A station spec's settings, as the game will read its parts. */
 const specSettings = (spec: StationSpec) => stationSettings({ frame: spec.frame ?? "station", parts: spec.parts ?? {} });
 import { shippedWorld } from "./shipped";
+import { shipModels } from "../fitting";
 
 describe("the link between the designer and the game", () => {
   it("finds the planet, field, station and pirate base", () => {
@@ -224,19 +225,15 @@ describe("the link between the designer and the game", () => {
     expect(linkedNodes(world).field!.parts).toEqual({});
   });
 
-  it("loads the shipped world with every station with a shop selling every program and no hull, but Planet base", () => {
-    // The moon port, a hole, has its shop taken off.
-    const stations = walk(shippedWorld()).filter((entry) => entry.node.kind === "station" && entry.node.parts?.shop !== null);
+  // The shipped world is the designer's to change: what's tested of it is that it's whole, not what's in it.
+  it("loads the shipped world with every program and hull a station names one there is", () => {
+    const stations = walk(shippedWorld()).filter((entry) => entry.node.kind === "station");
     expect(stations.length).toBeGreaterThan(0);
+    const programs = new Set<string>(allPrograms());
+    const hulls = new Set<string>(shipModels());
     for (const { node } of stations) {
-      // Planet base is the blueprints plan's test station: it wants the star map rather than selling it.
-      if (node.name === "Planet base") {
-        expect(settingsOf(node).programs).toEqual(allPrograms().filter((id) => id !== "starmap"));
-        expect(settingsOf(node).wanted).toContain("starmap");
-        continue;
-      }
-      expect(settingsOf(node).programs).toEqual(allPrograms());
-      expect(settingsOf(node).hulls).toEqual([]);
+      for (const id of settingsOf(node).programs) expect(programs.has(id), `${node.name} sells program ${id}`).toBe(true);
+      for (const id of settingsOf(node).hulls) expect(hulls.has(id), `${node.name} sells hull ${id}`).toBe(true);
     }
   });
 

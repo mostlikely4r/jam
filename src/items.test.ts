@@ -17,7 +17,8 @@ import {
   useItemsFile,
   type ItemsFile,
 } from "./items";
-import { isItem, isProgram, partOf, PARTS, volumeOf, type PartId } from "./parts";
+import { isItem, isProgram, partOf, PARTS, volumeOf, type PartId, type ShipModel } from "./parts";
+import { shipModels } from "./fitting";
 import { PROGRAMS, programsFileNow, SHIPPED_PROGRAMS, useProgramsFile } from "./programs";
 import { roundTrip } from "./save";
 import { DEFAULTS } from "./tuning";
@@ -836,14 +837,16 @@ describe("the blueprint lists", () => {
     expect(sim.shopLists("strafe", base)).toBe(false);
   });
 
-  it("has every shipped station with a shop want every module but the all-round tractor", async () => {
+  // The shipped world is the designer's to change: what's tested of it is that it's whole, not what's in it.
+  it("has every shipped station want only items there are", async () => {
     const { sim } = world();
     useLayout(shippedWorld(), linkTo(sim));
     expect(sim.bases.length).toBeGreaterThan(1);
-    // The moon port, a hole, has no shop: it wants nothing.
-    for (const base of sim.bases.filter((each) => sim.fieldsShips(each))) {
-      for (const item of ITEMS.filter((each) => each.type === "module")) {
-        expect(base.wanted.has(item.id as PartId)).toBe(item.id !== "tractorAll");
+    for (const base of sim.bases) {
+      for (const id of base.wanted) {
+        // A wanted hull is its blueprint: "hull:<model>".
+        const known = id.startsWith("hull:") ? shipModels().includes(id.slice(5) as ShipModel) : Boolean(itemDef(id) ?? partOf(id as PartId));
+        expect(known, `${sim.baseName(base.id)} wants ${id}`).toBe(true);
       }
     }
   });

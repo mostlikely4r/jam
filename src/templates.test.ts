@@ -66,6 +66,10 @@ describe("templates in the ship file", () => {
   });
 
   it("go round through the file, and a file without any says nothing of them", () => {
+    // From a file without templates, whatever the shipped one holds.
+    const bare = { ...SHIPPED_SHIPS };
+    delete bare.templates;
+    useShipFile(bare);
     expect(TEMPLATES).toEqual([]);
     expect("templates" in shipFileNow()).toBe(false);
     const raiders: Template = { id: "raiders", name: "Raiders", role: "pirate", hulls: [{ model: "pirate", weight: 2 }, { model: "racer", weight: 1 }] };
@@ -73,7 +77,7 @@ describe("templates in the ship file", () => {
     expect(TEMPLATES).toEqual([raiders]);
     const file = shipFileNow();
     expect(file.templates).toEqual([raiders]);
-    useShipFile(SHIPPED_SHIPS);
+    useShipFile(bare);
     expect(TEMPLATES).toEqual([]);
     useShipFile(file);
     expect(TEMPLATES).toEqual([raiders]);

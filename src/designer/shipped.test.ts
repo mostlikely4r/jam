@@ -4,7 +4,7 @@ import { DEFAULTS } from "../tuning";
 import { mountOf, pruneDefaultInside, SHIPPED_SHIPS, shipFileNow, useShipFile } from "../fitting";
 import { SHIP_MODELS } from "../parts";
 import file from "./world.json";
-import { applyTo, shipMarks, useLayout, type GameLink } from "./link";
+import { applyTo, lanesFor, shipMarks, useLayout, type GameLink } from "./link";
 import { shippedWorld } from "./shipped";
 import { parseWorld } from "./world";
 
@@ -86,7 +86,7 @@ describe("the designer's ship marks", () => {
     const marks = shipMarks(sim);
     expect(marks.length).toBe(sim.traffic.length + sim.fighters.length + sim.drones.length + sim.laneHaulers.length + (sim.blackMarket ? 1 : 0));
     expect(marks.filter((mark) => mark.kind === "hauler").length).toBe(sim.laneHaulers.length);
-    expect(sim.laneHaulers.length).toBe(4);
+    expect(sim.laneHaulers.length).toBe(lanesFor(shippedWorld()).reduce((sum, lane) => sum + lane.haulers, 0));
     expect(marks.some((mark) => mark.kind === "traffic")).toBe(true);
     for (const mark of marks) expect(Number.isFinite(Math.hypot(mark.vx, mark.vy))).toBe(true);
   });

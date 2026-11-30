@@ -80,6 +80,10 @@ Read by `/spec` and `/build`.
 - **Quick check:** `npm run test:fast`.
 - **Full check:** `npm test`, then `npm run build`. Both must pass.
 - **Background only:** `npm run parity` and the `src/profile` scripts, with output to a log.
+- **Tests and the shipped world:** the shipped world, hulls and items are the user's, in flux.
+  A test of them checks they are whole (every name points at something there, nothing is
+  silently dropped), never what is in them: no counts, names or lists copied from the files.
+  Behaviour is tested on a small world the test builds itself.
 - **Review:** from the repo root, against the uncommitted tree:
 
       codex exec review -m gpt-6-luna --uncommitted "This change builds <plan path>.

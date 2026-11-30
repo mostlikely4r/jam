@@ -408,7 +408,8 @@ describe("where ammo comes from", () => {
     expect(recipe?.conditions.factory).toBe("ammo");
   });
 
-  it("is made at Planet base and Ringside in the shipped world, and every station starts with some", async () => {
+  // The shipped world is the designer's to change: which stations make ammo, and how much they hold, is theirs.
+  it("is made somewhere in the shipped world", async () => {
     const { shippedWorld } = await import("./designer/shipped");
     const { useLayout } = await import("./designer/link");
     const { linkTo } = await import("./profile/world");
@@ -417,14 +418,11 @@ describe("where ammo comes from", () => {
     useLayout(shippedWorld(), linkTo(sim));
     sim.reset(2);
     sim.step();
-    const named = (name: string) => sim.bases.find((base) => sim.baseName(base.id) === name)!;
-    for (const name of ["Planet base", "Ringside"]) {
-      const base = named(name);
-      expect(base.factories.some((factory) => sim.factoryData(base, factory)?.kind === "ammo")).toBe(true);
-    }
-    for (const base of sim.bases) if (!sim.isHole(base)) expect(sim.stockOf(base, AMMO)).toBeGreaterThan(20);
-    // Left to work, Planet base's ammo factory turns part A into boxes up to its target.
-    const planet = named("Planet base");
+    const makesAmmo = (base: Base) => base.factories.some((factory) => sim.factoryData(base, factory)?.kind === "ammo");
+    const planet = sim.bases.find(makesAmmo);
+    expect(planet, "a station with an ammo factory").toBeDefined();
+    // Left to work, its ammo factory turns its input into boxes.
+    if (!planet) return;
     planet.stock.set(AMMO, 0);
     // In short runs, handing the worker a turn between them, as long runs here must.
     for (let i = 0; i < 5; i++) {

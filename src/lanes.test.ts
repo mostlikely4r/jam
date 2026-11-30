@@ -40,16 +40,10 @@ describe("lanes in the world file", () => {
 });
 
 describe("lanes in the layout", () => {
-  it("the shipped world has the four default lanes, one hauler each, between stations it has", () => {
+  // The shipped world is the designer's to change: what's tested of it is that it's whole, not what's in it.
+  it("has every lane in the shipped world run between stations it has", () => {
     const world = shippedWorld();
-    const names = new Map(stationsFor(world).map((station) => [station.id, station.name]));
-    const lanes = lanesFor(world).map((lane) => [names.get(lane.from), names.get(lane.to), lane.haulers]);
-    expect(lanes).toEqual([
-      ["Station", "Planet base", 1],
-      ["Station", "Moon port", 1],
-      ["Planet base", "Moon port", 1],
-      ["Ringside", "Planet base", 1],
-    ]);
+    expect(lanesFor(world).map((lane) => lane.id)).toEqual((world.lanes ?? []).map((lane) => lane.id));
   });
 
   it("only lanes between two different stations that are there reach the game", () => {

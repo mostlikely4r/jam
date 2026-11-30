@@ -14,16 +14,6 @@ After the user has played blind: their play note, then open the sealed design to
 forecast and rating, write docs/ai-systems/log.md, decide what's next.
 pair: needs the user's play and verdict.
 
-## Q-90 · Wingman fits, steps 4–5: the hull swap and saves · build
-- state: queued
-- who: strong
-- backlog: S-107
-- plan: docs/wingman-fits-plan.md
-- added: 2026-11-30
-- after: Q-89
-
-strong: hull orders handed to an AI ship, workshop timing and the save format.
-
 ## Q-87 · Drone bay, steps 1–3: a collector you can try · build
 - state: queued
 - who: strong
@@ -296,6 +286,17 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-90 · Wingman fits, steps 4–5: the hull swap and saves · build
+- state: done
+- done: 2026-11-30
+- who: strong
+- backlog: S-107
+- plan: docs/wingman-fits-plan.md
+- added: 2026-11-30
+- after: Q-89
+
+strong: hull orders handed to an AI ship, workshop timing and the save format.
 
 ## Q-92 · Fuel, step 4.5–4.6: records answer calls, the census · build
 - state: done

@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { type Home, homeSim } from "./home";
 import { DEFAULTS } from "./tuning";
-import { type Sim, TICK } from "./sim";
+import { type HullPlan, type Sim, TICK } from "./sim";
+import { hullDefaults, refresh } from "./fitting";
+import type { PartId } from "./parts";
+import { roundTrip } from "./save";
 import type { DronePilot, GoalFit } from "./pilot";
-import { breathe, breatheNow } from "./testing";
+import { breathe, breatheNow, sellsHulls } from "./testing";
 
 afterEach(breathe);
 
@@ -175,6 +178,143 @@ describe("a wingman's job follows its parts", () => {
     expect(pilot.towShip).toBe(true);
     expect(pilot.ship.tow).toBe(big);
   }, 30000);
+});
+
+/** A floater goal with the wingman's own gun mount holding this gun: the rest is the floater's own gear. */
+function floaterGoal(gun: PartId): GoalFit {
+  const fit: GoalFit["fit"] = { ...hullDefaults("floater") };
+  fit.gun = gun;
+  return { model: "floater", fit, programs: [] };
+}
+
+/** Whether the station runs a workshop, which builds a hull to order rather than swapping it at once. */
+function hasWorkshop(sim: Sim): boolean {
+  return sim.bases[0].factories.some((factory) => sim.factoryData(sim.bases[0], factory)?.kind === "workshop");
+}
+
+describe("a wingman's goal hull", () => {
+  it("is ordered only once your credits cover the hull and the goal parts that don't carry over", () => {
+    const { sim, pilot } = withWingman();
+    sellsHulls(sim.bases[0], ["floater"]);
+    // A gun the floater doesn't come with: the racer's own gun goes with the racer, so it's still to buy.
+    const gun: PartId = hullDefaults("floater").gun === "gun2" ? "gun1" : "gun2";
+    pilot.goal = floaterGoal(gun);
+    sim.accountOf(sim.ship).credits = 100000;
+    const cost = sim.goalHullCost(pilot.ship, pilot.goal)!;
+    const plan = sim.planHull(pilot.ship, "floater") as HullPlan;
+    expect(plan.fit.gun!.part).not.toBe(gun);
+    expect(cost).toBe(plan.net + sim.partPrice(gun));
+    const account = sim.accountOf(sim.ship);
+    account.credits = DEFAULTS.droneBuffer + cost - 1;
+    pilot.update(sim);
+    expect(sim.hullOrderFor(pilot.ship)).toBeNull();
+    expect(pilot.ship.model).toBe("racer");
+    // Nor does it spend on a part while it saves for the hull here.
+    expect(account.credits).toBe(DEFAULTS.droneBuffer + cost - 1);
+    account.credits = DEFAULTS.droneBuffer + cost;
+    pilot.update(sim);
+    expect(sim.hullOrderFor(pilot.ship) !== null || pilot.ship.model === "floater").toBe(true);
+    expect(account.credits).toBe(DEFAULTS.droneBuffer + cost - plan.net);
+  });
+
+  it("buys parts meanwhile at a station that doesn't sell its goal hull", () => {
+    const { sim, pilot } = withWingman();
+    sellsHulls(sim.bases[0], []);
+    pilot.goal = floaterGoal("gun2");
+    sim.accountOf(sim.ship).credits = 100000;
+    pilot.update(sim);
+    expect(sim.hullOrderFor(pilot.ship)).toBeNull();
+    expect(pilot.ship.model).toBe("racer");
+    expect(pilot.ship.fit.gun!.part).toBe("gun2");
+  });
+
+  it("waits docked while the workshop builds it, and is handed it when it's done", async () => {
+    const { sim, pilot } = withWingman();
+    expect(hasWorkshop(sim)).toBe(true);
+    sellsHulls(sim.bases[0], ["floater"]);
+    pilot.goal = floaterGoal("gun1");
+    sim.accountOf(sim.ship).credits = 100000;
+    pilot.update(sim);
+    const order = sim.hullOrderFor(pilot.ship);
+    expect(order?.order.model).toBe("floater");
+    // The player's own shop has no hull of theirs on order, and they can still buy one.
+    expect(sim.hullOnOrder()).toBe(false);
+    expect(sim.ordersAt(sim.bases[0]).some((each) => each.makes === "floater")).toBe(false);
+    const dock = sim.bases[0].body;
+    let left = false;
+    let waited = 0;
+    for (let i = 0; i < Math.round(600 / TICK) && pilot.ship.model !== "floater"; i++) {
+      sim.step();
+      sim.events.length = 0;
+      if (sim.dockedAt(pilot.ship) !== dock) left = true;
+      if (pilot.task === "waiting for its new hull") waited++;
+      await breatheNow(i);
+    }
+    expect(left).toBe(false);
+    expect(waited).toBeGreaterThan(10);
+    expect(pilot.ship.model).toBe("floater");
+    expect(sim.hullOrderFor(pilot.ship)).toBeNull();
+  }, 60000);
+
+  it("sells what has no mount on the new hull, never putting it in your locker", () => {
+    const { sim, pilot } = withWingman();
+    sellsHulls(sim.bases[0], ["floater"]);
+    // Its own gun 2 moves over and pushes the floater's own gun off: that one is sold.
+    pilot.ship.fit.gun = { part: "gun2", wear: 0 };
+    refresh(pilot.ship);
+    const account = sim.accountOf(sim.ship);
+    account.credits = 100000;
+    const plan = sim.planHull(pilot.ship, "floater") as HullPlan;
+    expect(plan.locker).toEqual([]);
+    expect(plan.sold.length).toBeGreaterThan(0);
+    const value = plan.sold.reduce((sum, module) => sum + sim.moduleValue(module, sim.bases[0]), 0);
+    const lockerBefore = sim.lockerAt(sim.bases[0]).items.length;
+    expect(sim.buyHull(pilot.ship, "floater")).toBe(true);
+    sim.finishOrders();
+    expect(pilot.ship.model).toBe("floater");
+    expect(pilot.ship.fit.gun!.part).toBe("gun2");
+    expect(sim.lockerAt(sim.bases[0]).items.length).toBe(lockerBefore);
+    expect(account.credits).toBeCloseTo(100000 - plan.net + value, 6);
+  });
+
+  it("is paid back when the wingman is lost before its hull is done", () => {
+    const { sim, pilot } = withWingman();
+    sellsHulls(sim.bases[0], ["floater"]);
+    const account = sim.accountOf(sim.ship);
+    account.credits = 100000;
+    expect(sim.buyHull(pilot.ship, "floater")).toBe(true);
+    if (!sim.hullOrderFor(pilot.ship)) return; // no workshop: swapped at once
+    sim.drones.splice(sim.drones.indexOf(pilot), 1);
+    sim.finishOrders();
+    expect(account.credits).toBe(100000);
+  });
+});
+
+describe("a wingman's goal in a save", () => {
+  it("keeps goals, pending goals and a hull on order; an older save loads with none", () => {
+    const { sim, pilot } = withWingman();
+    sellsHulls(sim.bases[0], ["floater"]);
+    pilot.goal = floaterGoal("gun2");
+    pilot.pendingGoal = { goal: null };
+    sim.accountOf(sim.ship).credits = 100000;
+    expect(sim.buyHull(pilot.ship, "floater")).toBe(true);
+    const into = homeSim(99, { ...WORLD });
+    roundTrip(sim, into);
+    const back = into.wingmen()[0];
+    expect(back.goal).toEqual(pilot.goal);
+    expect(back.pendingGoal).toEqual({ goal: null });
+    if (sim.hullOrderFor(pilot.ship)) expect(into.hullOrderFor(back.ship)?.order.model).toBe("floater");
+
+    const old = sim.snapshot() as unknown as { drones: Record<string, unknown>[] };
+    for (const each of old.drones) {
+      delete each.goal;
+      delete each.pendingGoal;
+    }
+    const older = homeSim(99, { ...WORLD });
+    older.restore(old);
+    expect(older.wingmen()[0].goal).toBeNull();
+    expect(older.wingmen()[0].pendingGoal).toBeNull();
+  });
 });
 
 describe("the dev buttons", () => {

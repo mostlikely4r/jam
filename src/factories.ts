@@ -17,6 +17,7 @@ import type { MountId } from "./fitting";
 import type { Placed } from "./grid";
 import { itemDef, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import type { PartId, ShipModel } from "./parts";
+import type { Ship } from "./sim";
 
 export type FactoryMode = "stock" | "order";
 
@@ -47,12 +48,17 @@ export interface ModuleOrder {
   plan: OrderPlan;
   paid: number;
 }
-/** A hull for the player: the hull it replaces, and what they paid for it less the trade-in. */
+/**
+ * A hull for the player, or for one of their wingmen (`docs/wingman-fits-plan.md`, step 4): the
+ * hull it replaces, and what was paid for it less the trade-in.
+ */
 export interface HullOrder {
   kind: "hull";
   model: ShipModel;
   from: ShipModel;
   net: number;
+  /** The wingman's ship it's for; none for the player's own. */
+  for?: Ship;
 }
 
 /** One run of work: what it makes and how many, and the seconds of work at speed 1 it has left of its total. */

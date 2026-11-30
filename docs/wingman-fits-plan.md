@@ -2,7 +2,7 @@
 
 Written 2026-11-30, from a product talk with the user (queue Q-86, backlog S-13's "drone upgrades",
 split off as S-107). Items marked *decided* are the user's calls; the rest is proposal, open to veto.
-Slice 1 (steps 1–3) built 2026-11-30 (Q-89); slice 2 (steps 4–5) not yet.
+Slice 1 (steps 1–3) built 2026-11-30 (Q-89); slice 2 (steps 4–5) built 2026-11-30 (Q-90).
 
 "Wingman" is the player's name for the ships you buy that fly trips for you: in code still
 `DronePilot`, `sim.drones` and `Sim.buyDrone` (`docs/drone-bay-plan.md` renames only the text the
@@ -162,7 +162,7 @@ in worth it, or is it admin? Does a tow wingman read as yours?
 
 ### Slice 2: the hull and saves
 
-**4. The hull swap.**
+**4. The hull swap.** *Built 2026-11-30.*
 
 - The goal hull is first on the wishlist when it differs.
 - The affordability rule (the hull plus the parts that don't carry over).
@@ -171,7 +171,24 @@ in worth it, or is it admin? Does a tow wingman read as yours?
 - A wingman's leftover parts are sold, not put in a locker.
 - The "not sold here" note on the row.
 
-**5. Saves.** The version bump, and older saves loading with no goals.
+**5. Saves.** *Built 2026-11-30.* The version bump, and older saves loading with no goals.
+
+**What the build changed from the plan (slice 2):**
+
+- The hull is not an entry in `wishlistFor`, which stays a list of parts (chatter and the turn-away
+  weights read it). `DronePilot.shopForOwner` checks the goal hull first: at a dock that sells it,
+  the wingman saves for the whole swap (`Sim.goalHullCost`) and buys nothing else there; at a dock
+  that doesn't, it buys goal parts as before.
+- A wingman's cargo the new bays can't take is sold too (`HullPlan.sold`), with the parts that have
+  no mount, rather than refusing the swap.
+- A wingman's hull order doesn't count as the player's: it isn't in their order bars
+  (`ordersAt`) and doesn't stop them ordering a hull of their own (`hullOnOrder`). Each wingman
+  has at most one (`Sim.hullOrderFor`).
+- A wingman lost before its hull is done is paid back, as the player is when the ship the hull
+  was for is gone.
+- A wingman with a hull on order that finds itself out of that dock (it fled, say) flies back to it.
+- The row says "Waiting for its new <hull> hull at <station>" while one is on order, and
+  "(hull not sold here)" after the goal's hull where you're docked.
 
 ## How we'll know
 

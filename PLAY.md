@@ -13,6 +13,21 @@ start for at least 45 minutes, without reading `docs/ai-systems/quill-design.md`
 you haven't seen. Then write your play note (`docs/ai-systems/quill-play.md`, Q-96) before the seal
 is opened.
 
+## P-34 · Wingman goal hulls: a floater wingman, built while it waits
+- from: Q-90
+- plan: docs/wingman-fits-plan.md
+- added: 2026-11-30
+
+`npm run dev` with `?dev`, new game. Use **Wingmen rich** (Tab, Parts group), buy a wingman at
+home, then switch your own hull to the floater at a yard that sells it (or with the dev hull
+switch) and fit it as you like. In the shop's Wingmen section press **Copy my fit** on the
+wingman, then **Wingmen dock now**. At a dock that sells the floater it orders one once your credits
+cover the hull and the goal parts that won't carry over; its row says "Waiting for its new floater
+hull at …" while it sits in the dock, then it flies out a floater and buys the rest of your fit over
+its next docks. Docked somewhere that doesn't sell the floater, the row says "(hull not sold here)".
+Save and load: the goal is still there. Does watching a wingman become a different ship feel like
+yours, and is the wait in the dock too long?
+
 ## Passed
 
 ## P-30 · Running dry: the call, the fuel beam, a rescue

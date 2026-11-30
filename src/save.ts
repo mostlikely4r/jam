@@ -4,7 +4,7 @@ import type { Sim } from "./sim";
  * Bump this whenever what a save holds changes shape, so an old save is turned away
  * rather than loaded into a world it no longer fits.
  */
-export const SAVE_VERSION = 24;
+export const SAVE_VERSION = 25;
 /**
  * The oldest save that still loads: `Sim.restore` reads saves from here on into today's shape.
  * Version 11 kept a project's parts and funding loose on it, before construction was generic.
@@ -34,6 +34,8 @@ export const SAVE_VERSION = 24;
  * with none, and a ship already empty starts its call on the first tick.
  * Version 23 had one bay per ship (`docs/cargo-bays-plan.md`, step 1): its hold all goes into the
  * ship's first bay.
+ * Version 24 kept no goal fits on wingmen (`docs/wingman-fits-plan.md`, step 5): every wingman
+ * loads on Its own list.
  */
 export const OLDEST_SAVE = 11;
 

@@ -1079,6 +1079,7 @@ function wingmenState(): string {
       pilot.ship.programs,
       pilot.goal,
       pilot.pendingGoal,
+      sim.hullOrderFor(pilot.ship)?.base.id ?? null,
     ]),
   );
 }
@@ -1118,8 +1119,13 @@ function appendWingmen(): void {
       const has = (mount: string, id: PartId) => ship.fit[mount]?.part === id && ship.fit[mount]!.wear < 1;
       const mounts = Object.entries(goal.fit).flatMap(([mount, id]) => (id ? [icon(id, !has(mount, id))] : []));
       const wanted = goal.programs.map((id) => icon(id, !ship.programs.includes(id)));
-      shop.append(line(`Goal: ${hullName(goal.model)} `, ...mounts, ...wanted));
+      // A goal hull this dock doesn't sell: the wingman swaps only where one is sold.
+      const base = sim.baseAt();
+      const unsold = goal.model !== ship.model && base !== null && !sim.hullsSold(base).includes(goal.model);
+      shop.append(line(`Goal: ${hullName(goal.model)}${unsold ? " (hull not sold here)" : ""} `, ...mounts, ...wanted));
     }
+    const order = sim.hullOrderFor(ship);
+    if (order) shop.append(line(`Waiting for its new ${hullName(order.order.model).toLowerCase()} hull at ${sim.baseName(order.base.id)}`));
     if (pilot.pendingGoal) shop.append(line(`Waiting: ${pilot.pendingGoal.goal ? "new goal" : "Its own list"} at next dock`));
     const copy = document.createElement("button");
     copy.className = "small";

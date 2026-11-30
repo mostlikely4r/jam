@@ -3,7 +3,7 @@ import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, P
 import { blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
 import { computerSize, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
-import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type TurnAway } from "./pilot";
+import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
 import { pickHull, templateOf, type TemplateRole } from "./templates";
@@ -359,6 +359,8 @@ export interface HullPlan {
   unloaded: PartId[];
   /** Parts with nowhere to go: only a free hull switch, which leaves them adrift beside the ship. */
   dropped: Module[];
+  /** A wingman's parts with no mount on the new hull, and cargo its bays can't take: sold to the station. */
+  sold: Module[];
 }
 
 export interface Rock extends Body {
@@ -1631,6 +1633,8 @@ export class Sim {
       rates: each.rates,
       tradedLoad: each.tradedLoad,
       rescuing: each.rescuing,
+      goal: each.goal,
+      pendingGoal: each.pendingGoal,
     });
     return {
       // Only what differs from the defaults, so a default changed since reaches an old save.
@@ -1735,7 +1739,7 @@ export class Sim {
     };
     this.controls = data.controls;
     this.ship = fill(data.ship);
-    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[]; carrying?: DronePilot["carrying"]; rates?: number[]; tradedLoad?: boolean; rescuing?: Ship | null }) => {
+    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[]; carrying?: DronePilot["carrying"]; rates?: number[]; tradedLoad?: boolean; rescuing?: Ship | null; goal?: GoalFit | null; pendingGoal?: GoalOrder | null }) => {
       const made = new DronePilot(fill(each.ship));
       made.buys = each.buys;
       made.flees = each.flees;
@@ -1753,6 +1757,9 @@ export class Sim {
       made.tradedLoad = each.tradedLoad ?? false;
       // A save from before running dry (version 22) has no rescues: a call open then finds one on the first look.
       made.rescuing = each.rescuing ?? null;
+      // A save from before goal fits (version 24) has every wingman on Its own list.
+      made.goal = each.goal ?? null;
+      made.pendingGoal = each.pendingGoal ?? null;
       return made;
     };
     this.drones = data.drones.map(pilot);
@@ -5025,6 +5032,28 @@ export class Sim {
     return list;
   }
 
+  /**
+   * What a wingman's swap onto its goal hull costs here, all told: the hull less the trade-in, and
+   * every goal part on the new hull's mounts that doesn't carry over, so it never ends up on a bare
+   * hull halfway (`docs/wingman-fits-plan.md`, step 4). Null when it can't buy the hull here now:
+   * not sold, one on order, or short of even the hull's own price.
+   */
+  goalHullCost(ship: Ship, goal: GoalFit): number | null {
+    if (goal.model === ship.model) return null;
+    const plan = this.planHull(ship, goal.model);
+    if ("refused" in plan) return null;
+    const base = this.baseAt(ship);
+    let cost = plan.net;
+    const counted = new Set<PartId>();
+    for (const mount of hullMounts(goal.model)) {
+      const want = goal.fit[mount.id];
+      if (!want || counted.has(want) || plan.fit[mount.id]?.part === want) continue;
+      counted.add(want);
+      cost += this.partPrice(want, base);
+    }
+    return cost;
+  }
+
   /** Whether the station serving a ship would sell it this part now: it fits, is unlocked, and is made or stocked. */
   sellsHere(ship: Ship, id: PartId): boolean {
     const base = this.serviceBase(ship);
@@ -5311,27 +5340,46 @@ export class Sim {
    * the ship it was to replace isn't the one they fly any more. False keeps it waiting.
    */
   private handOverHull(base: Base, order: HullOrder): boolean {
-    const ship = this.ship;
-    if (this.down) return false;
-    if (ship.model !== order.from) {
+    const ship = order.for ?? this.ship;
+    const player = ship === this.ship;
+    if (player && this.down) return false;
+    // A wingman lost since, or one that isn't the hull it was ordered for any more: the money goes back.
+    if (ship.model !== order.from || (!player && !this.isWingman(ship))) {
       this.refundOrder(base, order);
       return true;
     }
     if (this.baseAt(ship) !== base || !this.atShop(ship)) return false;
     const plan = this.planHull(ship, order.model, false, true);
     if ("refused" in plan) {
-      this.buyRefused = `Your ${(hullInfo(order.model).name ?? order.model).toLowerCase()} hull is ready: ${plan.refused}`;
+      if (player) this.buyRefused = `Your ${(hullInfo(order.model).name ?? order.model).toLowerCase()} hull is ready: ${plan.refused}`;
       return false;
     }
     this.changeHull(ship, order.model, plan);
-    this.buyRefused = null;
+    if (player) this.buyRefused = null;
     this.events.push({ type: "sale", x: ship.x, y: ship.y });
     return true;
   }
 
-  /** Pays the player back for an order that can't be handed over: a module is kept whole in the store, a hull's parts go back. */
+  /** Whether a ship is one of the player's wingmen, still flying. */
+  isWingman(ship: Ship): boolean {
+    return ship.owner === this.ship && this.drones.some((pilot) => pilot.ship === ship);
+  }
+
+  /** The hull on order for a wingman: being built, in line, or done and waiting, with the base whose workshop has it. Null with none. */
+  hullOrderFor(ship: Ship): { base: Base; order: HullOrder } | null {
+    for (const base of this.bases) {
+      for (const factory of base.factories) {
+        for (const order of [...orderJobs(factory).map((job) => job.order!), ...factory.ready]) {
+          if (order.kind === "hull" && order.for === ship) return { base, order };
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Pays back for an order that can't be handed over: a module is kept whole in the store, a hull's parts go back. */
   private refundOrder(base: Base, order: WorkOrder): void {
-    const account = this.accountOf(this.ship);
+    const account = this.accountOf(order.kind === "hull" ? order.for ?? this.ship : this.ship);
     if (order.kind === "hull") {
       this.chargeForService(account, -order.net, base);
       return;
@@ -5365,7 +5413,8 @@ export class Sim {
 
   /** Whether a hull is on order for the player anywhere: being built, in line, or done and waiting. */
   hullOnOrder(): boolean {
-    return this.bases.some((base) => base.factories.some((factory) => factory.ready.length > 0 || orderJobs(factory).some((job) => job.order!.kind === "hull")));
+    const mine = (order: WorkOrder) => order.kind === "hull" && !order.for;
+    return this.bases.some((base) => base.factories.some((factory) => factory.ready.some(mine) || orderJobs(factory).some((job) => mine(job.order!))));
   }
 
   /**
@@ -5379,9 +5428,11 @@ export class Sim {
       let wait = 0;
       for (const job of orderJobs(factory)) {
         wait += job.left / speed;
+        // A wingman's hull holds the line up, but isn't one of the player's bars.
+        if (job.order!.kind === "hull" && job.order!.for) continue;
         out.push({ makes: job.makes, progress: progressOf(job), seconds: wait });
       }
-      for (const order of factory.ready) if (order.kind === "hull") out.push({ makes: order.model, progress: 1, seconds: 0 });
+      for (const order of factory.ready) if (order.kind === "hull" && !order.for) out.push({ makes: order.model, progress: 1, seconds: 0 });
     }
     return out;
   }
@@ -5725,14 +5776,19 @@ export class Sim {
    *
    * With `paid` (a hull the workshop has built, handed over) it is only the dock that matters:
    * the money changed hands when it was ordered.
+   *
+   * One of the player's wingmen buys a hull the same way, with their money, except that what has
+   * no mount on the new hull is sold to the station rather than put in a locker (`sold`,
+   * `docs/wingman-fits-plan.md` step 4).
    */
   planHull(ship: Ship, model: ShipModel, free = false, paid = false): HullPlan | { refused: string } {
     const base = this.baseAt(ship);
-    if (ship !== this.ship) return { refused: "Only you can buy a hull" };
+    const wingman = ship !== this.ship;
+    if (wingman && (free || !this.isWingman(ship))) return { refused: "Only you can buy a hull" };
     if (!free && (!base || !this.atShop(ship))) return { refused: "Only in a dock" };
     if (!free && !paid && !this.hullsSold(base!).includes(model)) return { refused: "Not sold here" };
     if (model === ship.model) return { refused: "You fly one already" };
-    if (!free && !paid && this.hullOnOrder()) return { refused: "A hull is on order already" };
+    if (!free && !paid && (wingman ? this.hullOrderFor(ship) !== null : this.hullOnOrder())) return { refused: "A hull is on order already" };
     const price = free ? 0 : this.hullPrice(model);
     const tradeIn = free ? 0 : this.hullTradeIn(ship);
     const net = price - tradeIn;
@@ -5827,8 +5883,14 @@ export class Sim {
     const locker: Placed[] = [];
     const bay: PartId[] = [];
     const dropped: Module[] = [];
+    const sold: Module[] = [];
     spare.sort((a, b) => cellCount(b) - cellCount(a));
     for (const module of [...spare, ...overflow]) {
+      // A wingman has no locker: what has no mount, and cargo the new bays can't take, is sold here.
+      if (wingman) {
+        sold.push(module);
+        continue;
+      }
       if (lockerNow && lockerGrid) {
         const there = [...lockerNow.items, ...(base ? this.reserved().lockers.get(base.id) ?? [] : []), ...locker];
         const inLocker = autoPlace(lockerGrid, there, module);
@@ -5874,7 +5936,7 @@ export class Sim {
       poured -= fill;
     }
     const unloaded = ship.programs.slice(computerSize(after));
-    return { model, price, tradeIn, net, fit, moved, traded, locker, hold, bay, tankFuel, unloaded, dropped };
+    return { model, price, tradeIn, net, fit, moved, traded, locker, hold, bay, tankFuel, unloaded, dropped, sold };
   }
 
   /**
@@ -5882,11 +5944,15 @@ export class Sim {
    * `planHull` lays out. Returns whether it went through; why not is in `buyRefused`. With a
    * workshop at the station it is built to order: paid for now, and the ship becomes it when the
    * bar fills, or when they're next in this dock.
+   *
+   * A wingman of theirs buys one the same way, for its goal fit: its order names it (`for`), and
+   * it waits in this dock until the hull is handed over.
    */
   buyHull(ship: Ship, model: ShipModel): boolean {
+    const player = ship === this.ship;
     const plan = this.planHull(ship, model);
     if ("refused" in plan) {
-      if (ship === this.ship) this.buyRefused = plan.refused;
+      if (player) this.buyRefused = plan.refused;
       return false;
     }
     const base = this.baseAt(ship)!;
@@ -5897,9 +5963,10 @@ export class Sim {
     const workshop = this.factoryFor(base, "workshop");
     if (workshop) {
       const time = this.hullWorkTime(model);
-      workshop.queue.push({ makes: model, yields: 1, left: time, total: time, order: { kind: "hull", model, from: ship.model, net: plan.net } });
+      const order: HullOrder = { kind: "hull", model, from: ship.model, net: plan.net, ...(player ? {} : { for: ship }) };
+      workshop.queue.push({ makes: model, yields: 1, left: time, total: time, order });
     } else this.changeHull(ship, model, plan);
-    this.buyRefused = null;
+    if (player) this.buyRefused = null;
     this.events.push({ type: "sale", x: ship.x, y: ship.y });
     return true;
   }
@@ -5927,6 +5994,8 @@ export class Sim {
     ship.fit = plan.fit;
     ship.hold = plan.hold;
     if (base) this.lockerAt(base).items.push(...plan.locker);
+    // A wingman's leftovers are sold here, the money to its owner.
+    if (base) for (const module of plan.sold) this.takeBack(this.accountOf(ship), module, base);
     // A new hull has its own look.
     ship.decals = newFitting(model, () => nextRandom(this.lookState)).decals;
     refresh(ship);

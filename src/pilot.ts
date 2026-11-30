@@ -1179,6 +1179,21 @@ export class DronePilot extends ShipPilot {
       return;
     }
     if (sim.oreIn(ship) === 0 && sim.atShop(ship)) this.shop(sim);
+    // A wingman with a hull on order waits in that dock until the workshop hands it over.
+    const hullOrder = sim.oreIn(ship) === 0 ? sim.hullOrderFor(ship) : null;
+    if (hullOrder) {
+      const dock = hullOrder.base.body;
+      if (sim.dockedAt(ship) === dock) {
+        this.task = "waiting for its new hull";
+        this.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
+      } else {
+        this.task = "to station";
+        const at = sim.dockPoint(false, dock);
+        const before = sim.dockPoint(true, dock);
+        this.travel(sim, { x: at.x, y: at.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+      }
+      return;
+    }
     // Dry with nothing aboard and no job that needs no gun: the dock has asked what it does
     // instead (`Sim.shortOfAmmo`, ammo step 5). It waits at home, asking again now and then, and
     // leaves a dock elsewhere for home once it has asked there.
@@ -1550,6 +1565,16 @@ export class DronePilot extends ShipPilot {
     };
     if (this.towShip) load("towControl");
     for (const id of goal?.programs ?? []) load(id);
+    // The goal's hull comes first: where it's sold, it saves for the whole swap and buys nothing else.
+    if (goal && goal.model !== ship.model) {
+      if (sim.hullOrderFor(ship)) return;
+      const base = sim.baseAt(ship);
+      if (base && sim.hullsSold(base).includes(goal.model)) {
+        const cost = sim.goalHullCost(ship, goal);
+        if (cost !== null && sim.accountOf(ship).credits - cost >= sim.bufferOf(ship)) sim.buyHull(ship, goal.model);
+        return;
+      }
+    }
     const wishes = sim.wishlistFor(ship);
     const next = goal ? wishes.find((id) => sim.sellsHere(ship, id)) : wishes[0];
     if (!next || sim.accountOf(ship).credits - sim.partPrice(next) < sim.bufferOf(ship)) return;

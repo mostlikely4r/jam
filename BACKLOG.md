@@ -1082,7 +1082,7 @@ the bay, for what a throw can't do: blocks to your clamp, rare pieces you don't 
 picked up at speed. The collector throws instead (docs/drone-bay-plan.md).
 
 ## S-107 · Wingman goal fits: shape your wingmen
-- status: building
+- status: built
 - area: Ships and gear
 - plan: docs/wingman-fits-plan.md
 

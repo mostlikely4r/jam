@@ -1,4 +1,6 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from "vite";
+import { configDefaults } from "vitest/config";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
@@ -132,4 +134,6 @@ export default defineConfig({
   server: {
     watch: { ignored: ["**/src/designer/world.json", "**/src/designer/layouts/**", "**/src/start.json", "**/src/hulls.json", "**/src/items.json", "**/src/programs.json", "**/src/cast.json"] },
   },
+  // Agent sessions keep worktrees under .claude/worktrees: their copies of the suite are not ours.
+  test: { exclude: [...configDefaults.exclude, ".claude/**"] },
 });

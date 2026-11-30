@@ -124,6 +124,18 @@ cheap: small and visible, with a clear outcome.
 One plan for inbox notes I-17 to I-21, from play on 2026-11-30. The open calls are in S-94.
 pair: how the pirate mark ends is the user's call.
 
+## Q-66 · AI thrusters: no flicker, no reverse cruising, honest turn rate · build
+- state: queued
+- who: cheap
+- backlog: S-95
+- added: 2026-11-30
+
+Find why AI-flown haulers flicker thrusters, cruise on reverse and turn faster than the same hull
+under the player; fix the steering so the AI uses the hull's thrusters as the player gets them. A
+test for each: no thruster on/off chatter over a long cruise, main thrust (not reverse) carries the
+trip, and turn rate for one hull is the same under AI and player.
+cheap: a bug hunt with checks that can be measured.
+
 ## Done
 
 ## Q-62 · Full test run ends on a vitest worker timeout · other

@@ -943,3 +943,14 @@ From play on 2026-11-30 (inbox I-17 to I-21):
   forever. Either the mark wears out (they pay a fine), they get killed at some point, or they
   keep flying so they can be killed later.
 - Traffic needs friendly fire detection, with a flag in the tab menu to turn it off.
+
+## S-95 · AI thrusters: no flicker, no reverse cruising, honest turn rate
+- status: idea
+- area: Movement and aiming
+
+From play on 2026-11-30 (inbox I-22, I-28, I-37):
+- Haulers on a long trip flicker four thrusters the whole way: left, right, reverse and one turn.
+- Haulers favour reverse thrusters for long-range moves.
+- AI turn thrusters seem stronger than the player's: a slow hauler design turns very quickly under
+  the AI.
+Likely one cause in how the AI steers.

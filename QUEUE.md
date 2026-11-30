@@ -2,6 +2,29 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-84 · Landing, step 1: ground you can rest on · build
+- state: queued
+- who: cheap
+- backlog: S-104
+- plan: docs/landing-plan.md
+- added: 2026-11-30
+
+Friction and rest on `damage` surfaces, the Moon becomes ground, the dev button Above the Moon.
+Stop for the user to try.
+cheap: one function in the sim, three tuning lines, the tests named in the plan cover it.
+
+## Q-85 · Landing, steps 2–3: the landing site, haulers flying down, out of view · build
+- state: queued
+- who: strong
+- backlog: S-104
+- plan: docs/landing-plan.md
+- added: 2026-11-30
+- after: Q-84
+
+The Moon port on the surface as a grounded station with a lit slab, its dock for lane haulers
+only; lane haulers land nose up against the pull; records pay a measured landing cost.
+strong: new pilot flight against the pull, world.json and designer fields, trip records.
+
 ## Q-82 · Wanted, steps 1–3: defenders hold on, friendly fire · build
 - state: queued
 - who: cheap

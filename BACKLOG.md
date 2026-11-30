@@ -1037,3 +1037,12 @@ by what you don't own; programs move to their own screen.
 Parked 2026-11-30 from the computer rework: load more than fits at the dock, and only programs
 switched on use CPU and RAM, toggled in flight between phases (chart and autopilot for the trip,
 auto-mine at the belt). Would make the computer something to do during downtime.
+
+## S-104 · Landing on moons: the moon is the hole
+- status: specced
+- area: World
+- plan: docs/landing-plan.md
+
+From a talk on 2026-11-30: the Moon port goes onto the Moon's surface as a marked landing site;
+lane haulers fly down and up under the real pull; the player can land anywhere on the moon (no pad
+interactions); a too-fast touch is a knock by speed; ground gets friction. Later bodies become more.

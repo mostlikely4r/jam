@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-32 · Two cargo bays on the hauler
+- from: Q-72
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+`npm run dev` with `?dev`, Tab, switch your hull to the hauler. Open the ship screen (two bay
+grids), fly out and mine: ore fills the front bay, then the back one. Watch a lane hauler leave
+a station: its two boxes show its load.
+
 ## P-27 · News board links, and traffic tractor beams
 - from: Q-13
 - added: 2026-11-30
@@ -55,7 +64,7 @@ start for at least 45 minutes, without reading `docs/ai-systems/quill-design.md`
 you haven't seen. Then write your play note (`docs/ai-systems/quill-play.md`, Q-96) before the seal
 is opened.
 
-## P-32 · Wingman fits: Copy my fit, and a tow wingman
+## P-33 · Wingman fits: Copy my fit, and a tow wingman
 - from: Q-89
 - plan: docs/wingman-fits-plan.md
 - added: 2026-11-30

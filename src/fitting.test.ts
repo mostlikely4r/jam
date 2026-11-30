@@ -8,6 +8,7 @@ import { partOf as partOfForTest } from "./parts";
 import { SHIP_RADIUS, Sim, TICK, type Loose } from "./sim";
 import { frameMountSpot } from "./frameParts";
 import { buyNow, withoutAmmo } from "./testing";
+import { roundTrip } from "./save";
 import { fullCharges } from "./items";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
@@ -1463,6 +1464,123 @@ describe("the bay's grid", () => {
     sim.devSet(ship, "largeBay", true);
     expect(ship.hold.map((item) => item.module.part)).toEqual(["gun2"]);
     expect(sim.cargoSpace(ship)).toBe(48);
+  });
+});
+
+describe("several bays", () => {
+  /**
+   * A docked racer given a second cargo bay mount far behind its own, with a small bay on it.
+   * Built here, not read from the shipped hulls, which are the user's and change.
+   */
+  function twoBays(body: (sim: Sim, front: string, back: string) => void): void {
+    const was = shipFileNow();
+    try {
+      const front = mountOf("racer", "section")!;
+      HULL_MOUNTS.racer.push({ ...front, id: "backBay", name: "Back bay", x: front.x - 20, y: 0, default: undefined });
+      const sim = docked("racer");
+      sim.setOre(sim.ship, 0);
+      sim.ship.fit.backBay = { part: "smallBay", wear: 0 };
+      refresh(sim.ship);
+      body(sim, front.id, "backBay");
+    } finally {
+      useShipFile(was);
+    }
+  }
+  const cellsOf = (sim: Sim, mount: string) => {
+    const grid = sim.bayOf(sim.ship, mount)!;
+    return grid.w * grid.h;
+  };
+  const inBay = (sim: Sim, mount: string) => sim.ship.hold.filter((item) => item.bay === mount);
+
+  it("lists its bays front to back, and its room is the sum of both", () => {
+    twoBays((sim, front, back) => {
+      expect(sim.bays(sim.ship).map((bay) => bay.mount)).toEqual([front, back]);
+      expect(sim.bayTotal(sim.ship)).toBe(cellsOf(sim, front) + cellsOf(sim, back));
+      expect(sim.cargoSpace(sim.ship)).toBe(cellsOf(sim, front) + cellsOf(sim, back));
+    });
+  });
+
+  it("ore fills the front bay, then overflows into the back one", () => {
+    twoBays((sim, front, back) => {
+      const frontRoom = cellsOf(sim, front);
+      expect(sim.placeInBay(sim.ship, "ore" as PartId, frontRoom)).toBe(frontRoom);
+      expect(inBay(sim, front)).toHaveLength(frontRoom);
+      expect(inBay(sim, back)).toHaveLength(0);
+      expect(sim.placeInBay(sim.ship, "ore" as PartId, 2)).toBe(2);
+      expect(inBay(sim, back)).toHaveLength(2);
+      expect(sim.oreIn(sim.ship)).toBe(frontRoom + 2);
+    });
+  });
+
+  it("ore scooped in flight with the front bay full goes into the back one", () => {
+    twoBays((sim, front, back) => {
+      const { ship } = sim;
+      sim.placeInBay(ship, "ore" as PartId, cellsOf(sim, front));
+      ship.x = ship.px = ship.x + 2000;
+      ship.vx = ship.vy = 0;
+      const ore: Loose = { x: ship.x, y: ship.y, px: ship.x, py: ship.y, vx: 0, vy: 0, kind: 0, item: "ore" as PartId, wear: 0, count: 1 };
+      sim.ores.push(ore);
+      for (let i = 0; i < 10 && sim.ores.includes(ore); i++) sim.step();
+      expect(sim.ores).not.toContain(ore);
+      expect(inBay(sim, front)).toHaveLength(cellsOf(sim, front));
+      expect(inBay(sim, back).map((item) => item.module.part)).toEqual(["ore"]);
+    });
+  });
+
+  it("each bay fills from its own entry: a blocked front entry sends ore to the back", () => {
+    twoBays((sim, front, back) => {
+      const grid = sim.bayOf(sim.ship, front)!;
+      sim.putInLocker(sim.baseAt()!, { part: "gun2", wear: 0 });
+      // Turned across the top row of the front bay, over its entry.
+      expect(sim.toHold(sim.ship, { at: "locker", index: 0 }, { x: grid.entry.x, y: 0, turned: true, bay: front })).toBe(true);
+      expect(sim.cargoSpace(sim.ship)).toBe(cellsOf(sim, back));
+      expect(sim.placeInBay(sim.ship, "ore" as PartId, 1)).toBe(1);
+      expect(inBay(sim, back).map((item) => item.module.part)).toEqual(["ore"]);
+    });
+  });
+
+  it("a destroyed back bay lets only its own items drift out", () => {
+    twoBays((sim, front, back) => {
+      sim.placeInBay(sim.ship, "ore" as PartId, cellsOf(sim, front) + 3);
+      const frontHeld = inBay(sim, front).length;
+      const { ship } = sim;
+      ship.angle = 0;
+      ship.x += 2000;
+      const ores = sim.ores.length;
+      const backMount = mountOf("racer", back)!;
+      sim.damageModule(ship, backMount.x * SHIP_RADIUS, backMount.y * SHIP_RADIUS, sim.tuning.moduleToughness * 10);
+      expect(ship.fit[back]!.wear).toBe(1);
+      expect(inBay(sim, back)).toHaveLength(0);
+      expect(inBay(sim, front)).toHaveLength(frontHeld);
+      expect(sim.ores.length - ores).toBe(3);
+      expect(sim.cargoSpace(ship)).toBe(0);
+    });
+  });
+
+  it("docked, an item drags from one bay to the other", () => {
+    twoBays((sim, front, back) => {
+      sim.putInLocker(sim.baseAt()!, { part: "gun2", wear: 0 });
+      expect(sim.toHold(sim.ship, { at: "locker", index: 0 })).toBe(true);
+      expect(sim.ship.hold[0].bay).toBe(front);
+      const grid = sim.bayOf(sim.ship, back)!;
+      // Against the back wall of the back bay.
+      expect(sim.toHold(sim.ship, { at: "hold", index: 0 }, { x: 0, y: grid.h - 1, turned: true, bay: back })).toBe(true);
+      expect(sim.ship.hold).toHaveLength(1);
+      expect(sim.ship.hold[0].bay).toBe(back);
+      expect(sim.cargoSpace(sim.ship)).toBe(cellsOf(sim, front) + cellsOf(sim, back) - 2);
+    });
+  });
+
+  it("a save from before several bays loads its hold into the first bay", () => {
+    twoBays((sim, front) => {
+      sim.placeInBay(sim.ship, "ore" as PartId, 3);
+      // As an older save kept it: no bay on any item.
+      sim.ship.hold = sim.ship.hold.map(({ bay: _bay, ...item }) => item);
+      const into = docked("racer");
+      roundTrip(sim, into);
+      expect(into.ship.hold).toHaveLength(3);
+      expect(into.ship.hold.every((item) => item.bay === front)).toBe(true);
+    });
   });
 });
 

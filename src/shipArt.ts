@@ -719,23 +719,31 @@ export function drawHull(ctx: CanvasRenderingContext2D, model: ShipModel, hull: 
   drawShapes(ctx, shapes.filter((each) => each.role === "rim"), palette, edge);
 }
 
+/** A bay's box on the hull, with the bay part fitted there (null for an empty well) and its mount. */
+export type BayBox = Box & { part: PartId | null; alpha: number; colours?: PartColors; mount: MountId | null };
+
 /**
- * The box the ship's ore rides in, in the ship's frame: a fitted cargo bay, sized by how much it
- * holds, or else the empty well where a bay would go (the middle if there's no bay mount).
- * A ship without a bay carries nothing at all.
+ * The boxes the ship's cargo rides in, in the ship's frame, one per bay mount in the hull's order:
+ * a fitted cargo bay, sized by how much it holds, or else the empty well where a bay would go.
+ * A hull with no bay mount shows one empty well in the middle. A ship without a bay carries nothing.
  */
-export function bayBox(ship: ArtShip): Box & { part: PartId | null; alpha: number; colours?: PartColors } {
-  const mounts = hullMounts(ship.model);
-  let spot = mounts.find((mount) => mount.types.includes("cargo bay"));
-  let part: PartId | null = null;
-  for (const mount of mounts) {
+export function bayBoxes(ship: ArtShip): BayBox[] {
+  const boxes: BayBox[] = [];
+  for (const mount of hullMounts(ship.model)) {
     const module = ship.fit[mount.id];
-    if (module && module.wear < 1 && partOf(module.part).kind === "section") {
-      spot = mount;
-      part = module.part;
-      break;
-    }
+    const part = module && module.wear < 1 && partOf(module.part).kind === "section" ? module.part : null;
+    if (part || mount.types.includes("cargo bay")) boxes.push(boxAt(mount, part));
   }
+  return boxes.length > 0 ? boxes : [boxAt(undefined, null)];
+}
+
+/** The first of the ship's bay boxes: the one a one-bay ship has. */
+export function bayBox(ship: ArtShip): BayBox {
+  return bayBoxes(ship)[0];
+}
+
+/** A bay's box on its mount (the middle without one), for the part fitted there or an empty well. */
+function boxAt(spot: Mount | undefined, part: PartId | null): BayBox {
   const bay = part ? partOf(part).bay : undefined;
   // Drawn bigger the more cells it has.
   const cargo = bay ? bay.w * bay.h : 0;
@@ -752,6 +760,7 @@ export function bayBox(ship: ArtShip): Box & { part: PartId | null; alpha: numbe
     // How transparent its mount draws it, as in game.
     alpha: (spot?.alpha ?? 1) * (art?.alpha ?? 1),
     colours: part ? artColours(part) : undefined,
+    mount: spot?.id ?? null,
   };
 }
 
@@ -891,7 +900,7 @@ export function drawVectorShip(ctx: CanvasRenderingContext2D, ship: ArtShip, hul
   }
   drawHull(ctx, ship.model, hull);
   drawDecals(ctx, ship.model, (mount) => decalOf(ship, mount), "above");
-  drawBay(ctx, bayBox(ship));
+  for (const box of bayBoxes(ship)) drawBay(ctx, box);
   if (tankFill !== null) drawTanks(ctx, tankBoxes(ship, tankFill));
   for (const part of parts.filter((each) => each.order >= 0).sort((a, b) => a.order - b.order)) {
     const spot = drawFitted(ctx, part);

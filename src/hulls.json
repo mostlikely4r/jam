@@ -1813,6 +1813,18 @@
           "default": "largeBay"
         },
         {
+          "id": "section2",
+          "name": "Front cargo bay",
+          "types": [
+            "cargo bay"
+          ],
+          "x": -1.4,
+          "y": 0,
+          "angle": 0,
+          "scale": 4,
+          "default": "largeBay"
+        },
+        {
           "id": "tankLeft",
           "name": "Left tank",
           "types": [

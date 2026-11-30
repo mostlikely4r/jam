@@ -95,6 +95,8 @@ switched to from the tab menu. Find where a new hull's default parts are fitted 
 the same way, in both paths; a test for each path.
 cheap: two small fixes with a clear outcome.
 
+Also (I-30, 2026-11-30): the designer previews the turret with that gun in it.
+
 ## Q-44 · Credits and fuel level in the ship screen · build
 - state: queued
 - who: cheap
@@ -145,6 +147,16 @@ cheap: a bug hunt with checks that can be measured.
 Seven independent fixes; the list is the S-96 text in BACKLOG.md. A test for each where the logic
 allows; the right-click and label fixes may be checked by hand in the dev server instead.
 cheap: small bugs with clear outcomes.
+
+## Q-68 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale · build
+- state: queued
+- who: cheap
+- backlog: S-97
+- added: 2026-11-30
+
+Four designer fixes; the list is the S-97 text in BACKLOG.md. A test for each where the logic
+allows (scale, snap step, copy, the limit), the rest checked by hand in the designer.
+cheap: clear outcomes, designer only.
 
 ## Done
 

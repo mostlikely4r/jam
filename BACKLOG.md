@@ -735,6 +735,8 @@ turret mount's default part, so a hull can't come with a gunned turret. And the 
 programs don't reach the ship: neither buying the hull at a station nor switching to it from the tab
 menu loads them.
 
+From play on 2026-11-30 (I-30): the designer should also preview the turret with the gun in it.
+
 ## S-76 · Credits and fuel level in the ship screen
 - status: idea
 - area: Ships and gear
@@ -972,3 +974,14 @@ From play on 2026-11-30 (inbox I-23, I-24, I-34, I-35, I-36, I-38, I-39):
   game stuff.
 - Floating numbers shown to the player (like the station 'room' in the tooltip) get one digit after
   the point, two at most where really needed.
+
+## S-97 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale
+- status: idea
+- area: Ships and gear
+
+From play on 2026-11-30 (inbox I-26, I-27, I-32, I-33):
+- A slider for the ship's scale, instead of auto scale from the furthest point, which keeps moving
+  while you draw.
+- Snapping changes with the grid: when the grid goes to a different level, the snap step follows.
+- Adding a new part, or copying an existing one (like a new, larger fuel tank), isn't possible yet.
+- 4 should not be the largest scale for parts.

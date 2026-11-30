@@ -179,6 +179,15 @@ Plan how a ship holds more than one cargo bay, and bring back the old hauler's b
 it, since its "buying swaps the smallest" assumes the bay model this settles.
 pair: the bay model is the user's call.
 
+## Q-71 · Docking redesign · spec
+- state: queued
+- who: pair
+- backlog: S-100
+- added: 2026-11-30
+
+Plan a full redesign of docking; the floor is that the old hauler docks again.
+pair: how docking should feel is the user's call.
+
 ## Done
 
 ## Q-62 · Full test run ends on a vitest worker timeout · other

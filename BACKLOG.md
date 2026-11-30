@@ -999,3 +999,10 @@ hauler collides with less than its drawn hull. Maybe the same racer-sized scale 
 
 From play on 2026-11-30 (inbox I-29): support for multiple cargo bays on one ship, and for the old
 hauler's cargo bays. Touches S-44 (Q-15), which waits on it.
+
+## S-100 · Docking redesign
+- status: idea
+- area: Ships and gear
+
+From play on 2026-11-30 (inbox I-31): a full redesign of the docking system, at least enough to get
+the old hauler docking back.

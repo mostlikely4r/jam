@@ -954,3 +954,21 @@ From play on 2026-11-30 (inbox I-22, I-28, I-37):
 - AI turn thrusters seem stronger than the player's: a slow hauler design turns very quickly under
   the AI.
 Likely one cause in how the AI steers.
+
+## S-96 · Small fixes from play: drop, labels, autopilot, home pin, fuel, right click, decimals
+- status: idea
+- area: Ships and gear
+
+From play on 2026-11-30 (inbox I-23, I-24, I-34, I-35, I-36, I-38, I-39):
+- Dropping an item picks it up again right away.
+- At some point the 'home' label disappears when zooming in, while it shows zoomed out. Same for
+  the field.
+- The autopilot bot moves to ore while the asteroid it was firing at still blocks it; it should
+  shoot that rock up completely first.
+- Pin as home clears the nearest-field indicator; it should keep it (setting a destination on the
+  map may still clear it).
+- The inventory screen doesn't live-update the fuel tanks while it is open.
+- Right click anywhere on the screen should never open the browser's menu: it does nothing or does
+  game stuff.
+- Floating numbers shown to the player (like the station 'room' in the tooltip) get one digit after
+  the point, two at most where really needed.

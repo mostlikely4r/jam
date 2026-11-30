@@ -136,6 +136,16 @@ test for each: no thruster on/off chatter over a long cruise, main thrust (not r
 trip, and turn rate for one hull is the same under AI and player.
 cheap: a bug hunt with checks that can be measured.
 
+## Q-67 · Small fixes from play: drop, labels, autopilot, home pin, fuel, right click, decimals · build
+- state: queued
+- who: cheap
+- backlog: S-96
+- added: 2026-11-30
+
+Seven independent fixes; the list is the S-96 text in BACKLOG.md. A test for each where the logic
+allows; the right-click and label fixes may be checked by hand in the dev server instead.
+cheap: small bugs with clear outcomes.
+
 ## Done
 
 ## Q-62 · Full test run ends on a vitest worker timeout · other

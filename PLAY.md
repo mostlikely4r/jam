@@ -14,18 +14,19 @@ a line naming another station (the all-round tractor at the pirate base, a goods
 point the destination there, while the board's own "here" lines stay plain words. Does the traffic
 beam read as the same beam, and do the board's lines look clickable?
 
+## Passed
+
 ## P-28 · Defenders hold on, and traffic holds fire
 - from: Q-82
 - plan: docs/wanted-plan.md
 - added: 2026-11-30
+- passed: 2026-11-30
 
 `npm run dev` with `?dev`. Fly to a busy field near a station and watch a while with Tab's traffic
 readouts on: haulers mining near each other pause their guns instead of hitting each other, so
 wanted marks (the blinking light) are rare. To see a chase, fly near a hauler by the station, press
 Tab and "Mark nearest hauler wanted": the defender stays on the wanted ship through turns and
 passes instead of wandering off. Do the guns pause where they should, and does the chase hold?
-
-## Passed
 
 ## P-26 · Clouds: a wall with a gap that damps, and gas that mends
 - from: Q-12

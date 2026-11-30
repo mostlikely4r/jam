@@ -754,7 +754,8 @@ The ship screen (I) shows parts and cargo but not your credits or how much fuel 
 Add both. Minor. In flight the ship art already shows cargo and fuel, which is enough there.
 
 ## S-77 · Road to a fun system designed by AI or procedure
-- status: idea
+- status: specced
+- plan: docs/ai-system-plan.md
 - area: World
 - from: grooming, 2026-11-26
 

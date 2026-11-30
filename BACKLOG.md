@@ -1001,8 +1001,9 @@ From play on 2026-11-30 (inbox I-29): support for multiple cargo bays on one shi
 hauler's cargo bays. Touches S-44 (Q-15), which waits on it.
 
 ## S-100 · Docking redesign
-- status: idea
+- status: specced
 - area: Ships and gear
+- plan: docs/docking-plan.md
 
 From play on 2026-11-30 (inbox I-31): a full redesign of the docking system, at least enough to get
 the old hauler docking back.

@@ -2,6 +2,36 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-77 · Docking, step 1: the player flies in · build
+- state: queued
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-11-30
+
+Interior frame part, rooms, beam, pads, launch tube, for the player only; traffic keeps the old box.
+strong: new station collision, docking state on the ship and the save format. Stop after step 1 for the user to try.
+
+## Q-78 · Docking, steps 2–3: interiors in the designer, the ore intake · build
+- state: queued
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-11-30
+- after: Q-77, Q-72
+
+strong: a designer editor across two save files, and a new sale path through the ledger and the save format. Stop after step 3 for the user to try.
+
+## Q-79 · Docking, step 4: everyone docks the new way · build
+- state: queued
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-11-30
+- after: Q-78, Q-75
+
+strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
+
 ## Q-75 · AI designer, steps 1–2: the engine, traffic as rules, the Minds page · build
 - state: queued
 - who: strong
@@ -94,7 +124,7 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Q-13 · Small fixes: fitting by mounts, news links, traffic beams, tank art · build
-- state: queued
+- state: in progress
 - who: cheap
 - backlog: S-45
 - added: 2026-11-24
@@ -211,16 +241,18 @@ Find where a ship's collision size comes from and make it match the hull's drawn
 hull, not only the racer. A test: a big hull (the user's new hauler) collides where its outline is.
 cheap: a bug with a measurable outcome.
 
+## Done
+
 ## Q-71 · Docking redesign · spec
-- state: queued
+- state: done
+- done: 2026-11-30
 - who: pair
 - backlog: S-100
+- plan: docs/docking-plan.md
 - added: 2026-11-30
 
 Plan a full redesign of docking; the floor is that the old hauler docks again.
 pair: how docking should feel is the user's call.
-
-## Done
 
 ## Q-70 · Several cargo bays, and the old hauler's bays · spec
 - state: done

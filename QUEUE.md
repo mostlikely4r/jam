@@ -338,6 +338,11 @@ Find where a ship's collision size comes from and make it match the hull's drawn
 hull, not only the racer. A test: a big hull (the user's new hauler) collides where its outline is.
 cheap: a bug with a measurable outcome.
 
+## Q-94 · Road to a fun system designed by AI or procedure · spec
+- state: queued
+- backlog: S-77
+- added: 2026-11-30
+
 ## Done
 
 ## Q-43 · Designer defaults reach the ship: turret guns and default programs · spec

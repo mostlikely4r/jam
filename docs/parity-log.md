@@ -2,6 +2,32 @@
 
 Each entry is one `npm run parity`: the same world played flown and as records, out of view. A **check** is a difference bigger than chance would explain. Look at new entries from time to time, and write under each what it turned out to be.
 
+## 2026-11-30 — fuel step 4.6: running dry, an hour each way
+
+Not a parity run: `npm run census -- 60 1 flown --fuel` and `... records --fuel`, after fuel step
+4.5 (records answer fuel calls, `docs/fuel-plan.md`, Q-92). The flown run is from d00820d; the
+records run is rerun after the dock-edge fix, and also shown before it.
+
+```
+flown    strandings 89, rescues by flown ships 58, by woken records 0, calls ended with fuel 56,
+         seconds calling 47980, fuel given 137
+records  (d00820d) strandings 33, rescues flown 3, woken records 116, calls ended 24,
+         seconds calling 9463, fuel given 78
+records  (fixed)   strandings 25, rescues flown 1, woken records 24, calls ended 21,
+         seconds calling 6804, fuel given 59
+```
+
+What it turned out to be: 116 rescues for 33 strandings was a loop, not a count. A record at the
+end of its leg into a dock sat just outside it; woken for a call, the turning station took it into
+the dock the next tick, the rescue ended, it slept and was the nearest again, every 4 s. Fixed: no
+record within 200 of a dock's edge wakes for a call.
+
+Still open, for the user: nearly every caller is a Miner Mk3 (`floaterCopy`), given its trip home
+× `fuelReturn` (0.2 to 3 fuel) and dry again soon after; flown, about 13 ships call at any moment
+(47,980 s an hour). The plan's tuning note names the levers: a floor on what a taker fills to, a
+higher `fuelReturn`, or the Mk3's own measured burn (0.23–0.38 per 1000 here against the floater's
+0.13–0.15 it's charged).
+
 ## 2026-11-29 — eec8caa — ammo step 6: what a trip fires after slice 2
 
 Not a parity run: `npx vite-node src/profile/ammo-probe.ts 60 2`, as the gun box entry below, rerun

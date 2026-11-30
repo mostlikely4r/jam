@@ -6,7 +6,7 @@ import { placeParts } from "./frameParts";
 import { homeSim, homeStations } from "./home";
 import type { PartId, ShipModel } from "./parts";
 import { roundTrip } from "./save";
-import { type Base, type Poi, type Sim, type StationSpec, TICK } from "./sim";
+import { type Base, dockOf, type Poi, type Sim, type StationSpec, TICK } from "./sim";
 import { DEFAULTS } from "./tuning";
 import { breathe, breatheNow } from "./testing";
 
@@ -727,17 +727,25 @@ describe("running dry", () => {
     expect(caller.ship.fuelCall).not.toBeNull();
     expect(sleeper.record).not.toBeNull();
     expect(sleeper.rescuing).toBeNull();
-    // In reach, but still at a dock stay before its next leg: it sleeps on.
     distanceNow = 2000;
+    // In reach, but at a dock's mouth: woken it would dock at once, so it sleeps on.
     const record = sleeper.record!;
-    const { depart, arrive } = record;
-    record.depart = sim.now + 1000;
-    record.arrive = arrive + 1000 + sim.now - depart;
+    const leg = { path: record.path, aim: record.aim, depart: record.depart, arrive: record.arrive };
+    const station = sim.bases[0].body;
+    const dock = sim.dockPoint(false, station);
+    const out = Math.hypot(dock.x - station.x, dock.y - station.y);
+    // Just outside the dock, as a record coming in sits a tick or two before it's there.
+    const edge = dockOf(station)!.size * Math.SQRT2 + 40;
+    const mouth = { x: dock.x + ((dock.x - station.x) / out) * edge, y: dock.y + ((dock.y - station.y) / out) * edge };
+    Object.assign(record, { path: [mouth, mouth], depart: sim.now, arrive: sim.now + 1e6 });
     look();
+    expect(Math.hypot(sleeper.ship.x - mouth.x, sleeper.ship.y - mouth.y)).toBeLessThan(50);
+    expect(sim.isDocked(sleeper.ship)).toBe(false);
     expect(sleeper.record).not.toBeNull();
     expect(sleeper.rescuing).toBeNull();
-    record.depart = depart;
-    record.arrive = arrive;
+    Object.assign(record, leg);
+    // The jump to the dock and back was metered as flown: top it up again.
+    sim.fillTank(sleeper.ship);
     // Out on its leg in reach: it wakes where its record has it and flies the rescue.
     look();
     expect(sleeper.record).toBeNull();

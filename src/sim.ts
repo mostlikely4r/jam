@@ -601,6 +601,11 @@ type DockSpot = { x: number; y: number; shape: "box" | "ring"; size: number };
  * What `dockOf` and `padOf` worked out, by the parts they were worked out for: docking asks every
  * tick, and a body's parts are a new list whenever its frame or place changes.
  */
+/**
+ * A ship asleep as a record within this of a dock's edge doesn't wake for a fuel call: woken
+ * there, it would be in the dock the next tick (fuel step 4.5).
+ */
+const RECORD_DOCK_CLEAR = 200;
 const DOCKS = new WeakMap<readonly FramePart[], DockSpot | null>();
 const PADS = new WeakMap<readonly FramePart[], Map<string, { x: number; y: number } | null>>();
 
@@ -11571,15 +11576,22 @@ export class Sim {
 
   /**
    * The traffic ships and lane haulers asleep as records that could wake for a call: out on a leg
-   * or working a field, not docked at a lane's end, and not on a tow or block job. Nor one still
-   * staying at a dock before its next leg sets out: it waits where the dock was when it came in,
-   * and woken there the turning station takes it back into the dock, which ends the rescue.
+   * or working a field, not docked at a lane's end, and not on a tow or block job. Nor one within
+   * `RECORD_DOCK_CLEAR` of a dock's edge: one at the end of its leg in, or staying there, sits where the
+   * dock was, and woken there the turning station takes it into the dock the next tick, which ends
+   * the rescue; asleep again, it was the nearest again (census, 2026-11-30: 86 such an hour).
    */
   private sleepingRescuers(): (DronePilot | LanePilot)[] {
     const sleeping: (DronePilot | LanePilot)[] = [];
     for (const pilot of [...this.traffic, ...this.laneHaulers]) {
       const { record } = pilot;
-      if (!record || record.stage === "docked" || record.depart > this.clock || record.goal === "tow" || record.goal === "block") continue;
+      if (!record || record.stage === "docked" || record.goal === "tow" || record.goal === "block") continue;
+      const { ship } = pilot;
+      const nearDock = this.docks.some((station) => {
+        const at = this.dockPoint(false, station);
+        return Math.hypot(at.x - ship.x, at.y - ship.y) < (dockOf(station)?.size ?? 0) + RECORD_DOCK_CLEAR;
+      });
+      if (nearDock) continue;
       sleeping.push(pilot);
     }
     return sleeping;

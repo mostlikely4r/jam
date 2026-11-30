@@ -1346,33 +1346,82 @@
         {
           "kind": "polygon",
           "role": "shade",
+          "order": -1,
           "clip": true,
           "points": [
             [
-              1.4,
-              -0.4
+              0.673333,
+              -0.001667
             ],
             [
-              -0.05,
-              -0.3
+              1.013533,
+              -0.110867
             ],
             [
-              -1.5,
-              -0.4
+              1.013533,
+              -0.401867
             ],
             [
-              -1.5,
-              0.4
+              -0.106667,
+              -0.721667
             ],
             [
-              -0.05,
-              0.3
+              -1.336667,
+              -0.571667
             ],
             [
-              1.4,
-              0.4
+              -1.336667,
+              -0.241667
+            ],
+            [
+              -1.060667,
+              -0.011867
+            ],
+            [
+              -1.060667,
+              0.428533
+            ],
+            [
+              -1.336667,
+              0.658333
+            ],
+            [
+              -1.336667,
+              0.988333
+            ],
+            [
+              -0.106667,
+              1.138333
+            ],
+            [
+              1.013533,
+              0.818533
+            ],
+            [
+              1.013533,
+              0.527533
+            ],
+            [
+              0.673333,
+              0.418333
             ]
           ]
+        },
+        {
+          "kind": "ring",
+          "role": "glass",
+          "alpha": 0.55,
+          "blink": {
+            "colour": "#67ff5c",
+            "on": 1.2,
+            "off": 1.2,
+            "fade": true
+          },
+          "glow": 0.1,
+          "x": 0.554,
+          "y": 0.003,
+          "r": 0.25,
+          "inner": 0.1675857989210301
         }
       ],
       "mounts": [
@@ -1442,8 +1491,8 @@
           "angle": 90,
           "scale": 1,
           "role": "thrusterStrafeLeft",
-          "alpha": 0.5,
-          "default": "strafe"
+          "default": "strafe",
+          "alpha": 0.5
         },
         {
           "id": "thrusterStrafeRight",
@@ -1456,8 +1505,8 @@
           "angle": -90,
           "scale": 1,
           "role": "thrusterStrafeRight",
-          "alpha": 0.5,
-          "default": "strafe"
+          "default": "strafe",
+          "alpha": 0.5
         },
         {
           "id": "gun",
@@ -1472,7 +1521,10 @@
           "scale": 0.5,
           "default": "turret",
           "alpha": 0.5,
-          "order": 2
+          "order": 2,
+          "defaultInside": [
+            "gun2"
+          ]
         },
         {
           "id": "tractor",
@@ -1563,7 +1615,10 @@
           "scale": 0.5,
           "default": "turret",
           "alpha": 0.5,
-          "order": 2
+          "order": 2,
+          "defaultInside": [
+            "gun2"
+          ]
         },
         {
           "id": "mount3",
@@ -1602,7 +1657,10 @@
           "y": -1.1,
           "angle": 0,
           "scale": 0.5,
-          "default": "turret"
+          "default": "turret",
+          "defaultInside": [
+            "gun2"
+          ]
         },
         {
           "id": "mount6",
@@ -1615,62 +1673,41 @@
           "y": 1.1,
           "angle": 0,
           "scale": 0.5,
-          "default": "turret"
+          "default": "turret",
+          "defaultInside": [
+            "gun2"
+          ]
         }
       ]
     },
     "hauler": {
       "edge": [
         [
-          1,
-          0.25
+          8,
+          0.6
         ],
         [
-          1,
-          -0.25
+          8,
+          -0.6
         ],
         [
-          0.8,
-          -0.35
+          8.05,
+          -3.9
         ],
         [
-          -1,
-          -0.35
+          -7.95,
+          -3.95
         ],
         [
-          -1,
-          0.35
+          -7.95,
+          3.95
         ],
         [
-          0.8,
-          0.35
+          8.05,
+          3.9
         ]
       ],
-      "shapes": [
-        {
-          "kind": "polygon",
-          "role": "shade",
-          "clip": true,
-          "points": [
-            [
-              0.7,
-              -0.25
-            ],
-            [
-              -0.9,
-              -0.25
-            ],
-            [
-              -0.9,
-              0.25
-            ],
-            [
-              0.7,
-              0.25
-            ]
-          ]
-        }
-      ],
+      "shapes": [],
       "mounts": [
         {
           "id": "thrusterMain",
@@ -1679,10 +1716,10 @@
             "large engine",
             "small engine"
           ],
-          "x": -1,
-          "y": 0,
+          "x": -8,
+          "y": -3,
           "angle": 180,
-          "scale": 1,
+          "scale": 2.1,
           "role": "thrusterMain",
           "default": "racerMain"
         },
@@ -1692,10 +1729,10 @@
           "types": [
             "turn thruster"
           ],
-          "x": -0.85,
-          "y": -0.3,
+          "x": -1.3,
+          "y": -3.25,
           "angle": -90,
-          "scale": 1,
+          "scale": 4,
           "role": "thrusterRotateLeft",
           "default": "turnThrusters"
         },
@@ -1705,10 +1742,10 @@
           "types": [
             "turn thruster"
           ],
-          "x": -0.85,
-          "y": 0.3,
+          "x": -1.15,
+          "y": 3.25,
           "angle": 90,
-          "scale": 1,
+          "scale": 4,
           "role": "thrusterRotateRight",
           "default": "turnThrusters"
         },
@@ -1718,10 +1755,10 @@
           "types": [
             "reverse thruster"
           ],
-          "x": 1,
+          "x": 7.5,
           "y": 0,
           "angle": 0,
-          "scale": 1,
+          "scale": 3,
           "role": "thrusterReverse",
           "default": "reverse"
         },
@@ -1732,9 +1769,9 @@
             "strafe thruster"
           ],
           "x": 0,
-          "y": 0.35,
+          "y": 3.4,
           "angle": 90,
-          "scale": 1,
+          "scale": 3,
           "role": "thrusterStrafeLeft",
           "default": "strafe"
         },
@@ -1744,10 +1781,10 @@
           "types": [
             "strafe thruster"
           ],
-          "x": 0,
-          "y": -0.35,
+          "x": -0.05,
+          "y": -3.4,
           "angle": -90,
-          "scale": 1,
+          "scale": 3,
           "role": "thrusterStrafeRight",
           "default": "strafe"
         },
@@ -1757,8 +1794,8 @@
           "types": [
             "computer"
           ],
-          "x": 0.6,
-          "y": 0,
+          "x": 1.5,
+          "y": -0.55,
           "angle": 0,
           "scale": 0.8,
           "default": "basicComputer"
@@ -1769,10 +1806,10 @@
           "types": [
             "cargo bay"
           ],
-          "x": -0.2,
+          "x": -5,
           "y": 0,
           "angle": 0,
-          "scale": 1,
+          "scale": 4,
           "default": "largeBay"
         },
         {
@@ -1781,10 +1818,10 @@
           "types": [
             "fuel tank"
           ],
-          "x": -0.6,
-          "y": -0.2,
+          "x": 4.1,
+          "y": -3.55,
           "angle": 0,
-          "scale": 0.7,
+          "scale": 4,
           "default": "largeTank",
           "alpha": 0.45
         },
@@ -1794,10 +1831,10 @@
           "types": [
             "fuel tank"
           ],
-          "x": -0.6,
-          "y": 0.2,
+          "x": 4,
+          "y": 3.55,
           "angle": 0,
-          "scale": 0.7,
+          "scale": 4,
           "default": "largeTank",
           "alpha": 0.45
         },
@@ -1805,13 +1842,55 @@
           "id": "cockpit",
           "name": "Cockpit",
           "types": [
-            "cockpit"
+            "wide cockpit"
           ],
-          "x": 0.85,
-          "y": 0,
+          "x": 7.15,
+          "y": -1.95,
           "angle": 0,
-          "scale": 0.6,
+          "scale": 3,
           "decal": true
+        },
+        {
+          "id": "mount7",
+          "name": "Main thruster (mirrored)",
+          "types": [
+            "large engine",
+            "small engine"
+          ],
+          "x": -7.95,
+          "y": 1,
+          "angle": 180,
+          "scale": 2.1,
+          "role": "thrusterMain",
+          "default": "racerMain"
+        },
+        {
+          "id": "mount8",
+          "name": "Main thruster (mirrored) (mirrored)",
+          "types": [
+            "large engine",
+            "small engine"
+          ],
+          "x": -7.95,
+          "y": -1,
+          "angle": 180,
+          "scale": 2.1,
+          "role": "thrusterMain",
+          "default": "racerMain"
+        },
+        {
+          "id": "mount9",
+          "name": "Main thruster (mirrored)",
+          "types": [
+            "large engine",
+            "small engine"
+          ],
+          "x": -8,
+          "y": 3,
+          "angle": 180,
+          "scale": 2.1,
+          "role": "thrusterMain",
+          "default": "racerMain"
         }
       ]
     },
@@ -2410,6 +2489,7 @@
         "hauler"
       ],
       "name": "Hauler",
+      "weight": 50,
       "hull": 400
     },
     "station": {
@@ -2700,5 +2780,30 @@
         }
       ]
     }
-  }
+  },
+  "templates": [
+    {
+      "id": "Defneders",
+      "name": "Traffic",
+      "role": "cargo",
+      "hulls": [
+        {
+          "model": "floater",
+          "weight": 0.5
+        },
+        {
+          "model": "racer",
+          "weight": 0.5
+        },
+        {
+          "model": "drone",
+          "weight": 0.1
+        },
+        {
+          "model": "floaterCopy",
+          "weight": 0.1
+        }
+      ]
+    }
+  ]
 }

@@ -30,7 +30,7 @@
         "name": "Planet",
         "kind": "planet",
         "radius": 12000,
-        "surface": "death",
+        "surface": "damage",
         "pull": 30000,
         "pullFull": 15000,
         "pullAccel": 150,
@@ -55,7 +55,7 @@
             "name": "Moon",
             "kind": "moon",
             "radius": 3000,
-            "surface": "death",
+            "surface": "damage",
             "pull": 7500,
             "pullFull": 3750,
             "pullAccel": 100,
@@ -269,6 +269,80 @@
                         "orbitPeriod": 928,
                         "orbitPhase": 180,
                         "spinPeriod": 0,
+                        "children": [
+                          {
+                            "id": "n82",
+                            "name": "Spawn point",
+                            "kind": "spawn point",
+                            "radius": 3000,
+                            "surface": "none",
+                            "pull": 0,
+                            "pullFull": 0,
+                            "pullAccel": 0,
+                            "atmosphere": 0,
+                            "burnSpeed": 0,
+                            "rocks": 0,
+                            "rockDrift": 0,
+                            "rockInflow": 0,
+                            "carryFull": 0,
+                            "carryNone": 0,
+                            "spawns": [],
+                            "template": "Defneders",
+                            "ships": 20,
+                            "faction": "defender",
+                            "homeLocked": true,
+                            "count": 1,
+                            "angleVariance": 0,
+                            "orbitVariance": 0,
+                            "orbitRadius": 4,
+                            "orbitPeriod": 714,
+                            "orbitPhase": 0,
+                            "spinPeriod": 0,
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "id": "n84",
+                        "name": "Cloud",
+                        "kind": "cloud",
+                        "radius": 3000,
+                        "surface": "none",
+                        "pull": 0,
+                        "pullFull": 0,
+                        "pullAccel": 0,
+                        "atmosphere": 0,
+                        "burnSpeed": 0,
+                        "rocks": 0,
+                        "rockDrift": 0,
+                        "rockInflow": 0,
+                        "carryFull": 0,
+                        "carryNone": 0,
+                        "spawns": [],
+                        "look": "gas",
+                        "color": "#7fb2e6",
+                        "width": 6000,
+                        "height": 3000,
+                        "ringInner": 0,
+                        "falloff": 0.4,
+                        "arc": 360,
+                        "opacity": 0.5,
+                        "layer": "back",
+                        "drawOrder": 0,
+                        "density": 1,
+                        "effects": [
+                          {
+                            "kind": "dampening",
+                            "strength": 1
+                          }
+                        ],
+                        "count": 1,
+                        "angleVariance": 0,
+                        "orbitVariance": 0,
+                        "orbitRadius": 3940,
+                        "orbitPeriod": 3439,
+                        "orbitPhase": 0,
+                        "spinPeriod": 0,
                         "children": []
                       }
                     ]
@@ -372,6 +446,76 @@
                         "orbitPhase": 0,
                         "spinPeriod": 2400,
                         "children": []
+                      },
+                      {
+                        "id": "n83",
+                        "name": "Station",
+                        "kind": "station",
+                        "frame": "station",
+                        "radius": 300,
+                        "surface": "none",
+                        "pull": 0,
+                        "pullFull": 0,
+                        "pullAccel": 0,
+                        "atmosphere": 0,
+                        "burnSpeed": 0,
+                        "rocks": 0,
+                        "rockDrift": 0,
+                        "rockInflow": 0,
+                        "carryFull": 2000,
+                        "carryNone": 6000,
+                        "spawns": [],
+                        "parts": {
+                          "storage": {
+                            "part": "storage",
+                            "cells": 1200
+                          },
+                          "shop": {
+                            "part": "shop",
+                            "unlocked": [
+                              "reverse",
+                              "gun2",
+                              "flightComputer"
+                            ],
+                            "wanted": [
+                              "reverse",
+                              "gun2",
+                              "tractor",
+                              "gun1",
+                              "spinStabilizer",
+                              "targeting",
+                              "relativeLines",
+                              "retro",
+                              "turretTracking",
+                              "autoMine",
+                              "autoTarget",
+                              "faceTarget",
+                              "autoMine2",
+                              "meters",
+                              "clickMove",
+                              "clickRoute",
+                              "clickTurn",
+                              "starmap",
+                              "towControl",
+                              "autopilot",
+                              "hull:racer",
+                              "hull:floater",
+                              "hull:defender",
+                              "hull:drone",
+                              "hull:pirate",
+                              "hull:floaterCopy",
+                              "hull:hauler"
+                            ]
+                          }
+                        },
+                        "count": 1,
+                        "angleVariance": 0,
+                        "orbitVariance": 0,
+                        "orbitRadius": 8500,
+                        "orbitPeriod": 997,
+                        "orbitPhase": 0,
+                        "spinPeriod": 0,
+                        "children": []
                       }
                     ]
                   },
@@ -422,10 +566,6 @@
                 "carryNone": 6000,
                 "spawns": [],
                 "parts": {
-                  "storage": {
-                    "part": "storage",
-                    "cells": 400
-                  },
                   "trade": {
                     "part": "trade",
                     "buys": [
@@ -440,7 +580,7 @@
                   "workshop": {
                     "part": "factory",
                     "kind": "hole",
-                    "speed": 1,
+                    "speed": 10,
                     "mode": "stock",
                     "targets": {
                       "fuel": 100,
@@ -451,7 +591,11 @@
                   "shop": null,
                   "refinery": null,
                   "repair": null,
-                  "shipyard": null
+                  "shipyard": null,
+                  "storage": {
+                    "part": "storage",
+                    "cells": 400
+                  }
                 },
                 "count": 1,
                 "angleVariance": 0,
@@ -556,8 +700,7 @@
                       "floaterMain",
                       "turnThrusters",
                       "basicComputer",
-                      "hull:floater",
-                      "starmap"
+                      "hull:floater"
                     ],
                     "items": [
                       {
@@ -568,23 +711,6 @@
                         "item": "ammo",
                         "n": 30
                       }
-                    ],
-                    "programs": [
-                      "spinStabilizer",
-                      "retro",
-                      "targeting",
-                      "relativeLines",
-                      "turretTracking",
-                      "autoMine",
-                      "autoTarget",
-                      "faceTarget",
-                      "autoMine2",
-                      "meters",
-                      "clickMove",
-                      "clickRoute",
-                      "clickTurn",
-                      "towControl",
-                      "autopilot"
                     ]
                   },
                   "factory": {
@@ -2497,6 +2623,18 @@
       "id": "l4",
       "from": "n24:0",
       "to": "n10:0",
+      "haulers": 1
+    },
+    {
+      "id": "l5",
+      "from": "n83:0",
+      "to": "n81:0",
+      "haulers": 1
+    },
+    {
+      "id": "l6",
+      "from": "n83:0",
+      "to": "n7:0",
       "haulers": 1
     }
   ]

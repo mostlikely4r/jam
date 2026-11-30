@@ -194,6 +194,29 @@
       #chartmenu button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 4px 8px;
                           font: inherit; font-size: 12px; color: #cfd8e6; cursor: pointer; }
       #chartmenu button:hover { background: #26324a; }
+      #programs { position: fixed; right: 12px; top: 12px; width: 300px; max-height: calc(100vh - 64px); overflow: auto; z-index: 30;
+                  box-sizing: border-box; padding: 10px 12px; background: #0b0f18e8; border: 1px solid #46b4bd; font-size: 13px; }
+      #programs[hidden] { display: none; }
+      body:has(#panel:not([hidden])) #programs { right: 302px; }
+      #programs h2 { font-size: 12px; margin: 0 0 6px; color: #7fdfe6; text-transform: uppercase; letter-spacing: 1px; }
+      #programs h3 { font-size: 11px; margin: 10px 0 4px; color: #7fdfe6; font-weight: normal; text-transform: uppercase; }
+      #programs p { margin: 0 0 4px; color: #b8c3d4; }
+      #programs p.hint { color: #7f8ba0; font-size: 11px; }
+      #programs p.refused, #programs p.warn { color: #e88a8a; font-size: 11px; }
+      #programs .bar { display: flex; align-items: center; gap: 8px; margin: 2px 0; color: #cfd8e6; }
+      #programs .bar span { width: 90px; }
+      #programs .track { flex: 1; height: 8px; background: #1a2233; border: 1px solid #33405a; }
+      #programs .track > div { height: 100%; background: #46b4bd; }
+      #programs .program { margin: 0 0 6px; padding: 3px 6px; border: 1px solid #33405a; background: #1a2233; }
+      #programs .program.loaded { border-color: #46b4bd; background: #122529; }
+      #programs .program.down { border-color: #c97f3c; }
+      #programs .head { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; color: #cfd8e6; }
+      #programs .head .name { flex: 1; }
+      #programs .head .cost { color: #7f8ba0; font-size: 11px; }
+      #programs .tweak { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-top: 3px; font-size: 11px; color: #b8c3d4; }
+      #programs .tweak span { margin-right: 3px; }
+      #programs button { background: #1a2233; color: #cfd8e6; border: 1px solid #33405a; padding: 0 5px; font: inherit; font-size: 11px; cursor: pointer; }
+      #programs button.on { background: #14261b; color: #8fe3a1; border-color: #8fe3a1; }
       #tweakmenu { position: fixed; z-index: 41; min-width: 180px; padding: 6px 8px; background: #0b0f18f2; border: 1px solid #33405a; }
       #tweakmenu b { display: block; margin-bottom: 6px; color: #8fe3a1; font-size: 12px; }
       #tweakmenu span { display: block; color: #7f8ba0; font-size: 11px; }
@@ -228,6 +251,7 @@
     <div id="nowplaying"></div>
     <div id="shop" hidden></div>
     <div id="inventory" hidden></div>
+    <div id="programs" hidden></div>
     <div id="dockhint" hidden>B: shop</div>
     <div id="panel" hidden></div>
     <div id="pause" hidden><div class="box"></div></div>

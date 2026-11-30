@@ -75,6 +75,12 @@
     "navComputer": [
       "computer"
     ],
+    "combatComputer": [
+      "computer"
+    ],
+    "commandComputer": [
+      "computer"
+    ],
     "gun1": [
       "gun"
     ],

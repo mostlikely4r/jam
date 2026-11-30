@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { homeSim } from "./home";
-import { broken, brokenAt, damaged, damagedAt, DAMAGED_THRUST, DEFAULT_BROKEN_AT, DEFAULT_DAMAGED_AT, destroyed, validThresholds, wearLevel, works, copyHull, decalChoices, decalOf, HULL_INFO, HULL_MOUNTS, HULL_USES, hullDefaults, hullMax, isDecal, MAX_HULL, mountOf, mountsFor, mountTakes, newFitting, PART_ART, pruneDefaultInside, refresh, removeHull, resetPartArt, SHIPPED_SHIPS, resetPartStats, shipFileNow, shipModels, thrustOf, topUpShipFile, unfit, useShipFile, type HullInfo, type Mount, type PartArt } from "./fitting";
+import { canLoad, computerBudget, fitPrograms, install, programsUse, runningBudget, setDevNoLimit, shortOf, trimPrograms, type Fitting, broken, brokenAt, damaged, damagedAt, DAMAGED_THRUST, DEFAULT_BROKEN_AT, DEFAULT_DAMAGED_AT, destroyed, validThresholds, wearLevel, works, copyHull, decalChoices, decalOf, HULL_INFO, HULL_MOUNTS, HULL_USES, hullDefaults, hullMax, isDecal, MAX_HULL, mountOf, mountsFor, mountTakes, newFitting, PART_ART, pruneDefaultInside, refresh, removeHull, resetPartArt, SHIPPED_SHIPS, resetPartStats, shipFileNow, shipModels, thrustOf, topUpShipFile, unfit, useShipFile, type HullInfo, type Mount, type PartArt } from "./fitting";
 import { SHIP_MODELS, type PartId, type ThrusterRole } from "./parts";
 import { bayBox, drawBay, drawTanks, drawTurret, drawVectorShip, hullTint, tankBoxes } from "./shipArt";
 import { DEFAULTS } from "./tuning";
 import { partOf as partOfForTest } from "./parts";
 import { SHIP_RADIUS, Sim, TICK, type Loose } from "./sim";
 import { frameMountSpot } from "./frameParts";
-import { buyNow, withoutAmmo } from "./testing";
+import { buyNow, sellsHulls, withoutAmmo } from "./testing";
+import { programDef, SHIPPED_PROGRAMS, useProgramsFile } from "./programs";
 import { roundTrip } from "./save";
 import { fullCharges } from "./items";
 
@@ -146,29 +147,134 @@ describe("the shop fits what it sells", () => {
 });
 
 describe("the computer", () => {
-  it("runs only as many programs as it has slots; the rest are kept", () => {
-    const sim = docked("racer");
-    const { ship } = sim;
-    for (const id of ["spinStabilizer", "meters", "retro"] as const) expect(buyNow(sim, ship, id)).toBe(true);
-    expect(ship.programs).toEqual(["spinStabilizer", "meters"]);
-    expect(ship.software.has("retro")).toBe(true);
-    expect(ship.parts.has("retro")).toBe(false);
-    expect(sim.setProgram(ship, "meters", false)).toBe(true);
-    expect(sim.setProgram(ship, "retro", true)).toBe(true);
-    expect(ship.parts.has("retro")).toBe(true);
+  /**
+   * Runs a test with numbers of its own: what each named program takes and what the basic
+   * computer has, as [CPU, RAM]. The shipped numbers come back after, whatever happens.
+   */
+  function sized(programs: Partial<Record<PartId, [number, number]>>, computer: [number, number], run: () => void): void {
+    try {
+      for (const [id, [cpu, ram]] of Object.entries(programs) as [PartId, [number, number]][]) Object.assign(programDef(id)!, { cpu, ram });
+      Object.assign(partOfForTest("basicComputer"), { cpu: computer[0], ram: computer[1] });
+      run();
+    } finally {
+      useProgramsFile(SHIPPED_PROGRAMS);
+      resetPartStats("basicComputer");
+    }
+  }
+
+  /** A racer, owning the given programs, with none loaded. */
+  function owning(...ids: PartId[]): Fitting {
+    const ship = newFitting("racer");
+    ship.programs.length = 0;
+    for (const id of ids) ship.software.add(id);
+    refresh(ship);
+    return ship;
+  }
+
+  it("won't load a program short of CPU alone, or of RAM alone", () => {
+    sized({ retro: [2, 0], meters: [0, 2], spinStabilizer: [2, 0], targeting: [0, 2] }, [3, 3], () => {
+      const ship = owning("retro", "meters", "spinStabilizer", "targeting");
+      expect(install(ship, "retro")).toBe(true);
+      expect(install(ship, "meters")).toBe(true);
+      // 2 of 3 CPU in use: another 2 is too much, though the RAM has room.
+      expect(canLoad(ship, "spinStabilizer")).toBe(false);
+      expect(shortOf(ship, "spinStabilizer")).toEqual({ cpu: 1, ram: 0 });
+      // 2 of 3 RAM in use: another 2 is too much, though the CPU has room.
+      expect(canLoad(ship, "targeting")).toBe(false);
+      expect(shortOf(ship, "targeting")).toEqual({ cpu: 0, ram: 1 });
+      expect(install(ship, "targeting")).toBe(false);
+      expect(ship.programs).toEqual(["retro", "meters"]);
+    });
   });
 
-  it("a bigger computer runs more, and a smaller one sheds what no longer fits", () => {
-    const sim = docked("racer");
-    const { ship } = sim;
-    for (const id of ["spinStabilizer", "meters", "retro"] as const) buyNow(sim, ship, id);
-    buyAndFit(sim, "flightComputer");
-    sim.setProgram(ship, "retro", true);
-    expect(ship.programs.length).toBe(3);
-    sim.sellPart(ship, "flightComputer");
-    expect(ship.fit.computer!.part).toBe("basicComputer");
-    expect(ship.programs.length).toBe(2);
-    expect(ship.software.size).toBe(3);
+  it("doesn't load what isn't owned, or is loaded already", () => {
+    sized({ retro: [1, 0] }, [3, 3], () => {
+      const ship = owning();
+      expect(canLoad(ship, "retro")).toBe(false);
+      ship.software.add("retro");
+      expect(install(ship, "retro")).toBe(true);
+      expect(canLoad(ship, "retro")).toBe(false);
+    });
+  });
+
+  it("keeps a later small program after skipping a big one, walking in load order", () => {
+    sized({ retro: [1, 0], autopilot: [3, 0], spinStabilizer: [1, 0] }, [2, 0], () => {
+      const { kept, dropped } = fitPrograms(["retro", "autopilot", "spinStabilizer"], { cpu: 2, ram: 0 });
+      expect(kept).toEqual(["retro", "spinStabilizer"]);
+      expect(dropped).toEqual(["autopilot"]);
+      expect(programsUse(kept)).toEqual({ cpu: 2, ram: 0 });
+    });
+  });
+
+  it("runs nothing on a broken computer but keeps its loaded list; a destroyed one loads nothing", () => {
+    sized({ retro: [1, 0], meters: [0, 1] }, [3, 3], () => {
+      const ship = owning("retro", "meters");
+      install(ship, "retro");
+      ship.fit.computer!.wear = brokenAt("basicComputer");
+      refresh(ship);
+      expect(runningBudget(ship)).toEqual({ cpu: 0, ram: 0 });
+      expect(computerBudget(ship)).toEqual({ cpu: 3, ram: 3 });
+      expect(ship.programs).toEqual(["retro"]);
+      expect(ship.parts.has("retro")).toBe(false);
+      // Broken still loads, as slots did: it only can't run.
+      expect(install(ship, "meters")).toBe(true);
+      ship.fit.computer!.wear = 1;
+      trimPrograms(ship);
+      expect(computerBudget(ship)).toEqual({ cpu: 0, ram: 0 });
+      expect(ship.programs).toEqual([]);
+      expect(install(ship, "retro")).toBe(false);
+    });
+  });
+
+  it("a new racer runs the chart and the autopilot together, as its two slots did", () => {
+    const ship = owning("starmap", "autopilot");
+    expect(install(ship, "starmap")).toBe(true);
+    expect(install(ship, "autopilot")).toBe(true);
+    expect(ship.parts.has("starmap") && ship.parts.has("autopilot")).toBe(true);
+  });
+
+  it("a smaller computer sheds what no longer fits, walked in load order, and the rest stay owned", () => {
+    sized({ retro: [2, 0], autopilot: [3, 0], meters: [0, 1] }, [3, 1], () => {
+      const ship = owning("retro", "autopilot", "meters");
+      ship.fit.computer = { part: "commandComputer", wear: 0 };
+      refresh(ship);
+      for (const id of ["retro", "autopilot", "meters"] as PartId[]) expect(install(ship, id)).toBe(true);
+      ship.fit.computer = { part: "basicComputer", wear: 0 };
+      trimPrograms(ship);
+      expect(ship.programs).toEqual(["retro", "meters"]);
+      expect(ship.software.size).toBe(3);
+    });
+  });
+
+  it("a hull swap to a smaller computer unloads the programs the walk drops", () => {
+    sized({ retro: [2, 0], autopilot: [3, 0], meters: [0, 1] }, [3, 1], () => {
+      const sim = docked("floater");
+      const { ship } = sim;
+      ship.programs.length = 0;
+      // The floater's own flight computer stays with it: the racer brings its basic one.
+      for (const id of ["retro", "autopilot", "meters"] as PartId[]) sim.giveProgram(ship, id);
+      expect(ship.programs).toEqual(["retro", "autopilot", "meters"]);
+      sellsHulls(sim.shopBase(), ["racer"]);
+      const plan = sim.planHull(ship, "racer");
+      expect("unloaded" in plan && plan.unloaded).toEqual(["autopilot"]);
+    });
+  });
+
+  it("buying a program loads it if it fits, and the dev switch lets any program run", () => {
+    sized({ retro: [3, 0], spinStabilizer: [1, 0] }, [3, 3], () => {
+      const sim = docked("racer");
+      const { ship } = sim;
+      expect(buyNow(sim, ship, "retro")).toBe(true);
+      expect(buyNow(sim, ship, "spinStabilizer")).toBe(true);
+      expect(ship.programs).toEqual(["retro"]);
+      expect(ship.software.has("spinStabilizer")).toBe(true);
+      setDevNoLimit(ship, true);
+      expect(sim.setProgram(ship, "spinStabilizer", true)).toBe(true);
+      expect(ship.parts.has("spinStabilizer")).toBe(true);
+      // Off again, what no longer fits goes back to owned.
+      setDevNoLimit(ship, false);
+      expect(ship.programs).toEqual(["retro"]);
+    });
   });
 });
 
@@ -844,7 +950,7 @@ describe("hulls, defaults and decals", () => {
     }
   });
 
-  it("a hull's computer comes with its default programs, as far as it has slots", () => {
+  it("a hull's computer comes with its default programs, as far as its CPU and RAM go", () => {
     expect([...newFitting("floater").software].sort()).toEqual(["clickMove", "clickTurn"]);
     expect([...newFitting("floater").programs].sort()).toEqual(["clickMove", "clickTurn"]);
     expect(newFitting("racer").software.size).toBe(0);
@@ -853,8 +959,8 @@ describe("hulls, defaults and decals", () => {
       () => {
         const racer = newFitting("racer");
         expect(racer.software.size).toBe(3);
-        // The basic computer runs two.
-        expect(racer.programs).toEqual(["spinStabilizer", "meters"]);
+        // Loaded in order, each that fits what's left of the basic computer.
+        expect(racer.programs).toEqual(fitPrograms(["spinStabilizer", "meters", "retro"], computerBudget(racer)).kept);
       },
     );
   });

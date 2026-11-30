@@ -89,8 +89,10 @@ import {
   type PartArt,
   type ShipFile,
   itemOwned,
+  programsUse,
+  type Budget,
 } from "../fitting";
-import { PART_KINDS, partOf, PARTS, SHIP_MODELS, type PartIcon, type PartId, type PartKind, type ShipModel, type ThrusterRole } from "../parts";
+import { PART_KINDS, partOf, PARTS, SHIP_MODELS, type Part, type PartIcon, type PartId, type PartKind, type ShipModel, type ThrusterRole } from "../parts";
 import { defaultFactory, defaultRecipeTime, FACTORY_KINDS, ITEMS, ITEM_TYPES, itemDef, itemsFileNow, SHIPPED_ITEMS, useItemsFile, type FactoryKind, type ItemDef, type ItemsFile, type ItemType } from "../items";
 import { PROGRAMS, PROGRAM_PARTS, programDef, programsFileNow, SHIPPED_PROGRAMS, useProgramsFile, needsMet, type ProgramDef, type ProgramsFile } from "../programs";
 import type { GlyphId } from "../glyphs";
@@ -245,14 +247,17 @@ function shownPart(mount: Mount): PartId | null {
   return FITTED.find((part) => mountTakes(mount, part.id))?.id ?? null;
 }
 
-/** The programs a hull's own computer runs, and the most any computer it can mount runs. */
-function computerSlots(model: ShipModel): { own: number; largest: number } {
-  const slots = (id: PartId | undefined) => (id && partOf(id).kind === "computer" ? partOf(id).slots ?? 0 : 0);
-  const own = Object.values(hullDefaults(model)).reduce((most, id) => Math.max(most, slots(id)), 0);
-  const largest = PARTS.filter(
-    (part) => part.kind === "computer" && HULL_MOUNTS[model].some((mount) => mountTakes(mount, part.id)),
-  ).reduce((most, part) => Math.max(most, part.slots ?? 0), 0);
-  return { own, largest };
+/** The CPU and RAM of a hull's own computer, and the most CPU and the most RAM of any computer it can mount. */
+function computerBudgets(model: ShipModel): { own: Budget; largest: Budget } {
+  const most = (computers: Part[]): Budget => ({
+    cpu: computers.reduce((top, part) => Math.max(top, part.cpu ?? 0), 0),
+    ram: computers.reduce((top, part) => Math.max(top, part.ram ?? 0), 0),
+  });
+  const own = Object.values(hullDefaults(model))
+    .flatMap((id) => (id ? [partOf(id)] : []))
+    .filter((part) => part.kind === "computer");
+  const mountable = PARTS.filter((part) => part.kind === "computer" && HULL_MOUNTS[model].some((mount) => mountTakes(mount, part.id)));
+  return { own: most(own), largest: most(mountable) };
 }
 
 export class HullDesigner {
@@ -964,7 +969,7 @@ export class HullDesigner {
       PROGRAM_LIST.map((part): [string, string] => [part.id, part.label]),
     );
     const programsNote = document.createElement("p");
-    programsNote.textContent = "Loaded into its computer as far as it has slots, and the pilot owns them.";
+    programsNote.textContent = "Loaded into its computer in order, each that fits its CPU and RAM, and the pilot owns them.";
 
     const list = document.createElement("div");
     list.className = "list";
@@ -1313,7 +1318,7 @@ export class HullDesigner {
     );
 
     // The part's stats, editable: kept in src/hulls.json over the code's own values in parts.ts.
-    const stat = (key: "price" | "weight" | "slots" | "set" | "explosive", label: string, step: number) => {
+    const stat = (key: "price" | "weight" | "cpu" | "ram" | "set" | "explosive", label: string, step: number) => {
       const input = document.createElement("input");
       input.type = "number";
       input.step = String(step);
@@ -1416,7 +1421,8 @@ export class HullDesigner {
             cells("Bay entry width in cells", part.bay.entry.size ?? 1, 1, (value) => (part.bay!.entry.size = value)),
           ]
         : []),
-      ...(part.slots !== undefined ? [stat("slots", "Programs it runs at once", 1)] : []),
+      ...(part.cpu !== undefined ? [stat("cpu", "CPU", 1)] : []),
+      ...(part.ram !== undefined ? [stat("ram", "RAM", 1)] : []),
       ...(part.set !== undefined ? [stat("set", "Comes as a set of", 1)] : []),
       ...(part.explosive !== undefined ? [stat("explosive", "Explosive (hull points)", 5)] : []),
       threshold("damagedAt", "Damaged at (wear 0 to 1: works, but worse)", damagedAt(part.id)),
@@ -2072,7 +2078,7 @@ export class HullDesigner {
    */
   private programsPage(): HTMLElement[] {
     const intro = document.createElement("p");
-    intro.textContent = "Programs: bought and owned by the pilot, and loaded into a computer's slots. They cost credits and nothing else, and a pilot keeps them through death. A hull comes with its own list of them.";
+    intro.textContent = "Programs: bought and owned by the pilot, and loaded into a computer, each taking some of its CPU and RAM. They cost credits and nothing else, and a pilot keeps them through death. A hull comes with its own list of them.";
     if (this.programId === null || !programDef(this.programId)) this.programId = PROGRAMS[0]?.id ?? null;
     const id = this.programId;
     const list = this.labelled(
@@ -2098,7 +2104,7 @@ export class HullDesigner {
         this.rebuild();
         return;
       }
-      PROGRAMS.push({ id: name, name, short: name, description: "", price: 100, tier: 0, icon: { glyph: "chip", primary: "#2f6e74", secondary: "#7fdfe6", border: "#c4a4f0" } });
+      PROGRAMS.push({ id: name, name, short: name, description: "", price: 100, tier: 0, cpu: 0, ram: 0, icon: { glyph: "chip", primary: "#2f6e74", secondary: "#7fdfe6", border: "#c4a4f0" } });
       this.programId = name;
       this.programsChanged();
     };
@@ -2130,6 +2136,21 @@ export class HullDesigner {
         this.liveProgram(id).price = value;
         this.programsChanged();
       });
+      // What it takes of a computer while loaded (docs/computer-plan.md): whole numbers, 0 or more.
+      const budget = (key: "cpu" | "ram", label: string) => {
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = "0";
+        input.step = "1";
+        input.value = String(program[key]);
+        input.addEventListener("change", () => {
+          const value = Number(input.value);
+          if (!Number.isFinite(value) || value < 0) return;
+          this.liveProgram(id)[key] = value;
+          this.programsChanged();
+        });
+        return this.labelled(label, input);
+      };
       body.push(
         this.section(
           `program:${id}`,
@@ -2138,6 +2159,8 @@ export class HullDesigner {
           text("Short name", program.short, (def, value) => (def.short = value.trim() || def.name.slice(0, 5))),
           text("Description", program.description, (def, value) => (def.description = value), true),
           this.labelled("Price", price),
+          budget("cpu", "CPU it takes"),
+          budget("ram", "RAM it takes"),
           this.labelled(
             "Sold",
             this.dropdown(
@@ -2183,7 +2206,7 @@ export class HullDesigner {
   /** Which programs a hull's loadouts hold, and whether they fit the computer it comes with and the largest it can mount. */
   private loadoutTable(): HTMLElement[] {
     const intro = document.createElement("p");
-    intro.textContent = "Do the programs a hull would run fit its computer? A red cell is creep: the loop can't fit even its core. 'Core only' means the loop works but the comfort programs are over the slots. A loadout naming a program without the one it needs doesn't work either.";
+    intro.textContent = "Do the programs a hull would run fit its computer? A red cell is creep: the loop can't fit even its core, and it says which of CPU and RAM is short. 'Core only' means the loop works but the comfort programs are over the computer's CPU or RAM. A loadout naming a program without the one it needs doesn't work either.";
     const names: string[] = [];
     for (const model of hullList()) for (const loadout of HULL_INFO[model].loadouts) if (!names.includes(loadout.name)) names.push(loadout.name);
     if (names.length === 0) {
@@ -2223,21 +2246,26 @@ export class HullDesigner {
   private loadoutCell(model: ShipModel, loadout: Loadout): HTMLTableCellElement {
     const td = document.createElement("td");
     const all = new Set([...loadout.core, ...loadout.comfort]);
-    const line = (label: string, slots: number) => {
+    const line = (label: string, budget: Budget) => {
       const box = document.createElement("div");
-      if (loadout.core.length > slots) {
+      const name = `${label} ${budget.cpu}/${budget.ram}`;
+      const core = programsUse(loadout.core);
+      const every = programsUse(all);
+      const over = (use: Budget) => use.cpu > budget.cpu || use.ram > budget.ram;
+      if (over(core)) {
         box.className = "bad";
-        box.textContent = `${label} ${slots}: ${loadout.core.length - slots} over`;
-      } else if (all.size > slots) {
+        const short = [core.cpu > budget.cpu ? `${core.cpu - budget.cpu} CPU` : "", core.ram > budget.ram ? `${core.ram - budget.ram} RAM` : ""].filter(Boolean);
+        box.textContent = `${name}: ${short.join(" and ")} short`;
+      } else if (over(every)) {
         box.className = "warn";
-        box.textContent = `${label} ${slots}: core only`;
+        box.textContent = `${name}: core only`;
       } else {
         box.className = "ok";
-        box.textContent = `${label} ${slots}: fits`;
+        box.textContent = `${name}: fits`;
       }
       td.append(box);
     };
-    const { own, largest } = computerSlots(model);
+    const { own, largest } = computerBudgets(model);
     line("own", own);
     line("max", largest);
     const loaded = [...all];

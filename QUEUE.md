@@ -70,16 +70,6 @@ strong: new pilot flight against the pull, world.json and designer fields, trip 
 A wanted ship pays a fine on docking or is turned out; wanted traffic fears defenders, not each other.
 cheap: clear rules and tests; touches money and trip records but not the save format.
 
-## Q-80 · Computer, step 1: CPU and RAM, the computers, the program screen · build
-- state: queued
-- who: strong
-- backlog: S-102
-- plan: docs/computer-plan.md
-- added: 2026-11-30
-
-Slots become CPU and RAM budgets, two new computers, programs get costs, a program screen on K.
-strong: touches fitting, the AI ships, the shop, the designer and a new screen. Stop after step 1 for the user to try.
-
 ## Q-81 · Computer, step 2: packages · build
 - state: queued
 - who: cheap
@@ -286,6 +276,17 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-80 · Computer, step 1: CPU and RAM, the computers, the program screen · build
+- state: done
+- done: 2026-11-30
+- who: strong
+- backlog: S-102
+- plan: docs/computer-plan.md
+- added: 2026-11-30
+
+Slots become CPU and RAM budgets, two new computers, programs get costs, a program screen on K.
+strong: touches fitting, the AI ships, the shop, the designer and a new screen. Stop after step 1 for the user to try.
 
 ## Q-90 · Wingman fits, steps 4–5: the hull swap and saves · build
 - state: done

@@ -164,3 +164,20 @@ describe("per-mount tweaks", () => {
     }
   });
 });
+
+describe("what a program takes of the computer", () => {
+  it("reads CPU and RAM as 0 when missing or bad, and never below 0", () => {
+    withFile(() => {
+      useProgramsFile(
+        file([
+          { id: "fine", cpu: 2, ram: 3 },
+          { id: "missing" },
+          { id: "bad", cpu: "lots" as unknown as number, ram: Number.NaN },
+          { id: "negative", cpu: -2, ram: -1 },
+        ]),
+      );
+      expect([programDef("fine")!.cpu, programDef("fine")!.ram]).toEqual([2, 3]);
+      for (const id of ["missing", "bad", "negative"]) expect([programDef(id)!.cpu, programDef(id)!.ram], id).toEqual([0, 0]);
+    });
+  });
+});

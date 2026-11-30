@@ -1,7 +1,7 @@
-import { computerSize, isTurretGun, wearLevel, mountsOf, programSlots, tankCapacity, tweakMounts, type Module, type Mount, type MountId } from "./fitting";
+import { isTurretGun, wearLevel, mountsOf, tankCapacity, tweakMounts, type Module, type Mount, type MountId } from "./fitting";
 import { canPlace, entryCells, fits, footprint, reachable, sticks, type GridSpec, type Placed } from "./grid";
 import { isItem, partOf, PARTS, type PartId } from "./parts";
-import { pickOf, PROGRAM_PARTS, tweaksOf, type ProgramTweak } from "./programs";
+import { pickOf, tweaksOf, type ProgramTweak } from "./programs";
 import { CARGO_TWEAKS, fullCharges, hasCharges } from "./items";
 import { partIcon } from "./icons";
 import { setTip } from "./tooltip";
@@ -42,8 +42,8 @@ type Selected = { kind: "item"; place: ItemPlace } | null;
 
 /**
  * The ship screen (I) and the locker screen (L). The ship is a blueprint: the hull drawn large
- * with a port on each mount, its computer's program slots beside it, and the bay as a grid
- * with its entry cell marked. The locker at the base is a grid too. In a dock, everything can
+ * with a port on each mount, and the bay as a grid with its entry cell marked (programs have
+ * their own screen, K). The locker at the base is a grid too. In a dock, everything can
  * be dragged (R turns what's held) or clicked for its buttons; out in space the screens show.
  */
 export class Inventory {
@@ -206,7 +206,7 @@ export class Inventory {
     bar.textContent = this.docked
       ? "Drag things to move them, R turns what you hold. Click one for its buttons, shift click sells it. Drop on the shop to sell."
       : this.fits
-        ? "Fitting and programs work here: the bay is the only place a part can go, and there's no selling in flight."
+        ? "Fitting works here: the bay is the only place a part can go, and there's no selling in flight."
         : "Fitting, loading and storing are done in a dock.";
     return bar;
   }
@@ -251,7 +251,7 @@ export class Inventory {
     this.redraw();
   }
 
-  // The ship: blueprint, ports and programs.
+  // The ship: blueprint and ports.
 
   private shipColumn(): HTMLDivElement {
     const { sim } = this;
@@ -293,7 +293,8 @@ export class Inventory {
       print.append(this.port(mount, x, y));
     });
     column.append(print);
-    column.append(...this.programs());
+    // Programs have a screen of their own.
+    column.append(this.note("Programs: K"));
     return column;
   }
 
@@ -379,49 +380,6 @@ export class Inventory {
     return port;
   }
 
-  /** The computer's slots, and the pilot's programs that aren't loaded: click or drag between them. */
-  private programs(): HTMLElement[] {
-    const { sim } = this;
-    const { ship } = sim;
-    const size = computerSize(ship);
-    const heading = this.heading(`Programs - ${programSlots(ship)} running of ${size} slots`);
-    const slots = document.createElement("div");
-    slots.className = "slots";
-    slots.dataset.drop = "slots";
-    for (let i = 0; i < Math.max(size, ship.programs.length); i++) {
-      const id = ship.programs[i];
-      const slot = document.createElement("div");
-      slot.className = `slot${id ? "" : " empty"}${id && !ship.parts.has(id) ? " broken" : ""}`;
-      if (id) {
-        const part = partOf(id);
-        slot.append(partIcon(part, 20));
-        const click = this.fits ? ". Click to unload" : "";
-        setTip(slot, () => `${part.label}: ${ship.parts.has(id) ? "running" : "loaded, computer down"}${click}${this.tweaksTip(id)}`);
-        this.programHandle(slot, id, true);
-      }
-      slots.append(slot);
-    }
-    const owned = document.createElement("div");
-    owned.className = "software";
-    owned.dataset.drop = "software";
-    const spare = PROGRAM_PARTS.filter((part) => ship.software.has(part.id) && !ship.programs.includes(part.id));
-    for (const part of spare) {
-      const chip = document.createElement("div");
-      chip.className = "chip";
-      chip.append(partIcon(part, 20));
-      setTip(chip, () => `${part.label}: yours, not loaded${this.fits ? ". Click to load" : ""}${this.tweaksTip(part.id)}`);
-      this.programHandle(chip, part.id, false);
-      owned.append(chip);
-    }
-    if (ship.software.size === 0) owned.append(this.note("No programs yet. They're sold in the dock shop, and they stay with you, whatever ship you fly."));
-    return [heading, slots, owned];
-  }
-
-  /** The last line of a program chip's tooltip: what right clicking it does. */
-  private tweaksTip(id: PartId): string {
-    return tweaksOf(id).length > 0 ? "\nRight click for its tweaks" : "";
-  }
-
   /** Right click on a cargo bay (its port, or the bay's heading) opens the bay's settings: Sell ore and Keep ammo boxes. */
   private cargoMenuOn(element: HTMLElement): void {
     element.addEventListener("contextmenu", (event) => {
@@ -431,25 +389,8 @@ export class Inventory {
     });
   }
 
-  private programHandle(element: HTMLElement, id: PartId, loaded: boolean): void {
-    // Right click adjusts how the program works, whether it's loaded or only owned: it isn't
-    // the click that loads or unloads it.
-    element.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      this.openTweaks(id, event.clientX, event.clientY, partOf(id).label);
-    });
-    if (!this.fits) return;
-    element.addEventListener("click", () => {
-      if (!this.sim.setProgram(this.sim.ship, id, !loaded)) this.message = loaded ? "It can't come out here" : "No free slot in the computer";
-      else this.message = "";
-      this.redraw();
-    });
-    makeDraggable(element, () => ({ from: "program", part: id, loaded }), partOf(id).label);
-  }
-
   /**
-   * The tweak menu for a program, or for the cargo bay (`cargo`): a row of buttons for each tweak,
+   * The tweak menu for the cargo bay (`cargo`): a row of buttons for each tweak,
    * the current pick lit.
    */
   private openTweaks(id: string, clientX: number, clientY: number, label: string): void {
@@ -724,8 +665,6 @@ export class Inventory {
       const { place, module } = payload;
       return place.at === "mount" ? () => sim.sellPart(ship, module.part) : () => sim.sellItem(ship, place);
     }
-    if (drop === "slots" && payload.from === "program" && !payload.loaded) return () => sim.setProgram(ship, payload.part, true);
-    if (drop === "software" && payload.from === "program" && payload.loaded) return () => sim.setProgram(ship, payload.part, false);
     return null;
   }
 

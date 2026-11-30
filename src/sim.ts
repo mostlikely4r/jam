@@ -2,7 +2,7 @@ import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
 import { blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerSize, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
+import { computerBudget, fitPrograms, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
@@ -1735,6 +1735,10 @@ export class Sim {
         delete ship.fit.turretGun;
         if (!ship.fit[turretGunId(first.id)]) ship.fit[turretGunId(first.id)] = stale;
       }
+      // A save from before CPU and RAM (docs/computer-plan.md) loaded by slots: walked in load order, what no longer fits goes back to owned.
+      // A destroyed computer keeps its list for the repair, as in play.
+      const budget = computerBudget(ship);
+      if (budget.cpu > 0 || budget.ram > 0) trimPrograms(ship);
       return ship;
     };
     this.controls = data.controls;
@@ -5104,11 +5108,11 @@ export class Sim {
     return mounts.some((mount) => ship.fit[mount]?.part !== id);
   }
 
-  /** Whether an AI ship would buy it: something it can use that it lacks, with a free slot for a program. */
+  /** Whether an AI ship would buy it: something it can use that it lacks, with room in the computer for a program. */
   wouldUse(ship: Ship, id: PartId): boolean {
     if (!this.canBuy(ship, id) || owns(ship, id)) return false;
     if (!isProgram(id) && !this.hasInputsFor(this.serviceBase(ship), id)) return false;
-    return !isProgram(id) || ship.programs.length < computerSize(ship);
+    return !isProgram(id) || fitPrograms([...ship.programs, id], computerBudget(ship)).dropped.length === 0;
   }
 
   /** What a station pays for a module sold back to it, by its wear. */
@@ -5935,7 +5939,7 @@ export class Sim {
       tankFuel[tank.mount.id] = fill;
       poured -= fill;
     }
-    const unloaded = ship.programs.slice(computerSize(after));
+    const unloaded = fitPrograms(ship.programs, computerBudget(after)).dropped;
     return { model, price, tradeIn, net, fit, moved, traded, locker, hold, bay, tankFuel, unloaded, dropped, sold };
   }
 
@@ -6002,7 +6006,7 @@ export class Sim {
     // What you ran carries over, as far as the new computer holds it.
     trimPrograms(ship);
     // The hull's own programs come with it: yours from now on, the way a new game's are, and loaded
-    // into the slots your own left free. Programs you ran are never unloaded to make room for them.
+    // into the CPU and RAM your own left free. Programs you ran are never unloaded to make room for them.
     for (const id of hullInfo(model).programs) ship.software.add(id);
     for (const id of hullInfo(model).programs) install(ship, id);
     ship.hull = hullMax(model);
@@ -6442,8 +6446,8 @@ export class Sim {
   devSet(ship: Ship, id: PartId, on: boolean): void {
     if (isProgram(id)) {
       if (on) {
-        // Free testing: a computer big enough to run it, if this one is full.
-        if (ship.programs.length >= computerSize(ship) && computerSize(ship) < 6) fitPart(ship, "navComputer");
+        // Free testing: a computer big enough to run it, if this one hasn't the room.
+        if (fitPrograms([...ship.programs, id], computerBudget(ship)).dropped.length > 0) fitPart(ship, "commandComputer");
         this.giveProgram(ship, id);
       } else {
         ship.software.delete(id);

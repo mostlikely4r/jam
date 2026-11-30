@@ -51,6 +51,10 @@ export interface ProgramDef {
   price: number;
   /** 0 = sold from the start, 1 and 2 = once haulers have bought enough of the station's ore. */
   tier: 0 | 1 | 2;
+  /** The computer's CPU it takes while loaded: programs that calculate fast (docs/computer-plan.md). */
+  cpu: number;
+  /** The computer's RAM it takes while loaded: programs that hold a lot of information. */
+  ram: number;
   icon: PartIcon;
   /** How it can be adjusted. Empty or missing: it has no tweaks. */
   tweaks?: ProgramTweak[];
@@ -126,6 +130,8 @@ function readProgram(raw: Partial<ProgramDef> | undefined, taken: Set<string>): 
     description: typeof raw.description === "string" ? raw.description : "",
     price: Math.max(0, finite(raw.price, 0)),
     tier: raw.tier === 1 || raw.tier === 2 ? raw.tier : 0,
+    cpu: Math.max(0, finite(raw.cpu, 0)),
+    ram: Math.max(0, finite(raw.ram, 0)),
     icon: readIcon(raw.icon),
     ...(tweaks.length > 0 ? { tweaks } : {}),
     ...(needs.length > 0 ? { needs } : {}),

@@ -57,13 +57,15 @@ export type PartId =
   | "basicComputer"
   | "flightComputer"
   | "navComputer"
+  | "combatComputer"
+  | "commandComputer"
   | "cockpitKite"
   | "cockpitBar"
   | "cockpitDome"
   | "cockpitVisor";
 
 /**
- * Where a part goes: on a mount of that kind, or (a program) into a computer's slots.
+ * Where a part goes: on a mount of that kind, or (a program) into a computer's CPU and RAM.
  * Programs are software: they belong to the pilot, not the ship, and have their own records
  * (see src/programs.ts).
  */
@@ -126,8 +128,10 @@ export interface Part {
   set?: number;
   /** A main thruster sets the power of all a ship's thrusters: the racer's full, the floater's a fraction. */
   engine?: ShipModel;
-  /** A computer: how many programs it runs at once. */
-  slots?: number;
+  /** A computer: the CPU it has for programs that calculate fast (docs/computer-plan.md). */
+  cpu?: number;
+  /** A computer: the RAM it has for programs that hold a lot of information. */
+  ram?: number;
   /** Part of a hull as it comes from the yard. Only sold to fill a mount that has none. */
   builtIn?: boolean;
   /** The cells it takes in a bay or locker, unturned. Programs and cockpit glass have none. */
@@ -343,28 +347,58 @@ export const PARTS: Part[] = [
   {
     id: "flightComputer",
     kind: "computer",
-    slots: 4,
+    cpu: 6,
+    ram: 6,
     shape: { w: 1, h: 1 },
     label: "Flight computer",
-    short: "comp4",
+    short: "comp",
     price: 500,
     weight: 0.03,
-    description: "Runs 4 programs at once",
+    description: "A fair amount of CPU and RAM: some of everything",
     tier: 1,
-    icon: { ...COMPUTER_COLORS, glyph: "chip", mark: "4" },
+    icon: { ...COMPUTER_COLORS, glyph: "chip" },
   },
   {
     id: "navComputer",
     kind: "computer",
-    slots: 6,
+    cpu: 3,
+    ram: 10,
     shape: { w: 1, h: 1 },
     label: "Navigation computer",
-    short: "comp6",
-    price: 1200,
+    short: "nav",
+    price: 800,
     weight: 0.04,
-    description: "Runs 6 programs at once",
+    description: "Leans to RAM: charts, targeting, mining and hauling",
     tier: 2,
-    icon: { ...COMPUTER_COLORS, glyph: "chip", mark: "6" },
+    icon: { ...COMPUTER_COLORS, glyph: "chip", mark: "N" },
+  },
+  {
+    id: "combatComputer",
+    kind: "computer",
+    cpu: 10,
+    ram: 3,
+    shape: { w: 1, h: 1 },
+    label: "Combat computer",
+    short: "cmbt",
+    price: 800,
+    weight: 0.04,
+    description: "Leans to CPU: fast calculations for fighting and flying",
+    tier: 2,
+    icon: { ...COMPUTER_COLORS, glyph: "chip", mark: "C" },
+  },
+  {
+    id: "commandComputer",
+    kind: "computer",
+    cpu: 10,
+    ram: 10,
+    shape: { w: 1, h: 1 },
+    label: "Command computer",
+    short: "cmd",
+    price: 2500,
+    weight: 0.05,
+    description: "Plenty of CPU and RAM: does everything well, at a price",
+    tier: 2,
+    icon: { ...COMPUTER_COLORS, glyph: "chip", mark: "+" },
   },
   // A hull's own gear, as it comes from the yard.
   {
@@ -426,16 +460,17 @@ export const PARTS: Part[] = [
   {
     id: "basicComputer",
     kind: "computer",
-    slots: 2,
+    cpu: 3,
+    ram: 4,
     builtIn: true,
     shape: { w: 1, h: 1 },
     label: "Basic computer",
-    short: "comp2",
+    short: "comp",
     price: 150,
     weight: 0,
-    description: "Runs 2 programs at once",
+    description: "A little CPU and RAM: room for a program or two",
     tier: 0,
-    icon: { ...COMPUTER_COLORS, glyph: "chip", mark: "2" },
+    icon: { ...COMPUTER_COLORS, glyph: "chip" },
   },
   // Cockpit glass: looks only. In the hull designer these are flagged as decals, which only go
   // on decal mounts and are never sold or fitted for real.
@@ -500,7 +535,7 @@ export function partOf(id: PartId): Part {
   return PARTS_BY_ID.get(id)!;
 }
 
-/** A program goes into a computer's slots and belongs to the pilot. Anything else is fitted. */
+/** A program goes into a computer's CPU and RAM and belongs to the pilot. Anything else is fitted. */
 export function isProgram(id: PartId): boolean {
   return PARTS_BY_ID.get(id)?.kind === "program";
 }

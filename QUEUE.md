@@ -2,6 +2,17 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-93 · Designer defaults: the turret's gun, default programs on a hull change · build
+- state: queued
+- who: cheap
+- backlog: S-75
+- plan: docs/designer-defaults-plan.md
+- added: 2026-11-30
+
+`Mount.defaultInside` (a turret's gun, later a bay's drones) with the designer's Comes with select
+and preview; changing hull gives you its default programs and loads them into free slots.
+cheap: two small, well specified changes; the plan names every test.
+
 ## Q-91 · Fuel, step 4.1–4.4: running dry in view, the call, transfer, rescue · build
 - state: queued
 - who: strong
@@ -57,25 +68,6 @@ The drone bay and collector items, V launches and recalls, the collector throws 
 refuels from your tanks above the reserve, auto-recall before docking and trips, saves, the dev
 button Give drone bay. Stop after step 3 for the user to try.
 strong: a new item type, a new pilot flying owned ships, and the save format.
-
-## Q-43 · Designer defaults reach the ship: turret guns and default programs · spec
-- state: queued
-- who: pair
-- backlog: S-75
-- added: 2026-11-26
-
-Minor. Let a turret mount take a gun as its default part in the hull designer, and load the hull's
-Default programs into the computer (as far as it has slots) when the hull is bought at a station or
-switched to from the tab menu. Find where a new hull's default parts are fitted and do the programs
-the same way, in both paths; a test for each path.
-pair: the spec decides where a turret's gun default lives (the turret mount's own field, or an
-entry for the gun mount a turret brings) and how both paths load the hull's Default programs.
-Found while orienting: `hullDefaults()`/`newFitting()` in `src/fitting.ts` already install
-`hullInfo(model).programs`, and both switch paths go through `planHull` → `Sim.changeHull`
-(`src/sim.ts`), which keeps `programs: []`; `buyHull` and the tab menu's `devChangeHull` are the
-two callers.
-
-Also (I-30, 2026-11-30): the designer previews the turret with that gun in it.
 
 ## Q-88 · Drone bay, steps 4–7: sold at home, Collect tweak, hull defaults, wingman · build
 - state: queued
@@ -347,6 +339,27 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-43 · Designer defaults reach the ship: turret guns and default programs · spec
+- state: done
+- done: 2026-11-30
+- plan: docs/designer-defaults-plan.md
+- who: pair
+- backlog: S-75
+- added: 2026-11-26
+
+Minor. Let a turret mount take a gun as its default part in the hull designer, and load the hull's
+Default programs into the computer (as far as it has slots) when the hull is bought at a station or
+switched to from the tab menu. Find where a new hull's default parts are fitted and do the programs
+the same way, in both paths; a test for each path.
+pair: the spec decides where a turret's gun default lives (the turret mount's own field, or an
+entry for the gun mount a turret brings) and how both paths load the hull's Default programs.
+Found while orienting: `hullDefaults()`/`newFitting()` in `src/fitting.ts` already install
+`hullInfo(model).programs`, and both switch paths go through `planHull` → `Sim.changeHull`
+(`src/sim.ts`), which keeps `programs: []`; `buyHull` and the tab menu's `devChangeHull` are the
+two callers.
+
+Also (I-30, 2026-11-30): the designer previews the turret with that gun in it.
 
 ## Q-86 · Fuel and cargo tradeoffs, drone upgrades · spec
 - state: done

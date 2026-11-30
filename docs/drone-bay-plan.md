@@ -147,7 +147,8 @@ Premises:
   from their recipes, they show in its shop like any module and item, and replacement collectors
   are bought the same way. No unlock tier.
 - **A hull's default equipment can come with drones in its bays** (*decided*).
-  - A new mount field `defaultDrones?: string[]` (item ids) in `src/fitting.ts`'s `Mount` holds
+  - The mount field `defaultInside?: PartId[]` (`docs/designer-defaults-plan.md`, the one field
+    for what a default part holds; it replaced this plan's own `defaultDrones`) holds
     them. It's edited in the hull designer (`src/designer/hulls.ts`) next to the mount's default
     part, and shown only when that default is a drone bay.
   - A bare hull from the yard, a new game and every AI ship then start with those drones in that
@@ -228,7 +229,8 @@ grid like any item.
 
 **6. Hull defaults.**
 
-- `Mount.defaultDrones` and its editor in the hull designer.
+- Drones in `Mount.defaultInside` and the **Comes with** editor for a drone bay in the hull
+  designer (the field and the turret's case come from `docs/designer-defaults-plan.md`).
 - Every way a ship gets its default fit fills those drones (`makeShip`, the yard's bare hull, the
   pod's bare-hull choice).
 - The designer's Save writes it into `src/hulls.json`.
@@ -252,7 +254,7 @@ grid like any item.
     bay.
   - Your own shots pass through your drones. A pirate that would attack you also targets them.
   - Saves: drones out are stored docked with their fuel. A version 22 save loads with empty bays.
-  - Slice 2: Targeted only takes only targeted ore. A hull with `defaultDrones` starts with them in
+  - Slice 2: Targeted only takes only targeted ore. A hull with drones in `defaultInside` starts with them in
     its bay, full. The shop sells both items at home. No player-facing string says "drone" for a
     wingman.
 - **Existing suites** pass (`fitting`, `items`, `shop`, `save`, `pilot`, `fuel`, `sim`). The floater

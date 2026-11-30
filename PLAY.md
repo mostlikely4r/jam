@@ -3,10 +3,23 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-31 · Play the AI-designed system Quill, blind
+- from: Q-95
+- plan: docs/ai-system-plan.md
+- added: 2026-11-30
+
+Run `npm run dev`, open `http://localhost:5173/?dev&layout=ai-quill`, and play a new game from the
+start for at least 45 minutes, without reading `docs/ai-systems/quill-design.md`. Expect a system
+you haven't seen. Then write your play note (`docs/ai-systems/quill-play.md`, Q-96) before the seal
+is opened.
+
+## Passed
+
 ## P-30 · Running dry: the call, the fuel beam, a rescue
 - from: Q-91
 - plan: docs/fuel-plan.md
 - added: 2026-11-30
+- passed: 2026-11-30
 
 `npm run dev` with `?dev`, turn fuel on in the tab menu's Fuel group, and fly to the starter
 station's field. Press **Strand a miner**: that miner stops and drifts, an orange ring pulses out of
@@ -19,18 +32,6 @@ and does the rescue look like help, not a glitch? Watch the miner after: in a br
 Mk3 filled to its trip home × 1.5 burned it within a thousand units and called again. Should the
 transfer stop higher (a share of the tank), or `fuelReturn` be raised? Range, speed and rate are in
 the Fuel group.
-
-## P-31 · Play the AI-designed system Quill, blind
-- from: Q-95
-- plan: docs/ai-system-plan.md
-- added: 2026-11-30
-
-Run `npm run dev`, open `http://localhost:5173/?dev&layout=ai-quill`, and play a new game from the
-start for at least 45 minutes, without reading `docs/ai-systems/quill-design.md`. Expect a system
-you haven't seen. Then write your play note (`docs/ai-systems/quill-play.md`, Q-96) before the seal
-is opened.
-
-## Passed
 
 ## P-33 · Wingman fits: Copy my fit, and a tow wingman
 - from: Q-89

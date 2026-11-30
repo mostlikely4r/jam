@@ -9,7 +9,7 @@ import { pickOf } from "./programs";
 import { relativeLine, willCollide, type Motion } from "./relative";
 import { cloudAt, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
 import { bayBoxes, type BayBox, colorOf, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
-import { drawDepositArt, drawPirateBaseArt, drawStationArt } from "./stationArt";
+import { drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
 import { canvasTip } from "./tooltip";
 import {
@@ -683,10 +683,51 @@ export class Renderer {
       half: STATION_HALF,
       // Its fuel stock against its target: it drains as ships fill up and the hauler is late.
       tank: sim.tuning.fuel ? sim.fuelShare(base) : null,
+      interior: this.interiorLook(sim, base),
     });
     setArtTime(null);
     setArtState(null);
     ctx.restore();
+  }
+
+  /**
+   * A station's interior as drawn: the roof open while the player is inside its square or on its
+   * beam, the player's pad lit, and the rest of the beam's route while they ride it.
+   */
+  private interiorLook(sim: Sim, base: Base): InteriorLook | null {
+    const interior = sim.interiorOf(base.body);
+    if (!interior) return null;
+    const { ship } = sim;
+    const dock = ship.dock?.base === base.id ? ship.dock : null;
+    const open = sim.insideStation(ship) === base.body || (!!dock && dock.stage !== "claimed");
+    let beam: InteriorLook["beam"] = null;
+    if (dock?.route && (dock.stage === "beamIn" || dock.stage === "beamOut")) {
+      // From where the ship is on to the route's end.
+      let left = dock.along ?? 0;
+      const route = dock.route;
+      for (let i = 1; i < route.length; i++) {
+        const a = route[i - 1];
+        const b = route[i];
+        const length = Math.hypot(b.x - a.x, b.y - a.y);
+        if (left <= length) {
+          const t = length > 0 ? left / length : 1;
+          beam = [{ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, ...route.slice(i)];
+          break;
+        }
+        left -= length;
+      }
+    }
+    return {
+      cell: interior.place.cell,
+      cells: interior.cells,
+      walls: interior.walls,
+      pads: interior.spots.pads,
+      mouth: interior.spots.mouth,
+      tubes: interior.spots.tubes,
+      open,
+      mine: dock ? dock.index : null,
+      beam,
+    };
   }
 
   /** Each deposit from its frame: a construction site while it's built, then its ring, its deck and its ore. */

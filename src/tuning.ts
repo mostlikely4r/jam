@@ -47,6 +47,31 @@ export const DEFAULTS = {
   /** What one more row of locker costs, bought once and kept. */
   lockerRowPrice: 500,
   dockDrag: 0.25,
+  /**
+   * Docking inside a station (`docs/docking-plan.md`, step 1). Every number here is a guess to
+   * judge in play. World units per room cell of an interior: 5 cells across the station's square.
+   */
+  interiorCell: 60,
+  /** The slowdown inside a station's interior, as the dock's. */
+  interiorDrag: 0.25,
+  /** The share of the speed along a wall lost in a bump: the part into the wall is all removed. */
+  wallScrape: 0.1,
+  /** How near the mouth a ship gets its pad, and how far away it loses it. */
+  dockClaimRange: 600,
+  dockLoseRange: 1200,
+  /** Landing: the middle within this of its own pad, slower than `landSpeed`, for half a second. */
+  padRadius: 14,
+  landSpeed: 15,
+  /** The guidance beam catches a ship set to auto this near the mouth and this slow. */
+  beamCatch: 150,
+  beamCatchSpeed: 60,
+  /** How fast the beam carries a ship along its route. */
+  beamSpeed: 60,
+  /** What being beamed in costs, and what the automatic launch costs. Ships that can't pay go free. */
+  autoDockFee: 10,
+  launchFee: 10,
+  /** How fast the launch tube fires a ship out. */
+  launchSpeed: 250,
 
   repairCost: 2,
   repairSpeed: 25,
@@ -515,6 +540,18 @@ export const GROUPS: Group[] = [
     title: "Station",
     sliders: [
       { key: "dockDrag", label: "Dock slowdown", min: 0, max: 3, step: 0.05 },
+      { key: "interiorDrag", label: "Slowdown inside a station", min: 0, max: 3, step: 0.05 },
+      { key: "wallScrape", label: "Speed lost along a wall in a bump", min: 0, max: 1, step: 0.05 },
+      { key: "dockClaimRange", label: "Pad claimed this near the mouth", min: 100, max: 3000, step: 50 },
+      { key: "dockLoseRange", label: "Pad lost this far from the mouth", min: 200, max: 6000, step: 50 },
+      { key: "padRadius", label: "Landing: this near the pad's middle", min: 2, max: 40, step: 1 },
+      { key: "landSpeed", label: "Landing: slower than", min: 1, max: 60, step: 1 },
+      { key: "beamCatch", label: "Beam catches this near the mouth", min: 20, max: 600, step: 10 },
+      { key: "beamCatchSpeed", label: "Beam catches slower than", min: 5, max: 300, step: 5 },
+      { key: "beamSpeed", label: "Beam carries at", min: 10, max: 300, step: 5 },
+      { key: "autoDockFee", label: "Auto-dock fee (credits)", min: 0, max: 200, step: 1 },
+      { key: "launchFee", label: "Launch fee (credits)", min: 0, max: 200, step: 1 },
+      { key: "launchSpeed", label: "Launch tube speed", min: 50, max: 800, step: 10 },
     ],
   },
   {

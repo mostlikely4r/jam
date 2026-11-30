@@ -9,6 +9,7 @@
  * gets art of its own.
  */
 import { hullEdge, hullShapes } from "./fitting";
+import type { Opening, Point, Wall } from "./interior";
 import type { ShipModel } from "./parts";
 import { drawShapes, type Color, type ShapePalette } from "./shipArt";
 
@@ -154,14 +155,113 @@ export interface StationLook {
   half: number;
   /** Its own tank, where fuel is on, out on the side away from the dock: how full its stock is, or null for none. */
   tank: number | null;
+  /** Its interior, where it has one (`docs/docking-plan.md`). */
+  interior?: InteriorLook | null;
+}
+
+/** What a station's interior shows: its rooms and walls, its pads, and its ways in and out. */
+export interface InteriorLook {
+  cell: number;
+  cells: Point[];
+  walls: Wall[];
+  pads: Point[];
+  mouth: Opening;
+  tubes: Opening[];
+  /** The roof faded away: the player is inside, so the rooms show. */
+  open: boolean;
+  /** The player's own pad, lit, or null. */
+  mine: number | null;
+  /** What's left of the beam's route while the player rides it, or null. */
+  beam: Point[] | null;
+}
+
+const FLOOR = "#1b2230";
+const WALL = "#c4ccd8";
+const PAD = "#5fae66";
+const PAD_MINE = "#e9d36a";
+
+/** The ways in and out as dark gaps in the hull's edge, so they show from outside, and the mouth's lights. */
+function drawOpenings(ctx: CanvasRenderingContext2D, look: InteriorLook): void {
+  ctx.fillStyle = FLOOR;
+  const depth = look.cell * 0.4;
+  const wide = look.cell * 0.8;
+  for (const way of [look.mouth, ...look.tubes]) {
+    // Across the opening, and in from the edge.
+    const ax = (-way.dy * wide) / 2;
+    const ay = (way.dx * wide) / 2;
+    ctx.beginPath();
+    ctx.moveTo(way.x + ax, way.y + ay);
+    ctx.lineTo(way.x - ax, way.y - ay);
+    ctx.lineTo(way.x - ax - way.dx * depth, way.y - ay - way.dy * depth);
+    ctx.lineTo(way.x + ax - way.dx * depth, way.y + ay - way.dy * depth);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.fillStyle = DOCK_COLOR;
+  const { mouth } = look;
+  for (const side of [-1, 1]) {
+    const x = mouth.x - mouth.dy * side * look.cell * 0.5 + mouth.dx * 4;
+    const y = mouth.y + mouth.dx * side * look.cell * 0.5 + mouth.dy * 4;
+    ctx.fillRect(x - 3, y - 3, 6, 6);
+  }
+}
+
+/** The cutaway: the rooms' floors, the walls, the pads with their numbers (yours lit), and the beam's route. */
+function drawInterior(ctx: CanvasRenderingContext2D, look: InteriorLook): void {
+  const half = look.cell / 2;
+  ctx.fillStyle = FLOOR;
+  for (const cell of look.cells) ctx.fillRect(cell.x - half, cell.y - half, look.cell, look.cell);
+  ctx.strokeStyle = WALL;
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const wall of look.walls) {
+    ctx.moveTo(wall.ax, wall.ay);
+    ctx.lineTo(wall.bx, wall.by);
+  }
+  ctx.stroke();
+  ctx.lineCap = "butt";
+  ctx.font = "bold 14px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  look.pads.forEach((pad, index) => {
+    const color = index === look.mine ? PAD_MINE : PAD;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(pad.x, pad.y, half * 0.6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillText(String(index + 1), pad.x, pad.y);
+  });
+  if (look.beam && look.beam.length > 1) {
+    ctx.strokeStyle = "rgba(143, 227, 161, 0.7)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    look.beam.forEach((point, i) => (i === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y)));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 }
 
 /** A station: its dock, its frame, the ore and crates it stores, and its tank. */
 export function drawStationArt(ctx: CanvasRenderingContext2D, look: StationLook): void {
   if (look.dock) drawDockBox(ctx, look.dock.x, look.dock.y, look.dock.half, look.docked);
-  drawFrame(ctx, look.frame);
-  drawOrePile(ctx, look.ore, look.half);
-  drawCrates(ctx, look.parts, look.half);
+  const interior = look.interior;
+  if (interior?.open) {
+    // Inside: the roof is a faint outline over the rooms.
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    drawFrame(ctx, look.frame);
+    ctx.restore();
+    drawInterior(ctx, interior);
+  } else {
+    drawFrame(ctx, look.frame);
+    if (interior) drawOpenings(ctx, interior);
+    drawOrePile(ctx, look.ore, look.half);
+    drawCrates(ctx, look.parts, look.half);
+  }
   if (look.tank !== null) drawTankGauge(ctx, -look.half - 12, 0, look.tank, 10, look.half * 1.2);
 }
 

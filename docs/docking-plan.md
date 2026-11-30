@@ -1,6 +1,7 @@
 # Docking plan
 
-Written 2026-11-30, after a talk the same day (inbox I-31 → S-100, Q-71). Nothing here is built yet.
+Written 2026-11-30, after a talk the same day (inbox I-31 → S-100, Q-71). Step 1 is *built* (2026-11-30,
+Q-77); steps 2–4 are not.
 
 **Why.** The station's dock is a gray-box square beside the station. Any ship floats into it, the
 dock's drag (`tuning.dockDrag`) slows it, and it counts as docked (`Sim.dockedAt`, the dock part's
@@ -141,7 +142,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 ## The build
 
-### 1. The player flies in
+### 1. The player flies in (*built* 2026-11-30)
 
 The smallest version the user can try: one interior at every station, player only.
 
@@ -221,6 +222,30 @@ The smallest version the user can try: one interior at every station, player onl
   - `dockedAt` only while clamped
   - a save and load while clamped and while beamed in
   - traffic still docking in the box.
+
+**What changed from the plan in the build:**
+
+- **The plain home has no interior.** `homeSim`'s station (the tests and the title demo) leaves its
+  frame's interior off (`Home.stationInterior`, false), so the many tests that dock the player in
+  the box keep doing so; `src/dock.test.ts` turns it on. The shipped world's stations all have the
+  frame's interior. Temporary: step 4 takes the box away and those tests move to pads.
+- **Tests that dock the player at a station with an interior** (extra test stations, the shipped
+  world) now clamp it on a pad with `Sim.dockInside`, which `Sim.devDock` and a rebuild use too.
+- **`Sim.dockPoint` is unchanged**, since traffic aims at it. The player's course to a station
+  (`orderTravel`) aims at the mouth's approach point instead, and `Sim.approachPoint` gives it.
+- **`ship.dock` names its base by id**, not the station object, so it saves as it is.
+- **The Docking tweak sits with Sell ore** on each cargo bay item in `src/items.json`.
+- **A hangar's openings are `doors`** in its own cells (`{ x, y, side }`), the first being its
+  entry; its pads stand along the wall facing that entry, at the cells' middles.
+- **Hovering** needs no code yet: only the player claims pads, so its pad is never taken.
+- **Ships inside hidden under the roof** needs no code yet: only the player goes inside, and the
+  roof opens for them.
+- **An invalid layout** (by `checkInterior`) leaves the station without an interior, docking in
+  its box, with a console warning. Step 2 makes that the frame's layout instead.
+- **A save from before (version 25)** with the player in the box of a station that now has an
+  interior loads clamped on a pad there.
+- Wall collision for the player near an interior station is circle-against-segments in short
+  steps (`moveInInterior`), the station's outline included, open at the mouth and the tube.
 
 **Stop here for the user to try.**
 

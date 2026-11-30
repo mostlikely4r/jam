@@ -53,6 +53,11 @@ export interface Home {
   pirateSpinPhase: number;
   pirateCarryFull: number;
   pirateCarryNone: number;
+  /**
+   * Whether the station keeps its frame's interior (`docs/docking-plan.md`). Off in the plain home
+   * until step 4: its tests dock the player in the box, as traffic still does. Temporary.
+   */
+  stationInterior: boolean;
 }
 
 export const HOME: Home = {
@@ -89,6 +94,7 @@ export const HOME: Home = {
   pirateSpinPhase: 0,
   pirateCarryFull: 2000,
   pirateCarryNone: 6000,
+  stationInterior: false,
 };
 
 /** The field's orbit round the middle of the world. */
@@ -152,6 +158,7 @@ export function homeStation(home: Home = HOME): StationSpec {
       shop: override("shop", { unlocked: moduleIds().filter((id) => id !== "tractorAll"), items: [{ item: "ammo", n: 30 }] }),
       projects: override("projects"),
       radio: override("radio"),
+      ...(home.stationInterior ? {} : { interior: null }),
     },
   };
 }

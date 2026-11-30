@@ -311,6 +311,10 @@ function world(
 }
 
 function dockAt(sim: Sim, ship: Ship, station: Poi): void {
+  // The player docks on a pad where the station has an interior (`docs/docking-plan.md`).
+  const base = sim.baseOf(station);
+  if (base && sim.dockInside(ship, base)) return;
+  ship.dock = null;
   const dock = sim.dockPoint(false, station);
   ship.x = ship.px = dock.x;
   ship.y = ship.py = dock.y;

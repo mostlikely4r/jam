@@ -3,6 +3,23 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-36 · Docking step 1: fly into a station
+- from: Q-77
+- plan: docs/docking-plan.md
+- added: 2026-11-30
+
+1. `npm run dev`, open the game with `?dev`, start a new game.
+2. Open the dev panel (Tab, Parts group) and press **To the mouth**. "Pad 1" shows at the bottom,
+   and with the starting ship (no strafe or reverse thrusters) the beam catches you. 10 credits go,
+   and you're carried through the bend, seeing the station's inside, onto pad 1. You're docked:
+   B opens the shop.
+3. Press **Launch (10 cr)**: you're carried to the tube and fired out the far side.
+4. Tick **Can dock by hand** in the dev panel, press **To the mouth** again, and pick **Fly in**.
+   Steer through the corridor (walls bump you, no damage), hover over pad 1 and settle: it clamps.
+5. Thrust off the pad and fly out the way you came, for free.
+6. Judge: is flying in fun, and would it still be on the tenth visit? Is the interior roomy
+   enough? Are the fees about right? (The numbers are sliders in the Station group.)
+
 ## P-31 · Play the AI-designed system Quill, blind
 - from: Q-95
 - plan: docs/ai-system-plan.md

@@ -185,6 +185,10 @@
                   color: #8fe3a1; font-size: 13px; pointer-events: none; }
       body:has(#panel:not([hidden])) #dockhint { right: 302px; }
       #dockhint[hidden] { display: none; }
+      #dockpad { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); padding: 4px 10px; background: #0b0f18e8;
+                 border: 1px solid #5fae66; color: #8fe3a1; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+      #dockpad[hidden] { display: none; }
+      #dockpad button { font-size: 12px; }
       #shop p.refused { margin: 0 0 6px; color: #e88a8a; }
       #shop p.ask { margin: 0 0 6px; white-space: pre-line; color: #dfe6f2; }
       #shop button.ore { display: block; width: 100%; text-align: left; background: none; border: 0; margin: 0; padding: 0 0 4px;
@@ -229,6 +233,7 @@
     <div id="shop" hidden></div>
     <div id="inventory" hidden></div>
     <div id="dockhint" hidden>B: shop</div>
+    <div id="dockpad" hidden></div>
     <div id="panel" hidden></div>
     <div id="pause" hidden><div class="box"></div></div>
     <div id="start" hidden><div class="box"></div></div>

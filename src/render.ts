@@ -8,7 +8,7 @@ import { isOreItem } from "./items";
 import { pickOf } from "./programs";
 import { relativeLine, willCollide, type Motion } from "./relative";
 import { cloudAt, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
-import { bayBox, colorOf, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
+import { bayBoxes, type BayBox, colorOf, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
 import { drawDepositArt, drawPirateBaseArt, drawStationArt } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
 import { canvasTip } from "./tooltip";
@@ -1690,23 +1690,43 @@ export class Renderer {
     }
   }
 
-  /** What's in the bay: every item on its cell of the grid, ore in its own colour. */
+  /**
+   * What's in the bays: every item on its cell of its bay's grid, ore in its own colour. A lane
+   * hauler carries its load apart from its bays (`tuning.haulerVolume`): its boxes fill front to
+   * back with blocks, in proportion to how full it is.
+   */
   private drawCargo(ship: Ship): void {
     const sim = this.sim;
     if (!sim) return;
-    const box = bayBox(ship);
-    const grid = sim.bayGrid(ship);
-    if (!grid || ship.hold.length === 0) return;
-    const cells: { rect: Rect; ore: boolean; broken: boolean }[] = [];
-    for (const item of ship.hold) {
-      const { w, h } = footprint(item);
-      cells.push({ rect: gridRect(box, grid, item.x, item.y, w, h), ore: isOreItem(item.module.part), broken: !isOreItem(item.module.part) && !works(item.module) });
+    const boxes = bayBoxes(ship);
+    const hauler = sim.laneHaulers.find((pilot) => pilot.ship === ship);
+    let blocks = hauler ? Math.round((sim.bayTotal(ship) * sim.haulerVolumeUsed(hauler)) / Math.max(1, sim.tuning.haulerVolume)) : 0;
+    for (const { mount, grid } of sim.bays(ship)) {
+      const box = boxes.find((each) => each.mount === mount);
+      if (!box) continue;
+      const cells: { rect: Rect; ore: boolean; broken: boolean }[] = [];
+      if (hauler) {
+        // Row by row from the far end of the bay, away from its entry, as packing would go.
+        const fill = Math.min(blocks, grid.w * grid.h);
+        blocks -= fill;
+        for (let i = 0; i < fill; i++) cells.push({ rect: gridRect(box, grid, i % grid.w, grid.h - 1 - Math.floor(i / grid.w), 1, 1), ore: true, broken: false });
+      } else {
+        for (const item of ship.hold) {
+          if (item.bay !== mount) continue;
+          const { w, h } = footprint(item);
+          cells.push({ rect: gridRect(box, grid, item.x, item.y, w, h), ore: isOreItem(item.module.part), broken: !isOreItem(item.module.part) && !works(item.module) });
+        }
+      }
+      if (cells.length > 0) this.drawBayCells(box, cells);
     }
+  }
+
+  /** The cells of one bay box, in its frame and its transparency. */
+  private drawBayCells(box: BayBox, cells: { rect: Rect; ore: boolean; broken: boolean }[]): void {
     // The bay's transparency covers what rides in it too.
-    this.ctx.save();
-    if ((box.alpha ?? 1) < 1) this.ctx.globalAlpha = box.alpha;
     const { ctx } = this;
     ctx.save();
+    if ((box.alpha ?? 1) < 1) ctx.globalAlpha = box.alpha;
     ctx.translate(box.x, box.y);
     ctx.rotate(box.angle);
     for (const cell of cells) {
@@ -1718,7 +1738,6 @@ export class Renderer {
       ctx.strokeRect(rect.x + 0.1, rect.y + 0.1, rect.w - 0.2, rect.h - 0.2);
     }
     ctx.restore();
-    this.ctx.restore();
   }
 
   /** A faint red ring while pirates have marked the ship, and a blinking light while it's wanted. */

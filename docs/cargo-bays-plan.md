@@ -4,7 +4,7 @@ Written 2026-11-30, from play the same day (inbox I-29 → S-99, Q-70). A ship h
 since the inventory plan, and the hauler hull was drawn with only one. This plan lets a hull carry
 several bays, then brings back the loose cargo the item system took out (`docs/item-system-plan.md`,
 "Loose, bouncing ore in the bay. A later step (*decided*)"), now as real blocks that can clog the
-entry. Nothing here is built yet.
+entry. Step 1 is built (2026-11-30); steps 2 and 3 are not.
 
 Items marked *decided* are the user's calls. The rest is my proposal.
 
@@ -46,7 +46,7 @@ Items marked *decided* are the user's calls. The rest is my proposal.
 
 ## What to build
 
-### Step 1: several bays
+### Step 1: several bays (*built* 2026-11-30)
 
 - **Data:** `Placed` (`src/grid.ts`) gains `bay: MountId`, the bay mount it sits in. `ship.hold`
   stays one list; `ItemPlace { at: "hold"; index }` still indexes it.
@@ -82,6 +82,27 @@ bay grids), fly out and mine: ore fills the front bay, then the back one. Watch 
 a station: its two boxes show its load.
 
 **Stop here for the user to try.**
+
+**As built (step 1):**
+
+- `Placed.bay` is optional: lockers share the type and have no bay. Every hold item has one.
+  `Spot` gains an optional `bay` too, so a drop or a bought part names the bay it goes in (the
+  first bay without one).
+- **Front to back** is by each mount's `x` (toward the nose first), the hull's mount order where
+  two sit level. The hauler's second mount is `section2`, "Front cargo bay", at `x` -1.4, ahead of the
+  first; the user can move it in the designer, and the order follows.
+- `bayGrid` is gone: `bays(ship)` and `bayOf(ship, mount)` replace it. `settleHold` keeps each bay
+  that still fits and repacks only the bays that don't; items whose bay is gone drift in flight,
+  and docked go to another bay first, then the locker. `repackHold` can repack one bay (an ammo
+  box leaving a sealed pocket repacks only its own bay).
+- **A destroyed module no longer drops ore down to the free room** (`dropOre(ship, cargoSpace)`
+  after any destroyed module, a leftover from when ore was a count). The destroyed bay's own
+  items drift out through `settleHold`; that was needed for "only its own items".
+- `bayBox` became `bayBoxes` (one per cargo bay mount, or one empty well mid-hull for a hull with
+  none); `bayBox` is the first. The designer preview draws one per mount.
+- **Save version is 24**, not 23: 23 was already taken by fuel step 4 (Q-91).
+- The S-44 smallest-bay test isn't written: S-44 (Q-15) isn't built yet, so there is no pick to
+  test. Q-15 should test that it picks among all bays.
 
 ### Step 2: loose blocks for the player
 

@@ -1,4 +1,4 @@
-import type { Module } from "./fitting";
+import type { Module, MountId } from "./fitting";
 import { shapeOf, type Cell, type Shape } from "./parts";
 
 export type { Cell, Shape };
@@ -49,8 +49,11 @@ export function entryCells(grid: GridSpec): Cell[] {
   }
   return cells;
 }
-/** An item placed on a grid: its top-left cell, and whether it's turned 90°. */
-export interface Placed { module: Module; x: number; y: number; turned: boolean }
+/**
+ * An item placed on a grid: its top-left cell, and whether it's turned 90°. In a ship's hold,
+ * `bay` is the bay mount whose grid it sits on (`docs/cargo-bays-plan.md`); a locker's have none.
+ */
+export interface Placed { module: Module; x: number; y: number; turned: boolean; bay?: MountId }
 
 /** The width and height an item takes up, swapped when it is turned. */
 export function footprint(item: { module: Module; turned: boolean }): Shape {

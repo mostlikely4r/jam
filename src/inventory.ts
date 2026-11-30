@@ -229,7 +229,7 @@ export class Inventory {
     if (this.docked && place.at !== "locker") out.push(act("To locker", () => sim.toLocker(ship, place)));
     if (place.at !== "mount") {
       const placed = place.at === "hold" ? ship.hold[place.index] : sim.lockerAt(sim.baseAt()!).items[place.index];
-      const turned: Spot = { x: placed.x, y: placed.y, turned: !placed.turned };
+      const turned: Spot = { x: placed.x, y: placed.y, turned: !placed.turned, ...(placed.bay !== undefined ? { bay: placed.bay } : {}) };
       out.push(act("Turn", () => (place.at === "hold" ? sim.toHold(ship, place, turned) : sim.toLocker(ship, place, turned))));
       if (this.docked) out.push(this.button(`Sell ${sim.moduleValue(item, sim.baseAt())}`, () => this.sellAt(place, item)));
       // In flight a bay item can still be thrown out to drift.
@@ -525,24 +525,41 @@ export class Inventory {
     const { ship } = sim;
     const column = document.createElement("div");
     column.className = "column";
-    const grid = sim.bayGrid(ship);
+    const bays = sim.bays(ship);
     // The bay's own boxes: the guns show theirs on their ports.
     const rounds = sim.bayCharges(ship);
     const ammo = rounds > 0 || sim.consumedBy(ship).length > 0 ? `, ${rounds} rounds` : "";
-    const bayHeading = this.heading(grid ? `Bay - ${sim.oreIn(ship)} ore, room for ${sim.cargoSpace(ship)}${ammo}` : "Bay - none fitted");
+    const word = bays.length > 1 ? "Bays" : "Bay";
+    const bayHeading = this.heading(bays.length > 0 ? `${word} - ${sim.oreIn(ship)} ore, room for ${sim.cargoSpace(ship)}${ammo}` : "Bay - none fitted");
     setTip(bayHeading, () => "Right click for the bay's settings: Sell ore and Keep ammo boxes");
     this.cargoMenuOn(bayHeading);
     column.append(bayHeading);
-    if (!grid) {
+    if (bays.length === 0) {
       column.append(this.note("Without a working bay the ship carries nothing."));
       return column;
     }
-    column.append(this.gridView("hold", grid, ship.hold));
-    const packed = sim.packed(ship);
-    const free = reachable(grid, packed).size;
-    const empty = grid.w * grid.h - packed.reduce((sum, item) => sum + footprint(item).w * footprint(item).h, 0);
-    if (free === 0) column.append(this.note("The entry is blocked: no ore can come in."));
-    else if (free < empty) column.append(this.note("Shaded cells are sealed off from the entry: ore can't reach them."));
+    // Each bay its own grid, side by side, front to back.
+    const row = document.createElement("div");
+    row.className = "bays";
+    const names = new Map(mountsOf(ship).map((mount) => [mount.id, mount.name]));
+    let blocked = 0;
+    let sealed = false;
+    for (const { mount, grid } of bays) {
+      const items = ship.hold.flatMap((item, index): [Placed, number][] => (item.bay === mount ? [[item, index]] : []));
+      const packed = items.map(([item]) => item);
+      const free = reachable(grid, packed).size;
+      const empty = grid.w * grid.h - packed.reduce((sum, item) => sum + footprint(item).w * footprint(item).h, 0);
+      if (free === 0) blocked++;
+      else if (free < empty) sealed = true;
+      const cell = document.createElement("div");
+      if (bays.length > 1) cell.append(this.note(names.get(mount) ?? mount));
+      cell.append(this.gridView("hold", grid, items, mount));
+      row.append(cell);
+    }
+    column.append(row);
+    if (blocked === bays.length) column.append(this.note(bays.length > 1 ? "Every entry is blocked: no ore can come in." : "The entry is blocked: no ore can come in."));
+    else if (blocked > 0) column.append(this.note("A bay's entry is blocked: ore goes to the others."));
+    if (sealed) column.append(this.note("Shaded cells are sealed off from the entry: ore can't reach them."));
     return column;
   }
 
@@ -558,7 +575,7 @@ export class Inventory {
     }
     const locker = sim.lockerAt(base);
     const grid = sim.lockerGrid(locker);
-    column.append(this.heading(`Locker at ${sim.baseName(base.id)}`), this.gridView("locker", grid, locker.items));
+    column.append(this.heading(`Locker at ${sim.baseName(base.id)}`), this.gridView("locker", grid, locker.items.map((item, index): [Placed, number] => [item, index])));
     const free = Math.max(0, sim.storageFree(base));
     column.append(this.note(`The station has ${free} cells of storage free.`));
     if (free >= sim.tuning.lockerWidth) {
@@ -571,16 +588,20 @@ export class Inventory {
     return column;
   }
 
-  /** A bay or locker grid: its cells, the entry and sealed pockets in a bay, and the items on it. */
-  private gridView(kind: "hold" | "locker", spec: GridSpec, items: Placed[]): HTMLDivElement {
+  /**
+   * A bay or locker grid: its cells, the entry and sealed pockets in a bay, and the items on it,
+   * each with its index in the hold or locker. A bay's grid names its mount.
+   */
+  private gridView(kind: "hold" | "locker", spec: GridSpec, entries: [Placed, number][], bay?: MountId): HTMLDivElement {
     const view = document.createElement("div");
     view.className = "grid";
     view.style.width = `${spec.w * CELL}px`;
     view.style.height = `${spec.h * CELL}px`;
     if (kind === "hold" ? this.fits : this.docked) view.dataset.drop = kind;
-    const bay = kind === "hold";
+    if (bay !== undefined) view.dataset.bay = bay;
+    const items = entries.map(([item]) => item);
     if (spec.entry) {
-      const packed = bay ? this.sim.packed(this.sim.ship) : items;
+      const packed = items;
       const open = reachable(spec, packed);
       const taken = new Set(packed.flatMap((item) => [...cellKeys(spec, item)]));
       for (let k = 0; k < spec.w * spec.h; k++) {
@@ -593,7 +614,7 @@ export class Inventory {
         view.append(entry);
       }
     }
-    items.forEach((item, index) => {
+    entries.forEach(([item, index]) => {
       const place: ItemPlace = { at: kind, index };
       const { w, h } = footprint(item);
       const tile = this.block(`item${wearClass(item.module)}`, item.x, item.y, w, h);
@@ -675,7 +696,9 @@ export class Inventory {
     const cx = Math.floor((at.x - rect.left) / CELL);
     const cy = Math.floor((at.y - rect.top) / CELL);
     const grab = payload.from === "item" && at.turned === payload.turned ? payload.grab : this.centre(module, at.turned);
-    return { x: cx - grab.x, y: cy - grab.y, turned: at.turned };
+    const spot: Spot = { x: cx - grab.x, y: cy - grab.y, turned: at.turned };
+    if (view.dataset.bay !== undefined) spot.bay = view.dataset.bay;
+    return spot;
   }
 
   /** What dropping here would do, or null if nothing. */
@@ -766,9 +789,11 @@ export class Inventory {
     }
     const drop = at?.target?.dataset.drop;
     if (drop === "hold" && at) {
-      const grid = sim.bayGrid(ship)!;
       const spot = this.spotAt(at.target!, payload, at)!;
-      const rest = sim.packed(ship, place.at === "hold" ? ship.hold.filter((_, index) => index !== place.index) : ship.hold);
+      const bay = spot.bay ?? sim.bays(ship)[0]?.mount;
+      const grid = sim.bayOf(ship, bay);
+      if (!grid) return "It can't go there";
+      const rest = sim.packed(ship, place.at === "hold" ? ship.hold.filter((_, index) => index !== place.index) : ship.hold).filter((each) => each.bay === bay);
       const item = { module, ...spot };
       if (!fits(grid, rest, item)) return "It doesn't fit there";
       if (!canPlace(grid, rest, item) || ![...rest, item].every((each) => sticks(grid, [...rest, item], each))) return "In the bay everything has to touch a wall, or something that does";

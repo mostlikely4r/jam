@@ -452,7 +452,7 @@ describe("pickup and sale", () => {
     const { sim } = world();
     const { ship } = sim;
     sim.ores.push(loose(PLAIN, ship.x + 30, ship.y));
-    expect(sim.bayGrid(ship)).not.toBeNull();
+    expect(sim.bays(ship)).not.toHaveLength(0);
     ship.vx = 60;
     await run(sim, 1);
     expect(sim.ores).toHaveLength(0);

@@ -301,16 +301,25 @@ export interface Ship extends Body, Fitting {
 /** Where an item sits, for moving it: a mount, a place in the bay, or a place in the locker of the base the ship is at. */
 export type ItemPlace = { at: "mount"; mount: MountId } | { at: "hold"; index: number } | { at: "locker"; index: number };
 
-/** A spot on the bay's grid to put an item: its top-left cell, and whether it's turned 90 degrees. */
+/**
+ * A spot on a grid to put an item: its top-left cell, and whether it's turned 90 degrees. In the
+ * hold, `bay` names the bay mount it's on (the first bay without one).
+ */
 export interface Spot {
   x: number;
   y: number;
   turned: boolean;
+  bay?: MountId;
+}
+
+/** The items of a hold that sit in one bay. */
+function inBay(hold: Placed[], mount: MountId): Placed[] {
+  return hold.filter((item) => item.bay === mount);
 }
 
 /** The spot a placed item sits at. */
 function spotOf(placed: Placed): Spot {
-  return { x: placed.x, y: placed.y, turned: placed.turned };
+  return placed.bay === undefined ? { x: placed.x, y: placed.y, turned: placed.turned } : { x: placed.x, y: placed.y, turned: placed.turned, bay: placed.bay };
 }
 
 /** Where a bought part is put: a mount, a spot in the bay, or a spot in the locker where the ship is docked. */
@@ -1712,6 +1721,9 @@ export class Sim {
       ship.tweaks = copyPicks(ship.tweaks);
       // A save from before the tanks were modules kept only the total: share it over them.
       if ((ship as Partial<Ship>).tankFuel === undefined) ship.tankFuel = shareTanks(ship, ship.fuel);
+      // A save from before several bays (version 23) kept one: its hold all goes into the first bay.
+      const firstBay = this.bays(ship)[0]?.mount;
+      if (firstBay !== undefined) ship.hold = ship.hold.map((item) => (item.bay === undefined ? { ...item, bay: firstBay } : item));
       // A save from when every turret shared one gun mount: its gun goes on the first turret's own.
       const stale = ship.fit.turretGun;
       const first = turretMounts(ship)[0];
@@ -4725,41 +4737,65 @@ export class Sim {
   }
 
   /**
-   * How much room a ship has for ore: the free cells of its bay that ore can reach from the entry.
-   * The entry's own cells are where things come in, so nothing sits on them.
+   * How much room a ship has for ore: the free cells of its bays that ore can reach, each bay
+   * from its own entry. The entry's own cells are where things come in, so nothing sits on them.
    */
   cargoSpace(ship: Ship): number {
-    const grid = this.bayGrid(ship);
-    return grid ? reachableCells(grid, this.packed(ship)) : 0;
+    let room = 0;
+    for (const { mount, grid } of this.bays(ship)) room += reachableCells(grid, inBay(this.packed(ship), mount));
+    return room;
   }
 
-  /** Everything that takes cells in the bay, for its rules. */
+  /** Everything that takes cells in the bays, for their rules. */
   packed(ship: Ship, hold: Placed[] = ship.hold): Placed[] {
     return hold;
   }
 
-  /** The grid of the ship's fitted bay, unless it's destroyed: a ship without one carries nothing. */
-  bayGrid(ship: Ship): BayGrid | null {
-    for (const module of Object.values(ship.fit)) {
-      const bay = module && module.wear < 1 ? partOf(module.part).bay : undefined;
-      if (bay) return bay;
+  /**
+   * The ship's bays that aren't destroyed, each with its mount and grid, front to back (the
+   * hull's mount order where two sit level): where scooped things go first, and the order the
+   * ship screen shows them. A ship without one carries nothing.
+   */
+  bays(ship: Pick<Ship, "fit" | "model">): { mount: MountId; grid: BayGrid }[] {
+    const out: { mount: MountId; grid: BayGrid }[] = [];
+    for (const [mount, module] of Object.entries(ship.fit) as [MountId, Module | undefined][]) {
+      const grid = module && module.wear < 1 ? partOf(module.part).bay : undefined;
+      if (grid) out.push({ mount, grid });
     }
-    return null;
+    if (out.length < 2) return out;
+    const mounts = hullMounts(ship.model);
+    const order = (mount: MountId) => {
+      const at = mounts.findIndex((each) => each.id === mount);
+      return at < 0 ? { x: -Infinity, at: mounts.length } : { x: mounts[at].x, at };
+    };
+    return out.sort((a, b) => {
+      const one = order(a.mount);
+      const two = order(b.mount);
+      return two.x - one.x || one.at - two.at;
+    });
   }
 
-  /** All the room in a ship's bay, in cells, with nothing in it. */
+  /** The grid of one of the ship's bays, unless it's gone or destroyed. */
+  bayOf(ship: Pick<Ship, "fit" | "model">, mount: MountId | undefined): BayGrid | null {
+    if (mount === undefined) return null;
+    const module = ship.fit[mount];
+    return module && module.wear < 1 ? partOf(module.part).bay ?? null : null;
+  }
+
+  /** All the room in a ship's bays, in cells, with nothing in them. */
   bayTotal(ship: Ship): number {
-    const grid = this.bayGrid(ship);
-    return grid ? grid.w * grid.h : 0;
+    let total = 0;
+    for (const { grid } of this.bays(ship)) total += grid.w * grid.h;
+    return total;
   }
 
-  /** How many cells the modules in the bay take. */
+  /** How many cells the modules in the bays take. */
   holdSize(ship: Ship): number {
     return usedCells(ship.hold);
   }
 
   /**
-   * Puts exactly this many plain ore items in a ship's bay, adding or taking out as needed: what
+   * Puts exactly this many plain ore items in a ship's bays, adding or taking out as needed: what
    * the designer's dev panel and the tests use. The game itself never sets a number.
    */
   setOre(ship: Ship, count: number): void {
@@ -4776,13 +4812,20 @@ export class Sim {
   }
 
   /**
-   * Where an item would go in the bay beside what's there now, or null if nowhere: a spot that
-   * sticks and keeps the entry open.
+   * Where an item would go in the bays beside what's there now, or null if nowhere: in the first
+   * bay, front to back, with a spot that sticks and keeps its entry open.
    */
-  holdSpotFor(ship: Ship, item: Module): Placed | null {
-    const grid = this.bayGrid(ship);
-    if (!grid) return null;
-    const packed = this.packed(ship);
+  holdSpotFor(ship: Ship, item: Module, skip?: MountId): Placed | null {
+    for (const { mount, grid } of this.bays(ship)) {
+      if (mount === skip) continue;
+      const spot = this.spotInBay(grid, inBay(this.packed(ship), mount), item);
+      if (spot) return { ...spot, bay: mount };
+    }
+    return null;
+  }
+
+  /** Where an item would go in one bay's grid beside what's in it, or null. */
+  private spotInBay(grid: BayGrid, packed: Placed[], item: Module): Placed | null {
     // A piece of ore may sit on the way in: it's a cell that holds a cell, and it comes and goes.
     // Only where the entry reaches: a sealed pocket further in would be no spot at all.
     const spot = autoPlace(grid, packed, item, isOreItem(item.part), true);
@@ -4792,25 +4835,33 @@ export class Sim {
     return cellsOf(spot).every((cell) => open.has(cell.y * grid.w + cell.x)) ? spot : null;
   }
 
-  /** Whether a module would fit in the bay beside what's there now. */
+  /** Whether a module would fit in a bay beside what's there now. */
   hasRoomFor(ship: Ship, item: Module): boolean {
     return this.holdSpotFor(ship, item) !== null;
   }
 
-  /** The modules in the bay that would be left floating if the one at this index came out. */
+  /** The modules in its bay that would be left floating if the one at this index came out. */
   floatingWithout(ship: Ship, index: number): Module[] {
     return this.floatingIn(ship, ship.hold, index);
   }
 
-  /** The same for a bay that isn't the ship's own: a copy of its hold, taken down to what's left. */
+  /** The same for a hold that isn't the ship's own: a copy of it, taken down to what's left. */
   private floatingIn(ship: Ship, hold: Placed[], index: number): Module[] {
-    const grid = this.bayGrid(ship);
     const item = hold[index];
+    const grid = item ? this.bayOf(ship, item.bay) : null;
     if (!grid || !item) return [];
-    return floatsAfterRemoval(grid, hold, item).map((each) => each.module);
+    return floatsAfterRemoval(grid, inBay(hold, item.bay!), item).map((each) => each.module);
   }
 
-  /** Puts as many of an item into a ship's bay as fit, and returns how many went in. Works in flight too. */
+  /** Whether every item in a hold sticks in its own bay: none left floating. */
+  private allStick(ship: Ship, hold: Placed[]): boolean {
+    return hold.every((item) => {
+      const grid = this.bayOf(ship, item.bay);
+      return !grid || sticks(grid, inBay(hold, item.bay!), item);
+    });
+  }
+
+  /** Puts as many of an item into a ship's bays as fit, front bay first, and returns how many went in. Works in flight too. */
   placeInBay(ship: Ship, id: PartId, count = 1, wear = 0): number {
     let placed = 0;
     while (placed < count) {
@@ -4823,7 +4874,7 @@ export class Sim {
   }
 
   /**
-   * Puts what fits of a loose piece into a ship's bay, and returns how many of it went in. What
+   * Puts what fits of a loose piece into a ship's bays, and returns how many of it went in. What
    * doesn't fit stays loose.
    */
   private takeLoose(ship: Ship, ore: Loose): number {
@@ -4831,24 +4882,47 @@ export class Sim {
   }
 
   /**
-   * After the bay or its contents change: keeps every module where it is if it all still fits
-   * and sticks, or else packs them in again, biggest first. What won't go in goes into the
-   * player's locker at the base, is sold there by anyone else, or out in space drifts off.
+   * After a bay or its contents change: keeps every module where it is if all of its bay's still
+   * fit and stick, or else packs that bay again, biggest first. What won't go in, and what sat in
+   * a bay that's gone or destroyed, goes into the player's locker at the base (another bay first,
+   * docked), is sold there by anyone else, or out in space drifts off.
    */
   private settleHold(ship: Ship, base: Base | null): void {
-    const grid = this.bayGrid(ship);
-    if (grid && ship.hold.every((item) => canPlace(grid, this.packed(ship), item))) return;
-    if (!grid && ship.hold.length === 0) return;
-    this.repackHold(ship, base);
+    this.packBays(ship, base, () => false);
   }
 
-  /** Packs everything in the bay in again, biggest first; what won't go in goes as `settleHold` says. */
-  private repackHold(ship: Ship, base: Base | null): void {
-    const grid = this.bayGrid(ship);
-    const items = ship.hold.map((item) => item.module).sort((a, b) => cellCount(b) - cellCount(a));
-    ship.hold = [];
-    for (const module of items) {
-      const spot = grid ? autoPlace(grid, this.packed(ship), module) : null;
+  /** Packs everything in the bays in again, biggest first (only this bay, given one); what won't go in goes as `settleHold` says. */
+  private repackHold(ship: Ship, base: Base | null, only?: MountId): void {
+    this.packBays(ship, base, (mount) => only === undefined || mount === only);
+  }
+
+  /** Each bay keeps its items where they are, unless `repack` says so or they don't all fit and stick; then it's packed again. */
+  private packBays(ship: Ship, base: Base | null, repack: (mount: MountId) => boolean): void {
+    const bays = this.bays(ship);
+    const live = new Set(bays.map((bay) => bay.mount));
+    const settled = (mount: MountId, items: Placed[], grid: BayGrid) => !repack(mount) && items.every((item) => canPlace(grid, items, item));
+    const orphans = ship.hold.filter((item) => item.bay === undefined || !live.has(item.bay));
+    if (orphans.length === 0 && bays.every(({ mount, grid }) => settled(mount, inBay(ship.hold, mount), grid))) return;
+    const hold: Placed[] = [];
+    const out: { module: Module; from?: MountId }[] = orphans.map((item) => ({ module: item.module }));
+    for (const { mount, grid } of bays) {
+      const items = inBay(ship.hold, mount);
+      if (settled(mount, items, grid)) {
+        hold.push(...items);
+        continue;
+      }
+      const here: Placed[] = [];
+      for (const module of items.map((item) => item.module).sort((a, b) => cellCount(b) - cellCount(a))) {
+        const spot = autoPlace(grid, here, module);
+        if (spot) here.push({ ...spot, bay: mount });
+        else out.push({ module, from: mount });
+      }
+      hold.push(...here);
+    }
+    ship.hold = hold;
+    // Nothing passes between bays in flight: what has no room in its own drifts off. Docked, another bay may take it.
+    for (const { module, from } of out.sort((a, b) => cellCount(b.module) - cellCount(a.module))) {
+      const spot = base && bays.length > (from === undefined ? 0 : 1) ? this.holdSpotFor(ship, module, from) : null;
       if (spot) ship.hold.push(spot);
       else if (base) this.stow(ship, [module], base);
       else this.setAdrift(ship, module, 25);
@@ -5524,10 +5598,14 @@ export class Sim {
       if (into) return { refused: wrong };
     }
     const base = this.baseAt(ship);
-    const bay = !into || into.at === "hold" ? this.bayGrid(ship) : null;
-    if (bay) {
-      const spots = this.planSpots(bay, [...this.packed(ship), ...held.hold], modules, into?.at === "hold" ? into.spot : undefined, true);
-      if (spots) return { where: "hold", spots };
+    if (!into || into.at === "hold") {
+      // At a spot, in the bay it names (the first without one); anywhere, the first bay with room, front to back.
+      const at = into?.at === "hold" ? into.spot : undefined;
+      const bays = this.bays(ship);
+      for (const { mount, grid } of at ? bays.filter((each) => each.mount === (at.bay ?? bays[0]?.mount)) : bays) {
+        const spots = this.planSpots(grid, inBay([...this.packed(ship), ...held.hold], mount), modules, at, true);
+        if (spots) return { where: "hold", spots: spots.map((spot) => ({ ...spot, bay: mount })) };
+      }
     }
     if (base && (!into || into.at === "locker")) {
       const locker = this.lockerAt(base);
@@ -5651,22 +5729,23 @@ export class Sim {
       }
     }
 
-    // The cargo: where it is, if the new bay is the same and all of it still fits, or packed in again, biggest first.
-    let grid: BayGrid | null = null;
-    for (const module of Object.values(fit)) {
-      const bay = module && module.wear < 1 ? partOf(module.part).bay : undefined;
-      if (bay) {
-        grid = bay;
-        break;
-      }
-    }
+    // The cargo: where it is, if the new bays are the same and all of it still fits, or packed in again, biggest first, front bay first.
+    const bays = this.bays({ model, fit });
+    const oldBays = this.bays(ship);
     let hold: Placed[] = [];
     const overflow: Module[] = [];
-    const sameBay = grid !== null && grid === this.bayGrid(ship);
-    if (sameBay && ship.hold.every((item) => canPlace(grid!, ship.hold, item))) hold = [...ship.hold];
+    const sameBays = bays.length > 0 && bays.length === oldBays.length && bays.every((bay, i) => bay.mount === oldBays[i].mount && bay.grid === oldBays[i].grid);
+    if (sameBays && ship.hold.every((item) => item.bay !== undefined && canPlace(this.bayOf({ model, fit }, item.bay)!, inBay(ship.hold, item.bay), item))) hold = [...ship.hold];
     else {
       for (const module of ship.hold.map((item) => item.module).sort((a, b) => cellCount(b) - cellCount(a))) {
-        const spot = grid ? autoPlace(grid, hold, module) : null;
+        let spot: Placed | null = null;
+        for (const { mount, grid } of bays) {
+          const found = autoPlace(grid, inBay(hold, mount), module);
+          if (found) {
+            spot = { ...found, bay: mount };
+            break;
+          }
+        }
         if (spot) hold.push(spot);
         else overflow.push(module);
       }
@@ -5688,9 +5767,16 @@ export class Sim {
           continue;
         }
       }
-      const inBay = grid ? this.planSpots(grid, hold, [module], undefined, true) : null;
-      if (inBay) {
-        hold.push(...inBay);
+      let placed: Placed[] | null = null;
+      for (const { mount, grid } of bays) {
+        const spots = this.planSpots(grid, inBay(hold, mount), [module], undefined, true);
+        if (spots) {
+          placed = spots.map((spot) => ({ ...spot, bay: mount }));
+          break;
+        }
+      }
+      if (placed) {
+        hold.push(...placed);
         if (!overflow.includes(module)) bay.push(module.part);
         continue;
       }
@@ -5880,9 +5966,8 @@ export class Sim {
       // The player's own: from the locker first, then the bay, where taking it out leaves nothing floating.
       if (ship === this.ship) {
         const locker = this.lockerAt(base);
-        const grid = this.bayGrid(ship);
         const fromLocker = locker.items.filter((item) => item.module.part === id && item.module.wear < 1);
-        const fromHold = ship.hold.filter((item) => item.module.part === id && item.module.wear < 1 && (!grid || floatsAfterRemoval(grid, this.packed(ship), item).length === 0));
+        const fromHold = ship.hold.filter((item, index) => item.module.part === id && item.module.wear < 1 && this.floatingIn(ship, this.packed(ship), index).length === 0);
         const kept = [...fromLocker, ...fromHold];
         if (kept.length >= mounts.length) {
           for (const mount of mounts) {
@@ -5994,11 +6079,11 @@ export class Sim {
     if (!old) return true;
     // The old part goes where the new one was.
     if (from.at === "hold") {
-      const grid = this.bayGrid(ship);
+      const grid = this.bayOf(ship, placed.bay);
       if (!grid) return false;
-      const tries = [false, true].map((turned) => ({ module: old, x: placed.x, y: placed.y, turned }));
+      const tries = [false, true].map((turned) => ({ module: old, x: placed.x, y: placed.y, turned, bay: placed.bay }));
       const spot = tries.find((each) => {
-        const packed = this.packed(ship);
+        const packed = inBay(this.packed(ship), placed.bay!);
         const after = [...packed, each];
         return canPlace(grid, packed, each) && after.every((other) => sticks(grid, after, other));
       });
@@ -6042,11 +6127,9 @@ export class Sim {
     const pair = [item, ...pile.filter((other) => other !== item && other.part === item.part && other.wear < 1)].slice(0, set);
     if (pair.length < set) return false;
     if (from.at === "hold") {
-      // Taking them out must leave nothing else in the bay floating.
-      const grid = this.bayGrid(ship);
+      // Taking them out must leave nothing else in the bays floating.
       const rest = ship.hold.filter((placed) => !pair.includes(placed.module));
-      const left = this.packed(ship, rest);
-      if (grid && !left.every((placed) => sticks(grid, left, placed))) return false;
+      if (!this.allStick(ship, this.packed(ship, rest))) return false;
       ship.hold = rest;
     } else {
       locker!.items = locker!.items.filter((placed) => !pair.includes(placed.module));
@@ -6169,15 +6252,19 @@ export class Sim {
    */
   toHold(ship: Ship, from: ItemPlace, at?: Spot): boolean {
     const item = this.itemAt(ship, from);
-    const grid = this.bayGrid(ship);
-    if (!item || !this.fitsHere(ship) || !grid || !this.canTake(ship, from)) return false;
+    const bays = this.bays(ship);
+    if (!item || !this.fitsHere(ship) || bays.length === 0 || !this.canTake(ship, from)) return false;
     // A bay can't carry itself.
     if (from.at === "mount" && partOf(item.part).bay) return false;
     const rest = from.at === "hold" ? ship.hold.filter((_, index) => index !== from.index) : ship.hold;
     let spot: Placed | null;
     if (at) {
-      spot = { module: item, ...at };
-      const packed = this.packed(ship, rest);
+      // At a spot in the bay it names, the first without one: docked, items move between bays this way.
+      const bay = at.bay ?? bays[0].mount;
+      const grid = this.bayOf(ship, bay);
+      if (!grid) return false;
+      spot = { module: item, ...at, bay };
+      const packed = inBay(this.packed(ship, rest), bay);
       const after = [...packed, spot];
       if (!canPlace(grid, packed, spot) || !after.every((placed) => sticks(grid, after, placed))) return false;
     } else {
@@ -11350,11 +11437,15 @@ export class Sim {
     return module.charges ?? fullCharges(module.part, this.tuning);
   }
 
-  /** The free cells of the bay that the entry can't reach. */
-  private sealedCells(ship: Ship): number {
-    const grid = this.bayGrid(ship);
-    if (!grid) return 0;
-    return grid.w * grid.h - usedCells(this.packed(ship)) - reachableCells(grid, this.packed(ship));
+  /** The free cells of a bay (every bay, given none) that its entry can't reach. */
+  private sealedCells(ship: Ship, only?: MountId): number {
+    let sealed = 0;
+    for (const { mount, grid } of this.bays(ship)) {
+      if (only !== undefined && mount !== only) continue;
+      const packed = inBay(this.packed(ship), mount);
+      sealed += grid.w * grid.h - usedCells(packed) - reachableCells(grid, packed);
+    }
+    return sealed;
   }
 
   /** The boxes of an item in the bay, the lowest first: the order the gun draws from and the dock tops up. */
@@ -11475,12 +11566,12 @@ export class Sim {
 
   /** A box leaves the bay, which settles round where it was. */
   private takeFromBay(ship: Ship, box: Placed): void {
-    const sealed = this.sealedCells(ship);
+    const sealed = this.sealedCells(ship, box.bay);
     ship.hold = ship.hold.filter((placed) => placed !== box);
     this.settleHold(ship, null);
     // A box gone from the back of the bay can leave a pocket the entry can't reach: the bay
     // settles round it, so no cell is lost to the ore.
-    if (this.sealedCells(ship) > sealed) this.repackHold(ship, null);
+    if (box.bay !== undefined && this.sealedCells(ship, box.bay) > sealed) this.repackHold(ship, null, box.bay);
   }
 
   /** One shot's rounds out of a gun's own box. The player's last round aboard raises "Out of ammo" once. */
@@ -11889,10 +11980,9 @@ export class Sim {
     // Only a change of level matters: a damaged one works worse, a broken one stops.
     if (wearLevel(module.part, before) === wearLevel(module.part, module.wear)) return;
     refresh(ship);
-    // A destroyed bay loses what it held beyond the room that's left.
+    // A destroyed bay lets what it held drift out; the other bays keep theirs.
     if (module.wear >= 1) {
       if (partOf(module.part).bay) this.settleHold(ship, null);
-      this.dropOre(ship, this.cargoSpace(ship));
       // A destroyed tank takes the fuel in it with it. A damaged one keeps leaking (see `leakFuel`).
       this.settleTanks(ship);
     }

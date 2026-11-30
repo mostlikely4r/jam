@@ -174,16 +174,6 @@ Waits on Q-74, which changes the same ladder. Stop after step 2 for the user to 
 
 strong: changes how trip records decide (`Sim.startRecord`, `nextLeg`) and the far-side list.
 
-## Q-72 · Cargo bays, step 1: several bays · build
-- state: queued
-- who: strong
-- backlog: S-99
-- plan: docs/cargo-bays-plan.md
-- added: 2026-11-30
-
-One grid per bay mount, the hauler gets a second bay, the ship screen shows each bay, save version 23.
-strong: reaches every bay reader and the save format.
-
 ## Q-73 · Cargo bays, step 2: loose blocks for the player · build
 - state: queued
 - who: strong
@@ -328,6 +318,17 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-72 · Cargo bays, step 1: several bays · build
+- state: done
+- done: 2026-11-30
+- who: strong
+- backlog: S-99
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+One grid per bay mount, the hauler gets a second bay, the ship screen shows each bay, save version 23.
+strong: reaches every bay reader and the save format.
 
 ## Q-95 · AI system, steps 1–2: play a saved layout, the brief, the first sealed design · build
 - state: done

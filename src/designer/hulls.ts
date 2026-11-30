@@ -97,7 +97,7 @@ import type { GlyphId } from "../glyphs";
 import { EVERY_GLYPH, glyphIcon, iconEl } from "../icons";
 import { DEFAULTS } from "../tuning";
 import { HULL_BLUEPRINT_SHARE, worth } from "../pricing";
-import { bayBox, drawBay, drawDecal, drawDecals, drawHull, drawPartArt, drawTanks, drawTurret, GLASS_HEX, METAL_HEX, RIM_HEX, setArtMount, setArtState, setArtTime, SHADE_HEX, tankBoxes } from "../shipArt";
+import { bayBoxes, drawBay, drawDecal, drawDecals, drawHull, drawPartArt, drawTanks, drawTurret, GLASS_HEX, METAL_HEX, RIM_HEX, setArtMount, setArtState, setArtTime, SHADE_HEX, tankBoxes } from "../shipArt";
 import { drawFrame } from "../stationArt";
 import { SpinMemory, type ArtState } from "../artState";
 import { multiSelect, withoutPick, withPick } from "./multiselect";
@@ -3606,13 +3606,15 @@ export class HullDesigner {
       else drawHull(ctx, model, [120, 150, 190]);
     }
     if (decals) drawDecals(ctx, model, decal, "above");
-    // The bay's box, as in game: the bay the preview shows on its mount, or else the empty well.
-    const spot = mounts.find((each) => each.types.includes("cargo bay"));
-    if (spot && this.shown("bay")) {
-      const shown = this.previewOf(model, spot);
-      const fit: Partial<Record<MountId, Module>> =
-        shown && partOf(shown).kind === "section" ? { [spot.id]: { part: shown, wear: 0 } } : {};
-      drawBay(ctx, bayBox({ model, fit }));
+    // Each bay's box, as in game: the bay the preview shows on its mount, or else the empty well.
+    const spots = mounts.filter((each) => each.types.includes("cargo bay"));
+    if (spots.length > 0 && this.shown("bay")) {
+      const fit: Partial<Record<MountId, Module>> = {};
+      for (const spot of spots) {
+        const shown = this.previewOf(model, spot);
+        if (shown && partOf(shown).kind === "section") fit[spot.id] = { part: shown, wear: 0 };
+      }
+      for (const box of bayBoxes({ model, fit })) drawBay(ctx, box);
     }
     // The fuel tanks, full: what each preview shows on its mount, in its mount's transparency.
     const tanks: Partial<Record<MountId, Module>> = {};

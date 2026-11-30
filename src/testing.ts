@@ -96,3 +96,10 @@ const YIELD_EVERY = 300;
 export async function breatheNow(tick: number): Promise<void> {
   if (tick % YIELD_EVERY === YIELD_EVERY - 1) await breathe();
 }
+
+/**
+ * Whether the long runs are on: the two-game-hour conservation seeds and the flown-versus-records
+ * comparison. `npm test` skips them (S-90); `npm run long` turns them on and logs the result to
+ * `docs/parity-log.md`, in the background, as `npm run parity` does.
+ */
+export const LONG = Boolean(process.env.JAM_LONG);

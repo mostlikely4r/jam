@@ -14,13 +14,16 @@ matching a draft to a test.
 - `npm run dev`: play locally
 - `npm test`: unit suite (vitest, about two and a half minutes). Must pass before a change counts
   as done.
-- `npm run test:fast`: the pure-logic suites only, about 1.5 s. Use it while iterating.
+- `npm run test:fast`: the suites that don't run the sim for long, about 8 s, most of it vitest
+  starting up. Use it while iterating. It names any file over 2 s: add a sim-heavy one to its
+  exclude list in `package.json`.
 - `npm run build`: typecheck, the editor-boundary check, then build. Must pass too.
 - `npm run layout -- <recipe>`: make sectors from recipes in `src/designer/recipes.ts`
 - `npm run world`: rewrite `src/designer/world.json` in its fixed key order and re-warm `src/start.json`.
   Run it after editing the world file by hand or by script.
 - `npm run parity` and the other `src/profile` scripts are slow checks. Run them in the
-  background; they log results and never gate done.
+  background; they log results and never gate done. `npm run long` runs the long tests `npm test`
+  skips (the conservation seeds, flown against records) and logs them to `docs/parity-log.md`.
 <!-- vibeview:commands start -->
 - **Project files:** `QUEUE.md` (the order tasks go to agents), `BACKLOG.md` (the pool of ideas
   and features), `INBOX.md` (quick notes) and `PLAY.md` (what waits for the user to try) are

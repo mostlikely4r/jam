@@ -3,7 +3,7 @@ import { HOME, homeOf, homeSim } from "./home";
 import { roundTrip } from "./save";
 import { Sim, TICK, TRAFFIC_WAKE_DISTANCE } from "./sim";
 import { DEFAULTS } from "./tuning";
-import { breathe, breatheNow } from "./testing";
+import { breathe, breatheNow, LONG } from "./testing";
 
 afterEach(breathe);
 
@@ -102,7 +102,7 @@ describe("traffic out of view", () => {
     expect(rocks()).not.toBe(HOME.rockCount);
   }, 120000);
 
-  it("sells about as much ore as flown traffic does", async () => {
+  it.runIf(LONG)("sells about as much ore as flown traffic does", async () => {
     const minutes = 20;
     const flown = homeSim(3, { ...QUIET, trafficRecords: false });
     await run(flown, minutes * 60, () => parkAway(flown));

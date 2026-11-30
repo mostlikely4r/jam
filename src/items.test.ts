@@ -23,7 +23,7 @@ import { roundTrip } from "./save";
 import { DEFAULTS } from "./tuning";
 import { type FieldSpec, type Loose, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { placeParts } from "./frameParts";
-import { buyNow, withOreFactory, withoutAmmo, breathe, breatheNow } from "./testing";
+import { buyNow, withOreFactory, withoutAmmo, breathe, breatheNow, LONG } from "./testing";
 
 type LooseStation = Parameters<typeof placeParts>[0];
 /** A spec with a station's settings named one by one, as they were before they were parts on its frame. */
@@ -911,7 +911,7 @@ describe("a field that falls asleep", () => {
   }, 60000);
 });
 
-describe("conservation", () => {
+describe.runIf(LONG)("conservation", () => {
   // A driver for the player: flies through whatever drops, sells it at the base, and buys a tractor
   // when part B has come round. Nothing but the listed holes (starting stock) may change what's there.
   for (const seed of [1, 2, 3, 4]) {

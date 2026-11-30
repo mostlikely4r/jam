@@ -878,7 +878,7 @@ station and later auctions it to a new actor. Spec C keeps owners as data that c
 Later factions and operations grow from this; see S-37 (expansion as a sim).
 
 ## S-88 · Restore test:fast speed by excluding newer sim-heavy suites
-- status: idea
+- status: built
 - area: Testing
 - priority: P2
 - effort: S
@@ -886,6 +886,8 @@ Later factions and operations grow from this; see S-37 (expansion as a sim).
 - added: 2026-11-29
 
 `npm run test:fast` is documented as ~1.5s for pure-logic suites, but currently runs 42 files (639 tests) in **14.08s** (44.42s worker CPU time). Newer simulation-heavy suites were never added to the `--exclude` glob in `package.json`: `src/fuel.test.ts` (12.1s), `src/ammo.test.ts` (10.5s), `src/tow.test.ts` (6.9s), `src/face-pool.test.ts` (3.6s), and `src/designer/homepair.test.ts` (2.6s). Adding them to the `test:fast` exclude list will restore ~1–2s iteration speed.
+
+Built 2026-11-30: `fuel`, `ammo`, `tow`, `face-pool`, `homepair` and `shipped` left `test:fast` (fuel alone had grown to 36 s). It now takes about 8 s, of which the tests themselves are about one: the rest is vitest starting workers, so the 1.5 s in AGENTS.md was out of reach and now reads 8 s. A reporter, `src/profile/fast-reporter.ts`, names any file over 2 s at the end of each `test:fast` run, so the next sim-heavy suite shows up the first time it slows the list down.
 
 ## S-89 · Fix pilot.test.ts 30s timeouts and Vitest worker RPC starvation
 - status: idea
@@ -898,7 +900,7 @@ Later factions and operations grow from this; see S-37 (expansion as a sim).
 In a full `npm test` run (56 files, 1,173 tests, 395.56s wall time), `src/pilot.test.ts` timed out at `30000ms` on `drone > still completes trips with reverse` and `drone > still completes trips with strafe`, even though both pass in isolation (`13,020ms` and `16,426ms`). The run also hit an unhandled `[vitest-worker]: Timeout calling "onTaskUpdate"` error. Long synchronous `run(sim, ...)` loops (420s+ of 60Hz ticks; 141 tests across 21 files have custom `>= 1000ms` timeouts) block the worker event loop and starve Vitest RPC heartbeats under full-suite CPU contention. Needs a look at yielding between simulation chunks, shortening the 420s trip horizon where possible, or bumping/splitting the affected tests.
 
 ## S-90 · Split multi-hour conservation and parity runs out of npm test
-- status: idea
+- status: built
 - area: Testing
 - priority: P2
 - effort: M
@@ -911,6 +913,8 @@ In a full `npm test` run (56 files, 1,173 tests, 395.56s wall time), `src/pilot.
 records parity test leave `npm test` for a `src/profile` script, as `npm run parity` does: it runs
 in the background, logs to `docs/parity-log.md` and never gates done. Accepted cost: a change can
 break conservation and still count as done until the next background run shows it.
+
+Built 2026-11-30: the four conservation seeds and the flown-versus-records test stay where they are, behind `LONG` (`src/testing.ts`), so `npm test` lists them as skipped. `npm run long` (`src/profile/long.ts`) turns them on, runs just them and adds an entry to `docs/parity-log.md`; its first run took 7 min, all five passing (seeds 50–133 s each, records 236 s). That is about ten minutes of worker time out of every `npm test`.
 
 ## S-91 · Agent tooling: long scripts never go through shell quoting
 - status: idea

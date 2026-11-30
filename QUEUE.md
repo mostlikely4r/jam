@@ -76,6 +76,7 @@ cheap: the spec is settled in S-43.
 ## Q-15 · Cargo bays: buying swaps the smallest, unloading starts at the top · build
 - state: queued
 - who: cheap
+- after: Q-70
 - backlog: S-44
 - added: 2026-11-24
 
@@ -167,6 +168,16 @@ cheap: clear outcomes, designer only.
 Find where a ship's collision size comes from and make it match the hull's drawn outline, for every
 hull, not only the racer. A test: a big hull (the user's new hauler) collides where its outline is.
 cheap: a bug with a measurable outcome.
+
+## Q-70 · Several cargo bays, and the old hauler's bays · spec
+- state: queued
+- who: pair
+- backlog: S-99
+- added: 2026-11-30
+
+Plan how a ship holds more than one cargo bay, and bring back the old hauler's bays. Q-15 waits on
+it, since its "buying swaps the smallest" assumes the bay model this settles.
+pair: the bay model is the user's call.
 
 ## Done
 

@@ -4,11 +4,6 @@
 Triage with the user: each note becomes a backlog item, a queue entry or a direct fix, or is dropped;
 then delete it here. Format: see vibeview/FORMAT.md -->
 
-## I-29 · Multiple cargo bays, and the old hauler's cargo bays
-- added: 2026-11-30 10:01
-
-Related: Q-15 / S-44 (buying swaps the smallest bay).
-
 ## I-31 · Full redesign of docking
 - added: 2026-11-30 10:01
 

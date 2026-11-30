@@ -992,3 +992,10 @@ From play on 2026-11-30 (inbox I-26, I-27, I-32, I-33):
 
 From play on 2026-11-30 (inbox I-25): larger ships seem to have limited collision; the user's new
 hauler collides with less than its drawn hull. Maybe the same racer-sized scale as S-56.
+
+## S-99 · Several cargo bays, and the old hauler's bays
+- status: idea
+- area: Ships and gear
+
+From play on 2026-11-30 (inbox I-29): support for multiple cargo bays on one ship, and for the old
+hauler's cargo bays. Touches S-44 (Q-15), which waits on it.

@@ -2,6 +2,28 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-89 · Wingman fits, steps 1–3: goals, job from the parts, the Wingmen list · build
+- state: queued
+- who: strong
+- backlog: S-107
+- plan: docs/wingman-fits-plan.md
+- added: 2026-11-30
+
+Each wingman gets a goal fit (Copy my fit / Its own list) set at a dock and taken at its next dock;
+its wishlist becomes what's missing; a clamp plus Tow control makes it a tow ship. Dev buttons
+Wingmen rich and Wingmen dock now. Stop after step 3 for the user to try.
+strong: changes the traffic pilot's buying and tow rules, plus a new dock-screen section.
+
+## Q-90 · Wingman fits, steps 4–5: the hull swap and saves · build
+- state: queued
+- who: strong
+- backlog: S-107
+- plan: docs/wingman-fits-plan.md
+- added: 2026-11-30
+- after: Q-89
+
+strong: hull orders handed to an AI ship, workshop timing and the save format.
+
 ## Q-87 · Drone bay, steps 1–3: a collector you can try · build
 - state: queued
 - who: strong
@@ -176,11 +198,6 @@ strong: new physics, feel-driven, and the save format again.
 AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
 strong: in-view rules and a probe to judge.
 
-## Q-86 · Fuel and cargo tradeoffs, drone upgrades · spec
-- state: queued
-- backlog: S-13
-- added: 2026-11-30
-
 ## Q-40 · Face cast: first interviews · other
 - state: in progress
 - who: pair
@@ -303,6 +320,13 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-86 · Fuel and cargo tradeoffs, drone upgrades · spec
+- state: done
+- done: 2026-11-30
+- plan: docs/wingman-fits-plan.md
+- backlog: S-13
+- added: 2026-11-30
 
 ## Q-82 · Wanted, steps 1–3: defenders hold on, friendly fire · build
 - state: done

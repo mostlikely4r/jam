@@ -104,6 +104,9 @@ supply chain, was rewritten 2026-11-27 on top of spec B1, and its parts 3.1–3.
 stock, traffic leaving) are built 2026-11-28 (Q-7), and 3.3, out of view, the same day (Q-56);
 step 4, running dry, is next.
 
+The "drone upgrades" thread became S-107 (wingman goal fits, 2026-11-30, Q-86). Fuel against
+cargo as a real tradeoff (tanks and bays sharing room) is still open here.
+
 ## S-14 · Tractor beam balance
 - status: parked
 - area: Ships and gear
@@ -1064,3 +1067,12 @@ loose ore and throws it on a collision course with your ship. Today's bought dro
 Parked 2026-11-30 from the drone bay talk: a drone that carries what it catches back and unloads in
 the bay, for what a throw can't do: blocks to your clamp, rare pieces you don't want to risk, ore
 picked up at speed. The collector throws instead (docs/drone-bay-plan.md).
+
+## S-107 · Wingman goal fits: shape your wingmen
+- status: specced
+- area: Ships and gear
+- plan: docs/wingman-fits-plan.md
+
+From a talk on 2026-11-30 (S-13's drone upgrades): each wingman gets a goal fit, copied from your
+own ship (hull, modules, programs), set at a dock and taken at its next dock; it buys toward it with
+your money and sells what it replaces; its job follows its parts (clamp + Tow control = tow ship).

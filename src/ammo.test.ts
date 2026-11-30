@@ -506,6 +506,26 @@ describe("fighters and wrecks", () => {
     expect(boxes(sim, ship)).toEqual([20, 20]);
   });
 
+  it("sends a dry defender home rather than to a call it can't answer", async () => {
+    const sim = homeSim(1, { ...QUIET, defenders: 1, trafficRacers: 1 });
+    const pilot = sim.fighters.find((each) => each.ship.faction === "defender")!;
+    const { ship } = pilot;
+    const caller = sim.traffic[0].ship;
+    // Out at the field, guns dry, next to a ship calling for help near its base.
+    ship.x = ship.px = sim.field.x;
+    ship.y = ship.py = sim.field.y;
+    caller.x = caller.px = ship.x + 200;
+    caller.y = caller.py = ship.y;
+    sim.ship.x = sim.ship.px = ship.x + 300;
+    sim.ship.y = sim.ship.py = ship.y;
+    sim.devDrainAmmo(ship, 0);
+    sim.distress = { ship: caller, age: 0 };
+    sim.step();
+    expect(sim.outOfAmmo(ship)).toBe(true);
+    expect(pilot.task).toBe("heading home");
+    expect(pilot.isHeadingHome).toBe(true);
+  });
+
   it("gives a ship rebuilt at the yard its full boxes, whatever it owes", async () => {
     const sim = homeSim(1, { ...QUIET, askHull: false });
     sim.ship.credits = 0;

@@ -2732,7 +2732,8 @@ export class FighterPilot extends ShipPilot {
       ship.shotFrom = null;
     }
 
-    if (this.shouldRetreat(sim)) {
+    // Its guns all dry, it's no use in a fight or to a call: it breaks off and goes home for more.
+    if (this.shouldRetreat(sim) || sim.outOfAmmo(ship)) {
       this.target = null;
       this.outOfCone = 0;
       this.lastSeen = null;

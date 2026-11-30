@@ -190,6 +190,18 @@ export const DEFAULTS = {
   fuelLeaveLow: 0.1,
   fuelLeaveHigh: 0.25,
   /**
+   * Running dry (fuel step 4): two ships this close, drifting together slower than
+   * `fuelTransferSpeed`, trade fuel when one is under 10% and the other over 50%, at
+   * `fuelTransferRate` a second, free.
+   */
+  fuelTransferRange: 60,
+  fuelTransferSpeed: 15,
+  fuelTransferRate: 2,
+  /** Whether the player's own tank gives to a ship short of fuel alongside, like anyone's. */
+  fuelPlayerGives: true,
+  /** Seconds between looks for a rescuer for each open fuel call. */
+  fuelRescueCheck: 2,
+  /**
    * Clouds (`docs/clouds-plan.md`, step 2) do two things to the ships inside: dampening and
    * nanites. One set of numbers for every cloud; per-cloud values wait for terrain to need them.
    */
@@ -617,8 +629,15 @@ export const GROUPS: Group[] = [
       { key: "recordFuelFloater", label: "A floater record burns this much per 1000 flown", min: 0, max: 5, step: 0.01 },
       { key: "recordFuelPirate", label: "A pirate record burns this much per 1000 flown", min: 0, max: 5, step: 0.01 },
       { key: "recordFuelDefender", label: "A defender record burns this much per 1000 flown", min: 0, max: 5, step: 0.01 },
+      { key: "fuelTransferRange", label: "Ships trade fuel within this distance", min: 10, max: 300, step: 5 },
+      { key: "fuelTransferSpeed", label: "...drifting apart slower than this", min: 1, max: 100, step: 1 },
+      { key: "fuelTransferRate", label: "Fuel a second a transfer moves", min: 0.1, max: 20, step: 0.1 },
+      { key: "fuelRescueCheck", label: "Seconds between looks for a rescuer", min: 0.5, max: 10, step: 0.5 },
     ],
-    switches: [{ key: "fuel", label: "Fuel: thrusters burn it (the fuel experiment)" }],
+    switches: [
+      { key: "fuel", label: "Fuel: thrusters burn it (the fuel experiment)" },
+      { key: "fuelPlayerGives", label: "Player gives fuel to a ship short of it alongside" },
+    ],
   },
   {
     title: "Clouds",

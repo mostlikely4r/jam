@@ -1504,7 +1504,7 @@ function buildPanel(): void {
       fuelReadout = document.createElement("p");
       fuelReadout.className = "value";
       fuelReadout.textContent = fuelText();
-      // Rescue doesn't exist until step 4: until then a stranded tank can be filled from here.
+      // A stranded tank filled at once, without waiting for a rescuer (step 4) to come by.
       const fill = document.createElement("button");
       fill.textContent = "Fill the tank";
       fill.addEventListener("click", () => {
@@ -1522,6 +1522,20 @@ function buildPanel(): void {
         });
         body.append(stock);
       }
+      // Step 4: run dry without flying it out, yourself or the nearest miner, to watch a rescue.
+      const empty = document.createElement("button");
+      empty.textContent = "Empty my tank";
+      empty.addEventListener("click", () => {
+        sim.devEmptyTank();
+        empty.blur();
+      });
+      const strand = document.createElement("button");
+      strand.textContent = "Strand a miner";
+      strand.addEventListener("click", () => {
+        if (!sim.devStrandMiner()) sim.say("No traffic flying near enough to strand");
+        strand.blur();
+      });
+      body.append(empty, strand);
     }
 
     if (group.title === "Haulers") {
@@ -2189,7 +2203,7 @@ function frame(now: number): void {
     // The tank, as a bar and a number, only while fuel is in play.
     const fuelBars = bars(Math.round((sim.ship.fuel / sim.fuelMax(sim.ship)) * 10));
     const fuelLine = tuning.fuel
-      ? [`Fuel  [${"#".repeat(fuelBars)}${".".repeat(10 - fuelBars)}] ${sim.ship.fuel.toFixed(1)}/${sim.fuelMax(sim.ship)}${sim.ship.fuel <= 0 ? "  NO FUEL: drifting" : ""}`]
+      ? [`Fuel  [${"#".repeat(fuelBars)}${".".repeat(10 - fuelBars)}] ${sim.ship.fuel.toFixed(1)}/${sim.fuelMax(sim.ship)}${sim.ship.fuelCall !== null ? "  Out of fuel: calling for help" : sim.ship.fuel <= 0 ? "  NO FUEL: drifting" : ""}${sim.ship.fuelFrom ? "  Taking fuel" : ""}`]
       : [];
     // What the clouds are doing to the ship, while they're doing it (`docs/clouds-plan.md`, step 2).
     const cloudHere = sim.cloudsOn(sim.ship);

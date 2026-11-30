@@ -546,6 +546,27 @@ export class Chatter {
     this.reply("Copy, safe flight.", STATION_REPLY_DELAY, from.body);
   }
 
+  /** A ship's tank ran empty out in the open: it calls for help (fuel step 4). */
+  fuelCall(sim: Sim, ship: Ship): void {
+    this.shipSays(sim, ship, "Running on fumes out here. Anyone spare some fuel?", "scared");
+  }
+
+  /** A ship took a fuel call and is on its way to the caller. */
+  rescueComing(sim: Sim, ship: Ship): void {
+    this.shipSays(sim, ship, "On my way. Hold tight.", "neutral");
+  }
+
+  /** A rescuer's caller has its fuel: it signs off and goes back to work. */
+  rescueDone(sim: Sim, ship: Ship): void {
+    this.shipSays(sim, ship, "There you go, safe flight.", "happy");
+  }
+
+  /** A line from a ship, a lane hauler under its own call sign. The radio keeps what's out of range. */
+  private shipSays(sim: Sim, ship: Ship, text: string, mood: Mood): void {
+    if (sim.laneHaulers.some((pilot) => pilot.ship === ship)) this.lineFrom(sim, HAULER_NAME, text, ship.x, ship.y);
+    else this.sayText(sim, ship, text, mood);
+  }
+
   /** Traffic turned away at a full store says what it'll do instead, and why, with where it's going. */
   turnedAway(sim: Sim, ship: Ship, choice: TurnAway, base: Base, link: Target | null): void {
     if (!this.ready(ship, "turned away", TURNED_AWAY_COOLDOWN)) return;

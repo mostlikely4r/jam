@@ -97,6 +97,10 @@ export const STEP_PARTS: Record<string, FarSide> = {
     out: "in view only",
     far: "A record runs the same check at the end of its dock visit (`dockVisit`), after it has refuelled from the station's real stock, and moves by the same rule (`moveHome`). Its radio lines are sent only when the player could hear them. Fighters never move.",
   },
+  runDry: {
+    out: "in view only",
+    far: "Running dry, fuel step 4: calls, transfers and rescues happen only between flown ships. A record never runs dry (it burns only what its legs were charged), so it never calls; a ship that runs dry, or flies to one, stays flown and never becomes a record (`callsForFuel`, `rescuing`). Records answering calls are slice 2 (4.5).",
+  },
   stockFuel: { out: "everywhere", note: "Once, the first tick with fuel on: every station's starting fuel stock." },
   fireGuards: { out: "in view only", far: "Turrets only fire at flown pirates; a pirate record keeps its watch out of turret range only by luck." },
   spendStationParts: { out: "everywhere", note: "Base economy." },

@@ -40,6 +40,8 @@ import {
 
 /** How often a damaged part sparks, as the share of frames it does. A broken one sparks every frame. */
 const DAMAGED_SPARKS = 0.08;
+/** How long one pulse of a fuel call's ring takes to spread out, in milliseconds. */
+const FUEL_CALL_PULSE_MS = 1600;
 const ORE_COLORS = ["#ff9d5c", "#6fe0c8", "#e9d36a"];
 /** Each cloud's puffs or specks, worked out once: the same cloud looks the same every frame. */
 const cloudInsides = new Map<string, CloudPuff[]>();
@@ -432,6 +434,7 @@ export class Renderer {
     this.updateParticles(frameSeconds);
     this.drawFloats(frameSeconds);
     this.drawTractor(sim, ship, shipX, shipY, alpha, true);
+    this.drawFuelBeams(sim, alpha);
     // Every other ship that pulls ore draws the same lines to what its beam has caught, traffic
     // included; the faint cone at full range stays the player's own (S-45, I-2).
     for (const other of sim.ships) {
@@ -459,6 +462,7 @@ export class Renderer {
     for (const drone of sim.drones) this.drawDrone(sim, drone, alpha);
     if (!sim.down?.exploded) this.drawShip(ship, shipX, shipY, alpha, [200, 215, 235]);
     this.drawNote(sim, shipX, shipY);
+    this.drawFuelCall(sim, shipX, shipY);
     if (sim.down && sim.down.stage === "pod") this.drawPod(sim.down, alpha);
     // The front layer goes over every ship, which is the whole point of it: it hides things.
     this.drawClouds(sim, alpha, "front", visible);
@@ -1733,6 +1737,53 @@ export class Renderer {
       ctx.arc(x, y - SHIP_RADIUS - 9, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Out of fuel and calling for help (fuel step 4): a slow ring pulsing out, in the fuel colour.
+    if (ship.fuelCall !== null && this.showFuel) {
+      const pulse = (performance.now() / FUEL_CALL_PULSE_MS) % 1;
+      ctx.strokeStyle = `rgba(255, 176, 58, ${0.7 * (1 - pulse)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, SHIP_RADIUS + 6 + pulse * 40, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  /**
+   * Fuel flowing between two ships alongside (fuel step 4): a beam in the fuel colour from the
+   * giver to the taker, like the tractor's lines, with a bright bead running along it.
+   */
+  private drawFuelBeams(sim: Sim, alpha: number): void {
+    if (!this.showFuel) return;
+    const { ctx } = this;
+    for (const taker of sim.ships) {
+      const giver = taker.fuelFrom;
+      if (!giver) continue;
+      const fromX = lerp(giver.px, giver.x, alpha);
+      const fromY = lerp(giver.py, giver.y, alpha);
+      const toX = lerp(taker.px, taker.x, alpha);
+      const toY = lerp(taker.py, taker.y, alpha);
+      ctx.strokeStyle = "rgba(255, 176, 58, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(fromX, fromY);
+      ctx.lineTo(toX, toY);
+      ctx.stroke();
+      const along = (performance.now() / 600) % 1;
+      ctx.fillStyle = "#ffb03a";
+      ctx.beginPath();
+      ctx.arc(fromX + (toX - fromX) * along, fromY + (toY - fromY) * along, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** The player's own fuel call, over the ship while it lasts: the HUD line every player sees. */
+  private drawFuelCall(sim: Sim, x: number, y: number): void {
+    if (!this.showFuel || sim.ship.fuelCall === null || sim.note) return;
+    const { ctx } = this;
+    ctx.fillStyle = "#ffb03a";
+    ctx.font = "14px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("Out of fuel: calling for help", x, y - SHIP_RADIUS - 14);
   }
 
   /** Exhaust in the ship's local space: `direction` is where the flame points. */

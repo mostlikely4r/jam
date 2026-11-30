@@ -622,3 +622,305 @@ describe("the supply chain: traffic leaving", () => {
     expect(off.pilot.ship.home).toBe(off.home.id);
   });
 });
+
+describe("running dry", () => {
+  /** Traffic flown wherever it is, so ships placed far out stay ships. */
+  function dryWorld(tuning: Partial<typeof QUIET> = {}) {
+    const sim = homeSim(1, { ...QUIET, trafficRecords: false, fighterRecords: false, ...tuning });
+    parkAway(sim);
+    // Open space beside the home field, clear of its rocks and of the station.
+    const field = sim.miningFields()[0];
+    const spot = { x: field.poi.x + field.radius + 3000, y: field.poi.y };
+    return { sim, spot };
+  }
+
+  function place(ship: Sim["ship"], x: number, y: number, vx = 0, vy = 0): void {
+    ship.x = ship.px = x;
+    ship.y = ship.py = y;
+    ship.vx = vx;
+    ship.vy = vy;
+  }
+
+  /** A pilot that does nothing at all: its ship only drifts, burning nothing. */
+  function inert(pilot: { ship: Sim["ship"]; update: (sim: Sim) => void }): void {
+    pilot.update = () => {
+      const { controls } = pilot.ship;
+      controls.thrust = 0;
+      controls.strafe = 0;
+      controls.turn = 0;
+      controls.fire = false;
+      controls.retro = false;
+      controls.stabilize = false;
+    };
+  }
+
+  function empty(ship: Sim["ship"]): void {
+    for (const mount of Object.keys(ship.tankFuel) as (keyof typeof ship.tankFuel)[]) ship.tankFuel[mount] = 0;
+    ship.fuel = 0;
+  }
+
+  it("calls when the tank runs empty, drifting on, and refuelling clears the call", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 0, trafficFloaters: 0, chatter: true });
+    place(sim.ship, spot.x, spot.y, 30, -10);
+    sim.devEmptyTank();
+    sim.controls.thrust = 1;
+    sim.step();
+    expect(sim.ship.fuelCall).toBe(sim.now);
+    // Nothing fires on an empty tank: it keeps its momentum.
+    expect(sim.ship.vx).toBeCloseTo(30, 2);
+    expect(sim.ship.vy).toBeCloseTo(-10, 2);
+    // The player's call is in the HUD, not on the radio.
+    expect(said(sim).filter((text) => text.includes("fumes"))).toEqual([]);
+    const started = sim.ship.fuelCall;
+    sim.step();
+    expect(sim.ship.fuelCall).toBe(started);
+    sim.fillTank(sim.ship);
+    sim.step();
+    expect(sim.ship.fuelCall).toBeNull();
+  });
+
+  it("puts a traffic ship's call on the radio, and keeps a calling ship out of the records", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 2, trafficFloaters: 0, chatter: true, trafficRecords: true });
+    const [stranded, other] = sim.traffic;
+    // Within radio range of the player, so the line is heard.
+    place(sim.ship, spot.x, spot.y + 200);
+    place(stranded.ship, spot.x, spot.y);
+    place(other.ship, spot.x, spot.y + 200000);
+    inert(other);
+    empty(stranded.ship);
+    sim.step();
+    expect(stranded.ship.fuelCall).not.toBeNull();
+    expect(said(sim)).toContain("Running on fumes out here. Anyone spare some fuel?");
+    // Both out of the camera's way now: the other sleeps as a record, the caller stays a ship.
+    parkAway(sim);
+    for (let i = 0; i < 20; i++) sim.step();
+    expect(other.record).not.toBeNull();
+    expect(stranded.record).toBeNull();
+  });
+
+  it("sends the nearest ship over 80% whose trip costs under 10% of its tank, and only one", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 5, trafficFloaters: 0, chatter: true });
+    const [caller, low, near, far, beyond] = sim.traffic;
+    for (const pilot of sim.traffic) inert(pilot);
+    place(sim.ship, spot.x, spot.y - 300);
+    place(caller.ship, spot.x, spot.y);
+    empty(caller.ship);
+    // Nearest, but at 70%: not enough to spare.
+    sim.fillTank(low.ship);
+    low.ship.fuel = sim.fuelMax(low.ship) * 0.7;
+    low.ship.tankFuel = {};
+    place(low.ship, spot.x + 500, spot.y);
+    sim.fillTank(near.ship);
+    sim.fillTank(far.ship);
+    sim.fillTank(beyond.ship);
+    place(near.ship, spot.x + 1500, spot.y);
+    place(far.ship, spot.x - 2500, spot.y);
+    // A tenth of a racer's tank flies about 9,500: this one is past it.
+    const reach = ((sim.fuelMax(beyond.ship) * 0.1) / sim.fuelPerLength(beyond.ship)) * 1000;
+    place(beyond.ship, spot.x, spot.y + reach + 500);
+    sim.tuning.fuelPlayerGives = false;
+    sim.step();
+    expect(near.rescuing).toBe(caller.ship);
+    expect([low, far, beyond].map((pilot) => pilot.rescuing)).toEqual([null, null, null]);
+    expect(said(sim)).toContain("On my way. Hold tight.");
+    // Later looks leave a call with its rescuer: nobody else is sent.
+    for (let i = 0; i < Math.round(sim.tuning.fuelRescueCheck / TICK) + 2; i++) sim.step();
+    expect(sim.traffic.filter((pilot) => pilot.rescuing === caller.ship)).toEqual([near]);
+  });
+
+  it("opens the call again when its rescuer is wrecked, and the next one takes it", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 3, trafficFloaters: 0 });
+    const [caller, first, second] = sim.traffic;
+    for (const pilot of sim.traffic) inert(pilot);
+    place(caller.ship, spot.x, spot.y);
+    empty(caller.ship);
+    sim.fillTank(first.ship);
+    sim.fillTank(second.ship);
+    place(first.ship, spot.x + 1000, spot.y);
+    place(second.ship, spot.x + 2000, spot.y);
+    sim.step();
+    expect(first.rescuing).toBe(caller.ship);
+    first.ship.critical = 5;
+    sim.step();
+    expect(first.rescuing).toBeNull();
+    for (let i = 0; i < Math.round(sim.tuning.fuelRescueCheck / TICK) + 1; i++) sim.step();
+    expect(second.rescuing).toBe(caller.ship);
+  });
+
+  it("never sends a docked, towing or fleeing ship, a defender, a pirate or the player", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 4, trafficFloaters: 0, defenders: 1, pirates: 1 });
+    const [caller, docked, towing, fleeing] = sim.traffic;
+    for (const pilot of [...sim.traffic, ...sim.fighters]) inert(pilot);
+    place(caller.ship, spot.x, spot.y);
+    empty(caller.ship);
+    for (const pilot of [docked, towing, fleeing]) sim.fillTank(pilot.ship);
+    dockAt(sim, docked.ship, sim.bases[0].body);
+    place(towing.ship, spot.x + 300, spot.y);
+    towing.towRock = sim.rocks[0];
+    place(fleeing.ship, spot.x - 300, spot.y);
+    (fleeing as unknown as { fleeing: boolean }).fleeing = true;
+    sim.fighters.forEach((pilot, i) => {
+      sim.fillTank(pilot.ship);
+      place(pilot.ship, spot.x, spot.y + 300 + i * 300);
+    });
+    sim.fillTank(sim.ship);
+    place(sim.ship, spot.x, spot.y - 300);
+    expect(sim.fighters.length).toBeGreaterThan(0);
+    for (let i = 0; i < 3; i++) sim.step();
+    expect(caller.ship.fuelCall).not.toBeNull();
+    expect([...sim.traffic, ...sim.fighters].filter((pilot) => pilot.rescuing)).toEqual([]);
+  });
+
+  it("transfers alongside until the taker has its trip home, with the total unchanged and no flow back", () => {
+    const { sim } = dryWorld({ trafficRacers: 1, trafficFloaters: 0 });
+    const [giver] = sim.traffic;
+    inert(giver);
+    // Near home, the player's trip back is short.
+    const dock = sim.dockPoint(false, sim.bases[0].body);
+    place(sim.ship, dock.x + 1500, dock.y + 1500);
+    place(giver.ship, sim.ship.x + 30, sim.ship.y);
+    sim.devEmptyTank();
+    sim.fillTank(giver.ship);
+    const total = sim.ship.fuel + giver.ship.fuel;
+    sim.step();
+    expect(sim.ship.fuelFrom).toBe(giver.ship);
+    expect(sim.ship.fuel).toBeCloseTo(sim.tuning.fuelTransferRate * TICK, 9);
+    expect(sim.ship.fuel + giver.ship.fuel).toBeCloseTo(total, 9);
+    // The call clears once there's fuel; the transfer goes on.
+    sim.step();
+    expect(sim.ship.fuelCall).toBeNull();
+    expect(sim.ship.fuelFrom).toBe(giver.ship);
+    for (let i = 0; i < 2000 && sim.ship.fuelFrom; i++) sim.step();
+    expect(sim.ship.fuelFrom).toBeNull();
+    const need = sim.clickPilot.homeNeed(sim);
+    expect(sim.ship.fuel).toBeCloseTo(need, 1);
+    expect(giver.ship.fuel).toBeGreaterThan(sim.fuelMax(giver.ship) * 0.5);
+    expect(sim.ship.fuel + giver.ship.fuel).toBeCloseTo(total, 9);
+    // Nothing flows back or on: the player is past 10%, the giver is no taker.
+    const after = [sim.ship.fuel, giver.ship.fuel];
+    for (let i = 0; i < 60; i++) sim.step();
+    expect([sim.ship.fuel, giver.ship.fuel]).toEqual(after);
+  });
+
+  it("stops at the giver's half, and when they drift apart", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 1, trafficFloaters: 0 });
+    const [giver] = sim.traffic;
+    inert(giver);
+    // Far from home, the player wants more than the giver will part with.
+    place(sim.ship, spot.x, spot.y);
+    place(giver.ship, spot.x + 30, spot.y);
+    sim.devEmptyTank();
+    sim.fillTank(giver.ship);
+    giver.ship.fuel = sim.fuelMax(giver.ship) * 0.55;
+    giver.ship.tankFuel = {};
+    expect(sim.clickPilot.homeNeed(sim)).toBeGreaterThan(sim.fuelMax(giver.ship) * 0.05);
+    for (let i = 0; i < 2000; i++) sim.step();
+    expect(sim.ship.fuelFrom).toBeNull();
+    expect(giver.ship.fuel).toBeCloseTo(sim.fuelMax(giver.ship) * 0.5, 6);
+    // Again from empty, and this time they drift apart part-way.
+    sim.devEmptyTank();
+    sim.fillTank(giver.ship);
+    sim.step();
+    expect(sim.ship.fuelFrom).toBe(giver.ship);
+    place(giver.ship, spot.x + 500, spot.y);
+    const held = sim.ship.fuel;
+    sim.step();
+    expect(sim.ship.fuelFrom).toBeNull();
+    expect(sim.ship.fuel).toBe(held);
+    // Too fast past each other: no transfer starts.
+    sim.devEmptyTank();
+    place(giver.ship, spot.x + 30, spot.y, sim.tuning.fuelTransferSpeed + 5, 0);
+    sim.step();
+    expect(sim.ship.fuelFrom).toBeNull();
+  });
+
+  it("gives from the player only with Player gives fuel on, and trades pirates only with pirates", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 1, trafficFloaters: 0 });
+    const [taker] = sim.traffic;
+    inert(taker);
+    place(sim.ship, spot.x, spot.y);
+    place(taker.ship, spot.x + 30, spot.y);
+    sim.fillTank(sim.ship);
+    empty(taker.ship);
+    sim.tuning.fuelPlayerGives = false;
+    sim.step();
+    expect(taker.ship.fuelFrom).toBeNull();
+    expect(taker.ship.fuel).toBe(0);
+    sim.tuning.fuelPlayerGives = true;
+    sim.step();
+    expect(taker.ship.fuelFrom).toBe(sim.ship);
+    expect(taker.ship.fuel).toBeGreaterThan(0);
+    const as = (faction: Sim["ship"]["faction"]) => ({ ...sim.ship, faction });
+    expect(sim.tradesFuel(as("pirate"), as(null))).toBe(false);
+    expect(sim.tradesFuel(as("pirate"), as("defender"))).toBe(false);
+    expect(sim.tradesFuel(as("pirate"), as("pirate"))).toBe(true);
+    expect(sim.tradesFuel(as("defender"), as(null))).toBe(true);
+  });
+
+  it("costs an unmeasured hull the floater's burn, so its trip home is never free", () => {
+    const { sim } = dryWorld({ trafficRacers: 0, trafficFloaters: 0 });
+    for (const model of ["hauler", "drone", "floaterCopy"] as ShipModel[]) {
+      expect(sim.fuelPerLength({ ...sim.ship, model })).toBe(sim.tuning.recordFuelFloater);
+    }
+    expect(sim.fuelPerLength({ ...sim.ship, model: "racer" })).toBe(sim.tuning.recordFuelRacer);
+  });
+
+  it("does nothing with fuel off: nobody calls, gives or takes", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 2, trafficFloaters: 0, fuel: false });
+    const [taker, giver] = sim.traffic;
+    inert(taker);
+    inert(giver);
+    place(taker.ship, spot.x, spot.y);
+    place(giver.ship, spot.x + 30, spot.y);
+    empty(taker.ship);
+    for (let i = 0; i < 10; i++) sim.step();
+    expect(sim.ships.filter((ship) => ship.fuelCall !== null || ship.fuelFrom !== null)).toEqual([]);
+    expect(sim.traffic.filter((pilot) => pilot.rescuing)).toEqual([]);
+    expect(taker.ship.fuel).toBe(0);
+  });
+
+  it("flies a rescue: the rescuer comes alongside, fills the caller and goes back to work", async () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 2, trafficFloaters: 0, chatter: true });
+    const [caller, rescuer] = sim.traffic;
+    place(sim.ship, spot.x - 300, spot.y - 300);
+    place(caller.ship, spot.x, spot.y, 8, 4);
+    place(rescuer.ship, spot.x - 1500, spot.y + 800);
+    sim.fillTank(rescuer.ship);
+    expect(sim.devStrandMiner()).toBe(true);
+    expect(caller.ship.fuel).toBe(0);
+    sim.tuning.fuelPlayerGives = false;
+    const lines: string[] = [];
+    let taking = false;
+    for (let i = 0; i < Math.round(120 / TICK); i++) {
+      sim.step();
+      lines.push(...said(sim));
+      if (caller.ship.fuelFrom === rescuer.ship) taking = true;
+      if (taking && !rescuer.rescuing) break;
+      await breatheNow(i);
+    }
+    expect(taking).toBe(true);
+    expect(rescuer.rescuing).toBeNull();
+    expect(caller.ship.fuelCall).toBeNull();
+    expect(caller.ship.fuel).toBeGreaterThan(0);
+    expect(lines).toContain("On my way. Hold tight.");
+    expect(lines).toContain("There you go, safe flight.");
+    sim.step();
+    expect(rescuer.task).not.toBe("rescuing");
+  }, 60000);
+
+  it("keeps a rescue and a call in a save", () => {
+    const { sim, spot } = dryWorld({ trafficRacers: 2, trafficFloaters: 0 });
+    const [caller, rescuer] = sim.traffic;
+    for (const pilot of sim.traffic) inert(pilot);
+    place(caller.ship, spot.x, spot.y);
+    place(rescuer.ship, spot.x + 1000, spot.y);
+    empty(caller.ship);
+    sim.fillTank(rescuer.ship);
+    sim.step();
+    expect(rescuer.rescuing).toBe(caller.ship);
+    const loaded = homeSim(1, { ...QUIET, trafficRecords: false, fighterRecords: false, trafficRacers: 2, trafficFloaters: 0 });
+    roundTrip(sim, loaded);
+    expect(loaded.traffic[1].rescuing).toBe(loaded.traffic[0].ship);
+    expect(loaded.traffic[0].ship.fuelCall).toBe(caller.ship.fuelCall);
+  });
+});

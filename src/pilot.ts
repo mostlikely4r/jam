@@ -210,6 +210,8 @@ function pathLength(path: Vec[]): number {
 
 /** Seconds between checks of what a trip home would cost: a route is dear to plan, and the answer moves slowly. */
 const FUEL_CHECK_SECONDS = 2;
+/** How far short of a ship out of fuel a rescuer stops: well inside the transfer's reach. */
+const RESCUE_SLACK = 40;
 
 /**
  * One way the ship can push along a needed change without turning. A control fires one of its
@@ -251,8 +253,20 @@ class ShipPilot {
    * each stop are still its own.
    */
   record: TripRecord | null = null;
+  /**
+   * The ship out of fuel it's flying to, to hold alongside while the transfer fills it (fuel step
+   * 4). Set and cleared by `Sim.runDry`; only wingmen, traffic and lane haulers ever get one.
+   */
+  rescuing: Ship | null = null;
 
   constructor(readonly ship: Ship) {}
+
+  /** Flies to the ship it's rescuing and matches its drift, alongside, for the transfer to do the rest. */
+  protected flyRescue(sim: Sim): void {
+    const target = this.rescuing;
+    if (!target) return;
+    this.flyTo(sim, target, RESCUE_SLACK, 0, target);
+  }
 
   /** Whether another ship is in range with no rock in the way, whichever way the nose points. */
   protected inView(sim: Sim, other: Ship): boolean {
@@ -473,11 +487,16 @@ class ShipPilot {
    */
   fuelLow(sim: Sim): boolean {
     if (!sim.tuning.fuel) return false;
+    return this.ship.fuel < this.homeNeed(sim);
+  }
+
+  /** The fuel it wants aboard: its trip home × `fuelReturn`, by an estimate made every couple of seconds. */
+  homeNeed(sim: Sim): number {
     if (sim.now >= this.fuelCheckAt) {
       this.fuelCheckAt = sim.now + FUEL_CHECK_SECONDS;
       this.fuelHome = this.burnHome(sim);
     }
-    return this.ship.fuel < this.fuelHome * sim.tuning.fuelReturn;
+    return this.fuelHome * sim.tuning.fuelReturn;
   }
 
   /** Where the nose goes while coasting, or null to leave it. */
@@ -1078,6 +1097,12 @@ export class DronePilot extends ShipPilot {
       this.towRock = null;
       this.towBase = null;
       this.flee(sim);
+      return;
+    }
+    // Answering a fuel call: everything else waits, cargo and all, until the caller is filled.
+    if (this.rescuing) {
+      this.task = "rescuing";
+      this.flyRescue(sim);
       return;
     }
     if (this.loadSince === null) {
@@ -3036,6 +3061,12 @@ export class LanePilot extends ShipPilot {
     controls.stabilize = false;
     this.correctingDirectly = false;
     ship.aim = null;
+    // Answering a fuel call: its cargo stays aboard and its lane job waits.
+    if (this.rescuing) {
+      this.task = "rescuing";
+      this.flyRescue(sim);
+      return;
+    }
     const target = sim.bases.find((base) => base.id === this.bound);
     if (!target) return;
     const docked = sim.dockedAt(ship);

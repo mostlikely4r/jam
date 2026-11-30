@@ -28,6 +28,23 @@ programs (click move, click turn) are yours and loaded in the free slots, and an
 loaded is still loaded. Does the select appear and clear where you'd expect it, and do the programs
 come with the hull?
 
+## P-30 · Running dry: the call, the fuel beam, a rescue
+- from: Q-91
+- plan: docs/fuel-plan.md
+- added: 2026-11-30
+
+`npm run dev` with `?dev`, turn fuel on in the tab menu's Fuel group, and fly to the starter
+station's field. Press **Strand a miner**: that miner stops and drifts, an orange ring pulses out of
+it, and the radio says "Running on fumes out here". Within a few seconds a nearby miner over 80% full
+says "On my way. Hold tight.", flies over, matches its drift, and an orange beam joins them until the
+stranded one has its trip home; then "There you go, safe flight." and both go back to work. Press
+**Empty my tank** to try it yourself ("Out of fuel: calling for help" over your ship). Turn off
+"Player gives fuel" and fly next to a stranded ship: no beam. Does a stranded ship read at a glance,
+and does the rescue look like help, not a glitch? Watch the miner after: in a browser test a Miner
+Mk3 filled to its trip home × 1.5 burned it within a thousand units and called again. Should the
+transfer stop higher (a share of the tank), or `fuelReturn` be raised? Range, speed and rate are in
+the Fuel group.
+
 ## Passed
 
 ## P-28 · Defenders hold on, and traffic holds fire

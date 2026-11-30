@@ -2,7 +2,7 @@
 
 Written 2026-11-20. Steps 1, 2 and 2b are built, 2026-11-23. Step 3 was rewritten 2026-11-27 on
 top of spec B1 (`docs/recipes-factories-plan.md`); its parts 3.1, 3.2 and 3.3 are built,
-2026-11-28. Step 4 was rewritten 2026-11-30 and is not built.
+2026-11-28. Step 4 was rewritten 2026-11-30; its slice 1 (4.1 to 4.4) is built, 2026-11-30.
 
 This is an experiment. Every ship and station gets a visible fuel tank, and thrusters burn fuel.
 Fuel costs credits and flows from the haulers that bring it to stations, then to ships, then
@@ -551,7 +551,8 @@ traffic has thinned the same way.
 Rewritten 2026-11-30, when the user asked whether traffic would ever refuel ships that run out. The
 2026-11-20 rules stand: they are the user's. Since then lanes and lane haulers (`docs/lanes-prices-plan.md`),
 wingmen (the player's bought ships, `docs/wingman-fits-plan.md`), trip records and wanted ships have
-come in. This rewrite says who rescues whom among them. Nothing here is built yet.
+come in. This rewrite says who rescues whom among them. Slice 1 (4.1 to 4.4) is built, 2026-11-30;
+slice 2 is not.
 
 ### Why
 
@@ -661,15 +662,15 @@ its tank; proposal for who counts)
 
 #### Slice 1: in view
 
-**4.1. The call.** `Ship.fuelCall`, starting at an empty tank (fuel on) and clearing above 0. The
+**4.1. The call.** *Built 2026-11-30.* `Ship.fuelCall`, starting at an empty tank (fuel on) and clearing above 0. The
 pulse ring, the radio line, the HUD line for the player. A calling ship isn't put to sleep as a
 record. Saved with the ship.
 
-**4.2. Transfer.** The rule above, run every tick for close pairs. Proposal: only ships under 10%
+**4.2. Transfer.** *Built 2026-11-30.* The rule above, run every tick for close pairs. Proposal: only ships under 10%
 look for a partner, so the check is cheap. Add the beam, `fuelPlayerGives`, and the new tuning
 `fuelTransferRange`, `fuelTransferSpeed` and `fuelTransferRate` in the tab menu's Fuel group.
 
-**4.3. Rescue.**
+**4.3. Rescue.** *Built 2026-11-30.*
 
 - In `src/pilot.ts`, choosing the rescuer and flying alongside, for `DronePilot` (traffic and
   wingmen) and `LanePilot`, with the radio lines and the return to work.
@@ -677,7 +678,7 @@ look for a partner, so the check is cheap. Add the beam, `fuelPlayerGives`, and 
   rather than a new branch in `DronePilot.update`.
 - Add `fuelRescueCheck` to the Fuel group.
 
-**4.4. Dev buttons** (`?dev`, the dev panel's Fuel group):
+**4.4. Dev buttons** *Built 2026-11-30* (`?dev`, the dev panel's Fuel group):
 
 - **Empty my tank** sets the player's fuel to 0.
 - **Strand a miner** empties the tank of the nearest flown traffic ship, so a rescue can be watched
@@ -686,6 +687,69 @@ look for a partner, so the check is cheap. Add the beam, `fuelPlayerGives`, and 
 **Stop here for the user to try** (a play item). Does a stranded ship read at a glance? Does the
 rescue look like help, not a glitch? Does the transfer stop where it should? Tune the range, speed
 and rate in the Fuel group.
+
+**What changed from the plan in 4.1–4.4** (built 2026-11-30):
+
+- **One pass a tick, `Sim.runDry`**, after the ships have moved and docked: calls, then transfers,
+  then the rescues that are over, then (every `fuelRescueCheck` seconds) rescuers for open calls.
+  With fuel off it does nothing, and the tick the switch goes off it clears every call, transfer and
+  rescue.
+- **A docked ship doesn't call.** One at 0 in a dock waits for the station's fuel, which is the
+  lane hauler's job (see **Not in this step**); a rescuer flying into a dock would be no help.
+- **The player's call** is a line over the player's ship, "Out of fuel: calling for help", in the
+  fuel colour, while it lasts (the game has no player HUD beyond the dev one, which says it too, and
+  "Taking fuel" while a transfer runs). The player's call says nothing on the radio; anyone else's
+  says the plan's line, and a lane hauler's speaks as "Hauler", as its other lines do.
+- **The call clears the tick after the first fuel arrives**, and the transfer goes on past it: the
+  rescuer stays alongside until the transfer stops, then says "There you go, safe flight." (only if
+  it is still alongside, so a rescuer beaten to it by a passer-by says nothing) and goes back to
+  work.
+- **Staying flown:** a ship out of fuel in the open (`callsForFuel`), and a pilot on a rescue, never
+  becomes a trip record, fighters included, from the tick it runs dry rather than the tick after.
+- **"Drops under the rules on the way"** reads as: wrecked, docked, put to sleep, fleeing, or down
+  to the 50% it never gives below. Not 80%: the trip itself burns some of that, and the rule chose it
+  knowing so.
+- **The trip's cost** is the straight line to where the caller's drift puts it by the time the
+  rescuer gets there at `droneCruiseSpeed`, at the hull's `fuelPerLength`, not the route planner's
+  path: rescues are short, and a route a tick per candidate is dear.
+- **Wingmen** are drones with an owner. Test drones (no owner) trade but don't answer calls. Bay
+  drones don't exist yet, so nothing excludes them.
+- **The taker's need** is its pilot's own trip-home estimate × `fuelReturn` (`homeNeed`, the number
+  `fuelLow` already used, made every couple of seconds), capped at a full tank. The player's comes
+  from the click pilot.
+- **Transfers pick the nearest giver**, and run only while the two stay within range and under the
+  relative speed. What the taker's tanks take is what the giver's give up (`pourIn`, then
+  `drainTanks`), so the ledger doesn't move.
+- **Flying the rescue** is the pilots' own `flyTo` at a moving ship, arriving 40 short at its speed, so the beam shows between the hulls
+  (`RESCUE_SLACK`), in `ShipPilot.flyRescue`, first thing in `DronePilot.update` (after fleeing) and
+  `LanePilot.update`. The AI designer (Q-75) hadn't landed.
+- **Look:** the pulse ring is drawn with the ship's other standing marks; the beam is a fuel-coloured
+  line from giver to taker with a bead running along it, drawn with the tractor lines.
+- **Tuning** in the Fuel group: `fuelTransferRange` 60, `fuelTransferSpeed` 15, `fuelTransferRate`
+  2, `fuelRescueCheck` 2, and the switch `fuelPlayerGives` (on). **Dev:** "Empty my tank" and "Strand
+  a miner" in the Fuel group; with no flown traffic out of a dock the latter says so over the ship.
+- **Saves are version 23:** the call and the transfer on the ship, the rescue on the pilot.
+  `src/start.json` re-warmed.
+
+- **Unmeasured hulls burn the floater's rate** (*decided*, 2026-11-30): `fuelPerLength` knew only
+  the racer, floater, pirate and defender, and gave every other hull (the Miner Mk3 `floaterCopy`,
+  drones, lane haulers) 0, so their trip home was free, they never felt low, and a transfer to one
+  stopped at once. Now any hull without its own number uses `recordFuelFloater`. That changes what
+  those hulls' records are charged with fuel on, too.
+
+**To watch in the tune:** in the browser, a stranded Mk3 filled to its trip home × `fuelReturn`
+(about 3 of 20, 8,000 from home) burned it in its first thousand units and called again, 7,500 out.
+The estimate is the record rate per 1000, and a flown ship speeding up and braking burns far more
+than that over a short stretch. Either the stop wants a floor (a share of the tank) or `fuelReturn`
+higher, or the hull its own measured rate: the play item asks.
+
+**Tests:** twelve in `src/fuel.test.ts`'s "running dry", the unmeasured hull's rate among them: the call (drift kept, cleared by fuel,
+nothing on the radio for the player), a traffic call on the radio and kept out of the records, the
+nearest ship over 80% in reach chosen and only one (not a nearer one at 70%, not one past 10% of its
+tank), a wrecked rescuer freeing the call for the next, no docked, towing or fleeing ship, defender,
+pirate or player sent, a transfer to the trip home with the total unchanged and no flow back, the
+giver's 50% and drifting apart and a fast pass, Player gives fuel and pirates with pirates only, fuel
+off, a whole rescue flown, and a rescue and call kept in a save.
 
 #### Slice 2: out of view
 

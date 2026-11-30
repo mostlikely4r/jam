@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-91 · Fuel, step 4.1–4.4: running dry in view, the call, transfer, rescue · build
-- state: queued
-- who: strong
-- backlog: S-13
-- plan: docs/fuel-plan.md
-- added: 2026-11-30
-
-A ship with an empty tank calls for help (ring, radio, HUD); ships trade fuel at under 10% / over
-50%; the nearest traffic, wingman or lane hauler over 80% comes if the trip costs under 10%. Dev
-buttons Empty my tank and Strand a miner. Stop after 4.4 for the user to try.
-strong: a new rescue behaviour in two pilots, ship-to-ship transfer and the save format.
-
 ## Q-95 · AI system, steps 1–2: play a saved layout, the brief, the first sealed design · build
 - state: queued
 - who: strong
@@ -351,6 +339,19 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-91 · Fuel, step 4.1–4.4: running dry in view, the call, transfer, rescue · build
+- state: done
+- done: 2026-11-30
+- who: strong
+- backlog: S-13
+- plan: docs/fuel-plan.md
+- added: 2026-11-30
+
+A ship with an empty tank calls for help (ring, radio, HUD); ships trade fuel at under 10% / over
+50%; the nearest traffic, wingman or lane hauler over 80% comes if the trip costs under 10%. Dev
+buttons Empty my tank and Strand a miner. Stop after 4.4 for the user to try.
+strong: a new rescue behaviour in two pilots, ship-to-ship transfer and the save format.
 
 ## Q-93 · Designer defaults: the turret's gun, default programs on a hull change · build
 - state: done

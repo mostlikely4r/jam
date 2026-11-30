@@ -289,6 +289,13 @@ export interface Ship extends Body, Fitting {
   fuel: number;
   /** How much of that each tank holds. A tank's own fuel leaks when the tank is damaged. */
   tankFuel: Partial<Record<MountId, number>>;
+  /**
+   * Out of fuel and calling for help (fuel step 4): when the call started, on the clock. Null while
+   * it has fuel, or with fuel off. Many ships may call at once.
+   */
+  fuelCall: number | null;
+  /** The ship its tank is filling from alongside, while a transfer runs (fuel step 4), or null. */
+  fuelFrom: Ship | null;
 }
 
 /** Where an item sits, for moving it: a mount, a place in the bay, or a place in the locker of the base the ship is at. */
@@ -1614,6 +1621,7 @@ export class Sim {
       carrying: each.carrying,
       rates: each.rates,
       tradedLoad: each.tradedLoad,
+      rescuing: each.rescuing,
     });
     return {
       // Only what differs from the defaults, so a default changed since reaches an old save.
@@ -1635,6 +1643,7 @@ export class Sim {
         loading: each.loading,
         waitUntil: each.waitUntil,
         record: each.record,
+        rescuing: each.rescuing,
       })),
       laneLost: this.laneLost,
       laneLog: this.laneLog,
@@ -1714,7 +1723,7 @@ export class Sim {
     };
     this.controls = data.controls;
     this.ship = fill(data.ship);
-    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[]; carrying?: DronePilot["carrying"]; rates?: number[]; tradedLoad?: boolean }) => {
+    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[]; carrying?: DronePilot["carrying"]; rates?: number[]; tradedLoad?: boolean; rescuing?: Ship | null }) => {
       const made = new DronePilot(fill(each.ship));
       made.buys = each.buys;
       made.flees = each.flees;
@@ -1730,6 +1739,8 @@ export class Sim {
       made.carrying = each.carrying ?? null;
       made.rates = each.rates ?? [];
       made.tradedLoad = each.tradedLoad ?? false;
+      // A save from before running dry (version 22) has no rescues: a call open then finds one on the first look.
+      made.rescuing = each.rescuing ?? null;
       return made;
     };
     this.drones = data.drones.map(pilot);
@@ -1738,7 +1749,7 @@ export class Sim {
     const fighterRecords: (TripRecord | null)[] = data.fighterRecords ?? [];
     this.fighters.forEach((pilot, i) => (pilot.record = fighterRecords[i] ?? null));
     // A save from before lanes had a stand-in hauler at each base: it's dropped, and the lanes spawn theirs fresh.
-    type SavedHauler = Pick<LanePilot, "ship" | "lane" | "bound" | "items" | "paid" | "traded" | "loading" | "waitUntil"> & { record?: TripRecord | null };
+    type SavedHauler = Pick<LanePilot, "ship" | "lane" | "bound" | "items" | "paid" | "traded" | "loading" | "waitUntil"> & { record?: TripRecord | null; rescuing?: Ship | null };
     this.laneHaulers = ((data.laneHaulers ?? []) as SavedHauler[]).map((each) => {
       const made = new LanePilot(fill(each.ship), each.lane, each.bound);
       made.items = each.items ?? new Map();
@@ -1748,6 +1759,7 @@ export class Sim {
       made.waitUntil = each.waitUntil ?? null;
       // A save from before lane records (version 19) has its haulers flown, wherever they are.
       made.record = each.record ?? null;
+      made.rescuing = each.rescuing ?? null;
       return made;
     });
     this.laneLost = data.laneLost ?? [];
@@ -3137,6 +3149,8 @@ export class Sim {
       burnTotal: 0,
       fuel: Object.values(tanks).reduce<number>((sum, held) => sum + (held ?? 0), 0),
       tankFuel: tanks,
+      fuelCall: null,
+      fuelFrom: null,
     };
   }
 
@@ -6505,6 +6519,7 @@ export class Sim {
       this.leaveIfShort(pilot);
       this.swapNews(pilot.ship);
     }
+    this.runDry(dt);
     lap?.("fire, collect, unload");
     this.fireGuards(dt);
     this.spendStationParts();
@@ -7120,6 +7135,9 @@ export class Sim {
         this.tuning.trafficRecords &&
         !pilot.busy &&
         ship.critical <= 0 &&
+        // A ship calling for fuel, or flying to one, stays flown, so the rescue is real physics.
+        !pilot.rescuing &&
+        !this.callsForFuel(ship) &&
         Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
         !this.inView(ship.x, ship.y) &&
         !fighterWithin(ship, sight * 2.5)
@@ -7151,6 +7169,8 @@ export class Sim {
       } else if (
         this.tuning.trafficRecords &&
         ship.critical <= 0 &&
+        !pilot.rescuing &&
+        !this.callsForFuel(ship) &&
         this.distress?.ship !== ship &&
         Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
         !this.inView(ship.x, ship.y) &&
@@ -7311,6 +7331,7 @@ export class Sim {
         this.tuning.fighterRecords &&
         pilot.calm &&
         ship.critical <= 0 &&
+        !this.callsForFuel(ship) &&
         Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
         !this.inView(ship.x, ship.y) &&
         !hostileWithin(pilot, sight * 2.5) &&
@@ -9355,7 +9376,9 @@ export class Sim {
       case "defender":
         return tuning.recordFuelDefender;
       default:
-        return 0;
+        // A hull nobody has measured yet (a designer hull, a drone, a lane hauler) burns what the
+        // thirstiest traffic hull does, not nothing (user's call, 2026-11-30, fuel step 4).
+        return tuning.recordFuelFloater;
     }
   }
 
@@ -11040,7 +11063,18 @@ export class Sim {
     const cost = Math.round(units * each);
     if (ship.faction === "pirate") this.pirateCredits -= cost;
     else this.accountOf(ship).credits -= cost;
-    // Into the tanks, each filling its own room: a big one beside a full small one takes it all.
+    const filled = this.pourIn(ship, units);
+    const base = this.baseAt(ship);
+    if (pirate) this.flow(FUEL, filled);
+    else if (base) this.addTo(base.stock, FUEL, -filled);
+    if (base) base.account.credits += cost;
+  }
+
+  /**
+   * Pours fuel into a ship's tanks, each filling its own room: a big one beside a full small one
+   * takes it all. Answers how much went in. The ledger is the caller's.
+   */
+  private pourIn(ship: Ship, units: number): number {
     let left = units;
     for (const tank of tankMounts(ship)) {
       const held = ship.tankFuel[tank.mount.id] ?? 0;
@@ -11051,10 +11085,262 @@ export class Sim {
     }
     const filled = units - Math.max(0, left);
     ship.fuel += filled;
-    const base = this.baseAt(ship);
-    if (pirate) this.flow(FUEL, filled);
-    else if (base) this.addTo(base.stock, FUEL, -filled);
-    if (base) base.account.credits += cost;
+    return filled;
+  }
+
+  // Fuel step 4 (`docs/fuel-plan.md`): running dry. A ship whose tank is empty calls for help, two
+  // ships alongside trade fuel, and the nearest ship with plenty to spare comes to a caller.
+
+  /** The share of its tanks a ship holds: 0 for one with no tanks. */
+  fuelShareOf(ship: Ship): number {
+    const max = this.fuelMax(ship);
+    return max > 0 ? ship.fuel / max : 0;
+  }
+
+  /**
+   * Whether two ships trade fuel with each other at all: pirates only among themselves, everyone
+   * else (the player, wingmen, traffic, lane haulers, defenders) with each other.
+   */
+  tradesFuel(a: Ship, b: Ship): boolean {
+    return (a.faction === "pirate") === (b.faction === "pirate");
+  }
+
+  /** The pilot flying a ship: the player's own click pilot for the player. Null for none. */
+  private pilotFlying(ship: Ship): ClickPilot | DronePilot | FighterPilot | LanePilot | null {
+    if (ship === this.ship) return this.clickPilot;
+    return this.pilots.find((pilot) => pilot.ship === ship) ?? null;
+  }
+
+  /** The pilots that may answer a fuel call: wingmen, traffic and lane haulers, flown. */
+  private rescuers(): (DronePilot | LanePilot)[] {
+    return [
+      ...this.drones.filter((pilot) => pilot.ship.owner),
+      ...this.traffic.filter((pilot) => !pilot.record),
+      ...this.laneHaulers.filter((pilot) => !pilot.record),
+    ];
+  }
+
+  /** Every pilot that can hold a rescue, flown or not. */
+  private allRescuers(): (DronePilot | LanePilot)[] {
+    return [...this.drones, ...this.traffic, ...this.laneHaulers];
+  }
+
+  /** Whether fuel was on last tick: turned off, every call, transfer and rescue ends at once. */
+  private dryWasOn = false;
+  /** When the next look for rescuers is due, on the clock. Not saved: a loaded game looks at once. */
+  private rescueCheckAt = 0;
+
+  /** Fuel step 4, once a tick after the ships have moved: calls, transfers and rescues. */
+  private runDry(dt: number): void {
+    if (!this.tuning.fuel) {
+      if (this.dryWasOn) {
+        this.dryWasOn = false;
+        for (const ship of this.ships) {
+          ship.fuelCall = null;
+          ship.fuelFrom = null;
+        }
+        for (const pilot of this.allRescuers()) pilot.rescuing = null;
+      }
+      return;
+    }
+    this.dryWasOn = true;
+    const ships = this.ships;
+    this.fuelCalls(ships);
+    this.transferFuel(ships, dt);
+    this.keepRescues(ships);
+    if (this.clock >= this.rescueCheckAt) {
+      this.rescueCheckAt = this.clock + this.tuning.fuelRescueCheck;
+      this.sendRescuers(ships);
+    }
+  }
+
+  /**
+   * Whether a ship is out of fuel out in the open, with fuel on: what starts its call. Also what
+   * keeps it flown rather than put to sleep as a record, from the tick it runs dry. In a dock it
+   * waits for the station's fuel, which is the hauler's job, not a rescuer's.
+   */
+  private callsForFuel(ship: Ship): boolean {
+    return (
+      this.tuning.fuel &&
+      ship.fuel <= 0 &&
+      ship.critical <= 0 &&
+      this.fuelMax(ship) > 0 &&
+      !(ship === this.ship && this.down) &&
+      !this.isDocked(ship)
+    );
+  }
+
+  /** Starts a call on every ship whose tank has run empty out in the open, and clears it once there's fuel. */
+  private fuelCalls(ships: Ship[]): void {
+    for (const ship of ships) {
+      if (!this.callsForFuel(ship)) {
+        ship.fuelCall = null;
+        continue;
+      }
+      if (ship.fuelCall !== null) continue;
+      ship.fuelCall = this.clock;
+      // The player's own call is in the HUD; anyone else's goes out on the radio.
+      if (ship !== this.ship && this.tuning.chatter) this.chatter.fuelCall(this, ship);
+    }
+  }
+
+  /**
+   * Two ships alongside trade fuel, free: a ship under 10% takes from the nearest one over 50%
+   * within `fuelTransferRange`, drifting slower than `fuelTransferSpeed` against it. It goes on
+   * until the taker has its trip home × `fuelReturn`, the giver is down to 50%, or they drift
+   * apart. Nothing is made or lost.
+   */
+  private transferFuel(ships: Ship[], dt: number): void {
+    const { fuelTransferRange, fuelTransferSpeed, fuelTransferRate } = this.tuning;
+    const alongside = (a: Ship, b: Ship) =>
+      Math.hypot(a.x - b.x, a.y - b.y) <= fuelTransferRange && Math.hypot(a.vx - b.vx, a.vy - b.vy) < fuelTransferSpeed;
+    const gives = (giver: Ship, taker: Ship) =>
+      giver !== taker &&
+      ships.includes(giver) &&
+      giver.critical <= 0 &&
+      (giver !== this.ship || (this.tuning.fuelPlayerGives && !this.down)) &&
+      this.tradesFuel(giver, taker);
+    for (const taker of ships) {
+      const max = this.fuelMax(taker);
+      if (taker.critical > 0 || (taker === this.ship && this.down) || max <= 0) {
+        taker.fuelFrom = null;
+        continue;
+      }
+      if (taker.fuelFrom === null) {
+        // Only a ship under 10% looks for a giver, so the check stays cheap and nothing flows back.
+        if (taker.fuel >= max * 0.1 || this.isDocked(taker)) continue;
+        let best: Ship | null = null;
+        let nearest = Infinity;
+        for (const giver of ships) {
+          if (giver.fuelFrom !== null || this.fuelShareOf(giver) <= 0.5 || !gives(giver, taker) || !alongside(giver, taker)) continue;
+          const distance = Math.hypot(giver.x - taker.x, giver.y - taker.y);
+          if (distance < nearest) {
+            nearest = distance;
+            best = giver;
+          }
+        }
+        if (!best) continue;
+        this.settleTanks(best);
+        this.settleTanks(taker);
+        taker.fuelFrom = best;
+      }
+      const giver = taker.fuelFrom;
+      if (!gives(giver, taker) || !alongside(giver, taker)) {
+        taker.fuelFrom = null;
+        continue;
+      }
+      const need = Math.min(max, this.fuelNeed(taker));
+      const amount = Math.min(fuelTransferRate * dt, giver.fuel - this.fuelMax(giver) * 0.5, need - taker.fuel);
+      if (amount <= 1e-9) {
+        taker.fuelFrom = null;
+        continue;
+      }
+      // What the taker's tanks took is what the giver's give up: nothing is made or lost.
+      this.drainTanks(giver, this.pourIn(taker, amount));
+    }
+  }
+
+  /** The fuel a ship wants for its trip home: the trip × `fuelReturn`, by its pilot's own estimate. */
+  private fuelNeed(ship: Ship): number {
+    const pilot = this.pilotFlying(ship);
+    return pilot ? pilot.homeNeed(this) : this.fuelMax(ship);
+  }
+
+  /**
+   * Ends the rescues that are over: the caller has its fuel and nobody is pouring from the
+   * rescuer any more (it says so), or the caller is gone, or the rescuer can't go on: wrecked,
+   * docked, put to sleep as a record, fleeing, or down to the half it never gives below. A call
+   * whose rescuer drops out is open again.
+   */
+  private keepRescues(ships: Ship[]): void {
+    for (const pilot of this.allRescuers()) {
+      const target = pilot.rescuing;
+      if (!target) continue;
+      const { ship } = pilot;
+      const gone = !ships.includes(target) || target.critical > 0 || (target === this.ship && this.down !== null);
+      const done = target.fuelCall === null && target.fuelFrom !== ship;
+      const unfit =
+        pilot.record !== null ||
+        ship.critical > 0 ||
+        this.isDocked(ship) ||
+        (pilot instanceof DronePilot && pilot.busy) ||
+        this.fuelShareOf(ship) <= 0.5;
+      if (!gone && !done && !unfit) continue;
+      pilot.rescuing = null;
+      // It signs off only where it was alongside at the end: someone else may have filled the caller.
+      const alongside = Math.hypot(target.x - ship.x, target.y - ship.y) <= this.tuning.fuelTransferRange;
+      if (done && !gone && alongside && this.tuning.chatter) this.chatter.rescueDone(this, ship);
+    }
+  }
+
+  /**
+   * Each call without a rescuer gets the nearest eligible one: a flown wingman, traffic ship or
+   * lane hauler over 80% full whose trip to where the caller will be costs under 10% of its tank,
+   * and that isn't docked, towing, fleeing, on a block job or on another rescue. Nobody eligible:
+   * the caller drifts on, and the next look tries again.
+   */
+  private sendRescuers(ships: Ship[]): void {
+    const callers = ships.filter((ship) => ship.fuelCall !== null);
+    if (callers.length === 0) return;
+    const pilots = this.rescuers();
+    const taken = new Set(pilots.map((pilot) => pilot.rescuing).filter((ship): ship is Ship => ship !== null));
+    for (const caller of callers) {
+      if (taken.has(caller)) continue;
+      let best: DronePilot | LanePilot | null = null;
+      let nearest = Infinity;
+      for (const pilot of pilots) {
+        const { ship } = pilot;
+        if (ship === caller || pilot.rescuing || ship.fuelCall !== null || ship.critical > 0) continue;
+        if (!this.tradesFuel(ship, caller) || this.isDocked(ship) || ship.tow) continue;
+        if (pilot instanceof DronePilot && (pilot.busy || pilot.towRock || this.blockJobFor(ship))) continue;
+        const max = this.fuelMax(ship);
+        if (max <= 0 || ship.fuel <= max * 0.8) continue;
+        const distance = this.rescueDistance(caller, ship);
+        if ((distance / 1000) * this.fuelPerLength(ship) >= max * 0.1) continue;
+        if (distance < nearest) {
+          nearest = distance;
+          best = pilot;
+        }
+      }
+      if (!best) continue;
+      best.rescuing = caller;
+      taken.add(caller);
+      if (this.tuning.chatter) this.chatter.rescueComing(this, best.ship);
+    }
+  }
+
+  /** How far a rescuer would fly to reach a drifting caller: to where the drift takes it by the time it gets there. */
+  private rescueDistance(caller: Ship, ship: Ship): number {
+    const now = Math.hypot(caller.x - ship.x, caller.y - ship.y);
+    const seconds = now / Math.max(1, this.tuning.droneCruiseSpeed);
+    return Math.hypot(caller.x + caller.vx * seconds - ship.x, caller.y + caller.vy * seconds - ship.y);
+  }
+
+  /** For the dev panel: empties the player's tanks, to try running dry without flying it out. */
+  devEmptyTank(): void {
+    this.emptyTank(this.ship);
+  }
+
+  /**
+   * For the dev panel: empties the tanks of the nearest flown traffic ship out of the dock, so a
+   * rescue can be watched without waiting for one. Answers whether there was one.
+   */
+  devStrandMiner(): boolean {
+    const { ship } = this;
+    const near = this.traffic
+      .filter((pilot) => !pilot.record && !this.isDocked(pilot.ship) && pilot.ship.critical <= 0)
+      .sort((a, b) => Math.hypot(a.ship.x - ship.x, a.ship.y - ship.y) - Math.hypot(b.ship.x - ship.x, b.ship.y - ship.y))[0];
+    if (!near) return false;
+    this.emptyTank(near.ship);
+    return true;
+  }
+
+  /** Empties a ship's tanks, booked in the ledger as burnt. */
+  private emptyTank(ship: Ship): void {
+    const before = ship.fuel;
+    for (const mount of Object.keys(ship.tankFuel) as MountId[]) ship.tankFuel[mount] = 0;
+    ship.fuel = 0;
+    if (before > 0) this.flow(FUEL, -before);
   }
 
   // Ammo (`docs/ammo-plan.md`): boxes of rounds in the bay, used by the parts that consume them.

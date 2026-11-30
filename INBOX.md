@@ -4,11 +4,6 @@
 Triage with the user: each note becomes a backlog item, a queue entry or a direct fix, or is dropped;
 then delete it here. Format: see vibeview/FORMAT.md -->
 
-## I-22 · Haulers on a long trip flicker four thrusters
-- added: 2026-11-30 10:01
-
-Left, right, reverse and one turn thruster, during the whole trip.
-
 ## I-23 · Dropping an item picks it up right away
 - added: 2026-11-30 10:01
 
@@ -31,11 +26,6 @@ Instead of auto scale from the furthest point, which keeps moving while you draw
 - added: 2026-11-30 10:01
 
 When the grid changes to a different level, the snap step should change with it.
-
-## I-28 · AI turn thrusters seem stronger than the player's
-- added: 2026-11-30 10:01
-
-My slow hauler design turns very quickly when the AI flies it.
 
 ## I-29 · Multiple cargo bays, and the old hauler's cargo bays
 - added: 2026-11-30 10:01
@@ -76,11 +66,6 @@ Setting a destination on the map may still clear it.
 - added: 2026-11-30 10:01
 
 While the screen is open.
-
-## I-37 · Haulers favour reverse thrusters for long-range moves
-- added: 2026-11-30 10:01
-
-May be the same cause as I-22.
 
 ## I-38 · Right click never opens browser menus
 - added: 2026-11-30 10:01

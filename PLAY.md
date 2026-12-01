@@ -3,11 +3,14 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-35 · Loose blocks: scoop until the bay clogs, then shake or place
 - from: Q-73
 - plan: docs/cargo-bays-plan.md
 - added: 2026-11-30
 - off: I-3
+- passed: 2026-12-01
 
 `npm run dev`, mine a field with the tractor. Ore and loot tumble in the bay box; keep scooping
 until the entry clogs and the tractor holds a piece at the mouth ("Bay entry clogged" over the ship).
@@ -16,8 +19,6 @@ nearest the pointer; on the ship screen, I, click a lit block), and scoop again.
 New ship group: **Scoop 5 ore loose** brings ore in without mining, and **Seconds the tractor holds
 a piece at a clogged bay** sets `entryWait`. Does clearing a clog feel like a small choice, or a
 chore on every trip?
-
-## Passed
 
 ## P-36 · Docking step 1: fly into a station
 - from: Q-77

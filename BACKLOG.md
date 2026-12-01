@@ -770,6 +770,15 @@ Parked 2026-12-01 after the first try, Quill (`docs/ai-systems/log.md`): the use
 the concept, but the game is too much in flux for a fair test. Next try, once the core loop is
 steady: the brief asks how the player learns each place exists, and stations mustn't starve.
 
+## S-108 · Small stations with only outside pads
+- status: idea
+- area: World
+- from: inbox I-5, 2026-12-01
+
+From play P-36: maybe some stations simply have their pads outside, and only the bigger ones have
+an interior to fly into. Parked until the service ring (docking step 3) is played: with the ring
+doing the everyday work, see whether going inside for the shop still feels like a chore.
+
 ## S-78 · Station frames: a station is a hull, its behaviour parts
 - status: built
 - area: World

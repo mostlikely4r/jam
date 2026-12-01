@@ -58,15 +58,27 @@ cheap: clear rules and tests; touches money and trip records but not the save fo
 Program packages at a discount, priced by what you don't own yet; the Targeting suite first.
 cheap: well specified, the tests cover it.
 
-## Q-78 · Docking, steps 2–3: interiors in the designer, the ore intake · build
+## Q-97 · Docking, step 3: the service ring · build
+- state: queued
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-12-01
+- after: Q-77, Q-72
+
+The ore intake grown into one ring that also refuels, rearms and repairs on a slow pass, for the
+player; built before step 2 (inbox I-5). Stop for the user to try.
+strong: a new sale path through the ledger and the save format, and the dock services asking a new question.
+
+## Q-78 · Docking, step 2: interiors in the designer · build
 - state: queued
 - who: strong
 - backlog: S-100
 - plan: docs/docking-plan.md
 - added: 2026-11-30
-- after: Q-77, Q-72
+- after: Q-97
 
-strong: a designer editor across two save files, and a new sale path through the ledger and the save format. Stop after step 3 for the user to try.
+strong: a designer editor across two save files. Stop after step 2 for the user to try.
 
 ## Q-79 · Docking, step 4: everyone docks the new way · build
 - state: queued
@@ -74,7 +86,7 @@ strong: a designer editor across two save files, and a new sale path through the
 - backlog: S-100
 - plan: docs/docking-plan.md
 - added: 2026-11-30
-- after: Q-78, Q-75
+- after: Q-78, Q-97, Q-75
 
 strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
 

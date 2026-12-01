@@ -18,10 +18,3 @@ P-35 Loose blocks: scoop until the bay clogs, then shake or place: The loose pie
 - added: 2026-12-01 10:06
 
 P-36 Docking step 1: fly into a station: Correction it now works as wanted. Would prefer the ship not the be rotated during transport or have specific 'rotate' points.
-
-## I-5 · P-36 Docking step 1: fly into a station: One thing we want (quicker rather than…
-- added: 2026-12-01 10:29
-
-P-36 Docking step 1: fly into a station: One thing we want (quicker rather than later) is dropping ore and refueling(more ammo) should be without landing. The loop is mine -> drop/refuel/rearm/repair -> mine.
-And after a few you go inside for a shop. 
-And maybe some stations simply have the pads outside and later the 'bigger' stations go inside.

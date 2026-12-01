@@ -24,8 +24,11 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 - **The interior: fly in through a mouth, land on a pad** (*decided*). Shop, fitting, repair and
   every other dock service open when you are clamped on a pad. Small ships use it.
-- **The ore intake: a fly-through field outside the station** (*decided*). Your bay drops its ore
-  there, and a tractor beam visibly pulls each chunk into the station. It doesn't count as docking.
+- **The service ring: a fly-through field outside the station** (*decided*; the ore intake grew into
+  it 2026-12-01, from play P-36 / I-5). Your bay drops its ore there, and a tractor beam visibly
+  pulls each chunk into the station; on the same slow pass the station refuels, rearms and repairs
+  you. It doesn't count as docking. The everyday loop is mine, a pass through the ring, mine; you
+  go inside for the shop.
 - **The external berth: big ships clamp to the side** (*decided*). It gives full service. This
   brings back the old hauler docking on the side.
 - **Each is a frame part on a mount** (mine, from `docs/framework.md` and
@@ -121,6 +124,12 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   collide with nothing. If the ship flies off, chunks already out still arrive and pay.
 - **At a station with an intake, the pad no longer auto-sells ore** (mine). Ore has one way in.
   Selling by hand in the shop screen, where it exists, stays.
+- **Refuel, rearm and repair in the ring too** (*decided*, 2026-12-01: one ring for all four, not
+  a spot per service). A ship in the field, below `intakeSpeed`, is served as on a pad today: the
+  tank filled, the ammo boxes topped up to the keep count and the hull mended at `repairSpeed`,
+  each from the station's stock and paid the same way. Mending takes time, so a damaged ship
+  hovers in the ring a while; that's fine. The pad keeps these services too, for a ship that's
+  inside anyway.
 
 **The external berth**
 
@@ -286,7 +295,17 @@ turn on the pad lets go, and the pad line reads "thrust off for free, or Launch"
 - **Try it (step 2):** in the designer (O), pick a station, add a second hangar off a junction,
   save, fly there: the new hangar is there, with its pads numbered after the first hangar's.
 
-### 3. The ore intake, for the player
+### 3. The service ring, for the player (built before step 2, *decided* 2026-12-01)
+
+The ore intake below, plus refuel, rearm and repair in the same field. Queued ahead of step 2
+because it changes the loop every trip; the room editor is a designer tool and can wait.
+
+- **Served in the ring** (mine): the dock's own methods (`refuel`, `restockAmmo`, `repairHull` in
+  `src/sim.ts`) run for a ship in a station's ring as for a docked one. They find their station
+  through one question (where `isHome` and `serviceBase` ask today) that learns about the ring;
+  the code isn't copied. The ring doesn't open the shop or count as docked (`dockedAt` unchanged).
+- **Tests** (besides the intake's below): a slow pass refuels, rearms and mends, paid and from
+  stock; a fast pass does none of it; the ring doesn't count as docked.
 
 - **A new frame part, `intake`**, on a new mount type `intake`, with data `{ size }`. The field is
   a circle of radius `size` centred `size` out from the mount, away from the station. The mount is
@@ -306,17 +325,18 @@ turn on the pad lets go, and the pad line reads "thrust off for free, or Launch"
   happens only for items the station buys; payment comes on arrival at the locked price; a chunk
   ignores tractors and guns; chunks keep arriving after the ship leaves; the ledger stays balanced
   (the economy's flow tests); and a save and load with chunks in flight.
-- **Try it (step 3):** fly slowly through the field by your home station with a load of ore. The
-  chunks float off on the beam into the station and your credits tick up as each one lands. Fly
-  through fast: nothing drops.
+- **Try it (step 3):** fly slowly through the field by your home station with a load of ore, low
+  on fuel and ammo and a little damaged. The chunks float off on the beam into the station and
+  your credits tick up as each one lands; the tank and ammo fill and the hull mends. Fly through
+  fast: nothing happens.
 
 **Stop here for the user to try.**
 
 ### 4. Everyone docks the new way
 
-- **Traffic delivers ore at the intake.** A miner with nothing else to do at the station (fuel,
-  repair, ammo, upgrades, a trade: its pilot's existing checks) passes through the intake and
-  goes back to its field without docking. Otherwise it delivers and then lines up for a pad.
+- **Traffic is served at the ring.** A miner passes through the ring for its ore, fuel, ammo
+  and repairs and goes back to its field without docking. Only one with something else to do
+  (upgrades, a trade: its pilot's existing checks) then lines up for a pad.
 - **Pads with a line**: claiming as in the picture. The first free pad goes to the ship that
   claimed first. Others get a place in line, shown to the player as "In line: 3rd". AI ships in
   line hold at spots off the mouth, spaced along the approach, and move up as the line moves. A

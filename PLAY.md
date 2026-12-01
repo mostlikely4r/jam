@@ -36,6 +36,7 @@ feel like choosing a way to play?
 - from: Q-95
 - plan: docs/ai-system-plan.md
 - added: 2026-11-30
+- off: I-1
 
 Run `npm run dev`, open `http://localhost:5173/?dev&layout=ai-quill`, and play a new game from the
 start for at least 45 minutes, without reading `docs/ai-systems/quill-design.md`. Expect a system

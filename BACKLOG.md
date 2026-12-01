@@ -988,16 +988,34 @@ From play on 2026-11-30 (inbox I-17 to I-21):
   keep flying so they can be killed later.
 - Traffic needs friendly fire detection, with a flag in the tab menu to turn it off.
 
-## S-95 · AI thrusters: no flicker, no reverse cruising, honest turn rate
+## S-95 · AI thrusters: one drive module over the fitted thrusters
 - status: idea
 - area: Movement and aiming
+- queued: Q-66
 
 From play on 2026-11-30 (inbox I-22, I-28, I-37):
 - Haulers on a long trip flicker four thrusters the whole way: left, right, reverse and one turn.
 - Haulers favour reverse thrusters for long-range moves.
 - AI turn thrusters seem stronger than the player's: a slow hauler design turns very quickly under
   the AI.
-Likely one cause in how the AI steers.
+
+Probed 2026-12-01 on a shipped-world lane hauler, 420 s flown, records off: main lit 0% of 48,000
+moving ticks; tail-first 99% of the time; reverse lit while the ship speeds up on 11,326 ticks; and
+6,680 reverse on/off flips, one every ~60 ms. So it is not a bias for reverse — the reverse
+thruster is the drive, and the four mains never fire. Turn rate is honest for both: spin gained a
+turning tick was 0.00199 rad/s for the AI and 0.01266 for the player against formulas of 0.00114
+and 0.01077, each hull's own ratio of its rotate mount's push.
+
+Two causes, both in `src/pilot.ts`. `steer` chooses its way per tick, and "reverse" holds the nose
+180° off the need, so the next decision picks reverse again — a positive-feedback trap. And the
+cost models (`braking`, `flipSeconds`, `turnTime`, `stoppingSpeed`) use one tuning number per role
+with no mount push magnitude, so they cannot tell a hull with four mains (8× one) from the racer
+they were written for. Braking is assumed to be on reverse with a 0.3 s flip, never a flip to brake
+on the mains — 18,000 units and 91 s for the hauler against 6,200 and 21 s.
+
+Wanted: one drive module over the fitted push set — per-tick mix, a sticky orientation that lines
+the strongest push at the need, and the brake choice from distance and closing speed — called by
+every pilot. Specced as Q-66 in the designer lane.
 
 ## S-96 · Small fixes from play: drop, labels, autopilot, home pin, fuel, right click, decimals
 - status: idea

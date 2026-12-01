@@ -42,6 +42,34 @@ strong: a designer editor across two save files. Stop after step 2 for the user 
 
 strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
 
+## Q-66 · AI thrusters: one drive module over the fitted thrusters · spec
+- state: queued
+- who: pair
+- backlog: S-95
+- added: 2026-11-30
+
+Back to the designer lane on 2026-12-01, after a probe of a shipped-world lane hauler. The
+symptoms in S-95 are one thing: the pilot's arithmetic is written for a hull with one unit of push
+per role, and the hauler's four mains sum to eight times one (`thrustOf`). Measured over 420 s of
+flying: main lit 0% of 48,000 moving ticks, tail-first 99% of the time, reverse lit while speeding
+up 11,326 ticks, and 6,680 reverse on/off flips. Cause in `src/pilot.ts`: (1) `steer` picks its way
+per tick, and picking "reverse" holds the nose 180° off the need, so the next tick picks reverse
+again; (2) `braking` (617) assumes braking on the reverse part with a hard 0.3 s flip and never
+weighs flipping to brake on the mains; (3) `turnTo`, `flipSeconds`, `turnTime`, `braking` and
+`stoppingSpeed` leave out the push magnitudes `moveShip` applies — measured 1.75× on the hauler's
+rotate mounts, 1.175× on the floater's.
+
+The spec to write: a drive module over the fitted push set. Per-tick mix from the parallelogram of
+thrust and strafe; a sticky orientation that lines the strongest push at the need; and the trip
+profile — flip and brake on the mains, or brake on reverse now, from distance and closing speed.
+Every pilot calls it, and `flightNose`, `coastNose`, `waysAlong`, `fastestWay` and `braking` fold
+into it. One policy call is the user's: whether a pilot's nose belongs to the drive or to its work
+(a gun, a tractor cone). The collector (main plus two rotate) is the three-thruster case that must
+still come out right.
+
+Maybe the tests: chatter count, tail-first share, and spin gained per turning tick against the
+hull's own physics.
+
 ## Q-40 · Face cast: first interviews · other
 - state: in progress
 - who: pair
@@ -79,34 +107,6 @@ Little to build: the dev page already puts the open calls side by side. Since th
 scar, Pip's lean), put the picks into `src/voices.json`, and delete the options block. Plain traffic
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
-
-## Q-66 · AI thrusters: one drive module over the fitted thrusters · spec
-- state: queued
-- who: pair
-- backlog: S-95
-- added: 2026-11-30
-
-Back to the designer lane on 2026-12-01, after a probe of a shipped-world lane hauler. The
-symptoms in S-95 are one thing: the pilot's arithmetic is written for a hull with one unit of push
-per role, and the hauler's four mains sum to eight times one (`thrustOf`). Measured over 420 s of
-flying: main lit 0% of 48,000 moving ticks, tail-first 99% of the time, reverse lit while speeding
-up 11,326 ticks, and 6,680 reverse on/off flips. Cause in `src/pilot.ts`: (1) `steer` picks its way
-per tick, and picking "reverse" holds the nose 180° off the need, so the next tick picks reverse
-again; (2) `braking` (617) assumes braking on the reverse part with a hard 0.3 s flip and never
-weighs flipping to brake on the mains; (3) `turnTo`, `flipSeconds`, `turnTime`, `braking` and
-`stoppingSpeed` leave out the push magnitudes `moveShip` applies — measured 1.75× on the hauler's
-rotate mounts, 1.175× on the floater's.
-
-The spec to write: a drive module over the fitted push set. Per-tick mix from the parallelogram of
-thrust and strafe; a sticky orientation that lines the strongest push at the need; and the trip
-profile — flip and brake on the mains, or brake on reverse now, from distance and closing speed.
-Every pilot calls it, and `flightNose`, `coastNose`, `waysAlong`, `fastestWay` and `braking` fold
-into it. One policy call is the user's: whether a pilot's nose belongs to the drive or to its work
-(a gun, a tractor cone). The collector (main plus two rotate) is the three-thruster case that must
-still come out right.
-
-Maybe the tests: chatter count, tail-first share, and spin gained per turning tick against the
-hull's own physics.
 
 ## Q-67 · Small fixes from play: drop, labels, autopilot, home pin, fuel, right click, decimals · build
 - state: queued

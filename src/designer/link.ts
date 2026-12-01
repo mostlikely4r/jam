@@ -5,7 +5,7 @@
  * the one place a place is described (docs/home-pair-plan.md).
  */
 import type { PartOverrides } from "../frameParts";
-import { TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type LaneSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type SpawnPointSpec, type StationSpec } from "../sim";
+import { stationHalves, TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type LaneSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type SpawnPointSpec, type StationSpec } from "../sim";
 import { shipChoices, copiesOf, isBody, parentOf, pathTo, walk, type Copy, type NodeKind, type World, type WorldNode } from "./world";
 
 /** A whole layout as the game takes it. */
@@ -160,24 +160,47 @@ export function stationsFor(world: World): StationSpec[] {
       const parent = parentOf(world, node);
       // A copy of a field has no children, so a station on a field is on its first.
       const field = parent?.kind === "field" ? `${parent.id}:0` : undefined;
+      // On its parent's surface: only a body has one, and a copy of a body has no children.
+      const ground = node.ground === true && parent && isBody(parent.kind) ? parent : null;
       return [null, ...copiesOf(node)].map((copy, index) => {
         const [carryFull, carryNone] = carrying(node);
+        const at = ground ? groundedAt(node, ground, copy, place) : null;
         return {
           id: `${node.id}:${index}`,
           name: index === 0 ? node.name : `${node.name} ${index + 1}`,
           frame: node.frame,
-          rotationPeriod: node.spinPeriod,
-          spinPhase: toRadians(node.spinPhase),
-          orbits: place(node, copy),
-          rings: ringsOf(world, place, node, copy),
+          rotationPeriod: at ? 0 : node.spinPeriod,
+          spinPhase: at ? at.turn : toRadians(node.spinPhase),
+          orbits: at ? at.orbits : place(node, copy),
+          rings: at ? at.rings : ringsOf(world, place, node, copy),
           carryFull,
           carryNone,
           ...(field !== undefined ? { field } : {}),
+          ...(ground ? { ground: ground.name } : {}),
           // Its own parts over its frame's; copies share them.
           parts: JSON.parse(JSON.stringify(node.parts)) as PartOverrides,
         };
       });
     });
+}
+
+/**
+ * A grounded station's place (`docs/landing-plan.md`, step 2): on its body's surface at its
+ * `orbitPhase` angle, the bottom of its frame on the ground, fixed to the body (an orbit that
+ * stands still round it), and turned so its frame's forward points away from the body's centre.
+ * Its own orbit radius and period mean nothing.
+ */
+function groundedAt(
+  node: WorldNode,
+  body: WorldNode,
+  copy: Copy | null,
+  place: (node: WorldNode, copy: Copy | null) => Orbit[],
+): { orbits: Orbit[]; turn: number; rings: OrbitRing[] } {
+  const phase = toRadians(copy?.orbitPhase ?? node.orbitPhase);
+  const lift = stationHalves(node.frame).x;
+  const stand: Orbit = { radius: body.radius + lift, period: 0, phase, sign: 1, eccentricity: 0, periapsis: 0 };
+  const centre = place(body, null);
+  return { orbits: [...centre, stand], turn: phase, rings: [{ center: centre, radius: stand.radius, eccentricity: 0, periapsis: 0 }] };
 }
 
 /** Every anchor in the tree and its copies, for the game to find and chart. */

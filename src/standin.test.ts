@@ -469,8 +469,8 @@ describe("the hole", () => {
     const blueprints = () => EVERY_MODULE.filter((id) => sim.holdsBlueprint(port, id)).length;
     expect(blueprints()).toBeGreaterThanOrEqual(9);
     expect(blueprints()).toBeLessThanOrEqual(11);
-    // Long enough for every blueprint there is and the fuel after them, with a few to spare.
-    await run(sim, 30);
+    // The rest of the blueprints (modules, programs and hulls), then fuel: until the hole has nothing left to make.
+    for (let waited = 0; waited < 120 && port.factories[0].state.is !== "idle"; waited++) await run(sim, 1);
     expect(blueprints()).toBe(EVERY_MODULE.length);
     expect(sim.stockOf(port, "fuel" as PartId)).toBe(100);
     expect(port.factories[0].state).toEqual({ is: "idle" });

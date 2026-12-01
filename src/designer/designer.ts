@@ -844,19 +844,36 @@ Layouts: ${layouts.join(", ")}`, "");
       );
     }
     const orbit: HTMLElement[] = [];
-    if (!isRoot) {
-      orbit.push(
-        this.number(node, "orbitRadius", "Orbit radius (from the parent's centre)", (v) => `${readableDistance(v)}; ${readableDistance(v - (parentOf(this.world, node)?.radius ?? 0))} from its surface`),
-        this.number(node, "orbitPeriod", "Orbit period, seconds (negative goes the other way)", (v) => `${readableTime(v)} per orbit, ${readableSpeeds({ ...node, orbitPeriod: v })}`),
-        this.number(node, "eccentricity", "Eccentricity (0 is a circle, up to 0.9; the parent is at a focus)", (v) => readableShape(this.world, node, clampEccentricity(v))),
-        this.number(node, "periapsisAngle", "Closest point's direction from the parent, degrees", () => ""),
-        this.number(node, "orbitPhase", "Start angle on the orbit, degrees", () => ""),
-      );
+    // What a grounded station ignores: it stands on its parent, turned with its up away from it.
+    const unused: HTMLElement[] = [];
+    const parent = isRoot ? null : parentOf(this.world, node);
+    if (node.kind === "station" && parent && isBody(parent.kind)) {
+      const ground = document.createElement("label");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = node.ground === true;
+      box.addEventListener("change", () => {
+        node.ground = box.checked;
+        for (const each of unused) for (const input of each.querySelectorAll("input")) input.disabled = box.checked;
+        this.changed();
+      });
+      ground.append(box, " On the parent's surface: stands on it at the start angle, up away from its centre");
+      orbit.push(ground);
     }
-    orbit.push(
-      this.number(node, "spinPeriod", "Spin period, seconds (negative turns the other way)", (v) => `${readableTime(v)} per turn`),
-      this.number(node, "spinPhase", "Spin start angle, degrees (the turn at time 0)", () => ""),
-    );
+    if (!isRoot) {
+      const radius = this.number(node, "orbitRadius", "Orbit radius (from the parent's centre)", (v) => `${readableDistance(v)}; ${readableDistance(v - (parentOf(this.world, node)?.radius ?? 0))} from its surface`);
+      const period = this.number(node, "orbitPeriod", "Orbit period, seconds (negative goes the other way)", (v) => `${readableTime(v)} per orbit, ${readableSpeeds({ ...node, orbitPeriod: v })}`);
+      const shape = this.number(node, "eccentricity", "Eccentricity (0 is a circle, up to 0.9; the parent is at a focus)", (v) => readableShape(this.world, node, clampEccentricity(v)));
+      const periapsis = this.number(node, "periapsisAngle", "Closest point's direction from the parent, degrees", () => "");
+      unused.push(radius, period, shape, periapsis);
+      orbit.push(radius, period, shape, periapsis, this.number(node, "orbitPhase", "Start angle on the orbit, degrees", () => ""));
+    }
+    const spin = this.number(node, "spinPeriod", "Spin period, seconds (negative turns the other way)", (v) => `${readableTime(v)} per turn`);
+    const spinPhase = this.number(node, "spinPhase", "Spin start angle, degrees (the turn at time 0)", () => "");
+    if (node.kind === "station") unused.push(spin, spinPhase);
+    orbit.push(spin, spinPhase);
+    const grounded = node.kind === "station" && node.ground === true && parent !== null && isBody(parent.kind);
+    for (const each of unused) for (const input of each.querySelectorAll("input")) input.disabled = grounded;
     parts.push(...this.group(isRoot ? "Spin" : "Orbit and spin", orbit));
     if (node.kind === "field") {
       parts.push(

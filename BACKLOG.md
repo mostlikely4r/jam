@@ -1078,7 +1078,7 @@ switched on use CPU and RAM, toggled in flight between phases (chart and autopil
 auto-mine at the belt). Would make the computer something to do during downtime.
 
 ## S-104 · Landing on moons: the moon is the hole
-- status: building
+- status: built
 - area: World
 - plan: docs/landing-plan.md
 

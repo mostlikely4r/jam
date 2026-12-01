@@ -4,6 +4,7 @@ import { pickOf } from "./programs";
 import { planRoute, type Route, type Vec } from "./route";
 import {
   type Base,
+  bodyAt,
   type Battery,
   type Block,
   type Body,
@@ -16,7 +17,9 @@ import {
   type Poi,
   type Rock,
   padOf,
+  pullAt,
   SHIP_RADIUS,
+  type SolidBody,
   type Ship,
   type Sim,
   STATION_HALF,
@@ -57,6 +60,18 @@ const PASS_THROUGH_ORE_SPEED = 45;
 
 /** Added to a field's cost when it's empty or feared, so it's only picked when every field is. */
 const LAST_RESORT = 1e6;
+/** A lane hauler bound for a landing site comes to its column's top within this (`docs/landing-plan.md`). */
+const COLUMN_ARRIVAL_SLACK = 200;
+/** How far either side of a landing site's column a hauler still counts as on it, and flies down it. */
+const COLUMN_WIDTH = 1000;
+/** The share of what it can brake with against the pull that a descent counts on: the rest is margin. */
+const LANDING_MARGIN = 0.5;
+/** How fast a descending hauler closes on its column's line, per unit off it, and at most. */
+const LANDING_SIDE_GAIN = 0.3;
+const LANDING_SIDE_SPEED = 60;
+/** Upright flight: how hard a speed error is corrected (per second), and how far off the nose may be before it fires. */
+const UPRIGHT_GAIN = 1.5;
+const UPRIGHT_ANGLE = 0.3;
 /** Flying to a field, it stops this share of the field's radius in from the middle: well inside. */
 const FIELD_ARRIVAL_SHARE = 0.7;
 
@@ -3330,7 +3345,10 @@ export class LanePilot extends ShipPilot {
     if (!target) return;
     const docked = sim.dockedAt(ship);
     if (docked === target.body) {
-      this.hold(sim, sim.dockPoint(false, target.body), sim.dockPoint(true, target.body));
+      // On a landing site it stands nose up, ready to climb: the dock holds it, and its drag stops it.
+      const column = sim.siteColumn(target);
+      if (column) this.turnTo(sim, Math.atan2(column.up.y, column.up.x));
+      else this.hold(sim, sim.dockPoint(false, target.body), sim.dockPoint(true, target.body));
       if (this.waitUntil !== null && sim.now >= this.waitUntil) {
         this.waitUntil = null;
         this.traded = false;
@@ -3359,9 +3377,112 @@ export class LanePilot extends ShipPilot {
     }
     this.waitUntil = null;
     this.task = `to ${sim.baseName(target.id)}`;
+    // A landing site (`docs/landing-plan.md`, step 2): down its column nose up against the pull.
+    const column = sim.siteColumn(target);
+    if (column && this.inColumn(sim, column)) {
+      this.task = `landing at ${sim.baseName(target.id)}`;
+      this.descend(sim, target, column);
+      return;
+    }
+    // Inside a body's pull, after leaving a site or knocked off its column: straight up out of it first.
+    const pull = sim.climbingOut(ship);
+    if (pull) {
+      this.task = "climbing";
+      this.climb(sim, pull);
+      return;
+    }
+    if (column) {
+      const before = sim.siteColumn(target, sim.now - TICK)!.top;
+      this.travel(sim, { x: column.top.x, y: column.top.y, px: before.x, py: before.y }, COLUMN_ARRIVAL_SLACK, 0, null);
+      return;
+    }
     const dock = sim.dockPoint(false, target.body);
     const before = sim.dockPoint(true, target.body);
     this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+  }
+
+  /** Whether it's on a landing site's column: above the body on the site's side, no higher than the top, near the line. */
+  private inColumn(sim: Sim, column: NonNullable<ReturnType<Sim["siteColumn"]>>): boolean {
+    const { ship } = this;
+    const body = bodyAt(column.body, sim.now);
+    const dx = ship.x - body.x;
+    const dy = ship.y - body.y;
+    const along = dx * column.up.x + dy * column.up.y;
+    const across = Math.abs(dx * column.up.y - dy * column.up.x);
+    return along > 0 && along < column.height + COLUMN_ARRIVAL_SLACK * 2 && across < COLUMN_WIDTH;
+  }
+
+  /**
+   * Down a landing site's column (`docs/landing-plan.md`, step 2): nose up, the main thruster
+   * holding it against the pull, its speed down the column following a target that falls from
+   * cruise high up to `touchdownSpeed` at the top of the dock, and its strafe thrusters keeping it
+   * on the line. Nothing is scripted: the pull, the thrust and the fuel are the flown ship's own.
+   */
+  private descend(sim: Sim, target: Base, column: NonNullable<ReturnType<Sim["siteColumn"]>>): void {
+    const { ship } = this;
+    const { tuning } = sim;
+    const body = bodyAt(column.body, sim.now);
+    const dock = sim.dockPoint(false, target.body);
+    const { up } = column;
+    const side = { x: -up.y, y: up.x };
+    const height = (ship.x - dock.x) * up.x + (ship.y - dock.y) * up.y;
+    const lateral = (ship.x - dock.x) * side.x + (ship.y - dock.y) * side.y;
+    const pull = pullAt(column.body, Math.hypot(ship.x - body.x, ship.y - body.y));
+    const push = this.pushes(sim);
+    // What it can brake with against the pull, with a margin: the falling target's slope.
+    const brake = Math.max(1, push.forward - pull) * LANDING_MARGIN;
+    const above = Math.max(0, height - (dockOf(target.body)?.size ?? 0));
+    const want = -Math.min(tuning.laneCruiseSpeed, tuning.touchdownSpeed + Math.sqrt(2 * brake * above));
+    const across = -Math.max(-LANDING_SIDE_SPEED, Math.min(LANDING_SIDE_SPEED, lateral * LANDING_SIDE_GAIN));
+    this.flyUpright(sim, column.body, up, want, across);
+  }
+
+  /** Straight up out of a body's pull, nose up, at cruise speed, with no drift sideways. */
+  private climb(sim: Sim, from: SolidBody): void {
+    const { ship } = this;
+    const body = bodyAt(from, sim.now);
+    const distance = Math.hypot(ship.x - body.x, ship.y - body.y) || 1;
+    const up = { x: (ship.x - body.x) / distance, y: (ship.y - body.y) / distance };
+    this.flyUpright(sim, from, up, sim.tuning.laneCruiseSpeed, 0);
+  }
+
+  /**
+   * Holds the nose along `up` and flies speeds relative to the body: `along` up the line
+   * (negative is down) and `across` to its left. The pull is added to what the main thruster
+   * gives, so it holds itself up; more than the pull and it climbs, less and it sinks, and what it
+   * can't push down with the reverse.
+   */
+  private flyUpright(sim: Sim, from: SolidBody, up: { x: number; y: number }, along: number, across: number): void {
+    const { ship } = this;
+    const { controls } = ship;
+    const body = bodyAt(from, sim.now);
+    const side = { x: -up.y, y: up.x };
+    const vx = ship.vx - body.vx;
+    const vy = ship.vy - body.vy;
+    const pull = pullAt(from, Math.hypot(ship.x - body.x, ship.y - body.y));
+    const push = this.pushes(sim);
+    const nose = Math.atan2(up.y, up.x);
+    this.turnTo(sim, nose);
+    // Not lined up yet: firing now would push it off the line.
+    if (Math.abs(wrapAngle(nose - ship.angle)) > UPRIGHT_ANGLE) return;
+    const needUp = (along - (vx * up.x + vy * up.y)) * UPRIGHT_GAIN + pull;
+    const needSide = (across - (vx * side.x + vy * side.y)) * UPRIGHT_GAIN;
+    controls.thrust = needUp >= 0 ? Math.min(1, needUp / push.forward) : -Math.min(1, -needUp / push.reverse);
+    controls.strafe = Math.max(-1, Math.min(1, needSide / push.side));
+  }
+
+  /** What its thrusters give at full, units/s²: forward, reverse and each strafe. Never 0, so the shares stay finite. */
+  private pushes(sim: Sim): { forward: number; reverse: number; side: number } {
+    const { ship } = this;
+    const { tuning } = sim;
+    const { push } = thrustOf(ship);
+    const response = sim.shipResponse(ship);
+    const size = (role: ThrusterRole) => Math.hypot(push[role]?.x ?? 0, push[role]?.y ?? 0);
+    return {
+      forward: Math.max(1e-6, tuning.thrust * response * size("thrusterMain")),
+      reverse: Math.max(1e-6, tuning.reverseThrust * response * size("thrusterReverse")),
+      side: Math.max(1e-6, tuning.sideThrust * response * Math.min(size("thrusterStrafeLeft"), size("thrusterStrafeRight"))),
+    };
   }
 }
 

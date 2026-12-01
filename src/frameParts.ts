@@ -27,7 +27,17 @@ export const HULL_UNIT = 12;
 /** The data each kind of frame part carries. */
 export interface FramePartData {
   /** Where ships dock: a box `size` across each way from the mount (half its side), or a round zone of radius `size` round it. */
-  dock: { shape: "box" | "ring"; size: number };
+  dock: {
+    shape: "box" | "ring";
+    size: number;
+    /**
+     * Who may dock here (`docs/landing-plan.md`). Left out, everyone. `lane haulers`: only a lane
+     * hauler bound for this place; to anyone else the dock is not there.
+     */
+    for?: "lane haulers";
+    /** The main engine a lane hauler serving this place flies with, by part id: a landing site's climb. */
+    engine?: PartId;
+  };
   /** Cells of storage: lockers and the store of whole modules. Without one, the tuning's `stationStorage`. */
   storage: { cells?: number };
   /**
@@ -102,7 +112,12 @@ export const FRAME_PARTS: { [K in FramePartKind]: FramePartDef<K> } = {
   dock: {
     name: "Dock",
     mountType: "dock",
-    read: (raw) => ({ shape: raw.shape === "ring" ? "ring" : "box", size: count(raw.size) ?? 0 }),
+    read: (raw) => ({
+      shape: raw.shape === "ring" ? "ring" : "box",
+      size: count(raw.size) ?? 0,
+      ...(raw.for === "lane haulers" ? { for: "lane haulers" as const } : {}),
+      ...(typeof raw.engine === "string" && raw.engine !== "" ? { engine: raw.engine as PartId } : {}),
+    }),
   },
   storage: {
     name: "Storage",

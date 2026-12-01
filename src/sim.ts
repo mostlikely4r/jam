@@ -2,13 +2,13 @@ import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
 import { blueprintItemId, CARGO_TWEAKS, DRONE_TWEAKS, droneHull, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerBudget, fitPrograms, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, type DroneAboard } from "./fitting";
+import { computerBudget, fitPrograms, facing, hullEdge, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, type DroneAboard } from "./fitting";
 import { ClickPilot, CollectorPilot, DRONE_THROW_REACH, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
 import { pickHull, templateOf, type TemplateRole } from "./templates";
 import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
-import { frameMountSpot, partOn, partSpot, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
+import { frameMountSpot, HULL_UNIT, partOn, partSpot, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
 import { checkInterior, interiorCells, interiorRoute, interiorSpots, interiorWalls, type InteriorPlace, type InteriorSpots, type Point, type Room, type RoomKind, type Wall } from "./interior";
 import { closestApproach as closestMeeting, type Motion } from "./relative";
 import { addParts, constructionFromOld, finishConstruction, isBuilt, placeBlock as setBlockIn, startConstruction, type Construction } from "./construction";
@@ -59,6 +59,11 @@ export function shipReach(ship: { model: ShipModel; angle: number }, dx: number,
   return hullReach(ship.model, dx * cos + dy * sin, -dx * sin + dy * cos) * SHIP_RADIUS;
 }
 
+/**
+ * How far out a landing site's column starts, as a share of its body's keep-out radius: just
+ * outside it, so the route planner's path there never cuts inside (`docs/landing-plan.md`).
+ */
+export const SITE_TOP_SHARE = 1.02;
 /** How far above a body's surface a ship still counts as on its ground (`docs/landing-plan.md`, step 1). */
 const GROUND_SLACK = 2;
 /** A shot's own width: a ship this close to the line is in the way even if the point passes beside it. */
@@ -679,7 +684,7 @@ export function onBody(body: Poi, local: { x: number; y: number }, previous = fa
 }
 
 /** A dock as `dockOf` gives it. */
-type DockSpot = { x: number; y: number; shape: "box" | "ring"; size: number };
+type DockSpot = { x: number; y: number } & FramePartData["dock"];
 /**
  * What `dockOf` and `padOf` worked out, by the parts they were worked out for: docking asks every
  * tick, and a body's parts are a new list whenever its frame or place changes.
@@ -703,6 +708,29 @@ export function dockOf(poi: Poi): DockSpot | null {
   const spot = dock ? { ...partSpot(body.frame, dock), ...dock.data } : null;
   DOCKS.set(body.parts, spot);
   return spot;
+}
+
+/** By the outline they were worked out from: a frame redrawn in the hull designer has a new one. */
+const HALVES = new WeakMap<readonly unknown[], { x: number; y: number }>();
+
+/**
+ * Half a station's solid box each way in its own axes (x forward, y across), in world units:
+ * the bounds of its frame's outline. The plain station's square is `STATION_HALF` both ways; a
+ * landing site's slab is wide and low (`docs/landing-plan.md`, step 2).
+ */
+export function stationHalves(frame: ShipModel): { x: number; y: number } {
+  const edge = hullEdge(frame);
+  const known = HALVES.get(edge);
+  if (known) return known;
+  const halves =
+    edge.length > 0
+      ? {
+          x: Math.max(...edge.map(([x]) => Math.abs(x))) * HULL_UNIT,
+          y: Math.max(...edge.map(([, y]) => Math.abs(y))) * HULL_UNIT,
+        }
+      : { x: STATION_HALF, y: STATION_HALF };
+  HALVES.set(edge, halves);
+  return halves;
 }
 
 const INTERIORS = new WeakMap<readonly FramePart[], { cell: number; interior: StationInterior | null }>();
@@ -927,6 +955,11 @@ export interface StationSpec {
   carryNone: number;
   /** The field it sits by, by id: its haulers come and go on the far side from it, and its traffic works it. Without one, the nearest. */
   field?: string;
+  /**
+   * The body it stands on, by name (`docs/landing-plan.md`): set on its surface, its up away from
+   * the body's centre, riding with it. Lane haulers fly down to it nose up against the pull.
+   */
+  ground?: string;
   /**
    * What this place has on its frame's mounts that differs from the frame's own, by mount id
    * (`src/frameParts.ts`): the shop's lists and starting items, its storage, its turrets, whether it
@@ -3544,7 +3577,8 @@ export class Sim {
       .filter((mount) => mount.role === "thrusterMain")
       .map((mount) => ship.fit[mount.id])
       .find((module) => module !== undefined);
-    const engine = (main ? partOf(main.part).engine : ship.model) === "floater" ? this.tuning.floaterEngine : 1;
+    const part = main ? partOf(main.part) : null;
+    const engine = (part ? part.engine : ship.model) === "floater" ? this.tuning.floaterEngine : (part?.power ?? 1);
     return engine / this.shipWeight(ship);
   }
 
@@ -3561,6 +3595,11 @@ export class Sim {
   setLanes(lanes: LaneSpec[]): void {
     const ids = new Set(this.bases.map((base) => base.id));
     this.lanes = lanes.filter((lane) => lane.from !== lane.to && ids.has(lane.from) && ids.has(lane.to)).map((lane) => ({ ...lane }));
+    // A hauler already flying (from a save, or before a site was grounded) gets the engine its lane now needs.
+    for (const hauler of this.laneHaulers) {
+      const lane = this.lanes.find((each) => each.id === hauler.lane);
+      if (lane) this.fitLaneEngine(hauler.ship, lane);
+    }
   }
 
   /** A thing's own number, before any trade (`src/pricing.ts`). */
@@ -4305,11 +4344,27 @@ export class Sim {
     const dock = this.dockPoint(false, from.body);
     const controls = { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: false };
     const ship = this.makeShip(dock.x, dock.y, controls, hullsFor("hauler")[0] ?? "racer");
+    this.fitLaneEngine(ship, lane);
     ship.home = from.id;
     ship.credits = this.tuning.laneStartCredits;
     const pilot = new LanePilot(ship, lane.id, from.id);
     this.laneHaulers.push(pilot);
     return pilot;
+  }
+
+  /**
+   * A lane hauler serving a place whose dock names an engine (a landing site's, to climb off its
+   * body: `docs/landing-plan.md`) flies with it on every main mount that takes it. The first end's
+   * that names one wins.
+   */
+  private fitLaneEngine(ship: Ship, lane: LaneSpec): void {
+    const ends = [lane.from, lane.to].map((id) => this.bases.find((base) => base.id === id));
+    const engine = ends.map((base) => (base ? dockOf(base.body)?.engine : undefined)).find((id) => id !== undefined);
+    if (!engine) return;
+    for (const mount of hullMounts(ship.model)) {
+      if (mount.role === "thrusterMain" && mountTakes(mount, engine)) ship.fit[mount.id] = { part: engine, wear: 0 };
+    }
+    refresh(ship);
   }
 
   /** What a lane hauler carries leaves the world with it: the ledger books it. */
@@ -6988,7 +7043,9 @@ export class Sim {
 
   /** The nearest dock to a spot, or the nearest with a shipyard. With no shipyard anywhere, the nearest of any. */
   nearestDock(x: number, y: number, shipyard = false): Poi {
-    const docks = shipyard && this.docks.some((dock) => this.hasShipyard(dock)) ? this.docks.filter((dock) => this.hasShipyard(dock)) : this.docks;
+    // A dock only lane haulers use is nobody's home: left out unless it's all there is.
+    const open = this.docks.some((dock) => this.openDock(dock)) ? this.docks.filter((dock) => this.openDock(dock)) : this.docks;
+    const docks = shipyard && open.some((dock) => this.hasShipyard(dock)) ? open.filter((dock) => this.hasShipyard(dock)) : open;
     let best = docks[0] ?? NOWHERE;
     let bestDistance = Infinity;
     for (const dock of docks) {
@@ -7098,14 +7155,17 @@ export class Sim {
 
   /**
    * For the dev panel ("Above the Moon", `docs/landing-plan.md`, step 1): the player's ship at rest
-   * `height` above a body's surface, on the side that faces the body's parent, so the pull takes it
-   * down. Bodies go by name in the sim, not by the designer's id. Returns whether there is one.
+   * `height` above a body's surface, above its landing site if it has one or else on the side that
+   * faces the body's parent, so the pull takes it down. Bodies go by name in the sim, not by the designer's id. Returns whether there is one.
    */
   devAbove(name: string, height: number): boolean {
     const body = this.bodies.find((one) => one.name.toLowerCase() === name.toLowerCase());
     if (!body) return false;
     const at = bodyAt(body, this.clock);
-    const toward = this.towardParent(body);
+    // Above its landing site where it has one (`docs/landing-plan.md`, step 2), so its haulers come down past you.
+    const site = this.bases.find((base) => this.groundOf(base) === body);
+    const column = site ? this.siteColumn(site) : null;
+    const toward = column ? column.up : this.towardParent(body);
     const ship = this.ship;
     this.clickPilot.cancel();
     if (ship.tow) this.letGoTow(ship);
@@ -7877,12 +7937,67 @@ export class Sim {
     for (const station of this.docks) {
       const dock = dockOf(station);
       if (!dock || dock.shape !== "box") continue;
+      if (!this.dockOpenTo(station, ship)) continue;
       // A ship that flies interiors docks only on a pad where there is one. Step 4 takes the box away for everyone.
       if (this.fliesInteriors(ship) && this.interiorOf(station)) continue;
       const local = this.toStationAxes(ship.x - station.x, ship.y - station.y, station);
       if (Math.abs(local.x - dock.x) < dock.size && Math.abs(local.y - dock.y) < dock.size) return station;
     }
     return null;
+  }
+
+  /** The body a grounded station stands on (`StationSpec.ground`), or null for one that orbits. */
+  groundOf(base: Base): SolidBody | null {
+    const name = base.spec.ground;
+    return name === undefined ? null : (this.bodies.find((body) => body.name === name) ?? null);
+  }
+
+  /**
+   * The line a lane hauler flies down to a grounded station on, and back up (`docs/landing-plan.md`):
+   * straight up from the body's centre through its dock. `top` is where it starts, just outside
+   * the body's keep-out circle, so the route planner can take it there and from there; `up` the
+   * way out. The body doesn't spin, so `up` holds still while the body moves. Null for a station
+   * that orbits.
+   */
+  siteColumn(base: Base, time = this.clock): { body: SolidBody; up: { x: number; y: number }; top: { x: number; y: number }; height: number } | null {
+    const body = this.groundOf(base);
+    if (!body) return null;
+    const now = bodyAt(body, this.clock);
+    const dock = this.dockPoint(false, base.body);
+    const length = Math.hypot(dock.x - now.x, dock.y - now.y) || 1;
+    const up = { x: (dock.x - now.x) / length, y: (dock.y - now.y) / length };
+    const at = time === this.clock ? now : bodyAt(body, time);
+    const height = keepOutRadius(body) * SITE_TOP_SHARE;
+    return { body, up, top: { x: at.x + up.x * height, y: at.y + up.y * height }, height };
+  }
+
+  /**
+   * The body whose pull a ship is in, or null. A lane hauler leaving a landing site climbs out of
+   * it nose up before it sets off; the route planner takes it on from there.
+   */
+  climbingOut(ship: Ship): SolidBody | null {
+    for (const body of this.bodies) {
+      if (body.pullAccel <= 0) continue;
+      const at = bodyAt(body, this.clock);
+      if (Math.hypot(ship.x - at.x, ship.y - at.y) < body.pullStart) return body;
+    }
+    return null;
+  }
+
+  /**
+   * Whether a ship may dock at a station: anyone, unless its dock is for lane haulers only
+   * (`docs/landing-plan.md`), when only a lane hauler bound for it may. To anyone else a landing
+   * site's dock isn't there: it's ground and a slab to bump.
+   */
+  dockOpenTo(station: Poi, ship: Ship): boolean {
+    if (dockOf(station)?.for !== "lane haulers") return true;
+    const hauler = this.laneHaulerOf(ship);
+    return hauler !== null && hauler.bound === this.baseOf(station)?.id;
+  }
+
+  /** Whether a station's dock is for everyone: somewhere a ship can call home, be sent to or be rebuilt at. */
+  private openDock(station: Poi): boolean {
+    return dockOf(station)?.for === undefined;
   }
 
   /** A station's interior at the tuning's cell size, or null (`interiorOf`). */
@@ -8400,6 +8515,8 @@ export class Sim {
       // haulers carry the prices along their lanes.
       ship.newsFrom = null;
       this.swapNews(ship);
+      // Down a landing site's column: what a flown landing burns, measured (`docs/landing-plan.md`, step 3).
+      if (this.groundOf(base)) this.burnTanks(ship, this.tuning.landingFuel);
       // Fuel and mending at its end, from its own account, as a flown one gets docked.
       const most = Math.round(120 / TICK);
       let ticks = 0;
@@ -8422,6 +8539,13 @@ export class Sim {
     pilot.loading = 0;
     pilot.bound = other.id;
     pilot.traded = false;
+    // Up off a landing site: the climb is paid for whole, and the leg sets out from the column's top.
+    const column = this.siteColumn(base);
+    if (column) {
+      this.burnTanks(ship, this.tuning.landingFuel);
+      ship.x = ship.px = column.top.x;
+      ship.y = ship.py = column.top.y;
+    }
     this.laneLeg(pilot, due);
   }
 
@@ -10387,13 +10511,13 @@ export class Sim {
     for (const station of dock ? [dock] : this.docks) {
       const from = this.toStationAxes(fromX - station.x, fromY - station.y, station);
       const move = this.toStationAxes(dx, dy, station);
-      const reach = STATION_HALF + rock.radius;
-      const hit = sweepBox(from.x, from.y, move.x, move.y, reach, reach);
+      const halves = stationHalves((station as FrameBody).frame);
+      const hit = sweepBox(from.x, from.y, move.x, move.y, halves.x + rock.radius, halves.y + rock.radius);
       if (!hit || (best && hit.t >= best.t)) continue;
       const normal = this.fromStationAxes(hit.nx, hit.ny, station);
       // Already inside when the tick began: it comes back out the way it went in, as far as the
       // nearer face, which is where the box's own nearest exit would put it.
-      const inside = hit.t === 0 ? reach - Math.min(Math.abs(from.x), Math.abs(from.y)) : 0;
+      const inside = hit.t === 0 ? Math.max(halves.x + rock.radius - Math.abs(from.x), halves.y + rock.radius - Math.abs(from.y)) : 0;
       best = { t: hit.t, nx: normal.x, ny: normal.y, out: inside };
     }
     return best;
@@ -10983,7 +11107,7 @@ export class Sim {
       }
     }
 
-    let stationReach = STATION_HALF;
+    let stationReach = { x: STATION_HALF, y: STATION_HALF };
     let station = NOWHERE;
     let from = { x: 0, y: 0 };
     let move = { x: 0, y: 0 };
@@ -10994,8 +11118,10 @@ export class Sim {
       if (near && dock === near.station) continue;
       const dockFrom = this.toStationAxes(ship.x - dock.x, ship.y - dock.y, dock);
       const dockMove = this.toStationAxes(ship.vx * dt, ship.vy * dt, dock);
-      const reach = STATION_HALF + shipReach(ship, dock.x - ship.x, dock.y - ship.y);
-      const dockHit = sweepBox(dockFrom.x, dockFrom.y, dockMove.x, dockMove.y, reach, reach);
+      const own = shipReach(ship, dock.x - ship.x, dock.y - ship.y);
+      const halves = stationHalves((dock as FrameBody).frame);
+      const reach = { x: halves.x + own, y: halves.y + own };
+      const dockHit = sweepBox(dockFrom.x, dockFrom.y, dockMove.x, dockMove.y, reach.x, reach.y);
       if (dockHit && (!stationHit || dockHit.t < stationHit.t)) {
         station = dock;
         from = dockFrom;
@@ -11007,10 +11133,10 @@ export class Sim {
     if (stationHit && stationHit.t < hitT) {
       // Rest on the surface, so a ship never stays stuck inside the station.
       const restX = stationHit.nx !== 0
-        ? stationHit.nx * (stationReach + 0.01)
+        ? stationHit.nx * (stationReach.x + 0.01)
         : from.x + move.x * stationHit.t;
       const restY = stationHit.ny !== 0
-        ? stationHit.ny * (stationReach + 0.01)
+        ? stationHit.ny * (stationReach.y + 0.01)
         : from.y + move.y * stationHit.t;
       const rest = this.fromStationAxes(restX, restY, station);
       ship.x = station.x + rest.x;

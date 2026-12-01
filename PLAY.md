@@ -27,6 +27,19 @@ they're out: the trip waits for them. Open the ship screen (I): the bay shows bo
 fuel. Is watching ore come at you fun? Does it beat the tractor alone? Tune radius, throw speed and
 fuel in the tab menu's Bay drones group.
 
+## P-47 · Haulers land on the Moon's lit slab
+- from: Q-85
+- plan: docs/landing-plan.md
+- added: 2026-12-01
+
+`?dev`, Tab, **Above the Moon**: you're over the landing site, the lit slab on the Moon that the
+Moon port now is. Speed time up in the dev panel until a lane hauler comes in. Watch it turn nose
+up and settle onto the slab, sit while it loads, then burn back up. Land beside it yourself and see
+that nothing opens. Then fly far off, speed time up and come back: the site's storage and Station's
+fuel stock have moved as if haulers kept flying. The site's haulers carry a new landing engine
+(five times the power) so they can climb off; nobody sells it. Judge: does the descent read as a
+landing, and is the slab (a plain draft, yours to redraw) in the right place?
+
 ## P-44 · Collision fits the hull's outline
 - from: Q-69
 - plan: BACKLOG.md S-98

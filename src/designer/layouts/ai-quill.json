@@ -366,6 +366,7 @@
                           "commandComputer",
                           "gun1",
                           "racerMain",
+                          "landingMain",
                           "floaterMain",
                           "turnThrusters",
                           "basicComputer"
@@ -391,6 +392,7 @@
                           "commandComputer",
                           "gun1",
                           "racerMain",
+                          "landingMain",
                           "floaterMain",
                           "turnThrusters",
                           "basicComputer"

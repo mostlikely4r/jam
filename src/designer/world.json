@@ -553,7 +553,7 @@
                 "id": "n81",
                 "name": "Moon port",
                 "kind": "station",
-                "frame": "station",
+                "frame": "landingSite",
                 "radius": 300,
                 "surface": "none",
                 "pull": 0,
@@ -599,6 +599,7 @@
                     "cells": 400
                   }
                 },
+                "ground": true,
                 "count": 1,
                 "angleVariance": 0,
                 "orbitVariance": 0,

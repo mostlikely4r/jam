@@ -1805,8 +1805,8 @@ function buildPanel(): void {
     }
 
     if (group.title === "Pirate and defender") {
-      // A chase to watch without waiting for one traffic ship to hit another
-      // (`docs/wanted-plan.md`, step 1).
+      // A chase to watch without waiting for one traffic ship to hit another, and the money a
+      // wanted one needs for its fine (`docs/wanted-plan.md`, steps 1 and 5).
       const said = document.createElement("p");
       const mark = document.createElement("button");
       mark.textContent = "Mark nearest hauler wanted";
@@ -1815,7 +1815,17 @@ function buildPanel(): void {
         said.textContent = name ? `${name} is wanted` : "No traffic to mark";
         mark.blur();
       });
-      body.append(mark, said);
+      const fund = document.createElement("button");
+      fund.textContent = "Fund nearest hauler";
+      fund.addEventListener("click", () => {
+        const name = sim.devFundHauler();
+        said.textContent = name ? `${name} has ${sim.tuning.wantedFine} credits for a fine` : "No traffic to fund";
+        fund.blur();
+      });
+      const row = document.createElement("div");
+      row.className = "row";
+      row.append(mark, fund);
+      body.append(row, said);
     }
 
     if (group.title === "Ammo") {

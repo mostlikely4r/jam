@@ -891,8 +891,7 @@ describe("pirate and defender", () => {
       expect(b.task).not.toBe("fleeing");
     }, 30000);
 
-    it("a hauler holds fire with a ship in its line, and fires again with the switch off", async () => {
-      /** Twenty seconds of one hauler working a rock with another between it and the rock. */
+    it("a hauler holds fire with a ship in its line, and fires again with the switch off", async () => {      /** Twenty seconds of one hauler working a rock with another between it and the rock. */
       async function hits(holdFireForShips: boolean): Promise<number> {
         const restore = gunsFireFreely();
         try {
@@ -919,6 +918,131 @@ describe("pirate and defender", () => {
       expect(await hits(true)).toBe(0);
       expect(await hits(false)).toBeGreaterThan(0);
     }, 120000);
+
+    it("a wanted ship that can pay its fine flees the law, and one that can't doesn't", () => {
+      const sim = arena({ trafficRacers: 1, defenders: 1 });
+      const { ship } = sim.traffic[0];
+      const defender = sim.fighters[0].ship;
+      const fine = sim.tuning.wantedFine;
+      ship.wanted = true;
+      ship.credits = fine - 1;
+      // Nowhere would take it, so the law is no reason to run.
+      expect(sim.threatens(defender, ship)).toBe(false);
+      ship.credits = fine;
+      expect(sim.threatens(defender, ship)).toBe(true);
+      // Traffic that isn't wanted still fears it, and a wanted one doesn't.
+      expect(sim.threatens(ship, sim.ship)).toBe(true);
+      sim.ship.wanted = true;
+      expect(sim.threatens(ship, sim.ship)).toBe(false);
+    });
+
+    it("a wanted hauler with the money for its fine runs from a defender and pays at the dock", async () => {
+      const sim = arena({ trafficRacers: 1, defenders: 1, shotDamage: 0 });
+      const pilot = sim.traffic[0];
+      const { ship } = pilot;
+      const fine = sim.tuning.wantedFine;
+      pin(ship, sim.station.x + 700, sim.station.y);
+      ship.wanted = true;
+      ship.credits = fine + 100;
+      const base = sim.baseOf(sim.station)!;
+      const bank = base.account.credits;
+      expect(sim.oreIn(ship)).toBe(0);
+      await run(sim, 20, () => {
+        if (!ship.wanted) expect(sim.oreIn(ship)).toBe(0);
+      });
+      expect(ship.wanted).toBe(false);
+      expect(sim.isDocked(ship)).toBe(true);
+      expect(ship.credits).toBe(100);
+      expect(base.account.credits).toBe(bank + fine);
+    }, 60000);
+
+    it("a wanted hauler without the money for its fine doesn't run from a defender", async () => {
+      const sim = arena({ trafficRacers: 1, defenders: 1, shotDamage: 0 });
+      const pilot = sim.traffic[0];
+      pin(pilot.ship, sim.station.x + 700, sim.station.y);
+      pilot.ship.wanted = true;
+      pilot.ship.credits = 0;
+      await run(sim, 1);
+      expect(pilot.task).not.toBe("fleeing");
+      expect(pilot.ship.wanted).toBe(true);
+    });
+
+    it("a wanted hauler in a dock pays its fine out of the load it just sold", async () => {
+      const sim = arena({ trafficRacers: 1 });
+      const { ship } = sim.traffic[0];
+      const hold = () => placeInDock(sim, ship);
+      hold();
+      const base = sim.baseAt(ship)!;
+      const fine = sim.tuning.wantedFine;
+      ship.credits = 200;
+      sim.setOre(ship, 4);
+      ship.wanted = true;
+      const bank = base.account.credits;
+      await run(sim, 2, hold);
+      expect(ship.wanted).toBe(false);
+      // Its load sold first, and the fine came out of that.
+      expect(ship.earned).toBeGreaterThan(0);
+      expect(ship.credits).toBe(200 + ship.earned - fine);
+      // The station paid for the ore it bought, and took the fine.
+      expect(base.account.credits).toBe(bank - ship.earned + fine);
+    });
+
+    it("a wanted hauler that can't pay its fine is turned out of the dock it shelters in", async () => {
+      // A short wait, so the turn-out comes well before a quiet shelter's own calm (15 s).
+      const wait = 5;
+      const sim = arena({ trafficRacers: 1, rockCount: 40, fieldRadius: 1200, wantedShelterSeconds: wait });
+      const pilot = sim.traffic[0];
+      const { ship } = pilot;
+      placeInDock(sim, ship);
+      ship.wanted = true;
+      ship.credits = 0;
+      // Docked and sheltering, as it would be after fleeing something: the mark stays and the dock
+      // is the only thing it has.
+      (pilot as unknown as { fleeing: boolean }).fleeing = true;
+      await run(sim, wait + 1, () => placeInDock(sim, ship));
+      expect(pilot.task).not.toBe("sheltering");
+      expect(ship.wanted).toBe(true);
+      // Let go, it goes back to its work, the mark still on it.
+      await run(sim, 5);
+      expect(sim.isDocked(ship)).toBe(false);
+      expect(ship.wanted).toBe(true);
+    }, 30000);
+
+    it("the player docked wanted pays the fine from their credits, and the station says so", async () => {
+      const sim = arena();
+      placeInDock(sim, sim.ship);
+      const base = sim.baseAt(sim.ship)!;
+      const fine = sim.tuning.wantedFine;
+      sim.ship.wanted = true;
+      sim.ship.credits = fine + 50;
+      const bank = base.account.credits;
+      const said: string[] = [];
+      await run(sim, 1, () => {
+        placeInDock(sim, sim.ship);
+        for (const event of sim.events) if (event.type === "chatter") said.push(event.text);
+      });
+      expect(sim.ship.wanted).toBe(false);
+      expect(sim.ship.credits).toBe(50);
+      expect(base.account.credits).toBe(bank + fine);
+      expect(said).toContain(`Fine of ${fine} paid. You're clear.`);
+    });
+
+    it("the player who can't pay stays wanted in the dock, and is cleared once they can", async () => {
+      const sim = arena();
+      placeInDock(sim, sim.ship);
+      const fine = sim.tuning.wantedFine;
+      sim.ship.wanted = true;
+      sim.ship.credits = 0;
+      await run(sim, sim.tuning.wantedShelterSeconds + 5, () => placeInDock(sim, sim.ship));
+      // Never turned out, and still wanted.
+      expect(sim.isDocked()).toBe(true);
+      expect(sim.ship.wanted).toBe(true);
+      // It can pay now: the fine comes off at once.
+      sim.ship.credits = fine;
+      await run(sim, 0.5, () => placeInDock(sim, sim.ship));
+      expect(sim.ship.wanted).toBe(false);
+      expect(sim.ship.credits).toBe(0);
+    }, 30000);
   });
 
   describe("pirate base trade", () => {

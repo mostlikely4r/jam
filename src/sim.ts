@@ -1674,6 +1674,12 @@ export class Sim {
   private grudges = new WeakMap<Ship, Map<Ship, number[]>>();
   /** The hands of each ship's Face target program, made the first time it turns that ship. */
   private facePilots = new WeakMap<Ship, FacePilot>();
+  /**
+   * When each wanted ship was found docked with nothing to pay its fine with, for the wait that
+   * ends in it being turned out (`docs/wanted-plan.md`, step 4). Not saved: a loaded ship starts
+   * the wait again.
+   */
+  private dockedWanted = new WeakMap<Ship, number>();
   /** Flies the player's ship to a clicked spot, if it has the part. */
   clickPilot!: ClickPilot;
   rocks: Rock[] = [];
@@ -4281,6 +4287,26 @@ export class Sim {
    * Returns what the radio calls it, or null with no traffic in the world.
    */
   devMarkWanted(): string | null {
+    const nearest = this.nearestTraffic();
+    if (!nearest) return null;
+    nearest.wanted = true;
+    return this.chatter.nameOf(this, nearest);
+  }
+
+  /**
+   * For the dev panel (`docs/wanted-plan.md`, step 5): the nearest traffic ship is given what a
+   * fine costs, so a wanted one runs for the dock to pay it instead of being shot where it is.
+   * Returns what the radio calls it, or null with no traffic in the world.
+   */
+  devFundHauler(): string | null {
+    const nearest = this.nearestTraffic();
+    if (!nearest) return null;
+    this.accountOf(nearest).credits += this.tuning.wantedFine;
+    return this.chatter.nameOf(this, nearest);
+  }
+
+  /** The traffic ship nearest the player, or null with no traffic in the world. */
+  private nearestTraffic(): Ship | null {
     const { ship } = this;
     let nearest: Ship | null = null;
     let best = Infinity;
@@ -4291,9 +4317,7 @@ export class Sim {
         nearest = other;
       }
     }
-    if (!nearest) return null;
-    nearest.wanted = true;
-    return this.chatter.nameOf(this, nearest);
+    return nearest;
   }
 
   /**
@@ -7103,6 +7127,8 @@ export class Sim {
     this.recordTraffic();
     this.recordLanes();
     lap?.("records");
+    // Before anyone thinks, so a fine comes off before the shop can spend it.
+    this.settleWanted();
     const pilots = this.pilots;
     if (lap) {
       for (const pilot of pilots) {
@@ -7167,6 +7193,8 @@ export class Sim {
       this.leaveIfShort(pilot);
       this.swapNews(pilot.ship);
     }
+    // The sale is done by now, so a wanted ship pays its fine in the tick it becomes affordable.
+    this.settleWanted();
     this.pullIntakeChunks(dt);
     this.runDry(dt);
     lap?.("fire, collect, unload");
@@ -8731,6 +8759,8 @@ export class Sim {
       ship.py = before.y;
       ship.vx = ship.vy = 0;
       const stay = this.dockVisit(pilot);
+      // A wanted one settles up out of what the visit just sold (`docs/wanted-plan.md`, step 4).
+      this.payWantedFine(ship);
       this.nextLegAt(pilot, due + stay);
       return;
     }
@@ -8751,6 +8781,7 @@ export class Sim {
       ship.y = ship.py = at.y;
     }
     pilot.update(this);
+    this.payWantedFine(ship);
     if (pilot.trading && record.goal === "trade") pilot.trading = null;
     this.nextLegAt(pilot, due);
   }
@@ -11401,16 +11432,83 @@ export class Sim {
   }
 
   /**
-   * Whether `attacker` is a danger to `target`. A pirate is to anyone with ore aboard or marked,
-   * and traffic fears a wanted ship: a wanted one is no danger to another (`docs/wanted-plan.md`,
-   * step 5 — a ship runs from the law, not from its own kind).
+   * Whether `attacker` is a danger to `target`. A pirate is to anyone with ore aboard or marked.
+   * Traffic fears a wanted ship, and a wanted one no longer fears its own kind
+   * (`docs/wanted-plan.md`, step 5). The law is a danger too, to a wanted ship that can pay its
+   * fine: one that can't has nowhere to run, so it stays and takes its chances.
    */
   threatens(attacker: Ship, target: Ship): boolean {
     if (attacker === target || attacker.hull <= 0) return false;
     // A ship already going up is no danger, and shooting it more only wrecks what it would leave.
     if (target.critical > 0) return false;
     if (attacker.faction === "pirate") return target.faction !== "pirate" && (this.oreIn(target) > 0 || target.marked);
+    if (attacker.faction === "defender") return target.wanted && this.canPayFine(target);
     return attacker.wanted && !target.wanted;
+  }
+
+  /** Whether a wanted ship has what its fine costs, which decides if the law is a danger to it. */
+  canPayFine(ship: Ship): boolean {
+    return this.accountOf(ship).credits >= this.tuning.wantedFine;
+  }
+
+  /**
+   * Whether a dock has finished buying a ship's hold: nothing aboard it would still take here. A
+   * wanted ship pays its fine out of what its load just earned, so the sale comes first
+   * (`docs/wanted-plan.md`, step 4).
+   */
+  private soldOutHere(ship: Ship): boolean {
+    const base = this.baseAt(ship);
+    if (!base || !this.sellsOre(ship) || this.intakeOnly(ship)) return true;
+    const trader = ship.faction ? null : this.trafficPilotOf(ship);
+    if (trader && trader.sellAt !== null && trader.sellAt !== base.id) return true;
+    const next = this.nextOreOut(ship);
+    return !next || !trades(base.body, "buys", next.placed.module.part) || !this.roomForOre(base, next.placed.module.part);
+  }
+
+  /**
+   * A wanted ship in a dock settles up (`docs/wanted-plan.md`, step 4): the fine goes from its
+   * account to the base's, the mark comes off and the station says so. Answers whether it paid.
+   */
+  private payWantedFine(ship: Ship): boolean {
+    const base = this.baseAt(ship);
+    const fine = this.tuning.wantedFine;
+    if (!base || !ship.wanted || !this.soldOutHere(ship)) return false;
+    const account = this.accountOf(ship);
+    if (account.credits < fine) return false;
+    ship.wanted = false;
+    this.dockedWanted.delete(ship);
+    this.chargeCredits(account, fine, base);
+    if (this.tuning.chatter) this.chatter.fined(this, ship, base, fine);
+    return true;
+  }
+
+  /**
+   * Wanted ships in docks settle up, and one that can't pay is turned out to its work again after
+   * `wantedShelterSeconds`, the law still on it (`docs/wanted-plan.md`, step 4). The player is
+   * never turned out: the fine just waits for the credits. Runs twice a tick, before the pilots
+   * think and again once the docks have unloaded, so a sale that pays for the fine is settled the
+   * moment it's done: the wait is the same tick each time, so nothing is counted twice.
+   */
+  private settleWanted(): void {
+    for (const ship of [this.ship, ...this.pilots.map((pilot) => pilot.ship)]) {
+      this.payWantedFine(ship);
+      if (!ship.wanted || !this.isDocked(ship)) {
+        this.dockedWanted.delete(ship);
+        continue;
+      }
+      if (ship === this.ship) continue;
+      // The wait starts the tick it docks, whether or not a load is still being sold: the fine
+      // comes out of that, but the sale is what would pay it, so it isn't turned out mid-sale.
+      const since = this.dockedWanted.get(ship);
+      if (since === undefined) {
+        this.dockedWanted.set(ship, this.clock);
+        continue;
+      }
+      if (!this.soldOutHere(ship) || this.clock - since < this.tuning.wantedShelterSeconds) continue;
+      this.dockedWanted.delete(ship);
+      const pilot = this.pilotFlying(ship);
+      if (pilot instanceof DronePilot) pilot.stopSheltering();
+    }
   }
 
   /**

@@ -36,17 +36,6 @@ The Moon port on the surface as a grounded station with a lit slab, its dock for
 only; lane haulers land nose up against the pull; records pay a measured landing cost.
 strong: new pilot flight against the pull, world.json and designer fields, trip records.
 
-## Q-83 · Wanted, steps 4–5: the fine, wanted runs from defenders · build
-- state: queued
-- who: cheap
-- backlog: S-94
-- plan: docs/wanted-plan.md
-- added: 2026-11-30
-- after: Q-82
-
-A wanted ship pays a fine on docking or is turned out; wanted traffic fears defenders, not each other.
-cheap: clear rules and tests; touches money and trip records but not the save format.
-
 ## Q-81 · Computer, step 2: packages · build
 - state: queued
 - who: cheap
@@ -221,6 +210,23 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-83 · Wanted, steps 4–5: the fine, wanted runs from defenders · build
+- state: done
+- done: 2026-12-01
+- who: cheap
+- backlog: S-94
+- plan: docs/wanted-plan.md
+- added: 2026-11-30
+- after: Q-82
+
+A wanted ship pays a fine on docking or is turned out; wanted traffic fears defenders, not each other.
+cheap: clear rules and tests; touches money and trip records but not the save format.
+Built 2026-12-01: `wantedFine` (150) comes off a wanted ship's account into the dock's once its sale
+there is done, the mark goes and the station says so; a traffic ship or drone that can't pay is
+turned out after `wantedShelterSeconds` (20), the player never is; a trip record settles at the end
+of a leg at a dock. The law is a danger only to a wanted ship that can pay, so the broke ones
+don't run. Dev button "Fund nearest hauler". For the user to try: P-41.
 
 ## Q-75 · AI designer, steps 1–2: the engine, traffic as rules, the Minds page · build
 - state: done

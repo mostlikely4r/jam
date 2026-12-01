@@ -306,6 +306,16 @@ export const DEFAULTS = {
   pirateGrudgeSeconds: 900,
   /** Hits from one ship before traffic runs home to report it, and how many seconds each hit takes to be forgotten. */
   trafficPatience: 3,
+  /**
+   * Credits a wanted ship pays the station it docks at to clear its mark
+   * (`docs/wanted-plan.md`, step 4): taken from what its load just earned there.
+   */
+  wantedFine: 150,
+  /**
+   * Seconds a wanted ship that can't pay sits in a dock before it's turned out to its work again.
+   * The player is never turned out: the fine waits for the credits.
+   */
+  wantedShelterSeconds: 20,
   /** The chance that traffic leaving the station heads for another field at random, however far. */
   fieldWanderChance: 0.02,
   /** Up to this many seconds of trip each field is let off by luck, so a field nearly as near gets picked too. */
@@ -806,6 +816,8 @@ export const GROUPS: Group[] = [
       { key: "newsLife", label: "Seconds news of what's sold where is trusted", min: 600, max: 36000, step: 600 },
       { key: "pirateGrudgeSeconds", label: "Seconds traffic won't buy from pirates after they kill it", min: 0, max: 3600, step: 60 },
       { key: "trafficPatience", label: "Hits from one ship before traffic reports it", min: 1, max: 10, step: 1 },
+      { key: "wantedFine", label: "Credits a wanted ship pays a dock to be clear", min: 0, max: 2000, step: 10 },
+      { key: "wantedShelterSeconds", label: "Seconds a wanted ship waits in a dock for its fine", min: 0, max: 120, step: 1 },
       { key: "fieldWanderChance", label: "Chance traffic heads for any other field", min: 0, max: 1, step: 0.01 },
       { key: "fieldLuckSeconds", label: "Seconds of trip traffic shrugs off by luck", min: 0, max: 1200, step: 10 },
       { key: "fieldHabitSeconds", label: "Seconds of trip traffic takes on to go back to its last field", min: 0, max: 1200, step: 10 },

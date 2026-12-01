@@ -1,8 +1,8 @@
 # Wanted plan
 
 Written 2026-11-30, from the user's play the same morning (inbox notes I-17 to I-21, backlog
-S-94, queue Q-65). Steps 1–3 are built (Q-82, 2026-11-30); steps 4–5 are Q-83. What the tests
-found and what landed differently is under **Built** at the end.
+S-94, queue Q-65). Steps 1–3 are built (Q-82, 2026-11-30); steps 4–5 are built too (Q-83,
+2026-12-01). What the tests found and what landed differently is under **Built** at the end.
 
 ## Why
 
@@ -91,7 +91,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
    **Stop here for the user to try** (steps 1–3).
 
-4. **The fine.** In `src/sim.ts`:
+4. **The fine.** *Built.* In `src/sim.ts`:
    - `wantedFine` and `wantedShelterSeconds` in `src/tuning.ts`, sliders in the "Traffic" group.
    - When a wanted ship is docked (each tick it is, after its sale for that dock is done): if its
      account holds `wantedFine`, move it to the base's account, clear `wanted`, and put out a
@@ -104,14 +104,14 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
      ends at a dock; one that can't pay just carries on its trip.
    - Saving: `wanted` is already saved; the "docked since" time doesn't need to be (a loaded
      ship starts the wait again).
-5. **Wanted runs from defenders.** `Sim.threatens(attacker, target)`: a wanted ship is a danger
+5. **Wanted runs from defenders.** *Built.* `Sim.threatens(attacker, target)`: a wanted ship is a danger
    to traffic that isn't wanted; a defender is a danger to a wanted ship that can pay the fine.
    The rest of the flee (`DronePilot.watchForPirates` and `flee`) works as it is: it runs to the
    nearest dock, and the dock is where it pays. Update the comments on `threatens` and
    `watchForPirates` to say who fears whom. The first half (a wanted ship is no danger to another
    wanted one) is **built**, with steps 1–3: step 1's second test needed it, and this plan's
-   **How we'll know** has all three of step 1's tests passing after step 3. What is left here is
-   the defender half.
+   **How we'll know** has all three of step 1's tests passing after step 3. The defender half is
+   built with the rest of this step, in Q-83.
 
 ## How we'll know
 
@@ -130,10 +130,11 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   while with Tab's traffic readouts on. Haulers mining near each other pause their guns instead
   of hitting each other, so wanted marks (the blinking light) are rare. To see a chase, fly near a
   hauler by the station, press Tab and "Mark nearest hauler wanted": the defender stays on the wanted ship through turns and passes
-  instead of wandering off. **Try it** (after step 5): mark a hauler that has money the same way
-  and watch it meet the defender: it bolts for the station, docks, the radio says it paid its fine, its light goes
-  out and it goes back to work. As the player, get wanted, dock: the fine comes off your credits.
-  (This is the stop for steps 1–3; the second **Try it** is Q-83's.)
+  instead of wandering off. **Try it** (after step 5): "Fund nearest hauler", then "Mark nearest
+  hauler wanted" (same group), and watch it meet the defender: it bolts for the station, docks, the
+  radio says it paid its fine, its light goes out and it goes back to work. As the player, get
+  wanted and dock with 150 credits: the fine comes off them and the station says you're clear.
+  (The first **Try it** was steps 1–3, P-38; this one is Q-83's, P-41.)
 
 ## Needs first
 
@@ -203,3 +204,49 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 - **The dev tool**: `Sim.devMarkWanted()` marks the traffic ship nearest the player and returns
   the name the radio gives it; the button "Mark nearest hauler wanted" sits in the Tab dev
   panel's "Pirate and defender" group (`?dev`).
+
+2026-12-01, steps 4–5 (Q-83). `npm test` and `npm run build` pass. Steps 1–3 were played first
+(P-38 and P-39 came between), so Q-83 built only the two steps the plan left.
+
+**Step 4, what landed.**
+
+- **The fine** is `Sim.payWantedFine`: with a base found for the ship's dock, its `wanted` set, its
+  sale there done and `wantedFine` in its account, the money moves from the ship's account to the
+  base's, `wanted` comes off and `Chatter.fined` says so in the station's voice ("Fine of N paid.
+  You're clear." for the player, "<name> paid its fine." for traffic).
+- **"After its sale" is `Sim.soldOutHere`**: nothing aboard that this dock would still buy (a part
+  it doesn't trade, or no room for it, counts as sold). So a hauler pays out of what its load just
+  earned, and a record's stay sells first and pays at its end (`recordArrived`, both the dock and
+  the trade legs).
+- **The pass runs before the pilots think** (`Sim.settleWanted`, before `pilot.update` in
+  `step`): the fine comes off before the shop can spend it. For a record the same order holds
+  inside `dockVisit`.
+- **Not saved:** the "docked since" time is a `WeakMap` on the sim, so a loaded ship starts the
+  wait again, as the plan asked, and no save field was added.
+- **Turned out:** a wanted traffic ship or drone (never the player) still docked with nothing to
+  pay for `wantedShelterSeconds` has its pilot stop sheltering (`DronePilot.stopSheltering`), so
+  its mind picks its work up again and it flies out. Nothing teleports it: it undocks the way any
+  traffic ship does.
+- **Sliders:** "Credits a wanted ship pays a dock to be clear" and "Seconds a wanted ship waits in
+  a dock for its fine", in the Traffic group.
+
+**Step 5, what landed.** `Sim.threatens`: a wanted ship is a danger to traffic that isn't wanted
+(as before), and a defender is a danger to a wanted ship that has the money for its fine
+(`Sim.canPayFine`). One that can't pay doesn't run: it stays where it is and the law comes to it.
+Defenders' own targeting is untouched, so they still chase a wanted ship with no money. The
+comments on `threatens` and `DronePilot.watchForPirates` say who fears whom.
+
+**The dev tool for this slice**: `Sim.devFundHauler()` gives the traffic ship nearest the player
+what a fine costs, with the button "Fund nearest hauler" beside "Mark nearest hauler wanted" in the
+Tab dev panel's "Pirate and defender" group (`?dev`). Mark then fund a hauler: it runs for the
+station and settles up. `settleWanted` has its line in `src/farside.ts` (in view only: a record
+settles at the end of a leg that ends at a dock).
+
+**From the plan.** Two lines of it needed saying differently once the tests were written:
+
+- "the base's up by the same" (step 4): the dock buys the load as well as taking the fine, so its
+  account is up by the fine *less* the ore it paid for. The test asserts that net, and the ship's
+  account down by the fine out of what the sale left.
+- The turn-out test sets `wantedShelterSeconds` to 5 s. At the shipped 20 s a shelter with nothing
+  in view calms down on its own after 15 s (`FLEE_CALM_SECONDS`) and leaves first, so the 20 s
+  would only ever catch a ship kept sheltering by something it can see.

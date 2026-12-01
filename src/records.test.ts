@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HOME, homeOf, homeSim } from "./home";
 import { roundTrip } from "./save";
 import { Sim, TICK, TRAFFIC_WAKE_DISTANCE } from "./sim";
+import type { DronePilot } from "./pilot";
 import { DEFAULTS } from "./tuning";
 import { breathe, breatheNow, LONG } from "./testing";
 
@@ -134,6 +135,61 @@ describe("traffic out of view", () => {
     });
     expect(sim.traffic[0].record).toBeNull();
   });
+});
+
+describe("a wanted ship out of view", () => {
+  /** One traffic hauler out of view, with the fine set to what a load can cover. */
+  function world(wantedFine: number): { sim: Sim; pilot: DronePilot } {
+    const sim = homeSim(1, { ...QUIET, trafficRacers: 1, trafficFloaters: 0, wantedFine });
+    return { sim, pilot: sim.traffic[0] };
+  }
+
+  /** Its next leg set by hand, as its own decisions would: home with a full hold. */
+  function legHome(sim: Sim, pilot: DronePilot): void {
+    sim.setOre(pilot.ship, sim.cargoSpace(pilot.ship));
+    (sim as unknown as { nextLeg(pilot: DronePilot): void }).nextLeg(pilot);
+  }
+
+  /** Runs the dock leg it set out on to its end, keeping the camera away so it stays a record. */
+  async function sailTheLeg(sim: Sim, pilot: DronePilot): Promise<void> {
+    for (let i = 0; i < Math.round(120 / TICK) && pilot.record?.goal === "dock"; i++) {
+      parkAway(sim);
+      sim.step();
+      sim.events.length = 0;
+      await breatheNow(i);
+    }
+  }
+
+  it("pays its fine at the end of a leg, out of what the load earned there", async () => {
+    const { sim, pilot } = world(40);
+    await run(sim, 5, () => parkAway(sim));
+    expect(pilot.record).not.toBeNull();
+    const { ship } = pilot;
+    ship.wanted = true;
+    ship.credits = 0;
+    legHome(sim, pilot);
+    expect(pilot.record!.goal).toBe("dock");
+    // The money for the fine is in the hold, not the purse.
+    expect(sim.canPayFine(ship)).toBe(false);
+    await sailTheLeg(sim, pilot);
+    expect(ship.earned).toBeGreaterThan(sim.tuning.wantedFine);
+    expect(ship.wanted).toBe(false);
+    expect(ship.credits).toBeLessThan(ship.earned);
+  }, 60000);
+
+  it("carries on its trip with the mark still on it when it can't pay", async () => {
+    const { sim, pilot } = world(100000);
+    await run(sim, 5, () => parkAway(sim));
+    const { ship } = pilot;
+    ship.wanted = true;
+    ship.credits = 0;
+    legHome(sim, pilot);
+    await sailTheLeg(sim, pilot);
+    // It sold, and still hasn't the money for a fine that size: nothing changes.
+    expect(ship.earned).toBeGreaterThan(0);
+    expect(ship.wanted).toBe(true);
+    expect(pilot.record!.goal).not.toBe("dock");
+  }, 60000);
 });
 
 describe("pirates and defenders out of view", () => {

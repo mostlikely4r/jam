@@ -1626,7 +1626,11 @@ export class DronePilot extends ShipPilot {
     this.sinceSighting = 0;
   }
 
-  /** Flees anything in view that's a danger to it: a pirate, if it carries ore or is marked, or a wanted ship. */
+  /**
+   * Flees anything in view that's a danger to it (`Sim.threatens`): a pirate, if it carries ore or
+   * is marked; a wanted ship, if it isn't one itself; and the law, if it's wanted and has the money
+   * for its fine — one that hasn't runs nowhere (`docs/wanted-plan.md`, step 5).
+   */
   private watchForPirates(sim: Sim): void {
     if (this.reporting) {
       // Meets a defender on the way, such as one coming to its call: it tells that one.
@@ -1648,6 +1652,14 @@ export class DronePilot extends ShipPilot {
       this.fleeing = true;
       this.sinceSighting = 0;
     }
+  }
+
+  /**
+   * Turned out of the dock it was sheltering in, with its mark still on it: it gives up the shelter
+   * and its mind picks its work up again (`docs/wanted-plan.md`, step 4).
+   */
+  stopSheltering(): void {
+    this.fleeing = false;
   }
 
   /** Runs for the dock, whether or not the pirate is still in view, and waits there until it's clear. */

@@ -34,6 +34,10 @@ export const STEP_PARTS: Record<string, FarSide> = {
     out: "in view only",
     far: "Records call the same decisions at each stop (dock visits, choosing a field, buying), so they don't drift apart.",
   },
+  settleWanted: {
+    out: "in view only",
+    far: "A wanted ship settles its fine at a dock the same way wherever it is: a record pays at the end of a leg that ends at one (`recordArrived`, `payWantedFine`). Nothing is turned out of a dock out there: a record's next leg is decided at the stop, and one that can't pay carries on its trip.",
+  },
   movePois: { out: "everywhere", note: "Orbits: by the clock anyway." },
   moveDeposits: { out: "everywhere", note: "A few deposits." },
   moveGuards: { out: "everywhere", note: "Turrets ride their station or deposit." },

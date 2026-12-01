@@ -3,6 +3,21 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-41 · Wanted: the fine, and a hauler that runs from the law
+- from: Q-83
+- plan: docs/wanted-plan.md
+- added: 2026-12-01
+
+`npm run dev` with `?dev`. Fly near a hauler by a station, press Tab and, in the dev panel's
+**Pirate and defender** group, **Fund nearest hauler** and then **Mark nearest hauler wanted**:
+it bolts for the station, docks, the radio says it paid its fine, its light goes out and it goes
+back to work. Mark one without funding it and it doesn't run: it stays where it is and the
+defender comes to it. As the player, get wanted and dock with 150 credits: the fine comes off them
+and the station says you're clear. With nothing to pay, you stay wanted in the dock and are never
+turned out (traffic is). Sliders: "Credits a wanted ship pays a dock to be clear" and "Seconds a
+wanted ship waits in a dock for its fine", in the Traffic group. Judge: is the fine the right
+weight, and does a wanted ship read as running for the dock rather than wandering?
+
 ## Passed
 
 ## P-40 · Minds: tune traffic's rules and watch one think

@@ -475,6 +475,12 @@ export class Chatter {
     this.stationSays(sim, text, true, sim.nearestDock(victim.x, victim.y), "annoyed");
   }
 
+  /** A wanted ship docked with the money to settle up: the station takes the fine and clears it. */
+  fined(sim: Sim, ship: Ship, base: Base, fine: number): void {
+    const text = ship === sim.ship ? `Fine of ${fine} paid. You're clear.` : `${this.nameOf(sim, ship)} paid its fine.`;
+    this.stationSays(sim, text, false, base.body);
+  }
+
   /** A ship docked with word the board didn't have: it tells the station, which posts it. */
   newsBrought(sim: Sim, ship: Ship, base: Base, reports: Report[]): void {
     this.sayKind(sim, ship, "news", NEWS, false, (pattern) => this.newsLine(sim, pattern, reports));

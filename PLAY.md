@@ -3,6 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-37 · Computers with CPU and RAM, and the program screen (K)
+- from: Q-80
+- plan: docs/computer-plan.md
+- added: 2026-11-30
+
+`npm run dev`, new game as the racer, press K. The bars read 0 of 3 CPU and 0 of 4 RAM. Dock, buy
+the chart and the autopilot: both load and fill the computer exactly. Buy Targeting: it stays
+owned, and the screen says "needs 2 more RAM". Buy the Navigation computer and load Targeting. In
+flight, press K and change a Targeting tweak. (Credits: the dev panel's money buttons, Tab with
+`?dev`; its "Ignore CPU and RAM" switch lets any program load and run.) Does choosing a computer
+feel like choosing a way to play?
+
 ## P-36 · Docking step 1: fly into a station
 - from: Q-77
 - plan: docs/docking-plan.md

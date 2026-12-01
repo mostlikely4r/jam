@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { HULL_MOUNTS, hullMax, mountOf, refresh, tweakMounts } from "./fitting";
+import { HULL_MOUNTS, hullMax, mountOf, refresh, tweakMounts, uninstall } from "./fitting";
 import { FIRST_FIELD, HOME, type Home, homeFields, homeOf, homeSim, rehome } from "./home";
 import { PARTS, type PartId } from "./parts";
 import { roundTrip } from "./save";
@@ -1306,6 +1306,8 @@ describe("repairs", () => {
 describe("overlapping rocks", () => {
   it("doesn't build up speed while wedged between them", async () => {
     const sim = emptySim();
+    // Pushing straight along the gap: nothing may turn the ship towards a rock.
+    for (const id of ["autoTarget", "faceTarget"] as PartId[]) uninstall(sim.ship, id);
     sim.tuning.damagePerSpeed = 0;
     sim.tuning.bounce = 0;
     const left = sim.makeRock(2, -60, 0, 0, 0);

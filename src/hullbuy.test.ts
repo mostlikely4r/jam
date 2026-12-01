@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { homeSim } from "./home";
-import { copyHull, HULL_INFO, HULL_MOUNTS, hullDefaults, hullMax, refresh, shipFileNow, useShipFile } from "./fitting";
+import { computerBudget, fitPrograms, newFitting, copyHull, HULL_INFO, HULL_MOUNTS, hullDefaults, hullMax, refresh, shipFileNow, useShipFile } from "./fitting";
 import { type PartId, type ShipModel } from "./parts";
 import { roundTrip } from "./save";
 import { DEFAULTS } from "./tuning";
@@ -194,15 +194,18 @@ describe("buying a hull", () => {
     expect(ship.fuel).toBe(10);
   });
 
-  it("keeps every program, loading as many as the new computer has slots for", () => {
+  it("keeps every program, loading as many as the new computer's CPU and RAM hold", () => {
     const sim = docked("floater", ["racer"]);
     const { ship } = sim;
-    for (const id of ["spinStabilizer", "targeting", "meters", "relativeLines"] as PartId[]) sim.giveProgram(ship, id);
+    for (const id of ["spinStabilizer", "targeting", "meters", "relativeLines", "starmap", "autopilot"] as PartId[]) sim.giveProgram(ship, id);
     const owned = [...ship.software];
-    expect(ship.programs.length).toBeGreaterThan(2);
-    expect(plan(sim, "racer").unloaded).toEqual(ship.programs.slice(2));
+    // The walk the racer's own computer makes of what's loaded now.
+    const racerComputer = newFitting("racer");
+    const { kept, dropped } = fitPrograms(ship.programs, computerBudget(racerComputer));
+    expect(dropped.length).toBeGreaterThan(0);
+    expect(plan(sim, "racer").unloaded).toEqual(dropped);
     expect(buyHullNow(sim, ship, "racer")).toBe(true);
-    expect(ship.programs).toHaveLength(2);
+    expect(ship.programs).toEqual(kept);
     expect([...ship.software]).toEqual(owned);
   });
 
@@ -270,27 +273,28 @@ describe("a hull's own programs on a hull change", () => {
   /** The programs the floater's hull comes with, in the hull's own order. */
   const floaterPrograms = () => HULL_INFO.floater.programs;
 
-  it("are yours from then on, and loaded into the slots left free", () => {
+  it("are yours from then on, and loaded into the CPU and RAM left free", () => {
     const sim = docked("racer", ["floater"]);
     const { ship } = sim;
     expect(ship.software.size).toBe(0);
     expect(buyHullNow(sim, ship, "floater")).toBe(true);
     expect([...ship.software].sort()).toEqual([...floaterPrograms()].sort());
-    // The floater's flight computer runs four, and you had none loaded.
+    // You had none loaded, and the floater's flight computer runs its own.
     expect(ship.programs).toEqual(floaterPrograms());
   });
 
-  it("never unload what you ran: a full computer owns them and runs none of them", () => {
+  it("never unload what you ran: they are owned, and loaded only into what's left", () => {
     const sim = docked("racer", ["floater"]);
     const { ship } = sim;
-    // The hull you move to has a two-slot computer, and both slots are yours.
+    // The hull you move to has a basic computer, and what you ran comes first in it.
     HULL_MOUNTS.floater.find((mount) => mount.id === "computer")!.default = "basicComputer";
     ship.software.add("spinStabilizer");
     ship.software.add("meters");
     ship.programs.push("spinStabilizer", "meters");
     refresh(ship);
     expect(buyHullNow(sim, ship, "floater")).toBe(true);
-    expect(ship.programs).toEqual(["spinStabilizer", "meters"]);
+    expect(ship.programs.slice(0, 2)).toEqual(["spinStabilizer", "meters"]);
+    expect(fitPrograms(ship.programs, computerBudget(ship)).dropped).toEqual([]);
     for (const id of floaterPrograms()) expect(ship.software.has(id)).toBe(true);
   });
 

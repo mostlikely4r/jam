@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hullMax, refresh } from "../fitting";
+import { canLoad, hullMax, refresh } from "../fitting";
 import { homeSim, type Home } from "../home";
 import { partOf, type PartId } from "../parts";
 import { ClickPilot } from "../pilot";
@@ -209,17 +209,20 @@ describe("the run", () => {
     const sim = dock(world());
     expect(sim.isDocked()).toBe(true);
     sim.ship.credits = 1000;
-    // Its flight computer's four slots are full, so a bought program has nowhere to run.
-    expect(sim.ship.programs).toEqual(["clickMove", "clickTurn"]);
-    sim.devSet(sim.ship, "meters", true);
-    sim.devSet(sim.ship, "retro", true);
-    expect(sim.ship.programs).toHaveLength(4);
+    // Its computer's RAM is all in use, so a bought Targeting has nowhere to run.
+    const { ship } = sim;
+    ship.fit.computer = { part: "basicComputer", wear: 0 };
+    ship.programs.length = 0;
+    refresh(ship);
+    for (const id of ["starmap", "meters"] as PartId[]) sim.devSet(ship, id, true);
+    expect(ship.programs).toEqual(["starmap", "meters"]);
+    expect(canLoad(ship, "targeting")).toBe(false);
     const bot = new Bot({ plan, log: new BotLog() });
     play(sim, bot, 30);
     // One snag, in the game's own numbers, and no loop of them.
     expect(bot.log.snags).toHaveLength(1);
     expect(bot.log.snags[0].what).toBe("targeting");
-    expect(bot.log.snags[0].why).toContain("no free program slot (4 of 4");
+    expect(bot.log.snags[0].why).toMatch(/^not enough RAM: \d+ of \d+ in use/);
     expect(bot.end).toBeNull();
     // The program is the pilot's now, even though it isn't running: bought once, not every tick.
     expect(sim.ship.software.has("targeting")).toBe(true);
@@ -247,18 +250,17 @@ describe("the run", () => {
   }, 60000);
 
   it("makes room in a full computer by unloading click-to-turn once the turret is fitted", () => {
-    const plan: Plan = { name: "A chart", steps: [{ label: "system chart", parts: ["starmap"] }] };
+    const plan: Plan = { name: "Tracking", steps: [{ label: "turret tracking", parts: ["turretTracking"] }] };
     const sim = dock(world());
     sim.ship.credits = 1000;
     sim.devSet(sim.ship, "turret", true);
-    // Owned but with nowhere to run: the computer is full of the ship's own programs.
-    sim.devSet(sim.ship, "meters", true);
+    // Owned but with nowhere to run: the computer's CPU is taken by the ship's own programs.
     sim.devSet(sim.ship, "retro", true);
-    expect(sim.ship.programs).toHaveLength(4);
-    sim.giveProgram(sim.ship, "starmap");
+    sim.giveProgram(sim.ship, "turretTracking");
+    expect(sim.ship.programs).not.toContain("turretTracking");
     const bot = new Bot({ plan, log: new BotLog() });
     play(sim, bot, 30);
-    expect(sim.ship.parts.has("starmap")).toBe(true);
+    expect(sim.ship.parts.has("turretTracking")).toBe(true);
     expect(sim.ship.parts.has("clickTurn")).toBe(false);
     // What the bot flies with is untouched: the click orders and the turn keys.
     expect(sim.ship.parts.has("clickMove")).toBe(true);

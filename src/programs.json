@@ -7,6 +7,8 @@
       "description": "Stops your rotation when you let go",
       "price": 100,
       "tier": 0,
+      "cpu": 1,
+      "ram": 0,
       "icon": {
         "glyph": "gyro",
         "primary": "#2f6e74",
@@ -21,6 +23,8 @@
       "description": "Cancels drift, using the thrusters you own (X)",
       "price": 300,
       "tier": 2,
+      "cpu": 2,
+      "ram": 0,
       "icon": {
         "glyph": "retro",
         "primary": "#2f6e74",
@@ -32,9 +36,11 @@
       "id": "targeting",
       "name": "Targeting",
       "short": "targ",
-      "description": "Left click picks one thing, drag a box picks several. Ctrl adds and removes. Right click a program in the ship screen (I) to change how it works",
+      "description": "Left click picks one thing, drag a box picks several. Ctrl adds and removes. Change how it works in the program screen (K)",
       "price": 250,
       "tier": 0,
+      "cpu": 0,
+      "ram": 2,
       "icon": {
         "glyph": "crosshair",
         "primary": "#2f6e74",
@@ -93,6 +99,8 @@
       "description": "Shows how what you've picked moves against you. Needs Targeting loaded",
       "price": 150,
       "tier": 0,
+      "cpu": 0,
+      "ram": 1,
       "icon": {
         "glyph": "diamond",
         "primary": "#2f6e74",
@@ -146,6 +154,8 @@
       "description": "Turns the turret to the rock you've picked. Needs Targeting loaded",
       "price": 250,
       "tier": 0,
+      "cpu": 2,
+      "ram": 0,
       "icon": {
         "glyph": "turret",
         "primary": "#2f6e74",
@@ -163,6 +173,8 @@
       "description": "Fires a gun when it's lined up on a rock you've picked. Never at ships. Needs Targeting loaded",
       "price": 400,
       "tier": 1,
+      "cpu": 2,
+      "ram": 0,
       "icon": {
         "glyph": "gun",
         "primary": "#2f6e74",
@@ -213,6 +225,8 @@
       "description": "Picks the next thing for you while nothing you've picked is in range, so Auto-mine keeps going as the picks behind you go stale. Needs Targeting loaded",
       "price": 500,
       "tier": 1,
+      "cpu": 1,
+      "ram": 2,
       "icon": {
         "glyph": "crosshair",
         "primary": "#2f6e74",
@@ -275,6 +289,8 @@
       "description": "Turns the nose to the rock you've picked while nothing else steers. Needs Targeting loaded",
       "price": 300,
       "tier": 1,
+      "cpu": 1,
+      "ram": 0,
       "icon": {
         "glyph": "turn",
         "primary": "#2f6e74",
@@ -292,6 +308,8 @@
       "description": "As Auto-mine, and holds a shot that would miss a moving rock. Needs Targeting loaded",
       "price": 750,
       "tier": 2,
+      "cpu": 3,
+      "ram": 0,
       "icon": {
         "glyph": "gun",
         "primary": "#2f6e74",
@@ -343,6 +361,8 @@
       "description": "Adds readouts to the arrows",
       "price": 50,
       "tier": 0,
+      "cpu": 0,
+      "ram": 1,
       "icon": {
         "glyph": "gauge",
         "primary": "#2f6e74",
@@ -354,9 +374,11 @@
       "id": "clickMove",
       "name": "Click to move",
       "short": "click",
-      "description": "Right click shifts you there, double click stops there. Drag to leave with a drift. Right click it in the ship screen (I) to set its top speed",
+      "description": "Right click shifts you there, double click stops there. Drag to leave with a drift. Set its top speed in the program screen (K)",
       "price": 400,
       "tier": 2,
+      "cpu": 2,
+      "ram": 0,
       "icon": {
         "glyph": "cursor",
         "primary": "#2f6e74",
@@ -423,6 +445,8 @@
       "description": "Click to move steers around what's in the way",
       "price": 200,
       "tier": 2,
+      "cpu": 2,
+      "ram": 0,
       "icon": {
         "glyph": "route",
         "primary": "#2f6e74",
@@ -437,6 +461,8 @@
       "description": "Drag from your ship to set a facing to hold",
       "price": 150,
       "tier": 2,
+      "cpu": 1,
+      "ram": 0,
       "icon": {
         "glyph": "turnCursor",
         "primary": "#2f6e74",
@@ -451,6 +477,8 @@
       "description": "Map. Press C to open it",
       "price": 350,
       "tier": 2,
+      "cpu": 0,
+      "ram": 3,
       "icon": {
         "glyph": "chart",
         "primary": "#2f6e74",
@@ -465,6 +493,8 @@
       "description": "With a rock in the clamp, flies it home gently: keeps it under the safe speed, gives it room, and hands it over at the refinery pad. Click a station to deliver",
       "price": 400,
       "tier": 1,
+      "cpu": 2,
+      "ram": 0,
       "icon": {
         "glyph": "tow",
         "primary": "#2f6e74",
@@ -479,6 +509,8 @@
       "description": "From the chart, sets a course and flies it: out, coast, brake, round bodies",
       "price": 800,
       "tier": 2,
+      "cpu": 3,
+      "ram": 1,
       "icon": {
         "glyph": "autopilot",
         "primary": "#2f6e74",

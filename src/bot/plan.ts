@@ -57,7 +57,8 @@ export function planFor(model: ShipModel): Plan | null {
 
 /**
  * Whether the ship has a part *working*: a program counts only while it's loaded, so a
- * program bought with no free slot is a step not yet done, which is what the run should show.
+ * program bought with no room in the computer is a step not yet done, which is what the run
+ * should show.
  */
 export function working(ship: Ship, part: PartId): boolean {
   return ship.parts.has(part);

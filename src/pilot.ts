@@ -1,4 +1,4 @@
-import { computerSize, type MountId, thrustOf } from "./fitting";
+import { computerBudget, fitPrograms, type MountId, thrustOf } from "./fitting";
 import { DRONE_BUY_ORDER, isProgram, type PartId, type ShipModel, type ThrusterRole } from "./parts";
 import { pickOf } from "./programs";
 import { planRoute, type Route, type Vec } from "./route";
@@ -1561,7 +1561,7 @@ export class DronePilot extends ShipPilot {
     const { ship, goal } = this;
     const load = (id: PartId) => {
       if (!ship.software.has(id) || ship.programs.includes(id)) return;
-      if (this.makeRoom(sim, goal?.programs ?? [])) sim.setProgram(ship, id, true);
+      if (this.makeRoom(sim, id, goal?.programs ?? [])) sim.setProgram(ship, id, true);
     };
     if (this.towShip) load("towControl");
     for (const id of goal?.programs ?? []) load(id);
@@ -1578,7 +1578,7 @@ export class DronePilot extends ShipPilot {
     const wishes = sim.wishlistFor(ship);
     const next = goal ? wishes.find((id) => sim.sellsHere(ship, id)) : wishes[0];
     if (!next || sim.accountOf(ship).credits - sim.partPrice(next) < sim.bufferOf(ship)) return;
-    if (goal && isProgram(next) && !this.makeRoom(sim, goal.programs)) return;
+    if (goal && isProgram(next) && !this.makeRoom(sim, next, goal.programs)) return;
     sim.buyPart(ship, next);
   }
 
@@ -1607,12 +1607,12 @@ export class DronePilot extends ShipPilot {
     if (!ship.software.has("towControl")) {
       if (!sim.canBuy(ship, "towControl") || !sim.unlocked("towControl")) return false;
       if (!affords("towControl")) return true;
-      this.makeRoom(sim);
+      this.makeRoom(sim, "towControl");
       sim.buyPart(ship, "towControl");
       return true;
     }
     if (!ship.programs.includes("towControl")) {
-      this.makeRoom(sim);
+      this.makeRoom(sim, "towControl");
       sim.setProgram(ship, "towControl", true);
       return true;
     }
@@ -1626,16 +1626,20 @@ export class DronePilot extends ShipPilot {
   }
 
   /**
-   * Unloads the least useful program to make room for another: the turn program goes first. Never
-   * one in `keep`, or Tow control on a tow ship. Answers whether there's room now.
+   * Unloads the least useful programs until `want` fits the computer's CPU and RAM: the turn
+   * program goes first, then the last loaded. Never one in `keep`, or Tow control on a tow ship.
+   * Answers whether there's room now.
    */
-  private makeRoom(sim: Sim, keep: PartId[] = []): boolean {
+  private makeRoom(sim: Sim, want: PartId, keep: PartId[] = []): boolean {
     const { ship } = this;
-    if (ship.programs.length < computerSize(ship)) return true;
-    const kept = (id: PartId) => keep.includes(id) || (this.towShip && id === "towControl");
-    const spare = ship.programs.filter((id) => !kept(id));
-    const drop = spare.includes("clickTurn") ? "clickTurn" : spare[spare.length - 1];
-    return drop !== undefined && sim.setProgram(ship, drop, false);
+    const fits = () => fitPrograms([...ship.programs.filter((id) => id !== want), want], computerBudget(ship)).dropped.length === 0;
+    const kept = (id: PartId) => id === want || keep.includes(id) || (this.towShip && id === "towControl");
+    while (!fits()) {
+      const spare = ship.programs.filter((id) => !kept(id));
+      const drop = spare.includes("clickTurn") ? "clickTurn" : spare[spare.length - 1];
+      if (drop === undefined || !sim.setProgram(ship, drop, false)) return false;
+    }
+    return true;
   }
 
   /** Whether it has what a tow run needs: a clamp that works, and Tow control loaded. */

@@ -29,7 +29,7 @@ describe("the shop grid", () => {
     expect(line("pending", false)).toEqual({ dim: true, badge: "clock" });
     expect(line("built", false)).toEqual({ dim: true, badge: "tick" });
     // Anything that can't be acted on is dimmed, with no badge: the tooltip says why.
-    for (const tag of ["doesn't fit", "not enough money", "out of parts", "no free slot", "at limit", "needs a deposit"]) {
+    for (const tag of ["doesn't fit", "not enough money", "out of parts", "no room", "at limit", "needs a deposit"]) {
       expect(line(tag, false), tag).toEqual({ dim: true, badge: "none" });
     }
   });

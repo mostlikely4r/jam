@@ -104,7 +104,7 @@ export interface Loadout {
 
 /** What a hull has besides its mounts. */
 export interface HullInfo {
-  /** The programs a ship of this hull comes with, loaded into its computer as far as it has slots. */
+  /** The programs a ship of this hull comes with, loaded into its computer in order, each that fits its CPU and RAM. */
   programs: PartId[];
   /** The loops this hull is meant for, each with the programs it needs and the ones that help. */
   loadouts: Loadout[];
@@ -129,7 +129,7 @@ export interface HullInfo {
  * `parts.ts`. Only the ones that differ from the code's are kept. A module's shape, price and
  * icon are its item's, so they aren't here: the item designer owns those.
  */
-export type PartStats = Partial<Pick<Part, "weight" | "tier" | "bay" | "slots" | "set" | "explosive" | "damagedAt" | "brokenAt" | "shape" | "icon">>;
+export type PartStats = Partial<Pick<Part, "weight" | "tier" | "bay" | "cpu" | "ram" | "set" | "explosive" | "damagedAt" | "brokenAt" | "shape" | "icon">>;
 
 /**
  * How a part draws, over the code's own art in `shipArt.ts`: its drawing stretched, faded, or in
@@ -493,7 +493,8 @@ const BASE_STATS = new Map(
       tier: part.tier,
       ...(part.shape !== undefined ? { shape: { ...part.shape } } : {}),
       ...(part.bay !== undefined ? { bay: { ...part.bay, entry: { ...part.bay.entry } } } : {}),
-      ...(part.slots !== undefined ? { slots: part.slots } : {}),
+      ...(part.cpu !== undefined ? { cpu: part.cpu } : {}),
+      ...(part.ram !== undefined ? { ram: part.ram } : {}),
       ...(part.set !== undefined ? { set: part.set } : {}),
       ...(part.explosive !== undefined ? { explosive: part.explosive } : {}),
       ...(part.damagedAt !== undefined ? { damagedAt: part.damagedAt } : {}),
@@ -508,7 +509,7 @@ export function resetPartStats(id: PartId): void {
   const part = PARTS.find((each) => each.id === id);
   const base = BASE_STATS.get(id);
   if (!part || !base || part.kind === "program") return;
-  for (const key of ["slots", "set", "explosive", "damagedAt", "brokenAt"] as const) {
+  for (const key of ["cpu", "ram", "set", "explosive", "damagedAt", "brokenAt"] as const) {
     if (base[key] === undefined) delete part[key];
     else part[key] = base[key];
   }
@@ -538,7 +539,7 @@ export function onEdge(w: number, h: number, cell: { x: number; y: number }): { 
 function applyPartStats(id: PartId, stats: PartStats): void {
   const part = PARTS.find((each) => each.id === id);
   if (!part || part.kind === "program") return;
-  for (const key of ["weight", "slots", "explosive"] as const) {
+  for (const key of ["weight", "cpu", "ram", "explosive"] as const) {
     const value = stats[key];
     if (value !== undefined && Number.isFinite(value) && value >= 0) part[key] = value;
   }
@@ -588,7 +589,7 @@ function partStatsNow(): NonNullable<ShipFile["partStats"]> {
     if (part.kind === "program") continue;
     const base = BASE_STATS.get(part.id)!;
     const diff: PartStats = {};
-    for (const key of ["weight", "slots", "set", "explosive", "damagedAt", "brokenAt"] as const) {
+    for (const key of ["weight", "cpu", "ram", "set", "explosive", "damagedAt", "brokenAt"] as const) {
       if (part[key] !== base[key]) diff[key] = part[key];
     }
     // A module's shape and icon are its item's: they aren't the ship file's to keep.
@@ -1393,24 +1394,99 @@ function computerOf(ship: Fitting): Module | undefined {
   return Object.values(ship.fit).find((module) => module && partOf(module.part).kind === "computer");
 }
 
-/** How many programs the fitted computer runs, if it works. */
-export function programSlots(ship: Fitting): number {
-  const computer = computerOf(ship);
-  return works(computer) ? partOf(computer.part).slots ?? 0 : 0;
+/** A computer's CPU and RAM, or what a set of programs takes of them. */
+export interface Budget {
+  cpu: number;
+  ram: number;
 }
 
-/** The computer's slots, whether it works or not: what can be loaded into it. */
-export function computerSize(ship: Fitting): number {
+const NO_BUDGET: Budget = { cpu: 0, ram: 0 };
+/** What the dev switch "Ignore CPU and RAM" gives: room for every program there is. */
+const NO_LIMIT: Budget = { cpu: Infinity, ram: Infinity };
+/** The ships whose computer the dev switch "Ignore CPU and RAM" is on for. Kept off the ship, so it's never saved. */
+const DEV_NO_LIMIT = new WeakSet<Fitting>();
+
+/** Dev only: whether this ship's computer loads and runs any program, whatever its CPU and RAM. */
+export function devNoLimit(ship: Fitting): boolean {
+  return DEV_NO_LIMIT.has(ship);
+}
+
+/** Dev only: turns "Ignore CPU and RAM" on or off for this ship. Turning it off trims what no longer fits. */
+export function setDevNoLimit(ship: Fitting, on: boolean): void {
+  if (on) DEV_NO_LIMIT.add(ship);
+  else DEV_NO_LIMIT.delete(ship);
+  trimPrograms(ship);
+}
+
+function budgetOf(computer: Module): Budget {
+  const part = partOf(computer.part);
+  return { cpu: part.cpu ?? 0, ram: part.ram ?? 0 };
+}
+
+/** The fitted computer's CPU and RAM, whether it works or not: what can be loaded into it. None if destroyed. */
+export function computerBudget(ship: Fitting): Budget {
+  if (DEV_NO_LIMIT.has(ship)) return NO_LIMIT;
   const computer = computerOf(ship);
-  return computer && !destroyed(computer) ? partOf(computer.part).slots ?? 0 : 0;
+  return computer && !destroyed(computer) ? budgetOf(computer) : NO_BUDGET;
+}
+
+/** The fitted computer's CPU and RAM if it works: what the loaded programs can run on. */
+export function runningBudget(ship: Fitting): Budget {
+  if (DEV_NO_LIMIT.has(ship)) return NO_LIMIT;
+  const computer = computerOf(ship);
+  return works(computer) ? budgetOf(computer) : NO_BUDGET;
+}
+
+/** The CPU and RAM a set of programs takes together. */
+export function programsUse(ids: Iterable<PartId>): Budget {
+  const use = { cpu: 0, ram: 0 };
+  for (const id of ids) {
+    const program = programDef(id);
+    use.cpu += program?.cpu ?? 0;
+    use.ram += program?.ram ?? 0;
+  }
+  return use;
+}
+
+/**
+ * Walks the programs in order and keeps each that still fits with the ones kept before it; the
+ * rest are dropped. A later small program can stay after a big one is skipped.
+ */
+export function fitPrograms(ids: readonly PartId[], budget: Budget): { kept: PartId[]; dropped: PartId[] } {
+  const kept: PartId[] = [];
+  const dropped: PartId[] = [];
+  const use = { cpu: 0, ram: 0 };
+  for (const id of ids) {
+    const need = programsUse([id]);
+    if (use.cpu + need.cpu <= budget.cpu && use.ram + need.ram <= budget.ram) {
+      use.cpu += need.cpu;
+      use.ram += need.ram;
+      kept.push(id);
+    } else dropped.push(id);
+  }
+  return { kept, dropped };
+}
+
+/** What a program would need beyond what's free in the computer: zero in both when it fits. */
+export function shortOf(ship: Fitting, id: PartId): Budget {
+  const budget = computerBudget(ship);
+  const use = programsUse(ship.programs.filter((each) => each !== id));
+  const need = programsUse([id]);
+  return { cpu: Math.max(0, use.cpu + need.cpu - budget.cpu), ram: Math.max(0, use.ram + need.ram - budget.ram) };
+}
+
+/** Whether the pilot can load this program now: owned, not loaded, and fits both CPU and RAM with what's loaded. */
+export function canLoad(ship: Fitting, id: PartId): boolean {
+  if (!ship.software.has(id) || ship.programs.includes(id)) return false;
+  const short = shortOf(ship, id);
+  return short.cpu === 0 && short.ram === 0;
 }
 
 /** Works out what the ship can use right now. Call after any change to its modules or programs. */
 export function refresh(ship: Fitting): void {
   ship.parts.clear();
   for (const module of Object.values(ship.fit)) if (works(module)) ship.parts.add(module.part);
-  const slots = programSlots(ship);
-  ship.programs.slice(0, slots).forEach((id) => ship.parts.add(id));
+  fitPrograms(ship.programs, runningBudget(ship)).kept.forEach((id) => ship.parts.add(id));
 }
 
 /**
@@ -1492,10 +1568,9 @@ export function mountsHolding(ship: Fitting, id: PartId): MountId[] {
   return (Object.entries(ship.fit) as [MountId, Module | undefined][]).filter(([, module]) => module?.part === id).map(([mount]) => mount);
 }
 
-/** Loads a program the pilot owns into the computer, if there's a free slot. Returns whether it went in. */
+/** Loads a program the pilot owns into the computer, if its CPU and RAM fit. Returns whether it went in. */
 export function install(ship: Fitting, id: PartId): boolean {
-  if (!ship.software.has(id) || ship.programs.includes(id)) return false;
-  if (ship.programs.length >= computerSize(ship)) return false;
+  if (!canLoad(ship, id)) return false;
   ship.programs.push(id);
   refresh(ship);
   return true;
@@ -1509,9 +1584,10 @@ export function uninstall(ship: Fitting, id: PartId): boolean {
   return true;
 }
 
-/** After a computer is swapped for a smaller one, the programs that no longer fit come out. */
+/** After the computer changes, the loaded programs that no longer fit go back to owned, walked in load order. */
 export function trimPrograms(ship: Fitting): void {
-  ship.programs.length = Math.min(ship.programs.length, computerSize(ship));
+  const { kept } = fitPrograms(ship.programs, computerBudget(ship));
+  ship.programs.splice(0, ship.programs.length, ...kept);
   refresh(ship);
 }
 

@@ -1,6 +1,6 @@
 # Computer plan
 
-Written 2026-11-30, from a talk with the user. Nothing here is built yet.
+Written 2026-11-30, from a talk with the user. Step 1 *built* 2026-11-30 (Q-80); step 2 is not.
 
 ## Why
 
@@ -113,6 +113,23 @@ so step 1 is the smallest version to try, and packages wait for it.
 ## The build
 
 ### 1. CPU and RAM, the computers, the program screen
+
+*Built* 2026-11-30. What changed from the plan, in the building:
+
+- The two new computers also needed an entry in `src/hulls.json`'s `partMounts` (`computer`), or
+  no mount takes them.
+- `shortOf(ship, id)` (what a program lacks, as CPU and RAM) sits beside `canLoad`; the program
+  screen, the shop's tooltip and the bot's reason text read it.
+- The pilot's `makeRoom` takes the program it makes room for, and unloads until that fits.
+- A save is trimmed by `fitPrograms` as it's read (`restore`), unless its computer is destroyed:
+  that keeps its list for the repair, as in play. No new saved fields; `SAVE_VERSION` unchanged.
+- The cargo bay keeps the right click tweak menu in the inventory; only the programs' use of it
+  moved, as inline pickers on the program screen.
+- The dev switch is kept off the ship (`setDevNoLimit`), so it is never saved.
+- The Navigation computer's recipe follows its new price (40 part A, 480 s), as every module's
+  recipe does (`src/items.test.ts`).
+- `src/designer/layouts/ai-quill.json` was saved again from its recipe: it starts from the shipped
+  world, so its stations gained the Combat computer too.
 
 **Data**
 

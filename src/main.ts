@@ -19,13 +19,14 @@ import { newsLines } from "./newsBoard";
 import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
 import { fullCharges, hullBlueprintId, ITEMS, itemDef, itemsOf } from "./items";
 import { PROGRAM_PARTS } from "./programs";
-import { computerSize, hullMax, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
+import { canLoad, devNoLimit, hullMax, setDevNoLimit, shortOf, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
 import { drawVectorShip } from "./shipArt";
 import { type ShipModel } from "./parts";
 import { blueprintIcon, iconEl } from "./icons";
 import { canSupplyLine, partCategory, shopCellState, SHOP_CATEGORIES, type ShopBadge } from "./shop";
 import { setTip } from "./tooltip";
 import { Inventory } from "./inventory";
+import { costText, ProgramScreen, shortText } from "./programScreen";
 import { dragging, makeDraggable, rotateDrag } from "./drag";
 import { applyTuning, changedTuning, DEFAULTS, GROUPS, type Tuning } from "./tuning";
 import { DEPOSIT, PIRATES, SHIP } from "./pricing";
@@ -77,6 +78,7 @@ const shop = document.getElementById("shop") as HTMLDivElement;
 // Something dragged from the ship or locker onto the shop is sold.
 shop.dataset.drop = "shop";
 const inventoryBox = document.getElementById("inventory") as HTMLDivElement;
+const programsBox = document.getElementById("programs") as HTMLDivElement;
 const dockHint = document.getElementById("dockhint") as HTMLDivElement;
 const dockPad = document.getElementById("dockpad") as HTMLDivElement;
 /** Whether the dock shop is open: B opens and closes it while docked, and leaving the dock closes it. */
@@ -431,7 +433,8 @@ const HELP: [string, HelpLine[]][] = [
     "Trading",
     [
       ["In the dock: click a part", "Buy it and fit it, or sell it; click a program you own to load or unload it", found("dock")],
-      ["I", "Your ship: what's fitted, what's in the bay, your programs", found("used:inventory")],
+      ["I", "Your ship: what's fitted and what's in the bay", found("used:inventory")],
+      ["K", "Your programs: load them in a dock, change how they work anywhere", found("used:programs")],
       ["L", "Your locker at the base you're docked at", found("used:locker")],
       ["At a deposit: 1 / 2", "Drop your ore / load ore to haul", found("deposit")],
       ["Where someone's selling ore: 1", "Buy a load", found("seller")],
@@ -694,6 +697,13 @@ function inventory(): Inventory {
     inventoryScreen = new Inventory(inventoryBox, sim);
     }
   return inventoryScreen;
+}
+
+/** The program screen (K), made for whatever world is loaded now. */
+let programScreen: ProgramScreen | null = null;
+function programs(): ProgramScreen {
+  if (!programScreen || programScreen.sim !== sim) programScreen = new ProgramScreen(programsBox, sim);
+  return programScreen;
 }
 
 /**
@@ -1496,11 +1506,11 @@ function partLine(part: Part): ShopLine | null {
   if (isProgram(part.id)) {
     if (ship.software.has(part.id)) {
       const loaded = ship.programs.includes(part.id);
-      if (loaded) return { tag: "loaded", style: "sell", label: part.label, icon: part.icon, text: "Running. Click to unload it and free a slot", enabled: true };
-      const room = ship.programs.length < computerSize(ship);
-      return room
-        ? { tag: "load", style: "buy", label: part.label, icon: part.icon, text: "Yours, not running. Click to load it", enabled: true }
-        : { tag: "no free slot", label: part.label, icon: part.icon, text: "Yours, not running\nNo free slot in the computer", enabled: false };
+      const cost = costText(part.id);
+      if (loaded) return { tag: "loaded", style: "sell", label: part.label, icon: part.icon, text: `Running, ${cost}. Click to unload it and free them`, enabled: true };
+      return canLoad(ship, part.id)
+        ? { tag: "load", style: "buy", label: part.label, icon: part.icon, text: `Yours, not running. Takes ${cost}. Click to load it`, enabled: true }
+        : { tag: "no room", label: part.label, icon: part.icon, text: `Yours, not running. Takes ${cost}\nThe computer ${shortText(shortOf(ship, part.id))}`, enabled: false };
     }
   } else if (sellsHere(part)) {
     if (part.builtIn) return null;
@@ -1513,7 +1523,7 @@ function partLine(part: Part): ShopLine | null {
   if (part.builtIn && !sim.canBuy(ship, part.id)) return null;
   if (!sim.canBuy(ship, part.id)) return { tag: "doesn't fit", label: part.label, icon: part.icon, text: `${part.description}\nNo mount on your ship takes it`, enabled: false };
   if (!sim.unlocked(part.id)) return lockedLine(part.id, part.label, part.icon);
-  const detail = [`${price} credits${isProgram(part.id) ? "" : `, +${(part.weight * tuning.partWeightScale).toFixed(2)} weight`}`];
+  const detail = [`${price} credits${isProgram(part.id) ? `, takes ${costText(part.id)}` : `, +${(part.weight * tuning.partWeightScale).toFixed(2)} weight`}`];
   detail.push(part.description);
   const stocked = isProgram(part.id) ? 0 : sim.stockOf(sim.shopBase(), part.id);
   if (stocked > 0) detail.push(`${stocked} in the store`);
@@ -1751,7 +1761,7 @@ function buildPanel(): void {
     if (group.title === "Parts") {
       // Any item, straight into the bay: what the designers make, and what a test ship needs.
       const note = document.createElement("p");
-      note.textContent = "Any item in the game, free for testing. An item goes in your bay; a program's loaded if the computer has a slot. The switch under the sliders lets the ship screen work in flight.";
+      note.textContent = "Any item in the game, free for testing. An item goes in your bay; a program's loaded if the computer has the CPU and RAM (else a Command computer goes on). The switch under the sliders lets the ship screen work in flight.";
       const pick = document.createElement("select");
       for (const item of ITEMS) pick.append(new Option(`${item.name} (${item.type})`, item.id));
       const add = document.createElement("button");
@@ -1769,7 +1779,7 @@ function buildPanel(): void {
       const row = document.createElement("div");
       row.className = "row";
       row.append(pick, add);
-      // Any program, free: loaded if the computer has a slot, owned either way.
+      // Any program, free: loaded if the computer has the room, owned either way.
       const programPick = document.createElement("select");
       for (const part of PROGRAM_PARTS) programPick.append(new Option(part.label, part.id));
       const give = document.createElement("button");
@@ -1777,11 +1787,22 @@ function buildPanel(): void {
       give.addEventListener("click", () => {
         const id = programPick.value as PartId;
         sim.devSet(sim.ship, id, true);
-        said.textContent = `${partOf(id).label}: ${sim.ship.programs.includes(id) ? "running" : "yours, not loaded, no free slot"}`;
+        said.textContent = `${partOf(id).label}: ${sim.ship.programs.includes(id) ? "running" : `yours, not loaded, ${shortText(shortOf(sim.ship, id)) || "no room"}`}`;
       });
       const programRow = document.createElement("div");
       programRow.className = "row";
       programRow.append(programPick, give);
+      // Computer step 1 (docs/computer-plan.md): any program loads and runs, whatever the CPU and RAM.
+      const noLimit = document.createElement("label");
+      noLimit.className = "toggle";
+      const noLimitBox = document.createElement("input");
+      noLimitBox.type = "checkbox";
+      noLimitBox.checked = devNoLimit(sim.ship);
+      noLimitBox.addEventListener("change", () => {
+        setDevNoLimit(sim.ship, noLimitBox.checked);
+        noLimitBox.blur();
+      });
+      noLimit.append(noLimitBox, " Ignore CPU and RAM: your computer loads and runs any program");
       // Any hull, free, wherever the ship is: the carry-over a bought one gets, the station's list ignored.
       const hullPick = document.createElement("select");
       for (const model of shipModels()) hullPick.append(new Option(hullName(model), model));
@@ -1873,7 +1894,7 @@ function buildPanel(): void {
       const wingRow = document.createElement("div");
       wingRow.className = "row";
       wingRow.append(rich, wingDock);
-      body.append(note, row, programRow, hullRow, said, money, dockRow, mouthRow, fast, wingRow);
+      body.append(note, row, programRow, noLimit, hullRow, said, money, dockRow, mouthRow, fast, wingRow);
     }
   }
 
@@ -2012,6 +2033,7 @@ window.addEventListener("keydown", (event) => {
   // The chart needs its part. Without it the key does nothing: JAM is meant to be discovered.
   if (event.code === "KeyI" && !event.repeat) inventory().toggleShip();
   if (event.code === "KeyL" && !event.repeat) inventory().toggleLocker();
+  if (event.code === "KeyK" && !event.repeat) programs().toggle();
   if (event.code === "KeyB" && !event.repeat && sim.baseAt()) shopOpen = !shopOpen;
   if (event.code === "KeyC" && !event.repeat && sim.ship.parts.has("starmap")) {
     keys.clear();
@@ -2364,6 +2386,7 @@ function frame(now: number): void {
   updateShop();
   updateDockPad();
   inventory().update();
+  programs().update();
   renderer.drag = drag && {
     ...drag,
     dragged: Math.hypot(drag.toX - drag.fromX, drag.toY - drag.fromY) >= DRAG_PIXELS,

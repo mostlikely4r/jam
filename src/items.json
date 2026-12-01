@@ -802,7 +802,7 @@
       "id": "flightComputer",
       "name": "Flight computer",
       "type": "module",
-      "description": "Runs 4 programs at once",
+      "description": "A fair amount of CPU and RAM: some of everything",
       "shape": {
         "w": 1,
         "h": 1
@@ -813,8 +813,7 @@
         "glyph": "chip",
         "primary": "#2e3d59",
         "secondary": "#8fb4ff",
-        "border": "#8fb4ff",
-        "mark": "4"
+        "border": "#8fb4ff"
       },
       "recipe": {
         "inputs": [
@@ -833,31 +832,93 @@
       "id": "navComputer",
       "name": "Navigation computer",
       "type": "module",
-      "description": "Runs 6 programs at once",
+      "description": "Leans to RAM: charts, targeting, mining and hauling",
       "shape": {
         "w": 1,
         "h": 1
       },
-      "price": 1200,
-      "blueprintPrice": 900,
+      "price": 800,
+      "blueprintPrice": 600,
       "icon": {
         "glyph": "chip",
         "primary": "#2e3d59",
         "secondary": "#8fb4ff",
         "border": "#8fb4ff",
-        "mark": "6"
+        "mark": "N"
       },
       "recipe": {
         "inputs": [
           {
             "item": "partA",
-            "n": 60
+            "n": 40
           }
         ],
         "conditions": {
           "factory": "workshop"
         },
-        "time": 720
+        "time": 480
+      }
+    },
+    {
+      "id": "combatComputer",
+      "name": "Combat computer",
+      "type": "module",
+      "description": "Leans to CPU: fast calculations for fighting and flying",
+      "shape": {
+        "w": 1,
+        "h": 1
+      },
+      "price": 800,
+      "blueprintPrice": 600,
+      "icon": {
+        "glyph": "chip",
+        "primary": "#2e3d59",
+        "secondary": "#8fb4ff",
+        "border": "#8fb4ff",
+        "mark": "C"
+      },
+      "recipe": {
+        "inputs": [
+          {
+            "item": "partA",
+            "n": 40
+          }
+        ],
+        "conditions": {
+          "factory": "workshop"
+        },
+        "time": 480
+      }
+    },
+    {
+      "id": "commandComputer",
+      "name": "Command computer",
+      "type": "module",
+      "description": "Plenty of CPU and RAM: does everything well, at a price",
+      "shape": {
+        "w": 1,
+        "h": 1
+      },
+      "price": 2500,
+      "blueprintPrice": 1875,
+      "icon": {
+        "glyph": "chip",
+        "primary": "#2e3d59",
+        "secondary": "#8fb4ff",
+        "border": "#8fb4ff",
+        "mark": "+"
+      },
+      "recipe": {
+        "inputs": [
+          {
+            "item": "partA",
+            "n": 125
+          }
+        ],
+        "conditions": {
+          "factory": "workshop"
+        },
+        "time": 1500
       }
     },
     {
@@ -989,19 +1050,18 @@
       "id": "basicComputer",
       "name": "Basic computer",
       "type": "module",
-      "description": "Runs 2 programs at once",
+      "description": "A little CPU and RAM: room for a program or two",
       "shape": {
         "w": 1,
         "h": 1
       },
       "price": 150,
-      "blueprintPrice": 113,
+      "blueprintPrice": 112,
       "icon": {
         "glyph": "chip",
         "primary": "#2e3d59",
         "secondary": "#8fb4ff",
-        "border": "#8fb4ff",
-        "mark": "2"
+        "border": "#8fb4ff"
       },
       "recipe": {
         "inputs": [

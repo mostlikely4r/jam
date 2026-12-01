@@ -7,7 +7,7 @@
  *
  * `step(sim)` is called once per tick, before `sim.step()`, where the game reads its own input.
  */
-import { computerSize, works, type Module, type MountId } from "../fitting";
+import { computerBudget, fitPrograms, programsUse, works, type Module, type MountId } from "../fitting";
 import { isOreItem } from "../items";
 import { isProgram, partOf, type PartId } from "../parts";
 import { HAND_OVER_REACH, isRock, SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Poi, type Rock, type Sim } from "../sim";
@@ -558,13 +558,13 @@ export class Bot {
     if (!want) return false;
     const label = partOf(want).label.toLowerCase();
     this.makeRoom(sim, want);
-    // Owned but not running: a program with no free slot, which the game reports by doing nothing.
+    // Owned but not running: a program the computer has no room for, which the game reports by doing nothing.
     if (ship.software.has(want)) {
       if (sim.setProgram(ship, want, true)) {
         this.log.event(now, `${label} loaded and running`);
         return true;
       }
-      this.snag(sim, want, this.slotsReason(sim));
+      this.snag(sim, want, this.slotsReason(sim, want));
       return false;
     }
     // What it bought is being built in the workshop: it waits in the dock for it, as a player does.
@@ -597,7 +597,7 @@ export class Bot {
     }
     if (isProgram(want)) {
       if (working(ship, want)) this.log.event(now, `bought ${label} (${price}), running`);
-      else this.snag(sim, want, this.slotsReason(sim));
+      else this.snag(sim, want, this.slotsReason(sim, want));
       return true;
     }
     if (base && sim.ordersAt(base).some((order) => order.makes === want)) {
@@ -621,20 +621,25 @@ export class Bot {
   /**
    * Makes room in a full computer for a program the journey still wants. The turret aims for
    * the ship, so click-to-turn is the one that goes: what it does by hand the bot does with the
-   * turn keys anyway. A player unloads it in the inventory the same way.
+   * turn keys anyway. A player unloads it in the program screen the same way.
    */
   private makeRoom(sim: Sim, want: PartId): void {
     const { ship } = sim;
-    if (!isProgram(want) || ship.programs.length < computerSize(ship)) return;
+    if (!isProgram(want) || fitPrograms([...ship.programs.filter((id) => id !== want), want], computerBudget(ship)).dropped.length === 0) return;
     if (!ship.parts.has("turret") || !ship.parts.has("clickTurn")) return;
     if (!sim.setProgram(ship, "clickTurn", false)) return;
     this.log.input(sim.now, "unload", `${partOf("clickTurn").label.toLowerCase()}, making room for ${partOf(want).label.toLowerCase()}`);
   }
 
-  /** Why a program won't load, in the game's own numbers. */
-  private slotsReason(sim: Sim): string {
-    const { programs } = sim.ship;
-    return `no free program slot (${programs.length} of ${computerSize(sim.ship)} in use)`;
+  /** Why a program won't load, in the game's own numbers: the budget that's short, as "not enough RAM: 3 of 4 in use". */
+  private slotsReason(sim: Sim, want: PartId): string {
+    const { ship } = sim;
+    const budget = computerBudget(ship);
+    const use = programsUse(ship.programs.filter((id) => id !== want));
+    const need = programsUse([want]);
+    const short = (["cpu", "ram"] as const).filter((key) => use[key] + need[key] > budget[key]);
+    if (short.length === 0) return "the computer wouldn't load it";
+    return short.map((key) => `not enough ${key.toUpperCase()}: ${use[key]} of ${budget[key]} in use`).join(", ");
   }
 
   /** Out of the dock and back to the rocks: a drag towards the field, at the cruising speed. */

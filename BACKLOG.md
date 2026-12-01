@@ -1038,7 +1038,7 @@ relevance; triggers and actions are code, the designer composes them. Traffic fi
 in and out of view, a Mind log behind `?dev`.
 
 ## S-102 · Computer rework: CPU, RAM and program packages
-- status: specced
+- status: building
 - area: Programs
 - plan: docs/computer-plan.md
 

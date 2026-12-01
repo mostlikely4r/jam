@@ -19,7 +19,7 @@ import { type DragStart, ORDER_RING, Renderer } from "./render";
 import { newsLines } from "./newsBoard";
 import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
 import { fullCharges, hullBlueprintId, ITEMS, itemDef, itemsOf } from "./items";
-import { PROGRAM_PARTS } from "./programs";
+import { PACKAGES, PROGRAM_PARTS } from "./programs";
 import { MINDS } from "./minds";
 import { canLoad, devNoLimit, hullMax, setDevNoLimit, shortOf, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
 import { drawVectorShip } from "./shipArt";
@@ -1108,7 +1108,7 @@ function updateShop(): void {
   const locker = base ? sim.lockerAt(base) : null;
   fillShopBars();
   const orders = base ? sim.ordersAt(base).map((order) => `${order.makes}${order.progress >= 1 ? "!" : ""}`).join() : "";
-  const state = `${shopOpen} ${tuning.fuel} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""} ${wingmenState()}`;
+  const state = `${shopOpen} ${tuning.fuel} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""} ${wingmenState()} ${PACKAGES.map((pack) => `${pack.id}:${sim.packagePrice(base, pack.id, ship) ?? "no"}`).join()}`;
   if (state === shopState) return;
   shopState = state;
   shop.hidden = !docked || !shopOpen;
@@ -1168,6 +1168,8 @@ function updateShop(): void {
             const line = partLine(part);
             return line ? [shopCell(line, () => tradePart(part), line.tag === "buy" ? part.id : undefined, part.id)] : [];
           });
+    // A package is no part: it sits beside the programs it holds, as one way to buy several.
+    if (category === "Programs") cells.push(...packageCells());
     if (cells.length === 0) continue;
     const head = document.createElement("h2");
     head.textContent = category;
@@ -1587,6 +1589,37 @@ function partLine(part: Part): ShopLine | null {
   const goes = replacedBy(part);
   if (goes) detail.push(goes);
   return saleLine(price, part.label, detail.join("\n"), part.id, part.icon);
+}
+
+/** A package's tile: a crate, since it's a set of programs and has no icon of its own. */
+const PACKAGE_ICON: PartIcon = { glyph: "crate", primary: "#2f6e74", secondary: "#7fdfe6", border: "#c4a4f0" };
+
+/**
+ * The Programs category's package tiles (`docs/computer-plan.md`, step 2): a package on offer here,
+ * bought as one at a discount on the programs the pilot doesn't own yet. Its tooltip names the
+ * programs, which are already yours, and what the package saves.
+ */
+function packageCells(): HTMLButtonElement[] {
+  const { ship } = sim;
+  const base = sim.shopBase();
+  return PACKAGES.flatMap((pack) => {
+    const price = sim.packagePrice(base, pack.id, ship);
+    // Not offered: the station doesn't sell every program in it, or the pilot owns them all.
+    if (price === undefined) return [];
+    const missing = pack.programs.filter((id) => !ship.software.has(id as PartId));
+    const single = missing.reduce((sum, id) => sum + sim.partPrice(id as PartId, base), 0);
+    const saving = single - price;
+    const held = pack.programs.map((id) => `${partOf(id as PartId).label}${ship.software.has(id as PartId) ? " (yours)" : ""}`).join(", ");
+    const detail = [`${price} credits${saving > 0 ? `, ${saving} less than one at a time` : ""}`, held];
+    if (pack.description) detail.push(pack.description);
+    const poor = ship.credits < price;
+    detail.push(poor ? "Not enough credits" : "Click to buy them together");
+    return [
+      shopCell({ tag: poor ? "not enough money" : "buy", style: poor ? "poor" : "buy", label: pack.name, icon: PACKAGE_ICON, text: detail.join("\n"), enabled: !poor }, () =>
+        sim.buyPackage(ship, pack.id),
+      ),
+    ];
+  });
 }
 
 /**

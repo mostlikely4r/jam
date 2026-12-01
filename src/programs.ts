@@ -62,12 +62,31 @@ export interface ProgramDef {
   needs?: string[];
 }
 
+/**
+ * A set of programs bought together at a discount (`docs/computer-plan.md`, step 2). Only a way
+ * to buy: never an item, a blueprint or a program of its own.
+ */
+export interface ProgramPackage {
+  id: string;
+  name: string;
+  description: string;
+  /** The programs it holds, in the order buying loads them. Two or more. */
+  programs: string[];
+  /** The share off the sum of the programs the pilot doesn't own yet, from 0 to 0.9. */
+  discount: number;
+}
+
 export interface ProgramsFile {
   programs: ProgramDef[];
+  /** The packages on sale, if the file has any: an older one has none. */
+  packages?: ProgramPackage[];
 }
 
 /** The programs there are. Changed in place by the program designer. */
 export const PROGRAMS: ProgramDef[] = [];
+
+/** The packages there are: sets of programs bought together at a discount. Changed in place by the program designer. */
+export const PACKAGES: ProgramPackage[] = [];
 
 /** The programs as parts, in the file's order: what the shop lists and a hull's default programs name. */
 export const PROGRAM_PARTS: Part[] = [];
@@ -138,6 +157,35 @@ function readProgram(raw: Partial<ProgramDef> | undefined, taken: Set<string>): 
   };
 }
 
+/**
+ * The packages read from a file, defensively: an id that's new, the programs that exist and
+ * only once each, at least two of them, and a discount within what's offered (0 to 0.9).
+ */
+function readPackages(raw: unknown, known: ReadonlySet<string>): ProgramPackage[] {
+  if (!Array.isArray(raw)) return [];
+  const taken = new Set<string>();
+  const packages: ProgramPackage[] = [];
+  for (const each of raw as Partial<ProgramPackage>[]) {
+    if (!each || typeof each.id !== "string" || each.id === "" || taken.has(each.id)) continue;
+    const programs: string[] = [];
+    for (const id of Array.isArray(each.programs) ? each.programs : []) {
+      if (typeof id !== "string" || !known.has(id) || programs.includes(id)) continue;
+      programs.push(id);
+    }
+    // A package of one program is no package at all: it drops, as does one with none left.
+    if (programs.length < 2) continue;
+    taken.add(each.id);
+    packages.push({
+      id: each.id,
+      name: typeof each.name === "string" && each.name ? each.name : each.id,
+      description: typeof each.description === "string" ? each.description : "",
+      programs,
+      discount: Math.max(0, Math.min(0.9, finite(each.discount, 0))),
+    });
+  }
+  return packages;
+}
+
 /** The program as a part, which is how everything holding one sees it. */
 function asPart(program: ProgramDef): Part {
   return {
@@ -167,6 +215,7 @@ export function useProgramsFile(data: Partial<ProgramsFile> | undefined): void {
   PROGRAMS.splice(0, PROGRAMS.length, ...programs);
   PROGRAM_PARTS.splice(0, PROGRAM_PARTS.length, ...programs.map(asPart));
   for (const part of PROGRAM_PARTS) registerThing(part);
+  PACKAGES.splice(0, PACKAGES.length, ...readPackages(data?.packages, taken));
   for (const listener of PROGRAM_LISTENERS) listener();
 }
 
@@ -180,7 +229,7 @@ export function onProgramsChanged(listener: () => void): void {
 
 /** The programs file as it is now, to save. */
 export function programsFileNow(): ProgramsFile {
-  return JSON.parse(JSON.stringify({ programs: PROGRAMS })) as ProgramsFile;
+  return JSON.parse(JSON.stringify({ programs: PROGRAMS, packages: PACKAGES })) as ProgramsFile;
 }
 
 /** The programs file the game shipped with, as read. */
@@ -190,6 +239,11 @@ useProgramsFile(SHIPPED_PROGRAMS);
 /** The record of a program, if there is one. */
 export function programDef(id: string): ProgramDef | undefined {
   return PROGRAMS.find((program) => program.id === id);
+}
+
+/** The record of a package, if there is one. */
+export function packageDef(id: string): ProgramPackage | undefined {
+  return PACKAGES.find((each) => each.id === id);
 }
 
 /**

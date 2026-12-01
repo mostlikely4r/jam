@@ -1,7 +1,7 @@
 import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
 import { blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
-import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
+import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
 import { computerBudget, fitPrograms, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
@@ -6345,6 +6345,47 @@ export class Sim {
     if (id === "retro" && ship === this.ship) this.tuning.retro = true;
     this.events.push({ type: "sale", x: ship.x, y: ship.y });
     if (ship !== this.ship && this.tuning.chatter) this.chatter.bought(this, ship, part.label.toLowerCase());
+    return true;
+  }
+
+  /**
+   * What a package costs at a base (`docs/computer-plan.md`, step 2): the base's prices for the
+   * programs the pilot doesn't own yet, less the package's discount. Undefined when the base
+   * doesn't sell every program in it, or the pilot owns them all: then it isn't offered.
+   */
+  packagePrice(base: Base | null, packageId: string, ship: Ship): number | undefined {
+    const pack = packageDef(packageId);
+    if (!pack || !base) return undefined;
+    // A package is offered only where it could be bought one program at a time: every blueprint held.
+    if (!pack.programs.every((id) => this.unlocked(id as PartId, base))) return undefined;
+    const missing = pack.programs.filter((id) => !ship.software.has(id as PartId));
+    if (missing.length === 0) return undefined;
+    const full = missing.reduce((sum, id) => sum + this.partPrice(id as PartId, base), 0);
+    return Math.round(full * (1 - pack.discount));
+  }
+
+  /**
+   * Buys a package: the programs the pilot doesn't own yet, at the package's price. Refused in
+   * flight, where it isn't offered, or when the credits fall short. The base is paid as for a
+   * program sale, and the programs load in the package's order as far as the computer fits them.
+   */
+  buyPackage(ship: Ship, packageId: string): boolean {
+    const player = ship === this.ship;
+    const refuse = (why: string): false => {
+      if (player) this.buyRefused = why;
+      return false;
+    };
+    const base = this.serviceBase(ship);
+    if (!this.atShop(ship)) return refuse("Only in a dock");
+    const pack = packageDef(packageId);
+    const price = this.packagePrice(base, packageId, ship);
+    if (!pack || price === undefined) return refuse("Not sold here");
+    const account = this.accountOf(ship);
+    if (account.credits < price) return refuse("Not enough credits");
+    this.chargeCredits(account, price, base);
+    for (const id of pack.programs) if (!ship.software.has(id as PartId)) this.giveProgram(ship, id as PartId);
+    if (player) this.buyRefused = null;
+    this.events.push({ type: "sale", x: ship.x, y: ship.y });
     return true;
   }
 

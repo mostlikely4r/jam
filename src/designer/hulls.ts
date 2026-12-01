@@ -94,7 +94,7 @@ import {
 } from "../fitting";
 import { PART_KINDS, partOf, PARTS, SHIP_MODELS, type Part, type PartIcon, type PartId, type PartKind, type ShipModel, type ThrusterRole } from "../parts";
 import { defaultFactory, defaultRecipeTime, FACTORY_KINDS, ITEMS, ITEM_TYPES, itemDef, itemsFileNow, SHIPPED_ITEMS, useItemsFile, type FactoryKind, type ItemDef, type ItemsFile, type ItemType } from "../items";
-import { PROGRAMS, PROGRAM_PARTS, programDef, programsFileNow, SHIPPED_PROGRAMS, useProgramsFile, needsMet, type ProgramDef, type ProgramsFile } from "../programs";
+import { PACKAGES, packageDef, PROGRAMS, PROGRAM_PARTS, programDef, programsFileNow, SHIPPED_PROGRAMS, useProgramsFile, needsMet, type ProgramDef, type ProgramPackage, type ProgramsFile } from "../programs";
 import type { GlyphId } from "../glyphs";
 import { EVERY_GLYPH, glyphIcon, iconEl } from "../icons";
 import { DEFAULTS } from "../tuning";
@@ -2200,7 +2200,131 @@ export class HullDesigner {
       body.push(this.section(`needs:${id}`, "Needs", ...this.needsEditor(id)));
     }
     body.push(this.section("loadouttable", "Loadout table", ...this.loadoutTable()));
+    // The packages come last: they're a way to buy the programs above, not a program themselves.
+    body.push(...this.packagesEditor());
     return body;
+  }
+
+  /** The package the Programs page's Packages section is on. */
+  private packageId: string | null = null;
+
+  /** A package the file still has, after the list changed under the designer. */
+  private livePackage(id: string): ProgramPackage | undefined {
+    return PACKAGES.find((each) => each.id === id);
+  }
+
+  /**
+   * The Packages section of the Programs page (`docs/computer-plan.md`, step 2): a package is a
+   * set of programs bought together at a discount, priced by the programs a pilot doesn't own
+   * yet. It's saved with the programs, and is only a way to buy: never an item or a program.
+   */
+  private packagesEditor(): HTMLElement[] {
+    const intro = document.createElement("p");
+    intro.textContent = "A package is a set of programs bought together, at a discount off the sum of the programs a pilot doesn't own yet. It's offered only at a station that sells every program in it, and it's only a way to buy: never an item, a blueprint or a program of its own. Two programs at least, and a discount up to 90%.";
+    if (this.packageId === null || !packageDef(this.packageId)) this.packageId = PACKAGES[0]?.id ?? null;
+    const id = this.packageId;
+    const list = this.labelled(
+      "Package",
+      this.dropdown(
+        PACKAGES.map((each): [string, string] => [each.id, each.name]),
+        id ?? "",
+        (value) => {
+          this.packageId = value;
+          this.rebuild();
+        },
+      ),
+    );
+    const newRow = document.createElement("div");
+    newRow.className = "row";
+    const newBox = document.createElement("input");
+    newBox.type = "text";
+    newBox.placeholder = "id of a new package";
+    const add = () => {
+      const name = newBox.value.trim();
+      if (!name || PACKAGES.some((each) => each.id === name)) {
+        this.status = "A package's id must be new";
+        this.rebuild();
+        return;
+      }
+      if (PROGRAMS.length < 2) {
+        this.status = "A package needs two programs or more to hold";
+        this.rebuild();
+        return;
+      }
+      PACKAGES.push({ id: name, name, description: "", programs: PROGRAMS.slice(0, 2).map((each) => each.id), discount: 0.2 });
+      this.packageId = name;
+      this.programsChanged();
+    };
+    newBox.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") add();
+    });
+    newRow.append(newBox, this.button("Add", add));
+    const out: HTMLElement[] = [intro, this.section("packagelist", "Packages", list, newRow)];
+    if (id === null) return out;
+    const pack = this.livePackage(id);
+    if (!pack) return out;
+    const name = document.createElement("input");
+    name.type = "text";
+    name.value = pack.name;
+    name.addEventListener("change", () => {
+      const live = this.livePackage(id);
+      if (!live) return;
+      live.name = name.value.trim() || live.id;
+      this.programsChanged();
+    });
+    const description = document.createElement("textarea");
+    description.value = pack.description;
+    description.addEventListener("change", () => {
+      const live = this.livePackage(id);
+      if (!live) return;
+      live.description = description.value;
+      this.programsChanged();
+    });
+    const percent = document.createElement("input");
+    percent.type = "number";
+    percent.min = "0";
+    percent.max = "90";
+    percent.step = "5";
+    percent.value = String(Math.round(pack.discount * 100));
+    percent.addEventListener("change", () => {
+      const live = this.livePackage(id);
+      if (!live) return;
+      const typed = Number(percent.value);
+      if (!Number.isFinite(typed) || typed < 0 || typed > 90) return;
+      live.discount = typed / 100;
+      this.programsChanged();
+    });
+    const programs = this.multi(
+      `package:${id}`,
+      pack.programs,
+      (programId, on) => {
+        const live = this.livePackage(id);
+        if (!live) return;
+        live.programs = on ? [...live.programs, programId] : live.programs.filter((each) => each !== programId);
+      },
+      PROGRAM_LIST.map((part): [string, string] => [part.id, part.label]),
+      "No programs to put in a package yet.",
+    );
+    out.push(
+      this.section(
+        `package:${id}:edit`,
+        "Package",
+        this.labelled("Name", name),
+        this.labelled("Description", description),
+        this.labelled("Discount (% off what a pilot doesn't own yet)", percent),
+        this.labelled("Programs, in the order buying loads them", programs),
+        this.button(
+          "Delete this package",
+          () => {
+            PACKAGES.splice(PACKAGES.findIndex((each) => each.id === id), 1);
+            this.packageId = null;
+            this.programsChanged();
+          },
+          "danger",
+        ),
+      ),
+    );
+    return out;
   }
 
   /** Which programs a hull's loadouts hold, and whether they fit the computer it comes with and the largest it can mount. */

@@ -80,6 +80,16 @@ strong: in-view rules and a probe to judge.
 strong: rewrites traffic's decision ladder in `DronePilot` and touches the save format.
 Waits on Q-74, which changes the same ladder. Stop after step 2 for the user to try.
 
+## Q-76 · AI designer, step 3: out of view through the same rules · build
+- state: queued
+- who: strong
+- backlog: S-101
+- plan: docs/ai-designer-plan.md
+- added: 2026-11-30
+- after: Q-75
+
+strong: changes how trip records decide (`Sim.startRecord`, `nextLeg`) and the far-side list.
+
 ## Q-78 · Docking, step 2: interiors in the designer · build
 - state: queued
 - who: strong
@@ -99,16 +109,6 @@ strong: a designer editor across two save files. Stop after step 2 for the user 
 - after: Q-78, Q-97, Q-75
 
 strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
-
-## Q-76 · AI designer, step 3: out of view through the same rules · build
-- state: queued
-- who: strong
-- backlog: S-101
-- plan: docs/ai-designer-plan.md
-- added: 2026-11-30
-- after: Q-75
-
-strong: changes how trip records decide (`Sim.startRecord`, `nextLeg`) and the far-side list.
 
 ## Q-40 · Face cast: first interviews · other
 - state: in progress

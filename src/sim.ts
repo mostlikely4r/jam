@@ -1393,6 +1393,9 @@ export type MainPick = "picked" | "nearest" | "front" | "collide";
 /** What the Auto targeting program picks, from its "Picks" tweak. */
 export type AutoTargetPicks = "rocks" | "ore" | "ships";
 
+/** What Face target turns to, from its "Faces" tweak: the main target or the nearest picked. */
+export type FacePick = "main" | "closest";
+
 /**
  * How far Auto targeting reaches, by its "Max range" tweak. `null` is the lock range: every
  * pick is measured against the lock range anyway, so a longer one can never take.
@@ -11600,20 +11603,35 @@ export class Sim {
   }
 
   /**
+   * What Face target turns to: the main target, or by its "Faces" tweak the nearest in the ship's
+   * own target list (not the nearest thing in the world). Null when nothing is picked. Picked
+   * again every tick, so the closest follows the ship and the targets as they move.
+   */
+  private faceTargetOf(ship: Ship): Targetable | null {
+    const main = ship.targets[0];
+    if (!main) return null;
+    if ((pickOf(ship.tweaks, "faceTarget", "faces") as FacePick) !== "closest") return main;
+    const away = (target: Targetable) => Math.hypot(targetSpot(target).x - ship.x, targetSpot(target).y - ship.y);
+    return ship.targets.reduce((best, each) => (away(each) < away(best) ? each : best));
+  }
+
+  /**
    * Face target: while nothing else steers (no click order or course, no turn key, not in a
-   * dock), turns the nose toward the main target when it's a rock. It sets the turn for this tick
-   * only, and hands back what the controls held before, to be put back once the turn is applied.
+   * dock), turns the nose toward what it faces, any kind of target. It sets the turn for this
+   * tick only, and hands back what the controls held before, to be put back once the turn is
+   * applied.
    */
   private faceTarget(ship: Ship): Pick<Controls, "turn" | "stabilize"> | null {
     if (!ship.parts.has("faceTarget") || !ship.parts.has("targeting") || !this.programsFly(ship)) return null;
     if (ship.controls.turn !== 0) return null;
     if (ship === this.ship && this.clickPilot.active) return null;
-    const main = ship.targets[0];
-    if (!main || !isRock(main)) return null;
+    const target = this.faceTargetOf(ship);
+    if (!target) return null;
+    const spot = targetSpot(target);
     let pilot = this.facePilots.get(ship);
     if (!pilot) this.facePilots.set(ship, (pilot = new FacePilot(ship)));
     const held = { turn: ship.controls.turn, stabilize: ship.controls.stabilize };
-    pilot.face(this, Math.atan2(main.y - ship.y, main.x - ship.x));
+    pilot.face(this, Math.atan2(spot.y - ship.y, spot.x - ship.x));
     return held;
   }
 

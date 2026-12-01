@@ -286,7 +286,7 @@
       "id": "faceTarget",
       "name": "Face target",
       "short": "face",
-      "description": "Turns the nose to the rock you've picked while nothing else steers. Needs Targeting loaded",
+      "description": "Turns the nose to what you've picked while nothing else steers. Needs Targeting loaded",
       "price": 300,
       "tier": 1,
       "cpu": 1,
@@ -297,6 +297,23 @@
         "secondary": "#7fdfe6",
         "border": "#c4a4f0"
       },
+      "tweaks": [
+        {
+          "id": "faces",
+          "name": "Faces",
+          "options": [
+            {
+              "id": "main",
+              "name": "Main target"
+            },
+            {
+              "id": "closest",
+              "name": "Closest target"
+            }
+          ],
+          "default": "main"
+        }
+      ],
       "needs": [
         "targeting"
       ]

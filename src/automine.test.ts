@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { refresh, type MountId } from "./fitting";
 import { homeSim } from "./home";
 import type { PartId } from "./parts";
-import { type Rock, type Ship, Sim, TICK } from "./sim";
+import { type Loose, PLAIN_ORE, type Rock, type Ship, Sim, TICK } from "./sim";
 import { DEFAULTS as GAME_DEFAULTS, type Tuning } from "./tuning";
 import { gunsFireFreely } from "./testing";
 
@@ -49,6 +49,9 @@ function armed(sim: Sim, guns: Partial<Record<MountId, PartId>>): void {
   for (const [mount, part] of Object.entries(guns)) ship.fit[mount] = { part: part!, wear: 0 };
   refresh(ship);
 }
+
+/** How far off a heading the nose is, from 0 to PI. */
+const offHeading = (angle: number, heading: number) => Math.abs(Math.atan2(Math.sin(angle - heading), Math.cos(angle - heading)));
 
 /** A big, still rock at a spot relative to the ship, too tough to break in a test. */
 function rockAt(sim: Sim, dx: number, dy: number, tier = 1, vx = 0, vy = 0): Rock {
@@ -320,13 +323,62 @@ describe("face target", () => {
     expect(flown(true)).toEqual(flown(false));
   });
 
-  it("does nothing when the main target is a ship", () => {
-    const sim = quietSim({ trafficRacers: 1 });
+  it("faces whatever is picked, a piece of ore included: not only rocks", () => {
+    const sim = quietSim();
     sim.devSet(sim.ship, "faceTarget", true);
-    const other = sim.traffic[0].ship;
-    Object.assign(other, { x: sim.ship.x, y: sim.ship.y + 300, px: sim.ship.x, py: sim.ship.y + 300, vx: 0, vy: 0 });
-    sim.selectTarget(sim.ship, other);
-    shotsOver(sim, 0.5);
+    const { ship } = sim;
+    const ore: Loose = { x: ship.x, y: ship.y + 300, px: ship.x, py: ship.y + 300, vx: 0, vy: 0, kind: 0, item: PLAIN_ORE, wear: 0, count: 1 };
+    sim.ores.push(ore);
+    sim.selectTarget(ship, ore);
+    shotsOver(sim, 6);
+    expect(offHeading(sim.ship.angle, Math.PI / 2)).toBeLessThan(0.1);
+  });
+
+  it("with Faces on Main target, the main target is what it turns to, even with a nearer one picked", () => {
+    const sim = quietSim();
+    sim.devSet(sim.ship, "faceTarget", true);
+    const ahead = rockAt(sim, 300, 0);
+    const nearer = rockAt(sim, 0, -150);
+    sim.selectTarget(sim.ship, ahead);
+    sim.toggleTarget(sim.ship, nearer);
+    expect(sim.mainTarget(sim.ship)).toBe(ahead);
+    shotsOver(sim, 6);
+    expect(offHeading(sim.ship.angle, 0)).toBeLessThan(0.1);
+  });
+
+  it("with Faces on Closest target, it turns to the nearest in the list, and switches as one gets nearer", () => {
+    const sim = quietSim();
+    sim.devSet(sim.ship, "faceTarget", true);
+    expect(sim.setTweak(sim.ship, "faceTarget", "faces", "closest")).toBe(true);
+    const ahead = rockAt(sim, 300, 0);
+    const offToTheSide = rockAt(sim, 0, -150);
+    sim.selectTarget(sim.ship, ahead);
+    sim.toggleTarget(sim.ship, offToTheSide);
+    // The main target is the far one, and the other is nearer: it turns to the other.
+    shotsOver(sim, 6);
+    expect(offHeading(sim.ship.angle, -Math.PI / 2)).toBeLessThan(0.1);
+    // The main target comes nearer than the other: the pick moves with it.
+    Object.assign(ahead, { x: 100, px: 100 });
+    shotsOver(sim, 6);
+    expect(offHeading(sim.ship.angle, 0)).toBeLessThan(0.1);
+  });
+
+  it("the nearest in the list, not the nearest in the world: an unpicked rock is no target", () => {
+    const sim = quietSim();
+    sim.devSet(sim.ship, "faceTarget", true);
+    sim.setTweak(sim.ship, "faceTarget", "faces", "closest");
+    rockAt(sim, 0, 150);
+    shotsOver(sim, 1);
+    expect(Math.abs(sim.ship.angle)).toBeLessThan(0.01);
+  });
+
+  it("leaves the controls alone with nothing picked, whatever the tweak says", () => {
+    const sim = quietSim();
+    sim.devSet(sim.ship, "faceTarget", true);
+    sim.setTweak(sim.ship, "faceTarget", "faces", "closest");
+    sim.controls.turn = 0;
+    shotsOver(sim, 1);
+    expect(sim.controls.turn).toBe(0);
     expect(Math.abs(sim.ship.angle)).toBeLessThan(0.01);
   });
 });

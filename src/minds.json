@@ -1,0 +1,312 @@
+{
+  "roles": [
+    {
+      "id": "traffic",
+      "name": "Traffic",
+      "strategies": [
+        "flee",
+        "report",
+        "rescue",
+        "deliver",
+        "repair",
+        "shop",
+        "supply",
+        "tow",
+        "haul",
+        "trade",
+        "mine"
+      ]
+    },
+    {
+      "id": "wingman",
+      "name": "Wingman",
+      "strategies": [
+        "report",
+        "rescue",
+        "deliver",
+        "repair",
+        "shop",
+        "supply",
+        "tow",
+        "haul",
+        "trade",
+        "mine"
+      ]
+    },
+    {
+      "id": "testDrone",
+      "name": "Test drone",
+      "strategies": [
+        "report",
+        "rescue",
+        "deliver",
+        "repair",
+        "droneShop",
+        "supply",
+        "tow",
+        "haul",
+        "trade",
+        "mine"
+      ]
+    },
+    {
+      "id": "demo",
+      "name": "Title screen demo",
+      "strategies": [
+        "report",
+        "rescue",
+        "deliver",
+        "repair",
+        "supply",
+        "tow",
+        "haul",
+        "trade",
+        "mine"
+      ]
+    }
+  ],
+  "strategies": [
+    {
+      "id": "flee",
+      "name": "Flee",
+      "rules": [
+        {
+          "trigger": "threatSeen",
+          "actions": [
+            {
+              "action": "flee",
+              "relevance": 90
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "report",
+      "name": "Report",
+      "rules": [
+        {
+          "trigger": "reporting",
+          "actions": [
+            {
+              "action": "flee",
+              "relevance": 90
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "rescue",
+      "name": "Rescue",
+      "rules": [
+        {
+          "trigger": "rescuing",
+          "actions": [
+            {
+              "action": "rescue",
+              "relevance": 85
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "deliver",
+      "name": "Deliver",
+      "rules": [
+        {
+          "trigger": "carryingParts",
+          "actions": [
+            {
+              "action": "deliverParts",
+              "relevance": 80
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "repair",
+      "name": "Repair",
+      "rules": [
+        {
+          "trigger": "canRepairHere",
+          "actions": [
+            {
+              "action": "repair",
+              "relevance": 70
+            }
+          ]
+        },
+        {
+          "trigger": "hullBelow",
+          "value": 30,
+          "actions": [
+            {
+              "action": "goHome",
+              "relevance": 60
+            }
+          ]
+        },
+        {
+          "trigger": "crippled",
+          "actions": [
+            {
+              "action": "goHome",
+              "relevance": 60
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "shop",
+      "name": "Shop",
+      "rules": [
+        {
+          "trigger": "atShopEmpty",
+          "actions": [
+            {
+              "action": "shopUpgrades",
+              "relevance": 68
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "droneShop",
+      "name": "Drone shop",
+      "rules": [
+        {
+          "trigger": "atShopEmpty",
+          "actions": [
+            {
+              "action": "shopDrones",
+              "relevance": 68
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "supply",
+      "name": "Supply",
+      "rules": [
+        {
+          "trigger": "hullOnOrder",
+          "actions": [
+            {
+              "action": "waitForHull",
+              "relevance": 66
+            }
+          ]
+        },
+        {
+          "trigger": "dryAndIdle",
+          "actions": [
+            {
+              "action": "waitForAmmo",
+              "relevance": 64
+            }
+          ]
+        },
+        {
+          "trigger": "fuelLow",
+          "actions": [
+            {
+              "action": "goHome",
+              "relevance": 60
+            }
+          ]
+        },
+        {
+          "trigger": "gunsDry",
+          "actions": [
+            {
+              "action": "goHome",
+              "relevance": 60
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "tow",
+      "name": "Tow",
+      "rules": [
+        {
+          "trigger": "towReady",
+          "actions": [
+            {
+              "action": "tow",
+              "relevance": 62
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "haul",
+      "name": "Haul",
+      "rules": [
+        {
+          "trigger": "hauling",
+          "actions": [
+            {
+              "action": "haul",
+              "relevance": 40
+            }
+          ]
+        },
+        {
+          "trigger": "holdFull",
+          "actions": [
+            {
+              "action": "haul",
+              "relevance": 40
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "trade",
+      "name": "Trade",
+      "rules": [
+        {
+          "trigger": "emptyAndFree",
+          "actions": [
+            {
+              "action": "trade",
+              "relevance": 30
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "mine",
+      "name": "Mine",
+      "rules": [],
+      "defaults": [
+        {
+          "action": "mine",
+          "relevance": 0
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import { Chart } from "./chart";
 import type { Bot } from "./bot/bot";
 import { HullDesigner } from "./designer/hulls";
 import { FaceGallery } from "./designer/faces";
+import { MindsPage } from "./designer/minds";
 import { Designer } from "./designer/designer";
 import { applyTo, shipMarks, useLayout, type GameLink } from "./designer/link";
 import { shippedWorld } from "./designer/shipped";
@@ -19,6 +20,7 @@ import { newsLines } from "./newsBoard";
 import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
 import { fullCharges, hullBlueprintId, ITEMS, itemDef, itemsOf } from "./items";
 import { PROGRAM_PARTS } from "./programs";
+import { MINDS } from "./minds";
 import { canLoad, devNoLimit, hullMax, setDevNoLimit, shortOf, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
 import { drawVectorShip } from "./shipArt";
 import { type ShipModel } from "./parts";
@@ -109,6 +111,44 @@ const layoutName = dev ? new URLSearchParams(location.search).get("layout")?.tri
 let layoutNote: string | null = null;
 renderer.dev = dev;
 hud.hidden = !dev;
+// Minds keep a log only in dev, for the Mind log.
+MINDS.logging = dev;
+/**
+ * Dev only: the Mind log (`docs/ai-designer-plan.md`), the main target's role, running job and
+ * last lines, turned on from the dev panel's Traffic group.
+ */
+let mindLogOn = false;
+const mindLog = document.createElement("pre");
+mindLog.id = "mindlog";
+mindLog.hidden = true;
+Object.assign(mindLog.style, {
+  position: "fixed",
+  left: "12px",
+  bottom: "12px",
+  margin: "0",
+  padding: "8px 10px",
+  maxWidth: "46ch",
+  whiteSpace: "pre-wrap",
+  background: "rgba(5, 7, 13, 0.85)",
+  border: "1px solid #33405a",
+  color: "#cfd8e6",
+  font: "12px/1.4 ui-monospace, Consolas, monospace",
+  pointerEvents: "none",
+  zIndex: "20",
+});
+document.body.append(mindLog);
+
+/** The Mind log's text for the main target, or what to do to get one. */
+function mindLogText(): string {
+  const pilot = sim.devTargetPilot();
+  if (!pilot) return "MIND LOG\nTarget a traffic ship or drone (left click).";
+  const { job, log } = pilot.mind;
+  return [
+    `MIND LOG  ${pilot.role}  ${pilot.task}`,
+    job ? `job: ${job.action} (${job.relevance}) [${job.reason}]` : "job: none",
+    ...log,
+  ].join("\n");
+}
 const pauseBox = document.querySelector("#pause .box") as HTMLDivElement;
 /** The game's side of the layout: the designer writes through this, and so does the shipped world. */
 const gameLink: GameLink = {
@@ -142,6 +182,22 @@ const faceGallery = dev
       if (paused) setPaused(true);
     })
   : null;
+
+/** Dev only: the Minds page, traffic's rules composed from the vocabulary in code (`docs/ai-designer-plan.md`). */
+const mindsPage = dev
+  ? new MindsPage(() => {
+      keys.clear();
+      // Opened from the pause menu: go back to it.
+      if (paused) setPaused(true);
+    })
+  : null;
+
+function openMinds(): void {
+  if (!mindsPage) return;
+  keys.clear();
+  pauseOverlay.hidden = true;
+  mindsPage.open();
+}
 
 function openFaces(): void {
   if (!faceGallery) return;
@@ -543,6 +599,7 @@ function showPage(page: "main" | "help" | "settings" | "credits"): void {
     if (designer) pauseBox.append(menuButton("System designer (dev, O)", openDesigner));
     if (hullDesigner) pauseBox.append(menuButton("Hull designer (dev, H)", openHulls));
     if (faceGallery) pauseBox.append(menuButton("Face gallery (dev, F)", openFaces));
+    if (mindsPage) pauseBox.append(menuButton("Minds (dev)", openMinds));
     if (dev) {
       // `G` is the clamp's now, so the bot takes the next free key and says so here.
       pauseBox.append(
@@ -1726,6 +1783,25 @@ function buildPanel(): void {
         meet.blur();
       });
       body.append(meet, said);
+      // The AI designer (`docs/ai-designer-plan.md`): watch the main target think, and hurt it to try a repair rule.
+      const mind = document.createElement("button");
+      mind.textContent = `Mind log: ${mindLogOn ? "ON" : "OFF"}`;
+      mind.addEventListener("click", () => {
+        mindLogOn = !mindLogOn;
+        mind.textContent = `Mind log: ${mindLogOn ? "ON" : "OFF"}`;
+        mind.blur();
+      });
+      const hurt = document.createElement("button");
+      hurt.textContent = "Hurt target";
+      const hurtSaid = document.createElement("p");
+      hurt.addEventListener("click", () => {
+        hurtSaid.textContent = sim.devHurtTarget();
+        hurt.blur();
+      });
+      const mindRow = document.createElement("div");
+      mindRow.className = "row";
+      mindRow.append(mind, hurt);
+      body.append(mindRow, hurtSaid);
     }
 
     if (group.title === "Pirate and defender") {
@@ -1998,7 +2074,7 @@ window.addEventListener("keydown", (event) => {
   // Picking a ship comes first.
   if (!startOverlay.hidden) return;
   // The designer has its own keys, and the game holds still behind it.
-  if (designer?.isOpen || hullDesigner?.isOpen || faceGallery?.isOpen) return;
+  if (designer?.isOpen || hullDesigner?.isOpen || faceGallery?.isOpen || mindsPage?.isOpen) return;
   if (event.code === "KeyJ" && dev && !event.repeat) {
     void toggleBot();
     return;
@@ -2359,6 +2435,8 @@ function beatNow(): Beat | null {
 
 function frame(now: number): void {
   const paused = pausedNow();
+  mindLog.hidden = !mindLogOn;
+  if (mindLogOn) mindLog.textContent = mindLogText();
   const seconds = Math.min(MAX_FRAME_SECONDS, (now - lastTime) / 1000);
   lastTime = now;
   if (seconds > 0) fps += (1 / seconds - fps) * 0.05;

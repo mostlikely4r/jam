@@ -58,16 +58,6 @@ cheap: clear rules and tests; touches money and trip records but not the save fo
 Program packages at a discount, priced by what you don't own yet; the Targeting suite first.
 cheap: well specified, the tests cover it.
 
-## Q-75 · AI designer, steps 1–2: the engine, traffic as rules, the Minds page · build
-- state: queued
-- who: strong
-- backlog: S-101
-- plan: docs/ai-designer-plan.md
-- added: 2026-11-30
-
-strong: rewrites traffic's decision ladder in `DronePilot` and touches the save format.
-Moved ahead of Q-74 (2026-12-01): the loose-block loop is unsettled, so Q-74 builds on these rules later. Stop after step 2 for the user to try.
-
 ## Q-74 · Cargo bays, step 3: traffic packs in view · build
 - state: queued
 - who: strong
@@ -231,6 +221,17 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-75 · AI designer, steps 1–2: the engine, traffic as rules, the Minds page · build
+- state: done
+- done: 2026-12-01
+- who: strong
+- backlog: S-101
+- plan: docs/ai-designer-plan.md
+- added: 2026-11-30
+
+strong: rewrites traffic's decision ladder in `DronePilot` and touches the save format.
+Moved ahead of Q-74 (2026-12-01): the loose-block loop is unsettled, so Q-74 builds on these rules later. Stop after step 2 for the user to try.
 
 ## Q-97 · Docking, step 3: the service ring · build
 - state: done

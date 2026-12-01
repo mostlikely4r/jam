@@ -1779,6 +1779,7 @@ export class Sim {
       ship: each.ship,
       buys: each.buys,
       flees: each.flees,
+      role: each.role,
       wishlist: each.wishlist,
       working: each.working,
       habit: each.habit,
@@ -1903,10 +1904,12 @@ export class Sim {
     };
     this.controls = data.controls;
     this.ship = fill(data.ship);
-    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[]; carrying?: DronePilot["carrying"]; rates?: number[]; tradedLoad?: boolean; rescuing?: Ship | null; goal?: GoalFit | null; pendingGoal?: GoalOrder | null }) => {
+    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; role?: string; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[]; carrying?: DronePilot["carrying"]; rates?: number[]; tradedLoad?: boolean; rescuing?: Ship | null; goal?: GoalFit | null; pendingGoal?: GoalOrder | null }) => {
       const made = new DronePilot(fill(each.ship));
       made.buys = each.buys;
       made.flees = each.flees;
+      // A save from before minds (`src/minds.json`) has no role: its buying and fleeing make it one.
+      if (each.role) made.role = each.role;
       made.wishlist = each.wishlist;
       made.working = each.working ?? "";
       made.habit = each.habit ?? null;
@@ -13041,6 +13044,27 @@ export class Sim {
       const spend = this.chargesAboard(ship, id) - Math.max(0, left);
       if (spend > 0) this.useCharges(ship, id, spend);
     }
+  }
+
+  /**
+   * For the dev panel's Mind log: the traffic ship or drone that is the player's main target, so
+   * its mind can be watched. Null when the main target is something else.
+   */
+  devTargetPilot(): DronePilot | null {
+    const target = this.mainTarget(this.ship);
+    return [...this.traffic, ...this.drones].find((pilot) => pilot.ship === target) ?? null;
+  }
+
+  /**
+   * For the dev panel: takes a quarter of the main target's full hull, never the last point, so a
+   * repair rule can be tried without a fight (shooting traffic makes you wanted). Answers what it hit.
+   */
+  devHurtTarget(): string {
+    const pilot = this.devTargetPilot();
+    if (!pilot) return "Target a traffic ship or drone first";
+    const { ship } = pilot;
+    ship.hull = Math.max(1, ship.hull - hullMax(ship.model) * 0.25);
+    return `Hull ${Math.round(ship.hull)} of ${hullMax(ship.model)}`;
   }
 
   /** The dock repairs a point at a time, for as long as the ship can pay, and replaces what was destroyed. */

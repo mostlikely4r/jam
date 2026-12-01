@@ -13,6 +13,7 @@ const HULLS_FILE = fileURLToPath(new URL("./src/hulls.json", import.meta.url));
 const ITEMS_FILE = fileURLToPath(new URL("./src/items.json", import.meta.url));
 /** Where the hull designer's Programs page keeps the programs. */
 const PROGRAMS_FILE = fileURLToPath(new URL("./src/programs.json", import.meta.url));
+const MINDS_FILE = fileURLToPath(new URL("./src/minds.json", import.meta.url));
 /** Where the faces page keeps the faces kept from the pool (docs/face-cast-plan.md). */
 const CAST_FILE = fileURLToPath(new URL("./src/cast.json", import.meta.url));
 /** Layouts made by recipes (npm run layout), for trying out. Never shipped. */
@@ -61,11 +62,12 @@ function worldFile(): Plugin {
           res.end(String(error));
         }
       });
-      // The item designer's items, the program designer's programs, and the faces page's cast.
+      // The item designer's items, the program designer's programs, the faces page's cast, and the Minds page's rules.
       for (const [path, file] of [
         ["/__items", ITEMS_FILE],
         ["/__programs", PROGRAMS_FILE],
         ["/__cast", CAST_FILE],
+        ["/__minds", MINDS_FILE],
       ] as const) {
         server.middlewares.use(path, async (req, res) => {
           // The file as it is on disk: its import is cached, since saving it reloads nothing.
@@ -132,7 +134,7 @@ export default defineConfig({
   // Saving the layout or the hulls from a designer shouldn't reload the game under it: the
   // designer's draft is already in play, and the next start or build picks the file up.
   server: {
-    watch: { ignored: ["**/src/designer/world.json", "**/src/designer/layouts/**", "**/src/start.json", "**/src/hulls.json", "**/src/items.json", "**/src/programs.json", "**/src/cast.json"] },
+    watch: { ignored: ["**/src/designer/world.json", "**/src/designer/layouts/**", "**/src/start.json", "**/src/hulls.json", "**/src/items.json", "**/src/programs.json", "**/src/cast.json", "**/src/minds.json"] },
   },
   // Agent sessions keep worktrees under .claude/worktrees: their copies of the suite are not ours.
   test: { exclude: [...configDefaults.exclude, ".claude/**"] },

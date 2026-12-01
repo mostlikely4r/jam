@@ -1,6 +1,7 @@
 # AI designer plan: strategies, triggers and actions for traffic
 
-Written 2026-11-30, from a talk about a designer for what AI ships do. Nothing here is built yet.
+Written 2026-11-30, from a talk about a designer for what AI ships do. Steps 1 and 2 built
+2026-12-01 (Q-75), ahead of Q-74 on purpose: see **What changed in the build**. Step 3 is Q-76.
 
 ## Why
 
@@ -101,7 +102,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 ## The build
 
-### 1. The engine, and traffic's ladder as rules
+### 1. The engine, and traffic's ladder as rules (*built* 2026-12-01)
 
 - **`src/minds.ts`** (new): the engine, the value, trigger and action registries, loading and
   checking the file, and the per-pilot mind state (role, running job, its relevance, the log).
@@ -162,7 +163,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 - **Dev tool, "Hurt target"** in the dev panel: takes 25% of the main target's hull, so a
   repair rule can be tried without starting a fight (shooting traffic makes you wanted).
 
-### 2. The Minds page in the designer (stop here for the user to try)
+### 2. The Minds page in the designer (stop here for the user to try) (*built* 2026-12-01, P-40)
 
 - **`src/designer/minds.ts`** (new): a "Minds" page opened from the pause menu's dev entries, next
   to Faces (`openFaces` in `src/main.ts`), and listed in `EDITORS` in `scripts/boundaries.mjs`.
@@ -219,10 +220,44 @@ it clear why a ship did what it did?
 
 **Try it:** run `npm run dev` and open the game with `?dev`. Pause, open **Minds**, pick
 **Traffic → Repair**, and set "hull below" from 30 to 90. Fly to a station's field, target a
-traffic miner (left click), press Tab and turn on **Mind log**, then **Hurt target**. The log
-shows `do: goHome (60) [hullBelow]` and the miner turns for its dock. Set it back to 30, hurt
+traffic miner (left click), press Tab and turn on **Mind log** (in the Traffic group), then **Hurt
+target**. The log shows `stop: mine ← goHome (60) [hullBelow]` and the miner turns for its dock
+(a miner with nothing aboard and no credits can't pay for a repair, so the rule stays quiet). Set it back to 30, hurt
 another: it keeps mining. Then lower **Flee** below **Haul** and watch a laden miner keep hauling
 past a pirate.
+
+## What changed in the build
+
+Built 2026-12-01 in `src/minds.ts`, `src/minds.json`, `DronePilot.MIND` in `src/pilot.ts`, the
+Minds page `src/designer/minds.ts`, and the Mind log and Hurt target in the dev panel's Traffic group.
+
+- **Built before Q-74,** not after: the user swapped them on 2026-12-01 (the loose-block loop is
+  unsettled). Q-74 adds its packing rules on top of these.
+- **Relevance numbers** differ from the table so the order is exactly the ladder's: flee 90,
+  rescue 85 (the ladder's fuel-call branch, missing from the table), deliverParts 80, repair 70,
+  shop 68 (instant), waitForHull 66 (the wingman's hull order, missing from the table),
+  waitForAmmo 64, tow 62, goHome 60, haul 40, trade 30, mine 0. A test run of 3 seeds by 240 s
+  matched the old ladder's positions, tasks and dice exactly.
+- **Instant actions run and the looking goes on** to a job, as shopping did mid-ladder; the first
+  job that starts wins.
+- **A `hauling` trigger** (in the Haul strategy) keeps a load bound for a buyer once it is: a haul
+  that mining running dry, a bought load or a turn-away started, or one interrupted by a flee.
+- **A running job also ends once it's no longer useful** (a met prerequisite, a repair done), not
+  only when its `done` says so.
+- **`report` is its own strategy** (reporting → flee), in every role, so drones and wingmen still
+  run home to report an attacker when Flee is taken out.
+- **Roles:** `traffic`, `wingman` (the player's drones), `testDrone`, `demo` (the title screen's
+  ship). A pilot's role comes from its `buys` and `flees` unless set (`roleFor`); `buys` stays,
+  read by the choices inside actions. Saves keep `role`; no version bump.
+- **No value registry:** triggers read the pilot directly. A trigger may answer null ("no
+  answer"), which never fires, ready for step 3.
+- **`hullBelow` is in hull points,** as `LOW_HULL` was, not a share: most hulls have 100.
+- **`isHauling`** also says yes when a goHome rule fired but something more urgent ran first, so
+  a trip record still starts it home, as the ladder's flag did.
+- **The log:** a decision repeated tick after tick logs once; a job replaced logs
+  `stop: old ← new (relevance) [trigger]`; prerequisites log `need:`, alternatives `else:`.
+  The Try it line is corrected to that.
+- **The Minds page** opens from the pause menu, "Minds (dev)", with no key; Esc closes it.
 
 ## Needs first
 

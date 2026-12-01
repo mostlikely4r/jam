@@ -25,6 +25,7 @@ import {
   type TripRecord,
 } from "./sim";
 import { isOreItem } from "./items";
+import { ACTIONS, compileRole, newMind, think, TRIGGERS, type Mind, type Vocabulary } from "./minds";
 
 /** How many of its last mined loads a miner averages for what its mining earns. */
 const MINING_LOADS = 4;
@@ -99,6 +100,17 @@ const AVOID_MARGIN = 30;
 const DOCK_ARRIVAL_SLACK = 100;
 /** Below this it heads home early, as long as it can pay for the repair when it gets there. */
 export const LOW_HULL = 30;
+
+/**
+ * The role a `DronePilot` plays by how it's set up (`src/minds.json`): traffic buys upgrades and
+ * flees, the player's drones (wingmen) buy upgrades and don't, test drones buy parts then more
+ * drones, and the title screen's demo ship buys nothing.
+ */
+export function roleFor(buys: "drones" | "upgrades" | "nothing", flees: boolean): string {
+  if (buys === "nothing") return "demo";
+  if (buys === "drones") return "testDrone";
+  return flees ? "traffic" : "wingman";
+}
 /** How close to a deposit it aims for. Trading starts as soon as it's in reach. */
 const DEPOSIT_ARRIVAL = 60;
 /** Within this distance and under this speed, a click order stops flying and starts stopping. */
@@ -980,6 +992,10 @@ export class DronePilot extends ShipPilot {
   buys: "drones" | "upgrades" | "nothing" = "drones";
   /** Whether it runs for the station when it sees a pirate. */
   flees = false;
+  /** Its role in `src/minds.json`, if set; otherwise the one its buying and fleeing make it (`roleFor`). */
+  private roleId: string | null = null;
+  /** What it's doing and why: the rules engine's state (`src/minds.ts`). */
+  readonly mind: Mind = newMind();
   /** A wingman's goal fit, which it buys toward; null is Its own list, today's buying. */
   goal: GoalFit | null = null;
   /** A goal set at a dock and not yet taken: it becomes `goal` the next time the wingman docks. */
@@ -1063,9 +1079,21 @@ export class DronePilot extends ShipPilot {
     return this.fleeing || this.reporting !== null;
   }
 
-  /** Taking its load to sell. */
+  /**
+   * Taking its load to sell, or a rule has just said it should go home (a low hull, low fuel, dry
+   * guns) while something more urgent runs first: a trip record starts it on the way home.
+   */
   get isHauling(): boolean {
-    return this.hauling;
+    return this.hauling || this.mind.fired.has("goHome");
+  }
+
+  /** Its role, which chooses its rules in `src/minds.json`. */
+  get role(): string {
+    return this.roleId ?? roleFor(this.buys, this.flees);
+  }
+
+  set role(id: string) {
+    this.roleId = id;
   }
 
   /** Times this load has been turned away: a station it chose then isn't one to drop. */
@@ -1118,38 +1146,19 @@ export class DronePilot extends ShipPilot {
     if (ship.owner && this.buys === "upgrades") this.towShip = sim.hasClamp(ship) && ship.software.has("towControl");
 
     this.watchForPirates(sim);
-    if (this.fleeing) {
-      // A load in the clamp is worth more than the chase: it's let go of, and runs.
-      if (ship.tow) sim.letGoTow(ship);
-      this.towRock = null;
-      this.towBase = null;
-      this.flee(sim);
-      return;
-    }
-    // Answering a fuel call: everything else waits, cargo and all, until the caller is filled.
-    if (this.rescuing) {
-      this.task = "rescuing";
-      this.flyRescue(sim);
-      return;
-    }
     if (this.loadSince === null) {
       this.loadSince = sim.now;
       this.loadEarned = ship.earned;
     }
-    // Parts bought on a trade: to the station it's selling them at, before anything else.
-    if (this.carrying) {
-      this.deliver(sim);
-      return;
-    }
-
     // Empty means delivered or wrecked. Either way, this load is over.
     if (sim.oreIn(ship) === 0) {
       this.hauling = false;
       this.dropsThisLoad = false;
       this.endLoad();
     }
-    // Out of the dock, the next dock is a new stop.
-    if (!sim.isDocked(ship)) {
+    // Out of the dock, the next dock is a new stop. Not while it runs, rescues or carries parts:
+    // the stop it was at is still the one it left.
+    if (!sim.isDocked(ship) && !this.fleeing && !this.rescuing && !this.carrying) {
       this.fuelChecked = false;
       this.ammoCheckAt = null;
       this.turnedFor = 0;
@@ -1158,72 +1167,218 @@ export class DronePilot extends ShipPilot {
       this.towDecided = false;
       this.towRolled = false;
     }
-    if (sim.oreIn(ship) >= sim.deliveryLoad(ship) && !this.hauling) {
+    // What to do now is its role's rules' call (`src/minds.json`, `docs/ai-designer-plan.md`).
+    this.mindSim = sim;
+    think(this.mind, compileRole(this.role, DronePilot.MIND.words), DronePilot.MIND, this);
+  }
+
+  /** The sim of the tick being decided, for the vocabulary's tests and actions. */
+  private mindSim: Sim | null = null;
+
+  /** Starts taking what it has to sell: a full load may go to a deposit, to save the trip. */
+  private startHaul(sim: Sim): void {
+    if (this.hauling) return;
+    if (sim.oreIn(this.ship) >= sim.deliveryLoad(this.ship)) {
       this.backToRocks = false;
-      this.hauling = true;
       this.dropsThisLoad = sim.deposits.length > 0 && sim.roll() < sim.tuning.depositDropChance;
     }
-    const canAffordRepair = sim.oreIn(ship) > 0 || sim.canPayRepair(ship);
-    if ((ship.hull < LOW_HULL || sim.crippled(ship)) && canAffordRepair) this.hauling = true;
-    // Low on fuel, it breaks off this trip and takes what it has home, where the dock fills it.
-    if (this.fuelLow(sim)) this.hauling = true;
-    // Its guns all dry, the same: home with what it has, where the dock restocks its boxes. A
-    // trade run needs no gun, so it carries on.
-    if (sim.outOfAmmo(ship) && !sim.isDocked(ship) && !this.trading) this.hauling = true;
+    this.hauling = true;
+  }
 
-    // Repairs come before shopping, so it never spends its repair money on parts.
-    if (sim.oreIn(ship) === 0 && sim.canRepair(ship)) {
-      this.task = "repairing";
-      const dock = sim.dockedAt(ship) ?? sim.homeBaseOf(ship).body;
-      this.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
-      return;
-    }
-    if (sim.oreIn(ship) === 0 && sim.atShop(ship)) this.shop(sim);
-    // A wingman with a hull on order waits in that dock until the workshop hands it over.
-    const hullOrder = sim.oreIn(ship) === 0 ? sim.hullOrderFor(ship) : null;
-    if (hullOrder) {
-      const dock = hullOrder.base.body;
-      if (sim.dockedAt(ship) === dock) {
-        this.task = "waiting for its new hull";
-        this.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
-      } else {
-        this.task = "to station";
-        const at = sim.dockPoint(false, dock);
-        const before = sim.dockPoint(true, dock);
-        this.travel(sim, { x: at.x, y: at.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
-      }
-      return;
-    }
-    // Dry with nothing aboard and no job that needs no gun: the dock has asked what it does
-    // instead (`Sim.shortOfAmmo`, ammo step 5). It waits at home, asking again now and then, and
-    // leaves a dock elsewhere for home once it has asked there.
-    if (this.dryAndIdle(sim)) {
-      const home = sim.homeBaseOf(ship).body;
-      const docked = sim.dockedAt(ship);
-      if (docked && (docked === home || this.ammoCheckAt === null)) {
-        this.task = "waiting for ammo";
-        this.hold(sim, sim.dockPoint(false, docked), sim.dockPoint(true, docked));
-        return;
-      }
-      this.task = "to station";
-      const dock = sim.dockPoint(false, home);
-      const before = sim.dockPoint(true, home);
-      this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
-      return;
-    }
-    // A tow ship's own work comes before mining: a block job, or a whole rock home.
-    if (sim.oreIn(ship) === 0 && this.towReady(sim) && this.tow(sim)) return;
+  /** Whether it could pay for repairs at a dock: with ore aboard to sell, or the credits. */
+  private canAffordRepair(sim: Sim): boolean {
+    return sim.oreIn(this.ship) > 0 || sim.canPayRepair(this.ship);
+  }
 
-    if (!this.hauling && sim.oreIn(ship) === 0) {
-      this.chooseField(sim);
-      this.chooseTrade(sim);
-      if (this.trading) {
-        this.trade(sim);
-        return;
-      }
+  /** Holds at the dock it's in, or flies to its home dock. */
+  private holdOrHome(sim: Sim): void {
+    const docked = sim.dockedAt(this.ship);
+    if (docked) {
+      this.hold(sim, sim.dockPoint(false, docked), sim.dockPoint(true, docked));
+      return;
     }
-    if (this.hauling) this.haul(sim);
-    else this.mine(sim);
+    const dock = sim.homeBaseOf(this.ship).body;
+    const at = sim.dockPoint(false, dock);
+    const before = sim.dockPoint(true, dock);
+    this.travel(sim, { x: at.x, y: at.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+  }
+
+  /**
+   * Traffic's vocabulary: what each trigger in `src/minds.ts` tests and what each action does,
+   * read off this pilot. The branches of the old decision ladder, one each; the choices inside a
+   * branch (which field, which buyer, whether a trade pays) stay in the actions.
+   */
+  static readonly MIND: Vocabulary<DronePilot> = {
+    words: { triggers: TRIGGERS, actions: ACTIONS },
+    triggers: {
+      threatSeen: (p) => p.fleeing && p.reporting === null,
+      reporting: (p) => p.reporting !== null,
+      rescuing: (p) => p.rescuing !== null,
+      carryingParts: (p) => p.carrying !== null,
+      canRepairHere: (p) => p.empty() && p.sim().canRepair(p.ship),
+      hullBelow: (p, value) => p.ship.hull < value && p.canAffordRepair(p.sim()),
+      crippled: (p) => p.sim().crippled(p.ship) && p.canAffordRepair(p.sim()),
+      atShopEmpty: (p) => p.empty() && p.sim().atShop(p.ship),
+      hullOnOrder: (p) => p.empty() && p.sim().hullOrderFor(p.ship) !== null,
+      dryAndIdle: (p) => p.dryAndIdle(p.sim()),
+      fuelLow: (p) => p.fuelLow(p.sim()),
+      gunsDry: (p) => p.sim().outOfAmmo(p.ship) && !p.sim().isDocked(p.ship) && !p.trading,
+      towReady: (p) => p.empty() && p.towReady(p.sim()),
+      hauling: (p) => p.hauling,
+      holdFull: (p) => p.sim().oreIn(p.ship) >= p.sim().deliveryLoad(p.ship),
+      emptyAndFree: (p) => p.empty() && !p.hauling,
+    },
+    actions: {
+      flee: {
+        isUseful: (p) => p.fleeing,
+        run: (p) => {
+          const sim = p.sim();
+          // A load in the clamp is worth more than the chase: it's let go of, and runs.
+          if (p.ship.tow) sim.letGoTow(p.ship);
+          p.towRock = null;
+          p.towBase = null;
+          p.flee(sim);
+          return true;
+        },
+      },
+      rescue: {
+        // Answering a fuel call: everything else waits, cargo and all, until the caller is filled.
+        isUseful: (p) => p.rescuing !== null,
+        run: (p) => {
+          p.task = "rescuing";
+          p.flyRescue(p.sim());
+          return true;
+        },
+      },
+      deliverParts: {
+        // Parts bought on a trade: to the station it's selling them at, before anything else.
+        isUseful: (p) => p.carrying !== null,
+        run: (p) => {
+          p.deliver(p.sim());
+          return true;
+        },
+      },
+      repair: {
+        // Repairs come before shopping, so it never spends its repair money on parts.
+        isUseful: (p) => p.empty() && p.sim().canRepair(p.ship),
+        run: (p) => {
+          const sim = p.sim();
+          p.task = "repairing";
+          const dock = sim.dockedAt(p.ship) ?? sim.homeBaseOf(p.ship).body;
+          p.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
+          return true;
+        },
+      },
+      goHome: {
+        // The same job as haul: started for a low hull, it isn't dropped when the hull is fixed mid-trip.
+        done: (p) => !p.hauling,
+        run: (p) => {
+          p.startHaul(p.sim());
+          p.haul(p.sim());
+          return true;
+        },
+      },
+      haul: {
+        done: (p) => !p.hauling,
+        run: (p) => {
+          p.startHaul(p.sim());
+          p.haul(p.sim());
+          return true;
+        },
+      },
+      shopUpgrades: {
+        isUseful: (p) => p.empty() && p.sim().atShop(p.ship),
+        run: (p) => {
+          p.shopUpgrades(p.sim());
+          return true;
+        },
+      },
+      shopDrones: {
+        isUseful: (p) => p.empty() && p.sim().atShop(p.ship),
+        run: (p) => {
+          p.shopDrones(p.sim());
+          return true;
+        },
+      },
+      waitForHull: {
+        // A wingman with a hull on order waits in that dock until the workshop hands it over.
+        isUseful: (p) => p.empty() && p.sim().hullOrderFor(p.ship) !== null,
+        run: (p) => {
+          const sim = p.sim();
+          const dock = sim.hullOrderFor(p.ship)!.base.body;
+          if (sim.dockedAt(p.ship) === dock) {
+            p.task = "waiting for its new hull";
+            p.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
+            return true;
+          }
+          p.task = "to station";
+          const at = sim.dockPoint(false, dock);
+          const before = sim.dockPoint(true, dock);
+          p.travel(sim, { x: at.x, y: at.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+          return true;
+        },
+      },
+      waitForAmmo: {
+        // Dry with nothing aboard and no job that needs no gun: the dock has asked what it does
+        // instead (`Sim.shortOfAmmo`, ammo step 5). It waits at home, asking again now and then, and
+        // leaves a dock elsewhere for home once it has asked there.
+        isUseful: (p) => p.dryAndIdle(p.sim()),
+        run: (p) => {
+          const sim = p.sim();
+          const home = sim.homeBaseOf(p.ship).body;
+          const docked = sim.dockedAt(p.ship);
+          if (docked && (docked === home || p.ammoCheckAt === null)) {
+            p.task = "waiting for ammo";
+            p.hold(sim, sim.dockPoint(false, docked), sim.dockPoint(true, docked));
+            return true;
+          }
+          p.task = "to station";
+          const dock = sim.dockPoint(false, home);
+          const before = sim.dockPoint(true, home);
+          p.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+          return true;
+        },
+      },
+      tow: {
+        // A tow ship's own work comes before mining: a block job, or a whole rock home.
+        isUseful: (p) => p.empty() && p.towReady(p.sim()),
+        run: (p) => p.tow(p.sim()),
+      },
+      trade: {
+        isUseful: (p) => p.empty() && !p.hauling,
+        run: (p) => {
+          const sim = p.sim();
+          p.chooseField(sim);
+          p.chooseTrade(sim);
+          if (!p.trading) return false;
+          p.trade(sim);
+          return true;
+        },
+      },
+      mine: {
+        run: (p) => {
+          const sim = p.sim();
+          if (!p.hauling && p.empty()) p.chooseField(sim);
+          p.mine(sim);
+          return true;
+        },
+      },
+    },
+    // Nothing its rules offer is possible: it holds at its dock, or heads home.
+    noAction: (p) => {
+      p.task = "no action";
+      p.holdOrHome(p.sim());
+    },
+  };
+
+  /** The sim of the tick being decided. */
+  private sim(): Sim {
+    return this.mindSim!;
+  }
+
+  /** Nothing aboard to sell. */
+  private empty(): boolean {
+    return this.sim().oreIn(this.ship) === 0;
   }
 
   /** Its guns all dry, nothing aboard, and no job that needs no gun: a trade, parts to sell, a block. */
@@ -1524,26 +1679,27 @@ export class DronePilot extends ShipPilot {
     }
   }
 
-  /** Buys the next thing on its list if it has the money. A test drone then buys a new drone. */
-  private shop(sim: Sim): void {
+  /** Buys the next upgrade on its list if it has the money and keeps its buffer. */
+  private shopUpgrades(sim: Sim): void {
     const { ship } = this;
-    if (this.buys === "nothing") return;
-    if (this.buys === "upgrades") {
-      if (ship.owner) {
-        this.shopForOwner(sim);
-        return;
-      }
-      if (this.considerTow(sim)) return;
-      // A tow ship stays one: it buys the tow pair and nothing that would swap the clamp out.
-      if (this.towShip) {
-        this.buyTow(sim);
-        return;
-      }
-      const next = sim.wishlistFor(ship)[0];
-      if (!next) return;
-      if (sim.accountOf(ship).credits - sim.partPrice(next) >= sim.bufferOf(ship)) sim.buyPart(ship, next);
+    if (ship.owner) {
+      this.shopForOwner(sim);
       return;
     }
+    if (this.considerTow(sim)) return;
+    // A tow ship stays one: it buys the tow pair and nothing that would swap the clamp out.
+    if (this.towShip) {
+      this.buyTow(sim);
+      return;
+    }
+    const next = sim.wishlistFor(ship)[0];
+    if (!next) return;
+    if (sim.accountOf(ship).credits - sim.partPrice(next) >= sim.bufferOf(ship)) sim.buyPart(ship, next);
+  }
+
+  /** A test drone's shopping: the next part on its list, then a new drone. */
+  private shopDrones(sim: Sim): void {
+    const { ship } = this;
     if (ship.owner) return;
     const allowed = this.wishlist.slice(0, sim.tuning.droneParts);
     const next = allowed.find((part) => sim.wouldUse(ship, part));

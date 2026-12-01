@@ -1051,7 +1051,7 @@ From play on 2026-11-30 (inbox I-31): a full redesign of the docking system, at 
 the old hauler docking back.
 
 ## S-101 · AI designer: strategies, triggers and actions
-- status: specced
+- status: building
 - area: AI
 - plan: docs/ai-designer-plan.md
 

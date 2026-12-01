@@ -3,6 +3,20 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-40 · Minds: tune traffic's rules and watch one think
+- from: Q-75
+- plan: docs/ai-designer-plan.md
+- added: 2026-12-01
+
+Run `npm run dev` and open the game with `?dev`. Pause, open **Minds (dev)**, pick **Traffic →
+Repair**, and set "hull below" from 30 to 90. Fly to a station's field, target a traffic miner
+(left click), press Tab and turn on **Mind log** (Traffic group), then **Hurt target**. The log
+shows `stop: mine ← goHome (60) [hullBelow]` and the miner turns for its dock (one with nothing
+aboard and no credits can't pay for a repair, so the rule stays quiet). Set it back to 30, hurt
+another: it keeps mining. Then lower **Flee** below **Haul** (relevance under 40) and watch a laden
+miner keep hauling past a pirate. Out of view, ships still decide the old way until Q-76. Judge:
+does it read as purposeful, and does the log make clear why a ship did what it did?
+
 ## Passed
 
 ## P-39 · Service ring: a slow pass drops ore, refuels, rearms and repairs

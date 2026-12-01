@@ -3,10 +3,24 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-42 · Face target: any target, main or closest
+- from: Q-14
+- plan: BACKLOG.md S-43
+- added: 2026-12-01
+
+Load Targeting and Face target and pick two or more targets (Ctrl-click adds), not only rocks: a
+ship, a station, loose ore. Face target turns the nose to the main one. Right-click Face target and
+set **Faces** to **Closest target**: the nose follows the nearest pick and swings to another as it
+gets nearer. With nothing picked it leaves the controls alone. Judge: does Closest feel useful in
+a field, or does the nose swing too eagerly between picks?
+
+## Passed
+
 ## P-41 · Wanted: the fine, and a hauler that runs from the law
 - from: Q-83
 - plan: docs/wanted-plan.md
 - added: 2026-12-01
+- passed: 2026-12-01
 
 `npm run dev` with `?dev`. Fly near a hauler by a station, press Tab and, in the dev panel's
 **Pirate and defender** group, **Fund nearest hauler** and then **Mark nearest hauler wanted**:
@@ -17,8 +31,6 @@ and the station says you're clear. With nothing to pay, you stay wanted in the d
 turned out (traffic is). Sliders: "Credits a wanted ship pays a dock to be clear" and "Seconds a
 wanted ship waits in a dock for its fine", in the Traffic group. Judge: is the fine the right
 weight, and does a wanted ship read as running for the dock rather than wandering?
-
-## Passed
 
 ## P-40 · Minds: tune traffic's rules and watch one think
 - from: Q-75

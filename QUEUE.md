@@ -126,16 +126,6 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
-## Q-14 · Face target faces any target, main or closest · build
-- state: queued
-- who: cheap
-- backlog: S-43
-- added: 2026-11-24
-
-The decided spec is the S-43 text in BACKLOG.md: any target, a main/closest tweak (main by
-default), no target no effect.
-cheap: the spec is settled in S-43.
-
 ## Q-15 · Cargo bays: buying swaps the smallest, unloading starts at the top · build
 - state: queued
 - who: cheap
@@ -210,6 +200,19 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-14 · Face target faces any target, main or closest · build
+- state: done
+- done: 2026-12-01
+- who: cheap
+- backlog: S-43
+- added: 2026-11-24
+
+The decided spec is the S-43 text in BACKLOG.md: any target, a main/closest tweak (main by
+default), no target no effect.
+cheap: the spec is settled in S-43.
+Built 2026-12-01 (cheap lane, worktree): `faceTargetOf` in `src/sim.ts` faces any Targetable; the
+Faces tweak (Main target default, Closest target) is on Face target in `src/programs.json`.
 
 ## Q-83 · Wanted, steps 4–5: the fine, wanted runs from defenders · build
 - state: done

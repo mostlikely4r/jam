@@ -80,16 +80,6 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
-## Q-44 · Credits and fuel level in the ship screen · build
-- state: queued
-- who: cheap
-- backlog: S-76
-- added: 2026-11-26
-
-Minor. Show the player's credits and the fuel level (amount and capacity) in the ship screen (I),
-in the same style as its other numbers.
-cheap: a small UI addition with a clear outcome.
-
 ## Q-45 · Hull pictures sized to the hull · build
 - state: queued
 - who: cheap
@@ -133,6 +123,17 @@ allows (scale, snap step, copy, the limit), the rest checked by hand in the desi
 cheap: clear outcomes, designer only.
 
 ## Done
+
+## Q-44 · Credits and fuel level in the ship screen · build
+- state: done
+- done: 2026-12-01
+- who: cheap
+- backlog: S-76
+- added: 2026-11-26
+
+Minor. Show the player's credits and the fuel level (amount and capacity) in the ship screen (I),
+in the same style as its other numbers.
+cheap: a small UI addition with a clear outcome.
 
 ## Q-15 · Cargo bays: buying swaps the smallest, unloading starts at the top · build
 - state: done

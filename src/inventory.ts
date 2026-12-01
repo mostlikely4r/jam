@@ -9,6 +9,7 @@ import { drawVectorShip } from "./shipArt";
 import { dragging, makeDraggable, setDragHandlers, type DragAt, type DragPayload } from "./drag";
 import type { BuyInto, ItemPlace, Sim, Spot } from "./sim";
 import { blockSize, type LooseBlock } from "./looseBay";
+import { shipNumbers } from "./shipNumbers";
 
 /** One grid cell on screen, in pixels. */
 const CELL = 24;
@@ -141,6 +142,8 @@ export class Inventory {
           [...ship.software],
           ship.tweaks,
           ship.credits,
+          // The fuel, to the unit the screen shows it in, so burning it doesn't rebuild every frame.
+          Math.round(ship.fuel),
           base ? sim.lockerAt(base) : null,
           base ? sim.storageFree(base) : null,
           // The dev switch changes what the screen lets you do in flight.
@@ -282,6 +285,9 @@ export class Inventory {
     const column = document.createElement("div");
     column.className = "column";
     column.append(this.heading(`Ship - ${ship.model}`));
+    for (const line of shipNumbers(sim.accountOf(ship).credits, ship.fuel, sim.fuelMax(ship), sim.tuning.fuel)) {
+      column.append(this.note(line));
+    }
     const print = document.createElement("div");
     print.className = "blueprint";
     const canvas = document.createElement("canvas");

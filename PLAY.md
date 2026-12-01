@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-49 · Credits and fuel on the ship screen
+- from: Q-44
+- added: 2026-12-01
+
+`npm run dev`, then open the ship screen (I): under `SHIP - <hull>` it now reads `Credits 1,234`
+and `Fuel 120 of 240`, in the same words the bay's heading uses. Ask a station for fuel and watch
+the fuel number climb; sell ore and watch the credits one. With fuel switched off in the tab menu,
+the fuel line goes away as the tanks do. Judge: are the two lines where you look for them, and is
+the wording right?
+
 ## P-45 · Traffic packs its bays in view
 - from: Q-74
 - plan: docs/cargo-bays-plan.md

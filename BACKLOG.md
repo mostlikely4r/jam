@@ -746,7 +746,7 @@ menu loads them.
 From play on 2026-11-30 (I-30): the designer should also preview the turret with the gun in it.
 
 ## S-76 · Credits and fuel level in the ship screen
-- status: idea
+- status: built
 - area: Ships and gear
 - effort: S
 - from: grooming, 2026-11-26 (S-32)

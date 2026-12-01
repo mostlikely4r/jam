@@ -38,17 +38,6 @@ at its middle. Shots hit where the hull is drawn too, and a small hull now colli
 before. Station interiors still use the old circle. Judge: does bumping a rock with the big hull
 look and feel right, and do small hulls now slip through gaps they shouldn't?
 
-## P-43 · Computer step 2: the Targeting suite at a discount
-- from: Q-81
-- plan: docs/computer-plan.md
-- added: 2026-12-01
-
-Dock at a station that sells the three targeting programs and find the **Targeting suite** among
-the Programs in the shop. Buy Targeting alone first: the suite's price drops by Targeting's share
-and its tooltip names what you already own. Buy the suite: the other two arrive and load as far
-as the computer fits. Packages are edited on the designer's Programs page. Judge: does a package
-read as a deal worth taking, and is 20% the right size?
-
 ## P-42 · Face target: any target, main or closest
 - from: Q-14
 - plan: BACKLOG.md S-43
@@ -74,6 +63,18 @@ does the shop's line make the swap clear before you pay, and does the big bay fe
 fitted rather than patched on?
 
 ## Passed
+
+## P-43 · Computer step 2: the Targeting suite at a discount
+- from: Q-81
+- plan: docs/computer-plan.md
+- added: 2026-12-01
+- passed: 2026-12-01
+
+Dock at a station that sells the three targeting programs and find the **Targeting suite** among
+the Programs in the shop. Buy Targeting alone first: the suite's price drops by Targeting's share
+and its tooltip names what you already own. Buy the suite: the other two arrive and load as far
+as the computer fits. Packages are edited on the designer's Programs page. Judge: does a package
+read as a deal worth taking, and is 20% the right size?
 
 ## P-46 · Drone bay: a collector throws ore at you
 - from: Q-87

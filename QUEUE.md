@@ -80,17 +80,6 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
-## Q-15 · Cargo bays: buying swaps the smallest, unloading starts at the top · build
-- state: queued
-- who: cheap
-- after: Q-72
-- backlog: S-44
-- added: 2026-11-24
-
-The decided spec is the S-44 text in BACKLOG.md: a bigger bay bought replaces the smallest, cargo
-moves over, the old bay to the locker; ore nearest the entry sells first.
-cheap: the spec is settled in S-44.
-
 ## Q-44 · Credits and fuel level in the ship screen · build
 - state: queued
 - who: cheap
@@ -144,6 +133,25 @@ allows (scale, snap step, copy, the limit), the rest checked by hand in the desi
 cheap: clear outcomes, designer only.
 
 ## Done
+
+## Q-15 · Cargo bays: buying swaps the smallest, unloading starts at the top · build
+- state: done
+- done: 2026-12-01
+- who: cheap
+- after: Q-72
+- backlog: S-44
+- added: 2026-11-24
+
+The decided spec is the S-44 text in BACKLOG.md: a bigger bay bought replaces the smallest, cargo
+moves over, the old bay to the locker; ore nearest the entry sells first.
+cheap: the spec is settled in S-44.
+Built 2026-12-01 (cheap lane): a bay bought with every bay mount taken replaces the smallest fitted
+bay it adds room over (`planSwap` in `src/sim.ts`), the cargo repacked into the bigger grid; the old
+bay goes to the locker here, else into the new bay, else the buy is refused with the reason.
+`whereBuyGoes` answers "swap" and the shop's line names what it replaces. Ore now sells nearest the
+entry first, bay by bay (`nextOreOut`, and `entryDistance` in `src/grid.ts`). The double-full
+refusal is kept but can't be reached with the shipped bay sizes (a bay one size up always has room
+for the one it replaces). To try: P-48.
 
 ## Q-74 · Cargo bays, step 3: traffic packs in view · build
 - state: done

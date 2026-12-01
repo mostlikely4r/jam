@@ -73,6 +73,19 @@ set **Faces** to **Closest target**: the nose follows the nearest pick and swing
 gets nearer. With nothing picked it leaves the controls alone. Judge: does Closest feel useful in
 a field, or does the nose swing too eagerly between picks?
 
+## P-48 · A bigger cargo bay swaps the small one out, and your ore comes along
+- from: Q-15
+- plan: BACKLOG.md S-44
+- added: 2026-12-01
+
+`npm run dev`, dock at Station with your hull's own small bay showing and buy a **Cargo bay** (250):
+the shop's tile says it replaces your small cargo bay, and it does at once, with the ore you carry
+still aboard in the bigger grid. Buy a **Large cargo bay** (600) next: the two bays you bought
+earlier, the cargo bay in there, goes to your locker here. Then dock with a bay full of ore and
+watch it sell: what sits nearest the entry goes first, so the way in clears before the rest. Judge:
+does the shop's line make the swap clear before you pay, and does the big bay feel like it was
+fitted rather than patched on?
+
 ## Passed
 
 ## P-41 · Wanted: the fine, and a hauler that runs from the law

@@ -10,7 +10,7 @@ import { frameMountSpot } from "./frameParts";
 import { buyNow, sellsHulls, withoutAmmo } from "./testing";
 import { programDef, SHIPPED_PROGRAMS, useProgramsFile } from "./programs";
 import { roundTrip } from "./save";
-import { fullCharges } from "./items";
+import { fullCharges, isOreItem } from "./items";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -33,13 +33,14 @@ const WORLD = {
 
 /**
  * Buys a part and fits it, the way the player swaps one on now that a buy never swaps: buy,
- * then fit it from the bay or locker it went to. What comes off goes where it came from.
+ * then fit it from the bay or locker it went to. What comes off goes where it came from. A bay
+ * that adds room over the smallest fitted one is fitted by the buy itself (`S-44`, Q-15).
  */
 function buyAndFit(sim: Sim, id: PartId): boolean {
   const { ship } = sim;
   const goes = sim.whereBuyGoes(ship, id);
   if (!buyNow(sim, ship, id)) return false;
-  if (goes === "mount") return true;
+  if (goes === "mount" || goes === "swap") return true;
   const index = goes === "hold" ? ship.hold.length - 1 : sim.lockerAt(sim.baseAt()!).items.length - 1;
   return sim.fitItem(ship, { at: goes!, index });
 }
@@ -531,7 +532,7 @@ describe("critical, the pod and the yard", () => {
     const { ship } = sim;
     buyNow(sim, ship, "strafe");
     buyAndFit(sim, "bay");
-    // The small bay that came off stays behind.
+    // The bay swapped the hull's own small bay out, which waits in the dock's locker (`S-44`).
     while (ship.hold.length > 0) sim.toLocker(ship, { at: "hold", index: 0 });
     buyNow(sim, ship, "spinStabilizer");
     ship.x = ship.px = ship.x + 2500;
@@ -1573,6 +1574,80 @@ describe("the bay's grid", () => {
     sim.devSet(ship, "largeBay", true);
     expect(ship.hold.map((item) => item.module.part)).toEqual(["gun2"]);
     expect(sim.cargoSpace(ship)).toBe(48);
+  });
+});
+
+describe("buying a bay (S-44)", () => {
+  /** A docked racer whose bay mount holds a bay you bought, not the hull's own. */
+  function withBay(id: "bay" | "largeBay"): Sim {
+    const sim = docked("racer");
+    sim.setOre(sim.ship, 0);
+    sim.devSet(sim.ship, id, true);
+    return sim;
+  }
+
+  it("a bigger bay bought swaps the smallest one out, and the cargo comes with it", () => {
+    const sim = docked("racer");
+    const { ship } = sim;
+    const base = sim.baseAt()!;
+    sim.setOre(ship, 6);
+    expect(sim.whereBuyGoes(ship, "bay")).toBe("swap");
+    expect(sim.baySwap(ship, "bay")!.part).toBe("smallBay");
+    expect(buyNow(sim, ship, "bay")).toBe(true);
+    expect(ship.fit.section!.part).toBe("bay");
+    // The cargo moved over, all of it in the bay the new one makes.
+    expect(sim.oreIn(ship)).toBe(6);
+    expect(ship.hold.every((item) => item.bay === "section")).toBe(true);
+    expect(sim.bayTotal(ship)).toBe(bayCells("bay"));
+    // The bay it swapped out goes into the locker here (S-44), the hull's own small bay included.
+    expect(sim.lockerAt(base).items.map((item) => item.module.part)).toEqual(["smallBay"]);
+    expect(sim.buyRefused).toBeNull();
+  });
+
+  it("a bay that adds no room goes in the bay as before, never over a bigger one", () => {
+    const sim = withBay("largeBay");
+    const { ship } = sim;
+    expect(sim.whereBuyGoes(ship, "bay")).toBe("hold");
+    expect(sim.baySwap(ship, "bay")).toBeNull();
+    expect(buyNow(sim, ship, "bay")).toBe(true);
+    expect(ship.fit.section!.part).toBe("largeBay");
+    expect(ship.hold.map((item) => item.module.part)).toEqual(["bay"]);
+  });
+
+  it("the bay you bought goes to the locker here, and into the new bay when the locker is full", () => {
+    const sim = withBay("bay");
+    const { ship } = sim;
+    const base = sim.baseAt()!;
+    expect(sim.baySwap(ship, "largeBay")!.to).toBe("locker");
+    expect(buyNow(sim, ship, "largeBay")).toBe(true);
+    expect(ship.fit.section!.part).toBe("largeBay");
+    expect(sim.lockerAt(base).items.map((item) => item.module.part)).toContain("bay");
+
+    const crowded = withBay("bay");
+    const store = crowded.baseAt()!;
+    // Fill the locker right up, so the old bay has nowhere to go but the bigger new one.
+    while (crowded.putInLocker(store, { part: "gun2", wear: 0 })) {
+      // One more box.
+    }
+    const filled = crowded.lockerAt(store).items.length;
+    expect(crowded.baySwap(crowded.ship, "largeBay")!.to).toBe("hold");
+    expect(buyNow(crowded, crowded.ship, "largeBay")).toBe(true);
+    expect(crowded.ship.fit.section!.part).toBe("largeBay");
+    expect(crowded.ship.hold.map((item) => item.module.part)).toContain("bay");
+    expect(crowded.lockerAt(store).items.length).toBe(filled);
+  });
+
+  it("ore leaves nearest the entry first, not in the hold's own order", () => {
+    const sim = docked("racer");
+    const { ship } = sim;
+    const ore = (x: number, y: number) => ({ module: { part: "ore" as PartId, wear: 0 }, x, y, turned: false, bay: "section" });
+    // Two pieces that hold nothing up: one against the bottom, one just inside the entry.
+    ship.hold.push(ore(0, 4), ore(1, 1));
+    // Docked, the station takes them one at a time: the one by the way in goes first.
+    for (let i = 0; i < 13; i++) sim.step();
+    expect(ship.hold.filter((item) => isOreItem(item.module.part)).map((item) => `${item.x},${item.y}`)).toEqual(["0,4"]);
+    for (let i = 0; i < 13; i++) sim.step();
+    expect(sim.oreIn(ship)).toBe(0);
   });
 });
 

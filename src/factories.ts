@@ -33,8 +33,14 @@ export interface FactoryData {
   targets?: Record<string, number>;
 }
 
-/** Where a module made to order goes when it's done: what the buy planned for it. */
-export type OrderPlan = { where: "mount"; mounts: MountId[] } | { where: "hold" | "locker"; spots: Placed[] };
+/**
+ * Where a module made to order goes when it's done: what the buy planned for it. A bay that
+ * replaces a smaller one (`S-44`) names the mount it swaps out.
+ */
+export type OrderPlan =
+  | { where: "mount"; mounts: MountId[] }
+  | { where: "hold" | "locker"; spots: Placed[] }
+  | { where: "swap"; mount: MountId };
 
 /**
  * What a job made to order is for: a module bought by the player, paid for and its inputs

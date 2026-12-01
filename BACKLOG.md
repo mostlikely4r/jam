@@ -349,7 +349,7 @@ Tests: faces a non-rock main target; the closest setting picks the nearest liste
 switches when another gets nearer; an empty list leaves the controls alone.
 
 ## S-44 · Cargo bays: buying swaps the smallest, unloading starts at the top
-- status: specced
+- status: built
 - area: Inventory
 - effort: M
 - from: I-5, I-6

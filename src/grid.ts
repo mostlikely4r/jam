@@ -69,6 +69,17 @@ export function cellsOf(item: Placed): Cell[] {
   return cells;
 }
 
+/**
+ * How near an item sits to its bay's entry, in cells: the shortest step from one of its cells to
+ * one of the entry's. Infinity for a grid without an entry, as a locker's. What comes in and out
+ * goes through the entry, so this is what "nearest the way in" means.
+ */
+export function entryDistance(item: Placed, grid: GridSpec): number {
+  const entry = entryCells(grid);
+  if (entry.length === 0) return Infinity;
+  return Math.min(...cellsOf(item).flatMap((c) => entry.map((e) => Math.abs(c.x - e.x) + Math.abs(c.y - e.y))));
+}
+
 /** True when the item lies inside the grid and overlaps none of the other items. */
 export function fits(grid: GridSpec, items: Placed[], item: Placed): boolean {
   const taken = new Set<number>();
@@ -174,7 +185,7 @@ export function autoPlace(grid: GridSpec, items: Placed[], module: Module, allow
         // Nothing sits on the way in, except a piece of ore, which is small enough to come and go.
         if (!allowEntry && cells.some((c) => entry.some((e) => c.x === e.x && c.y === e.y))) continue;
         const reach = reachableCells(grid, [...items, spot]);
-        const far = Math.min(...cells.flatMap((c) => entry.map((e) => Math.abs(c.x - e.x) + Math.abs(c.y - e.y))));
+        const far = entryDistance(spot, grid);
         // Scan order is already y, x, unturned first, so only a strict improvement replaces the best.
         if (reach > bestReach || (reach === bestReach && far > bestFar)) {
           best = spot;

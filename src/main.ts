@@ -1630,13 +1630,22 @@ function sellsHere(part: Part): boolean {
   return owns(sim.ship, part.id) && sim.whereBuyGoes(sim.ship, part.id) !== "mount";
 }
 
-/** Where buying a part would put it, in words, or nothing when it goes on a mount. A buy never takes anything off. */
+/**
+ * Where buying a part would put it, in words, or nothing when it goes on a mount. A bay is the one
+ * buy that takes something off: it swaps out a smaller one (`S-44`).
+ */
 function replacedBy(part: Part): string {
   if (isProgram(part.id)) return "";
   const goes = sim.whereBuyGoes(sim.ship, part.id);
   if (goes === "mount") return "";
   if (goes === "hold") return "Goes in your bay";
   if (goes === "locker") return "Goes in your locker here";
+  if (goes === "swap") {
+    const swap = sim.baySwap(sim.ship, part.id);
+    if (!swap) return "Replaces your smallest bay";
+    const where = swap.to === "locker" ? ", it goes in your locker here" : ", it goes in the new bay";
+    return `Replaces your ${partOf(swap.part).label.toLowerCase()}${where}`;
+  }
   return "No room on the ship or in your locker here";
 }
 

@@ -585,7 +585,7 @@ export class Bot {
       this.snag(sim, want, "this shop can't sell it to this ship");
       return false;
     }
-    // Where the game would put it, asked before it's bought: a bay that isn't free goes in the hold.
+    // Where the game would put it, asked before it's bought: a bay that isn't free swaps out the smallest, or else goes in the hold.
     const where = sim.whereBuyGoes(ship, want);
     const price = sim.partPrice(want);
     // What it can't pay for, the shop's own line won't sell: mine some more first.
@@ -604,7 +604,7 @@ export class Bot {
       this.log.event(now, `bought ${label} (${price}), being built`);
       return true;
     }
-    if (where === null || where === "mount") {
+    if (where === null || where === "mount" || where === "swap") {
       this.log.event(now, `bought ${label} (${price}), fitted`);
       return true;
     }

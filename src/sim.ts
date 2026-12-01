@@ -14,7 +14,7 @@ import { closestApproach as closestMeeting, type Motion } from "./relative";
 import { addParts, constructionFromOld, finishConstruction, isBuilt, placeBlock as setBlockIn, startConstruction, type Construction } from "./construction";
 import { accountOf as ownedAccount, type Account, type Agent, type Owned, ownerLoop } from "./owners";
 import { orbitState } from "./kepler";
-import { autoPlace, canPlace, cellsOf, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
+import { autoPlace, canPlace, cellsOf, entryDistance, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
 import { enteringBlock, entryPose, FEEL, looseCells, snapSpot, stepBay, type LooseBlock } from "./looseBay";
 import { cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect } from "./clouds";
@@ -410,11 +410,21 @@ function spotOf(placed: Placed): Spot {
   return placed.bay === undefined ? { x: placed.x, y: placed.y, turned: placed.turned } : { x: placed.x, y: placed.y, turned: placed.turned, bay: placed.bay };
 }
 
-/** Where a bought part is put: a mount, a spot in the bay, or a spot in the locker where the ship is docked. */
-export type BuyInto = { at: "mount"; mount: MountId } | { at: "hold"; spot: Spot } | { at: "locker"; spot: Spot };
+/** Where a bought part is put: a mount, a spot in the bay, a spot in the locker where the ship is docked, or the mount of the smaller bay it swaps out. */
+export type BuyInto = { at: "mount"; mount: MountId } | { at: "hold"; spot: Spot } | { at: "locker"; spot: Spot } | { at: "swap"; mount: MountId };
 
-/** What a buy would do: the mounts it takes, or the spots it fills in the bay or locker, or why not. */
-type BuyPlan = { where: "mount"; mounts: MountId[] } | { where: "hold" | "locker"; spots: Placed[] } | { refused: string };
+/**
+ * What a buy would do: the mounts it takes, the spots it fills in the bay or locker, the smaller
+ * bay it swaps out (and where that one goes: the locker, or the new bay), or why not.
+ */
+type BuyPlan =
+  | { where: "mount"; mounts: MountId[] }
+  | { where: "hold" | "locker"; spots: Placed[] }
+  | { where: "swap"; mount: MountId; oldTo: "locker" | "hold" }
+  | { refused: string };
+
+/** A bay bought over a smaller one: the mount it takes, and where the bay it replaces goes. */
+type SwapPlan = Extract<BuyPlan, { where: "swap" }>;
 
 /**
  * What buying a hull would do, worked out before it's done (`docs/hull-buying-plan.md`): the
@@ -5711,7 +5721,12 @@ export class Sim {
     let plan: Exclude<BuyPlan, { refused: string }> | null = null;
     const here = this.baseAt(ship) === base && this.atShop(ship);
     if (here) {
-      const first: BuyInto = order.plan.where === "mount" ? { at: "mount", mount: order.plan.mounts[0] } : { at: order.plan.where, spot: spotOf(order.plan.spots[0]) };
+      const first: BuyInto =
+        order.plan.where === "mount"
+          ? { at: "mount", mount: order.plan.mounts[0] }
+          : order.plan.where === "swap"
+            ? { at: "swap", mount: order.plan.mount }
+            : { at: order.plan.where, spot: spotOf(order.plan.spots[0]) };
       const again = this.planBuy(ship, id, first);
       const anywhere = "where" in again ? again : this.planBuy(ship, id);
       if ("where" in anywhere) plan = anywhere;
@@ -5732,12 +5747,23 @@ export class Sim {
     this.placeBought(ship, id, plan, base);
   }
 
-  /** Puts gear the player bought where its plan says: on the mounts, in the bay, or in the locker at a base. */
+  /** Puts gear the player bought where its plan says: on the mounts, over a smaller bay, in the bay, or in the locker at a base. */
   private placeBought(ship: Ship, id: PartId, plan: Exclude<BuyPlan, { refused: string }>, base: Base | null): void {
     if (plan.where === "mount") {
       for (const mount of plan.mounts) ship.fit[mount] = { part: id, wear: 0 };
       refresh(ship);
       if (partOf(id).kind === "computer") trimPrograms(ship);
+    } else if (plan.where === "swap") {
+      const old = ship.fit[plan.mount];
+      ship.fit[plan.mount] = { part: id, wear: 0 };
+      refresh(ship);
+      // The cargo moves into the bigger bay; `settleHold` packs it again where it no longer fits.
+      this.settleHold(ship, base);
+      if (old) {
+        const spot = plan.oldTo === "locker" ? null : this.holdSpotFor(ship, old);
+        if (spot) ship.hold.push(spot);
+        else if (!base || !this.putInLocker(base, old)) this.setAdrift(ship, old, 25);
+      }
     } else if (plan.where === "hold") ship.hold.push(...plan.spots);
     else if (base) this.lockerAt(base).items.push(...plan.spots);
   }
@@ -5811,6 +5837,7 @@ export class Sim {
           const order = job.order!;
           if (order.kind !== "module") continue;
           if (order.plan.where === "mount") for (const mount of order.plan.mounts) out.mounts.add(mount);
+          else if (order.plan.where === "swap") out.mounts.add(order.plan.mount);
           else if (order.plan.where === "hold") out.hold.push(...order.plan.spots);
           else out.lockers.set(base.id, [...(out.lockers.get(base.id) ?? []), ...order.plan.spots]);
         }
@@ -6128,6 +6155,12 @@ export class Sim {
       if (free) return { where: "mount", mounts };
       if (into) return { refused: wrong };
     }
+    // A bay with every bay mount taken swaps out the smallest one it adds room over (`S-44`, Q-15).
+    if (!into || into.at === "swap") {
+      const swap = this.planSwap(ship, id, into?.at === "swap" ? into.mount : undefined, held);
+      if (swap) return swap;
+      if (into) return { refused: wrong };
+    }
     const base = this.baseAt(ship);
     if (!into || into.at === "hold") {
       // At a spot, in the bay it names (the first without one); anywhere, the first bay with room, front to back.
@@ -6145,6 +6178,46 @@ export class Sim {
       if (spots) return { where: "locker", spots };
     }
     return { refused: into ? wrong : none };
+  }
+
+  /**
+   * A bay bought onto a smaller one (`S-44`, Q-15), worked out before it's bought: the smallest
+   * fitted bay it adds room over, and where the bay it replaces goes (the locker here, else into
+   * the new bay). Null when no swap applies, which is most buys: a bay that adds no room over the
+   * smallest goes in the bay or the locker as before.
+   */
+  private planSwap(ship: Ship, id: PartId, only: MountId | undefined, held: { mounts: Set<MountId>; hold: Placed[]; lockers: Map<string, Placed[]> }): SwapPlan | { refused: string } | null {
+    const grid = partOf(id).bay;
+    if (!grid) return null;
+    const size = grid.w * grid.h;
+    let pick: { mount: MountId; grid: BayGrid } | null = null;
+    for (const bay of this.bays(ship)) {
+      // What's already on order for a bay mount has its own plan, and a named mount is the only one considered.
+      if (held.mounts.has(bay.mount) || (only !== undefined && bay.mount !== only)) continue;
+      const room = bay.grid.w * bay.grid.h;
+      if (size <= room) continue;
+      if (!pick || room < pick.grid.w * pick.grid.h) pick = bay;
+    }
+    if (!pick) return null;
+    // The cargo comes over into the bigger bay, packed the way `packBays` packs one.
+    const carried: Placed[] = [];
+    const aboard = inBay(ship.hold, pick.mount).map((item) => item.module).sort((a, b) => cellCount(b) - cellCount(a));
+    for (const module of aboard) {
+      const spot = autoPlace(grid, carried, module);
+      if (!spot) return { refused: "No room in the bigger bay for what you're carrying" };
+      carried.push({ ...spot, bay: pick.mount });
+    }
+    // The bay it replaces goes to the locker here; with no room there, into the new bay (S-44).
+    const old = ship.fit[pick.mount];
+    if (!old) return { where: "swap", mount: pick.mount, oldTo: "hold" };
+    const base = this.baseAt(ship);
+    if (base) {
+      const locker = this.lockerAt(base);
+      const there = [...locker.items, ...(held.lockers.get(base.id) ?? [])];
+      if (this.planSpots(this.lockerGrid(locker), there, [old], undefined, false)) return { where: "swap", mount: pick.mount, oldTo: "locker" };
+    }
+    if (this.planSpots(grid, carried, [old], undefined, true)) return { where: "swap", mount: pick.mount, oldTo: "hold" };
+    return { refused: "No room for the bay you'd replace, in your locker here or in the new one" };
   }
 
   /**
@@ -6166,11 +6239,23 @@ export class Sim {
     return placed;
   }
 
-  /** Where a part the player buys would go now, without an `into`: "mount", "hold", "locker", or null for nowhere. */
-  whereBuyGoes(ship: Ship, id: PartId): "mount" | "hold" | "locker" | null {
+  /** Where a part the player buys would go now, without an `into`: "mount", "swap" (a bigger bay replaces a smaller one), "hold", "locker", or null for nowhere. */
+  whereBuyGoes(ship: Ship, id: PartId): "mount" | "swap" | "hold" | "locker" | null {
     if (isProgram(id)) return null;
     const plan = this.planBuy(ship, id);
     return "where" in plan ? plan.where : null;
+  }
+
+  /**
+   * The bay a buy would swap out, for the shop to say so before the player pays: the part it
+   * replaces and where that goes. Null when the buy doesn't swap.
+   */
+  baySwap(ship: Ship, id: PartId): { part: PartId; to: "locker" | "hold" } | null {
+    if (isProgram(id)) return null;
+    const plan = this.planBuy(ship, id);
+    if (!("where" in plan) || plan.where !== "swap") return null;
+    const old = ship.fit[plan.mount]?.part;
+    return { part: old ?? id, to: plan.oldTo };
   }
 
   /**
@@ -12634,13 +12719,26 @@ export class Sim {
 
   /**
    * The ore a ship gives up next: loose ore first (`docs/cargo-bays-plan.md`, step 2), then placed
-   * ore that holds nothing else up in the bay. Null when there is none to give.
+   * ore that holds nothing else up, bay by bay front to back and, in each bay, the piece nearest
+   * its entry first (S-44: the top of the bay is the way in, so that's what is in the way). Null
+   * when there is none to give.
    */
   private nextOreOut(ship: Ship): { loose: boolean; index: number; placed: Placed | LooseBlock } | null {
     const looseAt = ship.loose.findIndex((block) => isOreItem(block.module.part));
     if (looseAt >= 0) return { loose: true, index: looseAt, placed: ship.loose[looseAt] };
-    const at = ship.hold.findIndex((placed, index) => isOreItem(placed.module.part) && this.floatingWithout(ship, index).length === 0);
-    return at >= 0 ? { loose: false, index: at, placed: ship.hold[at] } : null;
+    const free = (index: number) => this.floatingWithout(ship, index).length === 0;
+    for (const { mount, grid } of this.bays(ship)) {
+      // Nearest the entry first, then the next: the first one that holds nothing up is the one to go.
+      const near = ship.hold
+        .map((placed, index) => ({ placed, index }))
+        .filter(({ placed }) => placed.bay === mount && isOreItem(placed.module.part))
+        .map(({ placed, index }) => ({ index, to: entryDistance(placed, grid) }))
+        .sort((a, b) => a.to - b.to);
+      for (const { index } of near) if (free(index)) return { loose: false, index, placed: ship.hold[index] };
+    }
+    // What sits in no bay at all (an old save, or a bay that's gone) still goes, in hold order.
+    const stray = ship.hold.findIndex((placed, index) => placed.bay === undefined && isOreItem(placed.module.part) && free(index));
+    return stray >= 0 ? { loose: false, index: stray, placed: ship.hold[stray] } : null;
   }
 
   /** Takes what `nextOreOut` found out of the ship. */

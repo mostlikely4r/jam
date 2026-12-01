@@ -80,16 +80,6 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
-## Q-45 · Hull pictures sized to the hull · build
-- state: queued
-- who: cheap
-- backlog: S-56
-- added: 2026-11-26
-
-Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the shop's hull icon and
-the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
-cheap: small and visible, with a clear outcome.
-
 ## Q-66 · AI thrusters: no flicker, no reverse cruising, honest turn rate · build
 - state: queued
 - who: cheap
@@ -101,6 +91,16 @@ under the player; fix the steering so the AI uses the hull's thrusters as the pl
 test for each: no thruster on/off chatter over a long cruise, main thrust (not reverse) carries the
 trip, and turn rate for one hull is the same under AI and player.
 cheap: a bug hunt with checks that can be measured.
+
+## Q-45 · Hull pictures sized to the hull · build
+- state: queued
+- who: cheap
+- backlog: S-56
+- added: 2026-11-26
+
+Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the shop's hull icon and
+the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
+cheap: small and visible, with a clear outcome.
 
 ## Q-67 · Small fixes from play: drop, labels, autopilot, home pin, fuel, right click, decimals · build
 - state: queued

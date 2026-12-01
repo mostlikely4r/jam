@@ -176,7 +176,8 @@ describe("a station node's parts", () => {
       shipyard: null,
       projects: { part: "projects" },
       storage: { part: "storage", cells: 300 },
-      shop: { part: "shop", unlocked: ["gun2"] },
+      // An old station had no starting stock: written out, so the frame's own stock doesn't come in.
+      shop: { part: "shop", unlocked: ["gun2"], items: [] },
       turrets: { part: "battery", count: 2 },
     });
     expect(stationSettings(node)).toMatchObject({ shipyard: false, storage: 300, unlocked: ["gun2"], projects: true, radio: false, guardCount: 2 });

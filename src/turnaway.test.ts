@@ -58,7 +58,8 @@ function world(tuning: Partial<typeof WORLD> = {}): Sim {
     orbits: orbit(APART + 0.05),
     carryFull: 2000,
     carryNone: 6000,
-    parts: placeParts({ storage: 100000 }),
+    // No stock of its own, as before stations came with the frame's starting ammo.
+    parts: placeParts({ storage: 100000, items: [] }),
   };
   sim.applyLayout(homeFields(sim, second), homeStations(sim, spec));
   return sim;

@@ -48,6 +48,20 @@ describe("world layout", () => {
     expect(stringifyWorld(parseWorld(text)!)).toBe(text);
   });
 
+  it("keeps a station's empty starting stock empty, whatever its frame starts with", () => {
+    const world = seedWorld();
+    const station = find(world, "station");
+    changeStation(station, { items: [] });
+    const again = find(parseWorld(stringifyWorld(world))!, "station");
+    expect(stationSettings(again).items).toEqual([]);
+    // Stock the same as the frame's own is written as no override at all.
+    const fresh = find(seedWorld(), "station");
+    const own = stationSettings({ frame: fresh.frame, parts: {} }).items;
+    changeStation(fresh, { items: own });
+    expect(stationSettings(fresh).items).toEqual(own);
+    expect(JSON.stringify(fresh.parts)).not.toContain('"items"');
+  });
+
   it("refuses something that isn't a world", () => {
     expect(parseWorld("{}")).toBeNull();
     expect(parseWorld("not json")).toBeNull();

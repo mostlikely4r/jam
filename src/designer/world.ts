@@ -440,12 +440,16 @@ export function writeStationSettings(node: Pick<WorldNode, "frame" | "parts">, s
   flag("projects", settings.projects);
   flag("radio", settings.radio);
   put("storage", override("storage", { cells: Math.max(0, Math.floor(settings.storage)) }));
+  // Each shop list is written where it differs from the frame's own shop, an empty one too: a
+  // station set to stock nothing must not get the frame's starting stock back.
+  const own = partOn(resolveParts(frame), "shop")?.data;
+  const differs = (list: readonly unknown[], frameList: readonly unknown[] | undefined) => JSON.stringify(list) !== JSON.stringify(frameList ?? []);
   const shop: Record<string, unknown> = {};
-  if (settings.unlocked.length > 0) shop.unlocked = [...settings.unlocked];
-  if (settings.wanted.length > 0) shop.wanted = [...settings.wanted];
+  if (differs(settings.unlocked, own?.unlocked)) shop.unlocked = [...settings.unlocked];
+  if (differs(settings.wanted, own?.wanted)) shop.wanted = [...settings.wanted];
   if (!sellsEveryProgram(settings.programs)) shop.programs = [...settings.programs];
-  if (settings.hulls.length > 0) shop.hulls = [...settings.hulls];
-  if (settings.items.length > 0) shop.items = settings.items.map((each) => ({ ...each }));
+  if (differs(settings.hulls, own?.hulls)) shop.hulls = [...settings.hulls];
+  if (differs(settings.items, own?.items)) shop.items = settings.items.map((each) => ({ ...each }));
   if (Object.keys(shop).length > 0) put("shop", { part: "shop", ...shop });
   const guards: Record<string, number> = {};
   if (settings.guardCount !== DEFAULTS.stationGuardCount) guards.count = Math.max(0, Math.floor(settings.guardCount));

@@ -2022,7 +2022,15 @@
           "y": 0,
           "angle": 0,
           "scale": 1,
-          "framePart": "shop"
+          "framePart": "shop",
+          "data": {
+            "items": [
+              {
+                "item": "ammo",
+                "n": 30
+              }
+            ]
+          }
         },
         {
           "id": "refinery",

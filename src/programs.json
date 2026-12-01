@@ -535,5 +535,18 @@
         "border": "#c4a4f0"
       }
     }
+  ],
+  "packages": [
+    {
+      "id": "targetingSuite",
+      "name": "Targeting suite",
+      "description": "Targeting, Relative lines and Auto targeting together, for picking what to mine and keeping it picked",
+      "programs": [
+        "targeting",
+        "relativeLines",
+        "autoTarget"
+      ],
+      "discount": 0.2
+    }
   ]
 }

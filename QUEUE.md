@@ -36,17 +36,6 @@ The Moon port on the surface as a grounded station with a lit slab, its dock for
 only; lane haulers land nose up against the pull; records pay a measured landing cost.
 strong: new pilot flight against the pull, world.json and designer fields, trip records.
 
-## Q-81 · Computer, step 2: packages · build
-- state: queued
-- who: cheap
-- backlog: S-102
-- plan: docs/computer-plan.md
-- added: 2026-11-30
-- after: Q-80
-
-Program packages at a discount, priced by what you don't own yet; the Targeting suite first.
-cheap: well specified, the tests cover it.
-
 ## Q-74 · Cargo bays, step 3: traffic packs in view · build
 - state: queued
 - who: strong
@@ -200,6 +189,20 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-81 · Computer, step 2: packages · build
+- state: done
+- done: 2026-12-01
+- who: cheap
+- backlog: S-102
+- plan: docs/computer-plan.md
+- added: 2026-11-30
+- after: Q-80
+
+Program packages at a discount, priced by what you don't own yet; the Targeting suite first.
+cheap: well specified, the tests cover it.
+Built 2026-12-01 (cheap lane, worktree): packages in `src/programs.ts`/`programs.json` (Targeting
+suite, 20%), `packagePrice`/`buyPackage` in `src/sim.ts`, shop tiles, a Packages section in the designer.
 
 ## Q-14 · Face target faces any target, main or closest · build
 - state: done

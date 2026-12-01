@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyPicks, needsMet, pickOf, programDef, programsFileNow, setPick, tweakKey, useProgramsFile, type ProgramDef, type ProgramsFile } from "./programs";
+import { copyPicks, needsMet, packageDef, PACKAGES, pickOf, programDef, programsFileNow, setPick, tweakKey, useProgramsFile, type ProgramDef, type ProgramPackage, type ProgramsFile } from "./programs";
 
 /** Runs `body` with the programs file changed, and puts the shipped one back after. */
 function withFile(body: () => void): void {
@@ -178,6 +178,51 @@ describe("what a program takes of the computer", () => {
       );
       expect([programDef("fine")!.cpu, programDef("fine")!.ram]).toEqual([2, 3]);
       for (const id of ["missing", "bad", "negative"]) expect([programDef(id)!.cpu, programDef(id)!.ram], id).toEqual([0, 0]);
+    });
+  });
+});
+
+describe("packages", () => {
+  it("reads packages defensively: unknown programs and repeats go, under two left drops it, the discount is clamped", () => {
+    withFile(() => {
+      useProgramsFile({
+        programs: [{ id: "a" }, { id: "b" }, { id: "c" }] as ProgramDef[],
+        packages: [
+          // Repeated and unknown programs drop; the discount comes down to 0.9.
+          { id: "good", name: "", description: "", programs: ["a", "noSuch", "a", "b"], discount: 1.5 },
+          // One program left: no package.
+          { id: "one", programs: ["a", "noSuch"] },
+          // A negative discount reads as none at all.
+          { id: "free", programs: ["a", "b"], discount: -1 },
+          // A package under an id already taken, and one with no id, drop.
+          { id: "good", programs: ["b", "c"] },
+          { id: "", programs: ["a", "b"] },
+        ] as ProgramPackage[],
+      });
+      expect(PACKAGES.map((pack) => pack.id)).toEqual(["good", "free"]);
+      expect(packageDef("good")).toEqual({ id: "good", name: "good", description: "", programs: ["a", "b"], discount: 0.9 });
+      expect(packageDef("free")).toMatchObject({ programs: ["a", "b"], discount: 0 });
+      expect(packageDef("one")).toBeUndefined();
+      expect(packageDef("noSuch")).toBeUndefined();
+    });
+  });
+
+  it("the shipped file's packages are whole: every program named is one there, two at least, a discount within range", () => {
+    for (const pack of PACKAGES) {
+      expect(pack.programs.length, pack.id).toBeGreaterThanOrEqual(2);
+      expect(new Set(pack.programs).size, pack.id).toBe(pack.programs.length);
+      expect(pack.discount, pack.id).toBeGreaterThanOrEqual(0);
+      expect(pack.discount, pack.id).toBeLessThanOrEqual(0.9);
+      for (const id of pack.programs) expect(programDef(id), `${pack.id} names ${id}`).toBeDefined();
+    }
+  });
+
+  it("a file without packages reads as none, and saving keeps the ones there are", () => {
+    withFile(() => {
+      useProgramsFile(file([{ id: "a" }, { id: "b" }]));
+      expect(PACKAGES).toEqual([]);
+      useProgramsFile({ programs: [{ id: "a" }, { id: "b" }] as ProgramDef[], packages: [{ id: "pair", name: "pair", description: "", programs: ["a", "b"], discount: 0.1 }] });
+      expect(programsFileNow().packages).toEqual([{ id: "pair", name: "pair", description: "", programs: ["a", "b"], discount: 0.1 }]);
     });
   });
 });

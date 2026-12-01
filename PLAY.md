@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-43 · Computer step 2: the Targeting suite at a discount
+- from: Q-81
+- plan: docs/computer-plan.md
+- added: 2026-12-01
+
+Dock at a station that sells the three targeting programs and find the **Targeting suite** among
+the Programs in the shop. Buy Targeting alone first: the suite's price drops by Targeting's share
+and its tooltip names what you already own. Buy the suite: the other two arrive and load as far
+as the computer fits. Packages are edited on the designer's Programs page. Judge: does a package
+read as a deal worth taking, and is 20% the right size?
+
 ## P-42 · Face target: any target, main or closest
 - from: Q-14
 - plan: BACKLOG.md S-43

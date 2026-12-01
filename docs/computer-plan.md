@@ -1,6 +1,7 @@
 # Computer plan
 
-Written 2026-11-30, from a talk with the user. Step 1 *built* 2026-11-30 (Q-80); step 2 is not.
+Written 2026-11-30, from a talk with the user. Step 1 *built* 2026-11-30 (Q-80), step 2 *built*
+2026-12-01 (Q-81).
 
 ## Why
 
@@ -192,6 +193,19 @@ so step 1 is the smallest version to try, and packages wait for it.
 Stop here for the user to try.
 
 ### 2. Packages
+
+*Built* 2026-12-01. What changed from the plan, in the building:
+
+- The shop's tile for a package draws as a crate: a package has no icon of its own in the file,
+  which keeps it what the plan says it is, only a way to buy. Its name, price, programs (with the
+  ones you own marked) and saving are in its tooltip, as a program's details are.
+- The designer's Packages section picks one package from a list and edits it, as the Programs
+  section picks a program. A new package starts with the first two programs and a 20% discount,
+  since the reader drops one with fewer than two.
+- The package price is rounded to whole credits, so it stays a credit figure like every other
+  price; the discount is clamped to 0–0.9 as the plan says.
+- The package tests live in `src/packages.test.ts`, on a world the test builds itself, rather
+  than in `src/shop.test.ts` (which is pure, with no sim).
 
 - `src/programs.json` gets `packages: { id, name, description, programs: string[], discount }[]`;
   `src/programs.ts` reads them defensively: unknown program ids dropped, a package left with fewer

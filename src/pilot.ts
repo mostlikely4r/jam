@@ -2606,6 +2606,14 @@ export class ClickPilot extends ShipPilot {
 
     this.clearControls();
     this.correctingDirectly = false;
+    // A course waits for drones that are out (`docs/drone-bay-plan.md`): they're called in, and it
+    // goes once they're home or can't come. Waiting isn't being stuck.
+    if (order.follow && sim.dronesAway(ship)) {
+      sim.recallDrones(ship);
+      order.closest = Infinity;
+      order.stuck = 0;
+      return;
+    }
     // Tow control's hand-over runs the pair in to the pad itself, and ends the order when done.
     if (order.deliver) {
       this.handOver(sim, order);
@@ -3354,5 +3362,85 @@ export class LanePilot extends ShipPilot {
     const dock = sim.dockPoint(false, target.body);
     const before = sim.dockPoint(true, target.body);
     this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+  }
+}
+
+/** How near caught ore has to be to its collector before the collector throws it. */
+export const DRONE_THROW_REACH = 40;
+/** How far beside its ship a drone with nothing to do holds station, in world units. */
+const DRONE_STATION = 45;
+
+/**
+ * A bay drone's pilot (`docs/drone-bay-plan.md`): the collector. Its ship is owned by the ship
+ * whose drone bay it came from, and it works round that ship: it flies out to loose ore nobody
+ * holds, catches it with its tractor, and the sim throws it at its owner once it's close
+ * (`Sim.throwOre`). With nothing to do it holds station beside its owner; called in, low on fuel,
+ * or with its owner leaving, it flies home to the bay's spot, where the sim docks it.
+ */
+export class CollectorPilot extends ShipPilot {
+  /** The ore it's going for or holding, until it's thrown or gone. */
+  ore: Ore | null = null;
+  /** What it's doing, in words, for the readouts. */
+  task: "out" | "to ore" | "throwing" | "holding" | "home" = "out";
+  /** Which side of its owner it holds station on: 1 to the right, -1 to the left. Drones take turns. */
+  side: 1 | -1 = 1;
+  /** Too low on fuel to keep working: it's bound home until it docks. */
+  low = false;
+
+  /** `mount`: the bay it came out of, and goes back to first. `item`: the drone item it is in the bay. */
+  constructor(ship: Ship, readonly mount: MountId, readonly item: PartId) {
+    super(ship);
+  }
+
+  update(sim: Sim): void {
+    const { ship } = this;
+    const { controls } = ship;
+    controls.thrust = 0;
+    controls.strafe = 0;
+    controls.turn = 0;
+    controls.fire = false;
+    controls.retro = false;
+    controls.stabilize = true;
+    this.correctingDirectly = false;
+    const owner = ship.owner;
+    if (!owner || ship.critical > 0) return;
+    if (sim.droneHeadsHome(this)) {
+      this.task = "home";
+      this.ore = null;
+      this.flyTo(sim, sim.droneHomeSpot(this), 0, 0, null);
+      return;
+    }
+    // Ore its beam holds: it stays with it while the beam pulls it close, then it's thrown.
+    const held = this.ore?.caughtBy === ship ? this.ore : (sim.ores.find((ore) => ore.caughtBy === ship) ?? null);
+    if (held) {
+      this.ore = held;
+      this.task = "throwing";
+      this.flyTo(sim, held, DRONE_THROW_REACH / 2, 0, null);
+      return;
+    }
+    if (!this.ore || !sim.collectorMayTake(this, this.ore)) this.ore = sim.collectorPick(this);
+    if (this.ore) {
+      this.task = "to ore";
+      // Short of it, so the beam's cone has it before the drone runs into it.
+      this.flyTo(sim, this.ore, sim.tuning.tractorRange * 0.4, 0, null);
+      return;
+    }
+    this.task = "holding";
+    this.flyTo(sim, this.stationSpot(owner), 0, 0, null);
+  }
+
+  /** The nose faces the ore it's after while it coasts, so the tractor's cone takes it in. */
+  protected override coastNose(_sim: Sim, _vx: number, _vy: number): number | null {
+    const { ore, ship } = this;
+    return ore ? Math.atan2(ore.y - ship.y, ore.x - ship.x) : null;
+  }
+
+  /** Where it holds station: beside its owner, to the side of the bay it came from, moving with it. */
+  private stationSpot(owner: Ship): { x: number; y: number; px: number; py: number } {
+    const { side } = this;
+    const at = (x: number, y: number, angle: number) => ({ x: x + Math.cos(angle + (side * Math.PI) / 2) * DRONE_STATION, y: y + Math.sin(angle + (side * Math.PI) / 2) * DRONE_STATION });
+    const now = at(owner.x, owner.y, owner.angle);
+    const before = at(owner.px, owner.py, owner.prevAngle);
+    return { x: now.x, y: now.y, px: before.x, py: before.y };
   }
 }

@@ -467,6 +467,8 @@ export class Renderer {
     }
     for (const pilot of sim.fighters) if (!pilot.record) this.drawFighter(sim, pilot, alpha);
     for (const drone of sim.drones) this.drawDrone(sim, drone, alpha);
+    // Bay drones (`docs/drone-bay-plan.md`): small ships of the player's colour family.
+    for (const pilot of sim.bayDrones) this.drawShip(pilot.ship, lerp(pilot.ship.px, pilot.ship.x, alpha), lerp(pilot.ship.py, pilot.ship.y, alpha), alpha, OWNED_DRONE_COLOR);
     if (!sim.down?.exploded) this.drawShip(ship, shipX, shipY, alpha, [200, 215, 235]);
     this.drawNote(sim, shipX, shipY);
     this.drawFuelCall(sim, shipX, shipY);

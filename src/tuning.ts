@@ -474,6 +474,18 @@ export const DEFAULTS = {
   droneCruiseSpeed: 350,
   droneFieldSpeed: 100,
 
+  // Bay drones (`docs/drone-bay-plan.md`): gear that launches from a drone bay. Guesses, to tune.
+  /** How far from your ship a collector looks for loose ore. */
+  droneWorkRadius: 600,
+  /** How fast a collector throws ore at your ship, over your own speed. */
+  droneThrowSpeed: 60,
+  /** Seconds before ore a collector threw may be caught again, by any drone. */
+  droneThrowSeconds: 8,
+  /** Fuel a second a drone in its bay takes from your tanks. */
+  droneRefuelRate: 0.5,
+  /** Seconds between one drone launching and the next. */
+  droneLaunchGap: 0.5,
+
   zoom: 0.8,
   lookahead: 0,
 };
@@ -849,6 +861,16 @@ export const GROUPS: Group[] = [
       { key: "deliverShare", label: "Delivers when this full", min: 0.1, max: 1, step: 0.05 },
       { key: "droneCruiseSpeed", label: "Cruise speed", min: 100, max: 1000, step: 10 },
       { key: "droneFieldSpeed", label: "Speed in the field", min: 30, max: 300, step: 5 },
+    ],
+  },
+  {
+    title: "Bay drones",
+    sliders: [
+      { key: "droneWorkRadius", label: "A collector works this far from your ship", min: 100, max: 2000, step: 25 },
+      { key: "droneThrowSpeed", label: "It throws ore at you this fast", min: 10, max: 300, step: 5 },
+      { key: "droneThrowSeconds", label: "Thrown ore nobody catches again for (s)", min: 0, max: 30, step: 0.5 },
+      { key: "droneRefuelRate", label: "Fuel a second a drone takes in its bay", min: 0.05, max: 5, step: 0.05 },
+      { key: "droneLaunchGap", label: "Seconds between launches", min: 0, max: 3, step: 0.1 },
     ],
   },
   {

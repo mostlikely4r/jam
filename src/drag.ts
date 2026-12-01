@@ -1,4 +1,4 @@
-import type { Module } from "./fitting";
+import type { Module, MountId } from "./fitting";
 import { partIcon } from "./icons";
 import { partOf, type PartId } from "./parts";
 import type { ItemPlace } from "./sim";
@@ -13,7 +13,9 @@ import type { ItemPlace } from "./sim";
 export type DragPayload =
   | { from: "shop"; part: PartId }
   | { from: "item"; place: ItemPlace; module: Module; turned: boolean; grab: { x: number; y: number } }
-  | { from: "program"; part: PartId; loaded: boolean };
+  | { from: "program"; part: PartId; loaded: boolean }
+  /** A drone aboard a drone bay (`docs/drone-bay-plan.md`): the bay's mount and its place among the bay's drones. */
+  | { from: "drone"; mount: MountId; index: number; module: Module };
 
 /** Where the pointer is during a drag, and over which drop target (an element with `data-drop`), if any. */
 export interface DragAt {
@@ -102,7 +104,7 @@ function pickUp(payload: DragPayload, label: string): void {
 
 /** What's held, as a part id: what the ghost's icon draws. */
 function partIdOf(payload: DragPayload): PartId {
-  return payload.from === "item" ? payload.module.part : payload.part;
+  return payload.from === "item" || payload.from === "drone" ? payload.module.part : payload.part;
 }
 
 function showGhost(): void {

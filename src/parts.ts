@@ -40,6 +40,8 @@ export type PartId =
   | "smallTank"
   | "mediumTank"
   | "largeTank"
+  | "droneBay"
+  | "droneTank"
   | "starmap"
   | "autopilot"
   | "targeting"
@@ -69,7 +71,7 @@ export type PartId =
  * Programs are software: they belong to the pilot, not the ship, and have their own records
  * (see src/programs.ts).
  */
-export const PART_KINDS = ["thruster", "gun", "turret", "tractor", "computer", "section", "tank", "program", "cockpit", "item"] as const;
+export const PART_KINDS = ["thruster", "gun", "turret", "tractor", "computer", "section", "tank", "program", "cockpit", "droneBay", "item"] as const;
 export type PartKind = (typeof PART_KINDS)[number];
 
 /**
@@ -114,6 +116,11 @@ export interface Part {
   bay?: BayGrid;
   /** A fuel tank: how much fuel it holds (docs/fuel-plan.md). A ship's tank is the sum of its own. */
   tank?: number;
+  /**
+   * A drone bay: how many drones it carries (`docs/drone-bay-plan.md`). Each rides on the bay's
+   * module, not in the cargo grid. Edited on the parts page.
+   */
+  drones?: number;
   description: string;
   /** 0 = sold from the start, 1 and 2 = once haulers have bought enough of the station's ore. */
   tier: 0 | 1 | 2;
@@ -170,6 +177,7 @@ const TRACTOR_COLORS: PartIcon = { glyph: "coneBeam", primary: "#467870", second
 const COMPUTER_COLORS: PartIcon = { glyph: "chip", primary: "#2e3d59", secondary: "#8fb4ff", border: "#8fb4ff" };
 const BAY_COLORS: PartIcon = { glyph: "crate", primary: "#566274", secondary: "#c8d4e8", border: "#f0d86a" };
 const TANK_COLORS: PartIcon = { glyph: "gauge", primary: "#6a5a3a", secondary: "#ffd479", border: "#e0a83a" };
+const DRONE_COLORS: PartIcon = { glyph: "crate", primary: "#3d4f63", secondary: "#9fe0c0", border: "#9fe0c0" };
 const COCKPIT_COLORS: PartIcon = { glyph: "kite", primary: "#2b4a74", secondary: "#a0d7ff", border: "#a0d7ff" };
 
 export const PARTS: Part[] = [
@@ -343,6 +351,35 @@ export const PARTS: Part[] = [
     description: "Holds 40 fuel: a long haul without a dock",
     tier: 2,
     icon: { ...TANK_COLORS, mark: "40" },
+  },
+  // A drone bay (`docs/drone-bay-plan.md`): drones ride in it, launch from its spot with V and
+  // come home to it. Its item says what it costs and how it shows.
+  {
+    id: "droneBay",
+    kind: "droneBay",
+    drones: 2,
+    shape: { w: 2, h: 2 },
+    label: "Drone bay",
+    short: "drones",
+    price: 300,
+    weight: 0.05,
+    description: "Carries two drones. V sends them out and calls them home",
+    tier: 1,
+    icon: { ...DRONE_COLORS, mark: "2" },
+  },
+  // A drone's own little tank, refilled from its ship's tanks while it rides in the bay.
+  {
+    id: "droneTank",
+    kind: "tank",
+    tank: 2,
+    shape: { w: 1, h: 1 },
+    label: "Drone tank",
+    short: "tank d",
+    price: 40,
+    weight: 0,
+    description: "Holds 2 fuel: a drone's own tank",
+    tier: 0,
+    icon: { ...TANK_COLORS, mark: "2" },
   },
   {
     id: "flightComputer",

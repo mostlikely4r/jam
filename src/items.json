@@ -799,6 +799,124 @@
       }
     },
     {
+      "id": "droneBay",
+      "name": "Drone bay",
+      "type": "module",
+      "description": "Carries two drones. V sends them out and calls them home",
+      "shape": {
+        "w": 2,
+        "h": 2
+      },
+      "price": 300,
+      "blueprintPrice": 225,
+      "icon": {
+        "glyph": "openCrate",
+        "primary": "#3d4f63",
+        "secondary": "#9fe0c0",
+        "border": "#9fe0c0",
+        "mark": "2"
+      },
+      "recipe": {
+        "inputs": [
+          {
+            "item": "partA",
+            "n": 15
+          }
+        ],
+        "conditions": {
+          "factory": "workshop"
+        },
+        "time": 180
+      },
+      "tweaks": [
+        {
+          "id": "reserve",
+          "name": "Fuel reserve",
+          "options": [
+            {
+              "id": "0",
+              "name": "0%"
+            },
+            {
+              "id": "25",
+              "name": "25%"
+            },
+            {
+              "id": "50",
+              "name": "50%"
+            },
+            {
+              "id": "75",
+              "name": "75%"
+            }
+          ],
+          "default": "50"
+        }
+      ]
+    },
+    {
+      "id": "droneTank",
+      "name": "Drone tank",
+      "type": "module",
+      "description": "Holds 2 fuel: a drone's own tank",
+      "shape": {
+        "w": 1,
+        "h": 1
+      },
+      "price": 40,
+      "blueprintPrice": 30,
+      "icon": {
+        "glyph": "gauge",
+        "primary": "#6a5a3a",
+        "secondary": "#ffd479",
+        "border": "#e0a83a",
+        "mark": "2"
+      },
+      "recipe": {
+        "inputs": [
+          {
+            "item": "partA",
+            "n": 2
+          }
+        ],
+        "conditions": {
+          "factory": "workshop"
+        },
+        "time": 24
+      }
+    },
+    {
+      "id": "collector",
+      "name": "Collector drone",
+      "type": "drone",
+      "description": "Rides in a drone bay. Out, it catches loose ore near your ship and throws it to you",
+      "shape": {
+        "w": 1,
+        "h": 1
+      },
+      "price": 80,
+      "blueprintPrice": 60,
+      "icon": {
+        "glyph": "drone",
+        "primary": "#3d4f63",
+        "secondary": "#9fe0c0",
+        "border": "#9fe0c0"
+      },
+      "recipe": {
+        "inputs": [
+          {
+            "item": "partA",
+            "n": 4
+          }
+        ],
+        "conditions": {
+          "factory": "workshop"
+        },
+        "time": 48
+      },
+      "hull": "collector"
+    },
+    {
       "id": "flightComputer",
       "name": "Flight computer",
       "type": "module",

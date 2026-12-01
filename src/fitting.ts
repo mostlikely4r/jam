@@ -74,7 +74,7 @@ export type MountPlace = Pick<Mount, "x" | "y" | "angle" | "scale">;
  * The last three make it a frame for something that stands still: the system designer's frame picker
  * offers it for that node, and it never shows in a ship shop or the start menu.
  */
-export const HULL_USES = ["newGame", "sold", "traffic", "defender", "pirate", "drone", "hauler", "station", "pirateBase", "deposit"] as const;
+export const HULL_USES = ["newGame", "sold", "traffic", "defender", "pirate", "drone", "hauler", "station", "pirateBase", "deposit", "bayDrone"] as const;
 export type HullUse = (typeof HULL_USES)[number];
 export const HULL_USE_NAMES: Record<HullUse, string> = {
   newGame: "New game",
@@ -87,6 +87,7 @@ export const HULL_USE_NAMES: Record<HullUse, string> = {
   station: "Station",
   pirateBase: "Pirate base",
   deposit: "Field deposit",
+  bayDrone: "Bay drone",
 };
 /** The uses that make a hull a frame for a station, the pirate base or a deposit rather than a ship. */
 export const FRAME_USES = ["station", "pirateBase", "deposit"] as const satisfies readonly HullUse[];
@@ -129,7 +130,7 @@ export interface HullInfo {
  * `parts.ts`. Only the ones that differ from the code's are kept. A module's shape, price and
  * icon are its item's, so they aren't here: the item designer owns those.
  */
-export type PartStats = Partial<Pick<Part, "weight" | "tier" | "bay" | "cpu" | "ram" | "set" | "explosive" | "damagedAt" | "brokenAt" | "shape" | "icon">>;
+export type PartStats = Partial<Pick<Part, "weight" | "tier" | "bay" | "cpu" | "ram" | "drones" | "set" | "explosive" | "damagedAt" | "brokenAt" | "shape" | "icon">>;
 
 /**
  * How a part draws, over the code's own art in `shipArt.ts`: its drawing stretched, faded, or in
@@ -362,6 +363,18 @@ export interface Module {
    * takes no bay cell. Without one, the gun holds no box: 0 rounds.
    */
   loaded?: number;
+  /**
+   * A drone bay: the drones aboard it (`docs/drone-bay-plan.md`), at most its part's `drones`.
+   * They take no cargo cell. One that's out flying isn't here until it's home.
+   */
+  drones?: DroneAboard[];
+}
+
+/** A drone riding in a drone bay: what it is (its item), how worn its frame is, and the fuel in its tank. */
+export interface DroneAboard {
+  item: PartId;
+  wear: number;
+  fuel: number;
 }
 
 /** Everything a ship carries that isn't ore: its fitted modules and its pilot's programs. */
@@ -495,6 +508,7 @@ const BASE_STATS = new Map(
       ...(part.bay !== undefined ? { bay: { ...part.bay, entry: { ...part.bay.entry } } } : {}),
       ...(part.cpu !== undefined ? { cpu: part.cpu } : {}),
       ...(part.ram !== undefined ? { ram: part.ram } : {}),
+      ...(part.drones !== undefined ? { drones: part.drones } : {}),
       ...(part.set !== undefined ? { set: part.set } : {}),
       ...(part.explosive !== undefined ? { explosive: part.explosive } : {}),
       ...(part.damagedAt !== undefined ? { damagedAt: part.damagedAt } : {}),
@@ -509,7 +523,7 @@ export function resetPartStats(id: PartId): void {
   const part = PARTS.find((each) => each.id === id);
   const base = BASE_STATS.get(id);
   if (!part || !base || part.kind === "program") return;
-  for (const key of ["cpu", "ram", "set", "explosive", "damagedAt", "brokenAt"] as const) {
+  for (const key of ["cpu", "ram", "drones", "set", "explosive", "damagedAt", "brokenAt"] as const) {
     if (base[key] === undefined) delete part[key];
     else part[key] = base[key];
   }
@@ -544,6 +558,8 @@ function applyPartStats(id: PartId, stats: PartStats): void {
     if (value !== undefined && Number.isFinite(value) && value >= 0) part[key] = value;
   }
   applyThresholds(part, stats);
+  // A drone bay holds a whole number of drones, one at least.
+  if (part.drones !== undefined && stats.drones !== undefined && Number.isInteger(stats.drones) && stats.drones >= 1) part.drones = stats.drones;
   // A module's shape and icon are its item's: the item designer owns them.
   if (itemOwned(id)) {
     if (stats.set !== undefined && Number.isFinite(stats.set) && stats.set >= 1) part.set = Math.round(stats.set);
@@ -589,7 +605,7 @@ function partStatsNow(): NonNullable<ShipFile["partStats"]> {
     if (part.kind === "program") continue;
     const base = BASE_STATS.get(part.id)!;
     const diff: PartStats = {};
-    for (const key of ["weight", "cpu", "ram", "set", "explosive", "damagedAt", "brokenAt"] as const) {
+    for (const key of ["weight", "cpu", "ram", "drones", "set", "explosive", "damagedAt", "brokenAt"] as const) {
       if (part[key] !== base[key]) diff[key] = part[key];
     }
     // A module's shape and icon are its item's: they aren't the ship file's to keep.

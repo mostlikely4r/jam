@@ -1951,6 +1951,13 @@ function buildPanel(): void {
       const hullRow = document.createElement("div");
       hullRow.className = "row";
       hullRow.append(hullPick, swap);
+      // A drone bay with full collectors on the drone bay mount (`docs/drone-bay-plan.md`): V sends them out.
+      const droneBay = document.createElement("button");
+      droneBay.textContent = "Give drone bay";
+      droneBay.addEventListener("click", () => {
+        said.textContent = sim.devGiveDroneBay(sim.ship) ?? "A drone bay with its drones aboard: V sends them out";
+        droneBay.blur();
+      });
       const money = document.createElement("button");
       money.textContent = "Give money";
       money.addEventListener("click", () => {
@@ -2033,7 +2040,7 @@ function buildPanel(): void {
       const wingRow = document.createElement("div");
       wingRow.className = "row";
       wingRow.append(rich, wingDock);
-      body.append(note, row, programRow, noLimit, hullRow, said, money, dockRow, mouthRow, fast, wingRow);
+      body.append(note, row, programRow, noLimit, hullRow, said, money, droneBay, dockRow, mouthRow, fast, wingRow);
     }
   }
 
@@ -2167,6 +2174,11 @@ window.addEventListener("keydown", (event) => {
   // The clamp's key: grabs a rock, or lets go of the one held.
   if (event.code === "KeyG" && !event.repeat) {
     sim.toggleClamp();
+    return;
+  }
+  // The drones' key (`docs/drone-bay-plan.md`): sends them out, or calls them home. Nothing without a drone.
+  if (event.code === "KeyV" && !event.repeat) {
+    sim.toggleDrones();
     return;
   }
   // The chart needs its part. Without it the key does nothing: JAM is meant to be discovered.

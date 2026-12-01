@@ -97,7 +97,7 @@ describe("today's hulls, read from the file", () => {
 
   it("has the same outlines as the code drew, hull for hull", () => {
     // The ships' hulls: the station, pirate base and deposit frames are checked in stationArt.test.ts.
-    expect([...shipModels()].sort()).toEqual(["defender", "drone", "floater", "floaterCopy", "hauler", "pirate", "racer"]);
+    expect([...shipModels()].sort()).toEqual(["collector", "defender", "drone", "floater", "floaterCopy", "hauler", "pirate", "racer"]);
     for (const model of drawnBefore()) {
       expect(hullEdge(model)).toHaveLength(OLD_HULL[model].length);
       radii(OLD_HULL[model]).forEach(([x, y], i) => {

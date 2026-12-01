@@ -34,6 +34,7 @@ export function partCategory(part: Part): ShopCategory {
     case "computer":
       return "Computers";
     case "section":
+    case "droneBay":
       return "Cargo bays";
     case "tank":
       return "Fuel tanks";

@@ -3,6 +3,22 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-39 · Service ring: a slow pass drops ore, refuels, rearms and repairs
+- from: Q-97
+- plan: docs/docking-plan.md
+- added: 2026-12-01
+
+1. `npm run dev`, open the game with `?dev`, start a new game.
+2. Open the dev panel (Tab) and press **To the ring, worn** (next to **To the mouth**): you're at
+   rest just outside your station's service ring, the dashed blue circle on its far side, with a
+   fifth of a tank, no rounds, two thirds of a hull and 5 ore aboard.
+3. Fly slowly through the field (under 80). The ring lights up; the chunks float off on the beam
+   into the station and your credits tick up as each one lands; the tank and ammo fill and the hull
+   mends. Hover a moment if the mending isn't done. You're not docked: B doesn't open the shop.
+4. Fly through it fast: nothing happens.
+5. Judge: does a pass through the ring feel like the everyday stop, between two mining runs? Is
+   the field the right size, and the speed limit right? (Sliders in the Station group.)
+
 ## Passed
 
 ## P-35 · Loose blocks: scoop until the bay clogs, then shake or place

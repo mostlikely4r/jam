@@ -58,18 +58,6 @@ cheap: clear rules and tests; touches money and trip records but not the save fo
 Program packages at a discount, priced by what you don't own yet; the Targeting suite first.
 cheap: well specified, the tests cover it.
 
-## Q-97 · Docking, step 3: the service ring · build
-- state: queued
-- who: strong
-- backlog: S-100
-- plan: docs/docking-plan.md
-- added: 2026-12-01
-- after: Q-77, Q-72
-
-The ore intake grown into one ring that also refuels, rearms and repairs on a slow pass, for the
-player; built before step 2 (inbox I-5). Stop for the user to try.
-strong: a new sale path through the ledger and the save format, and the dock services asking a new question.
-
 ## Q-78 · Docking, step 2: interiors in the designer · build
 - state: queued
 - who: strong
@@ -244,6 +232,19 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-97 · Docking, step 3: the service ring · build
+- state: done
+- done: 2026-12-01
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-12-01
+- after: Q-77, Q-72
+
+The ore intake grown into one ring that also refuels, rearms and repairs on a slow pass, for the
+player; built before step 2 (inbox I-5). Stop for the user to try.
+strong: a new sale path through the ledger and the save format, and the dock services asking a new question.
 
 ## Q-96 · AI system, step 3: play, rate, open the seal · other
 - state: done

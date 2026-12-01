@@ -157,6 +157,50 @@ export interface StationLook {
   tank: number | null;
   /** Its interior, where it has one (`docs/docking-plan.md`). */
   interior?: InteriorLook | null;
+  /** Its service ring, where it has one (`docs/docking-plan.md`, step 3). */
+  ring?: RingLook | null;
+}
+
+/** What a service ring shows: its field, lit while the player is served in it, and the ore on its beam. */
+export interface RingLook {
+  x: number;
+  y: number;
+  size: number;
+  /** Where the beam ends, on the station's edge. */
+  slot: Point;
+  /** The player is in it, slow enough to be served. */
+  serving: boolean;
+  /** The chunks on the beam, each in its item's colour. */
+  chunks: (Point & { color: string })[];
+}
+
+const RING_COLOR = "#7fc8ff";
+
+/** The ring's field: a dashed circle, brighter while it serves the player, and the slot's light. */
+function drawRingField(ctx: CanvasRenderingContext2D, ring: RingLook): void {
+  ctx.save();
+  ctx.translate(ring.x, ring.y);
+  drawZone(ctx, ring.size, ring.serving ? "rgba(127, 200, 255, 0.14)" : "rgba(127, 200, 255, 0.04)", RING_COLOR);
+  ctx.restore();
+  ctx.fillStyle = RING_COLOR;
+  ctx.fillRect(ring.slot.x - 4, ring.slot.y - 4, 8, 8);
+}
+
+/** The beam: a line from each chunk to the slot, and the chunk riding it. */
+function drawRingBeam(ctx: CanvasRenderingContext2D, ring: RingLook): void {
+  if (ring.chunks.length === 0) return;
+  ctx.strokeStyle = "rgba(127, 200, 255, 0.55)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (const chunk of ring.chunks) {
+    ctx.moveTo(chunk.x, chunk.y);
+    ctx.lineTo(ring.slot.x, ring.slot.y);
+  }
+  ctx.stroke();
+  for (const chunk of ring.chunks) {
+    ctx.fillStyle = chunk.color;
+    ctx.fillRect(chunk.x - 4, chunk.y - 4, 8, 8);
+  }
 }
 
 /** What a station's interior shows: its rooms and walls, its pads, and its ways in and out. */
@@ -248,6 +292,7 @@ function drawInterior(ctx: CanvasRenderingContext2D, look: InteriorLook): void {
 /** A station: its dock, its frame, the ore and crates it stores, and its tank. */
 export function drawStationArt(ctx: CanvasRenderingContext2D, look: StationLook): void {
   if (look.dock) drawDockBox(ctx, look.dock.x, look.dock.y, look.dock.half, look.docked);
+  if (look.ring) drawRingField(ctx, look.ring);
   const interior = look.interior;
   if (interior?.open) {
     // Inside: the roof is a faint outline over the rooms.
@@ -263,6 +308,7 @@ export function drawStationArt(ctx: CanvasRenderingContext2D, look: StationLook)
     drawCrates(ctx, look.parts, look.half);
   }
   if (look.tank !== null) drawTankGauge(ctx, -look.half - 12, 0, look.tank, 10, look.half * 1.2);
+  if (look.ring) drawRingBeam(ctx, look.ring);
 }
 
 /** What a deposit shows: its frame, how built it is, its trading ring, and the ore it holds. */

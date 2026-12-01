@@ -72,6 +72,14 @@ export const DEFAULTS = {
   launchFee: 10,
   /** How fast the launch tube fires a ship out. */
   launchSpeed: 250,
+  /**
+   * The service ring (`docs/docking-plan.md`, step 3), guesses too: a ship in its field slower than
+   * `intakeSpeed` (against the station) is served, and drops an ore item every `intakeDrop`
+   * seconds onto the beam, which pulls it in at `intakeBeamSpeed`.
+   */
+  intakeSpeed: 80,
+  intakeDrop: 0.2,
+  intakeBeamSpeed: 120,
 
   repairCost: 2,
   repairSpeed: 25,
@@ -565,6 +573,9 @@ export const GROUPS: Group[] = [
       { key: "autoDockFee", label: "Auto-dock fee (credits)", min: 0, max: 200, step: 1 },
       { key: "launchFee", label: "Launch fee (credits)", min: 0, max: 200, step: 1 },
       { key: "launchSpeed", label: "Launch tube speed", min: 50, max: 800, step: 10 },
+      { key: "intakeSpeed", label: "Service ring serves slower than", min: 10, max: 300, step: 5 },
+      { key: "intakeDrop", label: "Service ring: seconds between ore drops", min: 0.05, max: 2, step: 0.05 },
+      { key: "intakeBeamSpeed", label: "Service ring beam pulls ore at", min: 20, max: 500, step: 10 },
     ],
   },
   {

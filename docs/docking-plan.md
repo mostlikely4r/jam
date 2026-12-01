@@ -1,7 +1,7 @@
 # Docking plan
 
 Written 2026-11-30, after a talk the same day (inbox I-31 → S-100, Q-71). Step 1 is *built* (2026-11-30,
-Q-77); steps 2–4 are not.
+Q-77), step 3 is *built* (2026-12-01, Q-97); steps 2 and 4 are not.
 
 **Why.** The station's dock is a gray-box square beside the station. Any ship floats into it, the
 dock's drag (`tuning.dockDrag`) slows it, and it counts as docked (`Sim.dockedAt`, the dock part's
@@ -299,7 +299,7 @@ the launch tube.
 - **Try it (step 2):** in the designer (O), pick a station, add a second hangar off a junction,
   save, fly there: the new hangar is there, with its pads numbered after the first hangar's.
 
-### 3. The service ring, for the player (built before step 2, *decided* 2026-12-01)
+### 3. The service ring, for the player (built before step 2, *decided* 2026-12-01; *built* 2026-12-01)
 
 The ore intake below, plus refuel, rearm and repair in the same field. Queued ahead of step 2
 because it changes the loop every trip; the room editor is a designer tool and can wait.
@@ -332,7 +332,36 @@ because it changes the loop every trip; the room editor is a designer tool and c
 - **Try it (step 3):** fly slowly through the field by your home station with a load of ore, low
   on fuel and ammo and a little damaged. The chunks float off on the beam into the station and
   your credits tick up as each one lands; the tank and ammo fill and the hull mends. Fly through
-  fast: nothing happens.
+  fast: nothing happens. With `?dev`, the dev panel's **To the ring, worn** (next to
+  **To the mouth**) puts you at rest just outside the nearest ring, on its far side, with a fifth
+  of a tank, no rounds, two thirds of a hull and 5 ore scooped.
+
+**What changed from the plan in the build:**
+
+- **The question is `Sim.servingBase(ship)`**: the base it's docked at, or else the one whose ring
+  it's in (`Sim.ringBase`). `serviceBase` asks it first, and `refuel`, `restockAmmo` and
+  `repairHull` (through `canRepair`) run where `servedHere` holds: home as before, or in a ring.
+  Only the player is served at rings (`Sim.servedAtRings`); step 4 drops that.
+- **"Slower than `intakeSpeed`"** is the ship's own speed, which is already against the station
+  that carries it, as the beam's catch speed is.
+- **The ring sits on the station's +x face** (mount `intake`, size 120), where the old dock box
+  still is for traffic until step 4: the mouth is on −y, the tube on +y, and the refinery pad and
+  hauler berth on −x.
+- **The plain home has no ring** (`Home.stationIntake`, false), as it has no interior: its tests
+  fly the player past the station. `src/intake.test.ts` turns both on.
+- **Ore drops on the dock's own timer** (`ship.unloadTimer`, every `intakeDrop` seconds), from the
+  mount of the bay the item is in. It takes the same next item `unloadOre` takes (loose first, then
+  placed ore that holds nothing up), through `nextOreOut`. A station's room counts the ore already
+  on its beam, so nothing lands without room.
+- **The sale is `Sim.buyOre`**, shared by the dock's unloading and the beam's landing.
+- **Rearming waits for the ore** in the ring as at the dock, while the beam still takes it. On a
+  pad at a station with a ring, the ore stays aboard and doesn't hold rearming up.
+- **Save**: chunks are a list on the sim (`intakeChunks`), saved with the ship they pay (a
+  reference, as the save keeps them). A save without the list loads with none, so the save
+  version stays 27 and `src/start.json` is unchanged.
+- **Out of view**: chunks land wherever the camera is (`pullIntakeChunks` in `src/farside.ts`).
+- **Tuning**: `intakeSpeed` 80, `intakeDrop` 0.2 and `intakeBeamSpeed` 120, all sliders in the
+  Station group.
 
 **Stop here for the user to try.**
 

@@ -80,6 +80,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   fireShots: { out: "in view only", far: "As for shots." },
   collectOre: { out: "in view only", far: "Records collect at the end of a mining stay, all at once (`takeOre`)." },
   shakeLoose: { out: "everywhere", note: "Only the player has loose blocks in its bays (`docs/cargo-bays-plan.md`, step 2), and the player's ship is always flown." },
+  pullIntakeChunks: { out: "everywhere", note: "Ore on a service ring's beam lands and is paid for wherever the camera is: only the player drops it (`docs/docking-plan.md`, step 3)." },
   unloadOre: { out: "in view only", far: "Records unload during their dock or home visit, run all at once." },
   repairHull: { out: "in view only", far: "As for unloading." },
   mendInCloud: {

@@ -362,6 +362,8 @@ function counted(sim: Sim, id: PartId): number {
   sum += sim.pirateOre.get(id) ?? 0;
   for (const body of sim.ores) if (body.item === id) sum += body.count;
   for (const body of sim.loot) if (body.item === id) sum += body.count;
+  // Ore on a service ring's beam (`docs/docking-plan.md`, step 3).
+  sum += sim.intakeChunks.filter((chunk) => chunk.item === id).length;
   return sum;
 }
 
@@ -509,7 +511,8 @@ describe("pickup and sale", () => {
   });
 
   it("sells loose ore at the dock, each piece at its own price, into the station's ore", async () => {
-    const { sim, outpost } = world({}, {}, null);
+    // Without a service ring: where there is one, the player's ore goes in only through it.
+    const { sim, outpost } = world({}, { parts: { intake: null } }, null);
     const { ship } = sim;
     const base = sim.bases[1];
     dockAt(sim, ship, outpost);

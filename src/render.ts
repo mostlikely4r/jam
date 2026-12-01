@@ -10,7 +10,7 @@ import { pickOf } from "./programs";
 import { relativeLine, willCollide, type Motion } from "./relative";
 import { cloudAt, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
 import { bayBoxes, type BayBox, colorOf, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
-import { drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook } from "./stationArt";
+import { drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
 import { canvasTip } from "./tooltip";
 import {
@@ -26,6 +26,7 @@ import {
   SHIP_RADIUS,
   mountSpot,
   STATION_HALF,
+  ringOf,
   TICK,
   targetSpot,
   isBlock,
@@ -690,10 +691,21 @@ export class Renderer {
       // Its fuel stock against its target: it drains as ships fill up and the hauler is late.
       tank: sim.tuning.fuel ? sim.fuelShare(base) : null,
       interior: this.interiorLook(sim, base),
+      ring: this.ringLook(sim, base),
     });
     setArtTime(null);
     setArtState(null);
     ctx.restore();
+  }
+
+  /** A station's service ring as drawn (`docs/docking-plan.md`, step 3): lit while it serves the player, with the ore on its beam. */
+  private ringLook(sim: Sim, base: Base): RingLook | null {
+    const ring = ringOf(base.body);
+    if (!ring) return null;
+    const chunks = sim.intakeChunks
+      .filter((chunk) => chunk.base === base.id)
+      .map((chunk) => ({ x: chunk.x, y: chunk.y, color: (isItem(chunk.item) ? partOf(chunk.item).icon?.primary : undefined) ?? ORE_COLORS[0] }));
+    return { x: ring.x, y: ring.y, size: ring.size, slot: ring.slot, serving: sim.ringBase(sim.ship) === base, chunks };
   }
 
   /**

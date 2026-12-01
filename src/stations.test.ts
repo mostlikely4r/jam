@@ -110,7 +110,8 @@ describe("a second base", () => {
   });
 
   it("buys ore and repairs out of its own money and store, not the first base's", async () => {
-    const { sim, outpost } = world();
+    // Without a service ring: where there is one, the player's ore goes in only through it.
+    const { sim, outpost } = world({}, { parts: { intake: null } });
     const { ship } = sim;
     const [first, second] = sim.bases;
     dockAt(sim, ship, outpost);

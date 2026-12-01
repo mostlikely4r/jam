@@ -83,6 +83,8 @@ function world(
   hole.workshop.speed = holeSpeed;
   // Every station here starts with a thousand part A: room for those too.
   hole.storage.cells = 100000;
+  // No service ring: the player sells at the dock here (`docs/docking-plan.md`, step 3).
+  hole.intake = null;
   const specs = [factory ? withOreFactory(made) : made, station("port:0", "Moon port", 0.2, hole)];
   sim.applyLayout(homeFields(sim, field), homeStations(sim, ...specs));
   return { sim, outpost: sim.bases[1].body, port: sim.bases[2].body };

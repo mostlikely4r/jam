@@ -58,6 +58,11 @@ export interface Home {
    * until step 4: its tests dock the player in the box, as traffic still does. Temporary.
    */
   stationInterior: boolean;
+  /**
+   * Whether the station keeps its frame's service ring (`docs/docking-plan.md`, step 3). Off in the
+   * plain home, so its tests that fly the player past the station aren't served on the way.
+   */
+  stationIntake: boolean;
 }
 
 export const HOME: Home = {
@@ -95,6 +100,7 @@ export const HOME: Home = {
   pirateCarryFull: 2000,
   pirateCarryNone: 6000,
   stationInterior: false,
+  stationIntake: false,
 };
 
 /** The field's orbit round the middle of the world. */
@@ -159,6 +165,7 @@ export function homeStation(home: Home = HOME): StationSpec {
       projects: override("projects"),
       radio: override("radio"),
       ...(home.stationInterior ? {} : { interior: null }),
+      ...(home.stationIntake ? {} : { intake: null }),
     },
   };
 }

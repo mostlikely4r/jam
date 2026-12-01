@@ -52,6 +52,12 @@ export interface FramePartData {
    * units from the mount, `tuning.interiorCell` without one. See `src/interior.ts`.
    */
   interior: { cell?: number; rooms: Room[] };
+  /**
+   * The service ring (`docs/docking-plan.md`, step 3): a field, a circle of radius `size` centred
+   * `size` out from the mount, away from the frame's middle. A slow pass through it drops ore on
+   * the intake's beam and refuels, rearms and repairs. The mount is the slot the beam ends in.
+   */
+  intake: { size: number };
 }
 
 /** One part fitted to a frame: what it is, which mount it's on, and its data. */
@@ -87,6 +93,11 @@ export const FRAME_PARTS: { [K in FramePartKind]: FramePartDef<K> } = {
     name: "Interior",
     mountType: "interior",
     read: (raw) => defined({ cell: count(raw.cell) || undefined, rooms: readRooms(raw.rooms) }),
+  },
+  intake: {
+    name: "Service ring",
+    mountType: "intake",
+    read: (raw) => ({ size: count(raw.size) || 120 }),
   },
   dock: {
     name: "Dock",

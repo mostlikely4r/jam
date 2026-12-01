@@ -1885,9 +1885,17 @@ function buildPanel(): void {
         byHandBox.blur();
       });
       byHand.append(byHandBox, " Can dock by hand");
+      // The service ring (`docs/docking-plan.md`, step 3): outside the nearest ring, worn and with ore, to try a pass.
+      const toRing = document.createElement("button");
+      toRing.textContent = "To the ring, worn";
+      toRing.addEventListener("click", () => {
+        const where = sim.devToRing();
+        said.textContent = where ? `Outside the service ring of ${where}: fly through slowly` : "No station with a service ring";
+        toRing.blur();
+      });
       const mouthRow = document.createElement("div");
       mouthRow.className = "row";
-      mouthRow.append(toMouth, byHand);
+      mouthRow.append(toMouth, toRing, byHand);
       // Wingman fits (`docs/wingman-fits-plan.md`): money for them to buy with, and a dock to take a goal at.
       const rich = document.createElement("button");
       rich.textContent = "Wingmen rich";

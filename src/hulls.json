@@ -28,7 +28,8 @@
     "refinery pad",
     "block pad",
     "berth",
-    "interior"
+    "interior",
+    "intake"
   ],
   "partMounts": {
     "reverse": [
@@ -2221,6 +2222,21 @@
                 "turn": 1
               }
             ]
+          }
+        },
+        {
+          "id": "intake",
+          "name": "Service ring",
+          "types": [
+            "intake"
+          ],
+          "x": 12.5,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "intake",
+          "data": {
+            "size": 120
           }
         }
       ]

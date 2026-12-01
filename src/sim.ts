@@ -720,6 +720,49 @@ export function interiorOf(poi: Poi, cell: number): StationInterior | null {
   return interior;
 }
 
+/** A service ring as `ringOf` gives it, in the station's axes: its field's middle and radius, and the slot its beam ends in. */
+export type ServiceRing = { x: number; y: number; size: number; slot: { x: number; y: number } };
+const RINGS = new WeakMap<readonly FramePart[], ServiceRing | null>();
+
+/**
+ * An ore item on a service ring's beam (`docs/docking-plan.md`, step 3): where it is in its
+ * station's axes, the station it's bound for, the ship whose purse it pays, and the price locked
+ * when it left the bay. Nothing can tractor, shoot or snatch it.
+ */
+export interface IntakeChunk {
+  item: PartId;
+  base: string;
+  seller: Ship;
+  price: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * A body's service ring (`docs/docking-plan.md`, step 3): the field is a circle of the part's size,
+ * centred that far out from its mount, away from the frame's middle. Null without an intake part.
+ */
+export function ringOf(poi: Poi): ServiceRing | null {
+  if (!("parts" in poi)) return null;
+  const body = poi as FrameBody;
+  if (!working(body)) return null;
+  const known = RINGS.get(body.parts);
+  if (known !== undefined) return known;
+  const part = partOn(body.parts, "intake");
+  let ring: ServiceRing | null = null;
+  if (part) {
+    const slot = partSpot(body.frame, part);
+    const out = Math.hypot(slot.x, slot.y);
+    // A slot at the very middle points the field forward.
+    const dx = out > 1e-9 ? slot.x / out : 1;
+    const dy = out > 1e-9 ? slot.y / out : 0;
+    const { size } = part.data;
+    ring = { x: slot.x + dx * size, y: slot.y + dy * size, size, slot };
+  }
+  RINGS.set(body.parts, ring);
+  return ring;
+}
+
 /** Where a pad or berth sits on a body's frame, from its middle: the first mount of that type. Null without one. */
 export function padOf(poi: Poi, type: "refinery pad" | "block pad" | "berth"): { x: number; y: number } | null {
   if (!("parts" in poi)) return null;
@@ -1591,6 +1634,8 @@ export class Sim {
   batteries: Battery[] = [];
   /** Ore at the pirate base, by item: for sale to empty holds and to the black market. */
   pirateOre = new Map<PartId, number>();
+  /** Ore riding service rings' beams into their stations, paid for as each lands. */
+  intakeChunks: IntakeChunk[] = [];
   /** The pirate base's account. It pays for repairs, rebuilds, new pirates and parts. */
   pirateAccount: Account = { credits: 0 };
   /** The pirate base's money, in its account. */
@@ -1782,6 +1827,7 @@ export class Sim {
       deposits: this.deposits,
       batteries: this.batteries,
       pirateOre: this.pirateOre,
+      intakeChunks: this.intakeChunks,
       pirateCredits: this.pirateCredits,
       pirateCap: this.pirateCap,
       blackMarket: this.blackMarket,
@@ -1918,6 +1964,8 @@ export class Sim {
     for (const deposit of this.deposits) deposit.owner ??= deposit.base;
     for (const battery of this.batteries) battery.owner ??= battery.id === "stationGuards" ? battery.base : depositId(battery.base);
     this.blocks = data.blocks ?? [];
+    // A save from before the service ring has nothing on a beam.
+    this.intakeChunks = data.intakeChunks ?? [];
     const bases: BaseState[] = data.bases;
     this.savedBases = new Map(bases.map((state) => [state.id, state]));
     for (const base of this.bases) this.takeSaved(base);
@@ -2028,6 +2076,7 @@ export class Sim {
     this.deposits = [];
     // The pirate base starts with plain ore, as the tuning's one number always was.
     this.pirateOre = new Map<PartId, number>();
+    this.intakeChunks = [];
     if (this.tuning.pirateStartOre > 0) this.pirateOre.set(PLAIN_ORE, this.tuning.pirateStartOre);
     this.pirateCredits = this.tuning.pirateStartCredits;
     this.pirateCap = this.tuning.pirateLimit;
@@ -2407,9 +2456,49 @@ export class Sim {
     return dock ? this.baseOf(dock) : null;
   }
 
-  /** The base that serves a ship: where it's docked, or else its own. */
+  /**
+   * The base that serves a ship where it is (`docs/docking-plan.md`, step 3): the one it's docked
+   * at, or else the one whose service ring it's passing slowly through. Null anywhere else.
+   */
+  servingBase(ship: Ship): Base | null {
+    return this.baseAt(ship) ?? this.ringBase(ship);
+  }
+
+  /** The base that serves a ship: where it's docked or in a ring, or else its own. */
   private serviceBase(ship: Ship): Base {
-    return this.baseAt(ship) ?? this.homeBaseOf(ship);
+    return this.servingBase(ship) ?? this.homeBaseOf(ship);
+  }
+
+  /**
+   * Who is served at service rings. Only the player in step 3 of `docs/docking-plan.md`: traffic
+   * keeps docking for all of it until step 4, which drops this.
+   */
+  servedAtRings(ship: Ship): boolean {
+    return ship === this.ship;
+  }
+
+  /**
+   * The station whose service ring a ship is in, slower than `tuning.intakeSpeed`, or null. The ring refuels, rearms, repairs and takes ore, but it isn't
+   * docking: no shop, and `dockedAt` doesn't see it.
+   */
+  ringBase(ship: Ship): Base | null {
+    if (!this.servedAtRings(ship) || ship.hull <= 0 || this.isDocked(ship)) return null;
+    for (const base of this.bases) {
+      const station = base.body;
+      const ring = ringOf(station);
+      if (!ring) continue;
+      const at = onBody(station, ring);
+      if (Math.hypot(ship.x - at.x, ship.y - at.y) > ring.size) continue;
+      // A ship's speed is already against what carries it: the station, this near.
+      if (Math.hypot(ship.vx, ship.vy) >= this.tuning.intakeSpeed) continue;
+      return base;
+    }
+    return null;
+  }
+
+  /** Whether a ship is where a station refuels, rearms and repairs it: home (docked, or a pirate in its base's ring), or in a service ring. */
+  private servedHere(ship: Ship): boolean {
+    return this.isHome(ship) || this.ringBase(ship) !== null;
   }
 
   /** The shop the player sees: the base they're docked at, or else the nearest. */
@@ -6853,6 +6942,39 @@ export class Sim {
   }
 
   /**
+   * For the dev panel ("To the ring, worn", `docs/docking-plan.md`, step 3): the player's ship at
+   * rest just outside the nearest station's service ring, on its far side, low on fuel, out of
+   * ammo, its hull at two thirds, and 5 plain ore scooped. Returns the station's name, or null
+   * when no station has a ring.
+   */
+  devToRing(): string | null {
+    const ship = this.ship;
+    const near = this.nearestBaseTo(ship, (base) => ringOf(base.body) !== null);
+    const ring = near && ringOf(near.body);
+    if (!near || !ring) return null;
+    this.clickPilot.cancel();
+    if (ship.tow) this.letGoTow(ship);
+    ship.dock = null;
+    const out = Math.hypot(ring.x, ring.y) || 1;
+    const along = ring.size + 2 * SHIP_RADIUS + 20;
+    const at = onBody(near.body, { x: ring.x + (ring.x / out) * along, y: ring.y + (ring.y / out) * along });
+    const facing = Math.atan2(near.body.y - at.y, near.body.x - at.x);
+    Object.assign(ship, { x: at.x, y: at.y, px: at.x, py: at.y, vx: 0, vy: 0, spin: 0, angle: facing });
+    // Worn: a fifth of a tank, no rounds, two thirds of a hull. What goes is booked.
+    this.settleTanks(ship);
+    const low = this.fuelMax(ship) * 0.2;
+    if (ship.fuel > low) {
+      this.flow(FUEL, low - ship.fuel);
+      ship.tankFuel = shareTanks(ship, low);
+      ship.fuel = low;
+    }
+    for (const id of this.consumedBy(ship)) this.useCharges(ship, id, this.chargesAboard(ship, id));
+    ship.hull = Math.min(ship.hull, Math.floor(hullMax(ship.model) * (2 / 3)));
+    this.devScoopLoose(ship, 5);
+    return this.baseName(near.id);
+  }
+
+  /**
    * For the dev panel ("Above the Moon", `docs/landing-plan.md`, step 1): the player's ship at rest
    * `height` above a body's surface, on the side that faces the body's parent, so the pull takes it
    * down. Bodies go by name in the sim, not by the designer's id. Returns whether there is one.
@@ -7042,6 +7164,7 @@ export class Sim {
       this.leaveIfShort(pilot);
       this.swapNews(pilot.ship);
     }
+    this.pullIntakeChunks(dt);
     this.runDry(dt);
     lap?.("fire, collect, unload");
     this.fireGuards(dt);
@@ -11666,8 +11789,13 @@ export class Sim {
     ship.news = merged.filter((report) => !report.field);
   }
 
-  /** Ore turns into credits one item at a time while in the dock, each at its own price. */
+  /** Ore turns into credits one item at a time while in the dock, each at its own price. In a service ring it goes out on the beam instead. */
   private unloadOre(ship: Ship, dt: number): void {
+    const ring = this.ringBase(ship);
+    if (ring) {
+      this.dropAtIntake(ship, ring, dt);
+      return;
+    }
     if (!this.isHome(ship)) {
       ship.unloadTimer = 0;
       return;
@@ -11679,6 +11807,11 @@ export class Sim {
     }
     // In a dock the meter starts again: the fuel a ship counts is the trip since the last one.
     ship.burned = 0;
+    // Where a station has a service ring, ore has one way in: the ring, not the pad.
+    if (this.intakeOnly(ship)) {
+      ship.unloadTimer = 0;
+      return;
+    }
     // Traffic bound to sell elsewhere (a trade, or a better price) keeps its ore for there.
     const trader = ship.faction ? null : this.trafficPilotOf(ship);
     if (trader && trader.sellAt !== null && trader.sellAt !== this.serviceBase(ship).id) {
@@ -11688,11 +11821,9 @@ export class Sim {
     ship.unloadTimer += dt;
     let sold = false;
     while (ship.unloadTimer >= UNLOAD_SECONDS) {
-      // Loose ore goes first (`docs/cargo-bays-plan.md`, step 2). Ore that holds something up in the bay stays aboard.
-      const looseAt = ship.loose.findIndex((block) => isOreItem(block.module.part));
-      const at = looseAt >= 0 ? -1 : ship.hold.findIndex((placed, index) => isOreItem(placed.module.part) && this.floatingWithout(ship, index).length === 0);
-      if (looseAt < 0 && at < 0) break;
-      const placed = looseAt >= 0 ? ship.loose[looseAt] : ship.hold[at];
+      const next = this.nextOreOut(ship);
+      if (!next) break;
+      const { placed } = next;
       ship.unloadTimer -= UNLOAD_SECONDS;
       // Only a trade point that buys it takes it; one with no room for it stops buying, and it stays aboard.
       const buyer = ship.faction === "pirate" ? this.pirateBase : this.serviceBase(ship).body;
@@ -11701,19 +11832,15 @@ export class Sim {
       const price = this.price(SHIP, ship.faction === "pirate" ? STATION : this.at(this.serviceBase(ship)), placed.module.part);
       if (ship.faction !== "pirate") {
         const base = this.serviceBase(ship);
-        // What a hole's trade point buys leaves the world: it needs no room.
-        const sink = this.sinks(base);
-        if (!sink && this.storageFree(base) < volumeOf(placed.module.part)) break;
-        this.accountOf(ship).credits += price;
-        if (sink) this.flow(placed.module.part, -1);
-        else this.addTo(base.ore, placed.module.part, 1);
-        base.account.credits -= price;
-      } else this.addTo(this.pirateOre, placed.module.part, 1);
-      if (looseAt >= 0) ship.loose.splice(looseAt, 1);
-      else ship.hold.splice(at, 1);
+        if (!this.roomForOre(base, placed.module.part)) break;
+        this.buyOre(base, ship, placed.module.part, price, ship);
+      } else {
+        this.addTo(this.pirateOre, placed.module.part, 1);
+        ship.earned += price;
+        this.events.push({ type: "sale", x: ship.x, y: ship.y });
+      }
+      this.takeOreOut(ship, next);
       sold = true;
-      ship.earned += price;
-      this.events.push({ type: "sale", x: ship.x, y: ship.y });
       if (this.oreIn(ship) === 0) {
         ship.trips++;
         if (trader?.tradedLoad) this.flowCounts.tradeRuns++;
@@ -11721,6 +11848,134 @@ export class Sim {
       }
     }
     if (sold) this.postOreNews(ship, this.serviceBase(ship));
+  }
+
+  /**
+   * The ore a ship gives up next: loose ore first (`docs/cargo-bays-plan.md`, step 2), then placed
+   * ore that holds nothing else up in the bay. Null when there is none to give.
+   */
+  private nextOreOut(ship: Ship): { loose: boolean; index: number; placed: Placed | LooseBlock } | null {
+    const looseAt = ship.loose.findIndex((block) => isOreItem(block.module.part));
+    if (looseAt >= 0) return { loose: true, index: looseAt, placed: ship.loose[looseAt] };
+    const at = ship.hold.findIndex((placed, index) => isOreItem(placed.module.part) && this.floatingWithout(ship, index).length === 0);
+    return at >= 0 ? { loose: false, index: at, placed: ship.hold[at] } : null;
+  }
+
+  /** Takes what `nextOreOut` found out of the ship. */
+  private takeOreOut(ship: Ship, next: { loose: boolean; index: number }): void {
+    if (next.loose) ship.loose.splice(next.index, 1);
+    else ship.hold.splice(next.index, 1);
+  }
+
+  /** Whether a station has room for one more of an item, with what's already on its ring's beam counted in. What a hole's trade point buys leaves the world: it needs no room. */
+  private roomForOre(base: Base, item: PartId): boolean {
+    if (this.sinks(base)) return true;
+    const inbound = this.intakeChunks.reduce((sum, chunk) => sum + (chunk.base === base.id ? volumeOf(chunk.item) : 0), 0);
+    return this.storageFree(base) - inbound >= volumeOf(item);
+  }
+
+  /**
+   * A station buys one ore item from a ship at a price: the ship's purse (its owner's) is paid,
+   * the base pays, and the ore goes into its storage, or out of the world at a hole's trade point.
+   * The one sale both the dock and a service ring's beam make. `at` is where the sale shows.
+   */
+  private buyOre(base: Base, seller: Ship, item: PartId, price: number, at: { x: number; y: number }): void {
+    this.accountOf(seller).credits += price;
+    if (this.sinks(base)) this.flow(item, -1);
+    else this.addTo(base.ore, item, 1);
+    base.account.credits -= price;
+    seller.earned += price;
+    this.events.push({ type: "sale", x: at.x, y: at.y });
+  }
+
+  /**
+   * Whether a docked ship's ore stays aboard because its station takes ore only through its service
+   * ring (`docs/docking-plan.md`, step 3). Selling by hand in the shop stays.
+   */
+  private intakeOnly(ship: Ship): boolean {
+    const base = this.baseAt(ship);
+    return !!base && this.servedAtRings(ship) && ringOf(base.body) !== null;
+  }
+
+  /**
+   * Whether a ship's ore goes before the dock rearms it, so the room it leaves can take boxes:
+   * while it's selling at the dock, or while the ring's beam still takes it. Ore that won't be
+   * taken doesn't hold it up.
+   */
+  private oreGoesFirst(ship: Ship): boolean {
+    if (!this.sellsOre(ship) || this.oreIn(ship) === 0) return false;
+    const ring = this.ringBase(ship);
+    if (ring) return this.intakeTakes(ship, ring) !== null;
+    if (this.intakeOnly(ship)) return false;
+    return ship.unloadTimer < UNLOAD_SECONDS;
+  }
+
+  /** The ore a ship would drop next on a station's beam: one the station buys and has room for. Null when none. */
+  private intakeTakes(ship: Ship, base: Base): ReturnType<Sim["nextOreOut"]> {
+    const next = this.nextOreOut(ship);
+    if (!next) return null;
+    const item = next.placed.module.part;
+    return trades(base.body, "buys", item) && this.roomForOre(base, item) ? next : null;
+  }
+
+  /**
+   * A slow pass through a service ring (`docs/docking-plan.md`, step 3): with Sell ore on, the
+   * ship drops one ore item the station buys every `tuning.intakeDrop` seconds, from its bay's
+   * mount, onto the beam. Its price is locked as it goes: it is paid when it lands.
+   */
+  private dropAtIntake(ship: Ship, base: Base, dt: number): void {
+    if (!this.sellsOre(ship)) {
+      ship.unloadTimer = 0;
+      return;
+    }
+    // A pass through the ring is a visit: the fuel a ship counts starts again.
+    ship.burned = 0;
+    const every = Math.max(0.01, this.tuning.intakeDrop);
+    ship.unloadTimer += dt;
+    while (ship.unloadTimer >= every) {
+      const next = this.intakeTakes(ship, base);
+      if (!next) {
+        // Nothing to drop: the next drop waits its full time once there is.
+        ship.unloadTimer = 0;
+        break;
+      }
+      ship.unloadTimer -= every;
+      const item = next.placed.module.part;
+      const mounts = hullMounts(ship.model);
+      const bay = mounts.find((mount) => mount.id === next.placed.bay);
+      const from = bay ? mountSpot(ship, bay) : { x: ship.x, y: ship.y };
+      const local = this.toStationAxes(from.x - base.body.x, from.y - base.body.y, base.body);
+      const price = this.price(SHIP, this.at(base), item);
+      this.intakeChunks.push({ item, base: base.id, seller: ship, price, x: local.x, y: local.y });
+      this.takeOreOut(ship, next);
+      if (this.oreIn(ship) === 0) ship.trips++;
+    }
+  }
+
+  /** The beams pull their chunks to their slots at `tuning.intakeBeamSpeed`; each is bought as it lands, at its locked price. */
+  private pullIntakeChunks(dt: number): void {
+    if (this.intakeChunks.length === 0) return;
+    const step = this.tuning.intakeBeamSpeed * dt;
+    this.intakeChunks = this.intakeChunks.filter((chunk) => {
+      const base = this.bases.find((each) => each.id === chunk.base);
+      const ring = base && ringOf(base.body);
+      if (!base || !ring) {
+        // Its station is gone, or lost its ring: the ore leaves the world, booked.
+        this.flow(chunk.item, -1);
+        return false;
+      }
+      const dx = ring.slot.x - chunk.x;
+      const dy = ring.slot.y - chunk.y;
+      const left = Math.hypot(dx, dy);
+      if (left > step) {
+        chunk.x += (dx / left) * step;
+        chunk.y += (dy / left) * step;
+        return true;
+      }
+      this.buyOre(base, chunk.seller, chunk.item, chunk.price, onBody(base.body, ring.slot));
+      this.postOreNews(chunk.seller, base);
+      return false;
+    });
   }
 
   /**
@@ -11748,7 +12003,7 @@ export class Sim {
 
   /** Whether the dock could repair this ship right now. */
   canRepair(ship: Ship): boolean {
-    if (!this.isHome(ship)) return false;
+    if (!this.servedHere(ship)) return false;
     // A station repairs with a repair part; pirates are patched up at their base as they always were.
     if (ship.faction !== "pirate" && !hasPart(this.serviceBase(ship).body, "repair")) return false;
     const next = this.nextRepair(ship);
@@ -11983,7 +12238,7 @@ export class Sim {
 
   /** The fuel the dock a ship is at holds for sale: its station's stock, or none away from a station. */
   fuelHere(ship: Ship = this.ship): number {
-    const base = this.baseAt(ship);
+    const base = this.servingBase(ship);
     return base ? this.stockOf(base, FUEL) : 0;
   }
 
@@ -11994,7 +12249,7 @@ export class Sim {
    * base's fuel comes from nothing for now (S-86), booked in the ledger.
    */
   private refuel(ship: Ship): void {
-    if (!this.isHome(ship) || !this.canRefuel(ship)) return;
+    if (!this.servedHere(ship) || !this.canRefuel(ship)) return;
     // A tank that's come off has taken nothing with it, and one just fitted starts empty.
     this.settleTanks(ship);
     const pirate = ship.faction === "pirate";
@@ -12007,7 +12262,7 @@ export class Sim {
     if (ship.faction === "pirate") this.pirateCredits -= cost;
     else this.accountOf(ship).credits -= cost;
     const filled = this.pourIn(ship, units);
-    const base = this.baseAt(ship);
+    const base = this.servingBase(ship);
     if (pirate) this.flow(FUEL, filled);
     else if (base) this.addTo(base.stock, FUEL, -filled);
     if (base) base.account.credits += cost;
@@ -12640,9 +12895,9 @@ export class Sim {
    * it ignores the traffic buffer: it's what lets a ship work.
    */
   restockAmmo(ship: Ship): void {
-    if (!this.isHome(ship)) return;
+    if (!this.servedHere(ship)) return;
     // Ore sells first, so the room it leaves can take boxes. Ore the dock won't take doesn't hold it up.
-    if (this.sellsOre(ship) && this.oreIn(ship) > 0 && ship.unloadTimer < UNLOAD_SECONDS) return;
+    if (this.oreGoesFirst(ship)) return;
     const keep = this.keepBoxes(ship);
     const pirate = ship.faction === "pirate";
     const base = pirate ? null : this.serviceBase(ship);

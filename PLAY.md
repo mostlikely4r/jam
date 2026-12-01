@@ -7,7 +7,7 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - from: Q-77
 - plan: docs/docking-plan.md
 - added: 2026-11-30
-- off: I-2
+- off: I-2, I-4
 
 1. `npm run dev`, open the game with `?dev`, start a new game.
 2. Open the dev panel (Tab, Parts group) and press **To the mouth**. "Pad 1" shows at the bottom,

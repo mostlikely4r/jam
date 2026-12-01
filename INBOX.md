@@ -16,3 +16,8 @@ P-36 Docking step 1: fly into a station: "No station with an interior". And I di
 - added: 2026-12-01 09:17
 
 P-35 Loose blocks: scoop until the bay clogs, then shake or place: The loose pieces need to be affected by ship thrust.
+
+## I-4 · P-36 Docking step 1: fly into a station: Correction it now works as wanted. Wou…
+- added: 2026-12-01 10:06
+
+P-36 Docking step 1: fly into a station: Correction it now works as wanted. Would prefer the ship not the be rotated during transport or have specific 'rotate' points.

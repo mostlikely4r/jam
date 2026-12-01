@@ -51,6 +51,7 @@ yours, and is the wait in the dock too long?
 - from: Q-73
 - plan: docs/cargo-bays-plan.md
 - added: 2026-11-30
+- off: I-3
 
 `npm run dev`, mine a field with the tractor. Ore and loot tumble in the bay box; keep scooping
 until the entry clogs and the tractor holds a piece at the mouth ("Bay entry clogged" over the ship).

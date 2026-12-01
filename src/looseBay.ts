@@ -57,9 +57,16 @@ interface Point {
   y: number;
 }
 
-/** The width and height of a block, unturned. */
+/**
+ * How big a loose block is against the item placed: smaller, so it slides in and past the others
+ * better (play P-35, a test of the feel). Its room in the bay is still counted at full size.
+ */
+export const LOOSE_SCALE = 0.75;
+
+/** The width and height of a loose block, unturned, in cells. */
 export function blockSize(module: Module): { w: number; h: number } {
-  return shapeOf(module.part);
+  const { w, h } = shapeOf(module.part);
+  return { w: w * LOOSE_SCALE, h: h * LOOSE_SCALE };
 }
 
 /** A block's four corners on the grid. */
@@ -420,10 +427,10 @@ export function snapSpot(grid: GridSpec, placed: Placed[], others: LooseBlock[],
   return best;
 }
 
-/** How many cells the loose blocks take, all told. */
+/** How many cells the loose blocks take, all told: at their placed size, so loose cargo holds no more than packed. */
 export function looseCells(blocks: LooseBlock[]): number {
   return blocks.reduce((sum, block) => {
-    const { w, h } = blockSize(block.module);
+    const { w, h } = shapeOf(block.module.part);
     return sum + w * h;
   }, 0);
 }

@@ -770,6 +770,16 @@ Parked 2026-12-01 after the first try, Quill (`docs/ai-systems/log.md`): the use
 the concept, but the game is too much in flux for a fair test. Next try, once the core loop is
 steady: the brief asks how the player learns each place exists, and stations mustn't starve.
 
+## S-109 · Auto-packing: loose blocks lock in when they settle against the side
+- status: parked
+- area: Ship
+- from: inbox I-3, 2026-12-01
+
+From play P-35: the loose-block loop isn't convincing yet, and keeping the ship screen open to
+place blocks isn't a long-term solution. Idea: auto-packing, where a loose block that hits or
+settles against the side locks in place as if placed. On for starter ships; a better packer as a
+late-game upgrade. Parked until the 75% loose size (`LOOSE_SCALE`) has been played.
+
 ## S-108 · Small stations with only outside pads
 - status: idea
 - area: World

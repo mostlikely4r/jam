@@ -175,6 +175,11 @@ or click a block to place it, and scoop again.
   entry without mining, to try a clog; `entryWait` is a tweak in the same group.
 - AI ships are untouched: `ship.loose` stays empty for them, and only the player's ship runs the
   bay physics (`shakeLoose`, in view or not: the player is always flown).
+- **After play (2026-12-01, P-35 / I-3):** loose blocks are 75% of their placed size
+  (`LOOSE_SCALE` in `src/looseBay.ts`), so they slide in and past each other better; their room in
+  the bay still counts at full size. A test of the feel. The user isn't sold on the loop yet:
+  keeping the ship screen open to place blocks isn't a long-term answer. Auto-packing is parked as
+  S-109.
 
 ### Step 3: traffic packs in view
 

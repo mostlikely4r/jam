@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 import { homeSim } from "./home";
 import { mountOf } from "./fitting";
 import { canPlace } from "./grid";
-import type { PartId } from "./parts";
-import { blockCorners, type LooseBlock } from "./looseBay";
+import { shapeOf, type PartId } from "./parts";
+import { blockCorners, blockSize, LOOSE_SCALE, looseCells, type LooseBlock } from "./looseBay";
 import { roundTrip } from "./save";
 import { SHIP_RADIUS, Sim, TICK, type Loose } from "./sim";
 import { withoutAmmo } from "./testing";
@@ -265,5 +265,16 @@ describe("loose blocks for the player", () => {
     expect(sim.ores).not.toContain(ore);
     expect(drone.loose).toEqual([]);
     expect(drone.hold.filter((item) => item.module.part === ORE)).toHaveLength(1);
+  });
+});
+
+describe("loose blocks against placed items", () => {
+  it("are smaller than placed, but take their placed room", () => {
+    const module = { part: ORE } as LooseBlock["module"];
+    const placed = shapeOf(ORE);
+    expect(LOOSE_SCALE).toBeLessThan(1);
+    expect(blockSize(module)).toEqual({ w: placed.w * LOOSE_SCALE, h: placed.h * LOOSE_SCALE });
+    const block = { module, bay: "bay", x: 1, y: 1, angle: 0, vx: 0, vy: 0, spin: 0, still: 0 } as LooseBlock;
+    expect(looseCells([block, block])).toBe(2 * placed.w * placed.h);
   });
 });

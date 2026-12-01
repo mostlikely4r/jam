@@ -1636,6 +1636,18 @@ function buildPanel(): void {
       body.append(toggle);
     }
 
+    if (group.title === "Impacts") {
+      // Landing (`docs/landing-plan.md`, step 1): a spot 1,500 above the Moon, to let the pull take
+      // you down and brake gently, with no flying out to find it.
+      const above = document.createElement("button");
+      above.textContent = "Above the Moon";
+      above.addEventListener("click", () => {
+        if (!sim.devAbove("Moon", 1500)) sim.say("There's no body called Moon here");
+        above.blur();
+      });
+      body.append(above);
+    }
+
     if (group.title === "Fuel") {
       // A reading of the player's own burn, kept up to date by the frame loop below.
       fuelReadout = document.createElement("p");

@@ -46,6 +46,8 @@ const FOREVER = 1e9;
 const WARM_UP_AWAY = 4e6;
 export const TRAFFIC_SLEEP_DISTANCE = 12000;
 export const SHIP_RADIUS = 12;
+/** How far above a body's surface a ship still counts as on its ground (`docs/landing-plan.md`, step 1). */
+const GROUND_SLACK = 2;
 /** A shot's own width: a ship this close to the line is in the way even if the point passes beside it. */
 const SHOT_WIDTH = 2;
 
@@ -6850,6 +6852,40 @@ export class Sim {
     return this.baseName(near.id);
   }
 
+  /**
+   * For the dev panel ("Above the Moon", `docs/landing-plan.md`, step 1): the player's ship at rest
+   * `height` above a body's surface, on the side that faces the body's parent, so the pull takes it
+   * down. Bodies go by name in the sim, not by the designer's id. Returns whether there is one.
+   */
+  devAbove(name: string, height: number): boolean {
+    const body = this.bodies.find((one) => one.name.toLowerCase() === name.toLowerCase());
+    if (!body) return false;
+    const at = bodyAt(body, this.clock);
+    const toward = this.towardParent(body);
+    const ship = this.ship;
+    this.clickPilot.cancel();
+    if (ship.tow) this.letGoTow(ship);
+    const distance = body.radius + height;
+    const x = at.x + toward.x * distance;
+    const y = at.y + toward.y * distance;
+    Object.assign(ship, { x, y, px: x, py: y, vx: at.vx, vy: at.vy, spin: 0 });
+    return true;
+  }
+
+  /** The way from a body to what it goes round: its last orbit, backwards. Up, for the star itself. */
+  private towardParent(body: SolidBody): { x: number; y: number } {
+    const orbit = body.orbits[body.orbits.length - 1];
+    if (!orbit) return { x: 0, y: -1 };
+    const at = orbitState(
+      { radius: orbit.radius, eccentricity: orbit.eccentricity ?? 0, periapsis: orbit.periapsis ?? 0, phase: orbit.phase, period: orbit.period },
+      this.clock,
+    );
+    const x = -orbit.sign * at.x;
+    const y = -orbit.sign * at.y;
+    const distance = Math.hypot(x, y);
+    return distance > 0 ? { x: x / distance, y: y / distance } : { x: 0, y: -1 };
+  }
+
   /** The base nearest a ship, of those that pass a test. */
   private nearestBaseTo(ship: Ship, test: (base: Base) => boolean = () => true): Base | null {
     let best: Base | null = null;
@@ -10387,8 +10423,10 @@ export class Sim {
         }
       }
       const reach = body.radius + SHIP_RADIUS;
-      if (body.surface === "none" || distance >= reach) continue;
+      if (body.surface === "none" || distance >= reach + GROUND_SLACK) continue;
       if (body.surface === "death") {
+        // Deadly ground is deadly from the moment it's touched, not the slack above it.
+        if (distance >= reach) continue;
         ship.damageTaken += Math.max(0, ship.hull);
         ship.hull = 0;
         this.wreckShip(ship, true);
@@ -10396,11 +10434,45 @@ export class Sim {
       }
       const nx = distance > 0 ? dx / distance : 1;
       const ny = distance > 0 ? dy / distance : 0;
+      // A touch slow enough along the normal rests on the ground, in place of the knock below.
+      const closing = (ship.vx - ground.vx) * nx + (ship.vy - ground.vy) * ny;
+      if (closing > -this.tuning.restSpeed && closing <= 0) {
+        ship.x = x + nx * (reach + 0.01);
+        ship.y = y + ny * (reach + 0.01);
+        this.restOnGround(ship, nx, ny, ground, dt);
+        continue;
+      }
+      // Back off the ground, it keeps the way out: thrust lifts it off. Nothing else does.
+      if (closing > 0) continue;
       ship.x = x + nx * (reach + 0.01);
       ship.y = y + ny * (reach + 0.01);
       this.bounceOff(ship, nx, ny, ground, 0);
       if (ship.hull <= 0) return;
     }
+  }
+
+  /**
+   * A ship resting on a body's ground (`docs/landing-plan.md`, step 1): the motion into the surface
+   * is gone, and the ground eats its sideways speed and its spin. The pull keeps it pressed down;
+   * no new force holds it there.
+   */
+  private restOnGround(ship: Ship, nx: number, ny: number, ground: { vx: number; vy: number }, dt: number): void {
+    const { tuning } = this;
+    const relX = ship.vx - ground.vx;
+    const relY = ship.vy - ground.vy;
+    const normal = relX * nx + relY * ny;
+    let alongX = relX - normal * nx;
+    let alongY = relY - normal * ny;
+    const along = Math.hypot(alongX, alongY);
+    const lost = Math.min(along, tuning.groundFriction * dt);
+    if (along > 0) {
+      alongX -= (alongX / along) * lost;
+      alongY -= (alongY / along) * lost;
+    }
+    ship.vx = ground.vx + alongX;
+    ship.vy = ground.vy + alongY;
+    const spin = Math.abs(ship.spin);
+    ship.spin -= Math.sign(ship.spin) * Math.min(spin, tuning.groundSpinFriction * dt);
   }
 
   /** Loose ore that reaches solid ground is gone. */

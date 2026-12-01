@@ -36,17 +36,6 @@ strong: a new item type, a new pilot flying owned ships, and the save format.
 
 cheap: data, one designer field, one tweak and text renames; the plan names the tests.
 
-## Q-84 · Landing, step 1: ground you can rest on · build
-- state: queued
-- who: cheap
-- backlog: S-104
-- plan: docs/landing-plan.md
-- added: 2026-11-30
-
-Friction and rest on `damage` surfaces, the Moon becomes ground, the dev button Above the Moon.
-Stop for the user to try.
-cheap: one function in the sim, three tuning lines, the tests named in the plan cover it.
-
 ## Q-85 · Landing, steps 2–3: the landing site, haulers flying down, out of view · build
 - state: queued
 - who: strong
@@ -255,6 +244,18 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-84 · Landing, step 1: ground you can rest on · build
+- state: done
+- done: 2026-12-01
+- who: cheap
+- backlog: S-104
+- plan: docs/landing-plan.md
+- added: 2026-11-30
+
+Friction and rest on `damage` surfaces, the Moon becomes ground, the dev button Above the Moon.
+Stop for the user to try.
+cheap: one function in the sim, three tuning lines, the tests named in the plan cover it.
 
 ## Q-80 · Computer, step 1: CPU and RAM, the computers, the program screen · build
 - state: done

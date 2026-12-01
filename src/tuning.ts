@@ -96,6 +96,14 @@ export const DEFAULTS = {
   burnDamage: 0.03,
   damagePerSpeed: 0.12,
   bounce: 0.45,
+  /**
+   * Landing on a moon (`docs/landing-plan.md`, step 1): touching down slower than this along the
+   * surface rests on it instead of bouncing. Then the ground eats the sideways speed at
+   * `groundFriction` units/s² and the spin at `groundSpinFriction` rad/s². Guesses to play with.
+   */
+  restSpeed: 15,
+  groundFriction: 150,
+  groundSpinFriction: 4,
 
   partPriceScale: 1,
   partWeightScale: 1,
@@ -573,6 +581,9 @@ export const GROUPS: Group[] = [
       { key: "safeImpactSpeed", label: "Safe impact speed", min: 0, max: 400, step: 5 },
       { key: "damagePerSpeed", label: "Damage per speed", min: 0, max: 0.6, step: 0.01 },
       { key: "bounce", label: "Bounce", min: 0, max: 1, step: 0.05 },
+      { key: "restSpeed", label: "Ground: rests on it slower than this along the surface", min: 0, max: 100, step: 1 },
+      { key: "groundFriction", label: "Ground: sideways speed it eats per second", min: 0, max: 600, step: 10 },
+      { key: "groundSpinFriction", label: "Ground: spin it eats per second", min: 0, max: 40, step: 1 },
     ],
   },
   {

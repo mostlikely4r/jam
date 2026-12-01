@@ -49,6 +49,8 @@ Premises:
 
 ## Step 1: ground you can rest on
 
+*Built 2026-12-01.*
+
 **Friction and rest on `damage` surfaces.** This goes in `touchBodies` in `src/sim.ts` (the
 `damage` branch, around the `bounceOff` call near line 9480). The rules apply to every
 `damage` body, not only the Moon (mine).
@@ -88,6 +90,30 @@ Other moons and planets keep their surfaces. The designer already sets a body's 
   above the body's surface, on the side facing the body's parent, at rest relative to the
   body.
 - In step 2 the same button puts you above the landing site.
+
+As built:
+
+- **Where it goes.** `touchBodies` in `src/sim.ts`, as planned: on a `damage` body within
+  `reach + 2` of the centre (that slack is `GROUND_SLACK` in `src/sim.ts`, not a tuning line),
+  a closing speed over `-restSpeed` and not outward rests the ship on the surface; `restOnGround`
+  zeroes the normal part of its speed relative to the body, eats the sideways part at
+  `groundFriction` and the spin at `groundSpinFriction`. A ship moving outward keeps its way out
+  and gets no friction that tick, so thrust lifts it off (a whisker of it in the first tick is
+  not eaten). Anything closing faster than `restSpeed` goes to `bounceOff` untouched.
+- **The three tuning lines** are in `src/tuning.ts` under `bounce`, with sliders in the dev
+  panel's **Impacts** group: `restSpeed` 15, `groundFriction` 150, `groundSpinFriction` 4.
+- **The Moon** was already `damage` in `src/designer/world.json` (`n2`), so nothing moved there
+  and `npm run world` wasn't needed.
+- **The button** is in the same **Impacts** group. `Sim.devAbove` finds the body by its name (the
+  sim keeps bodies by name, not by the designer's id: see `chart:body:${body.name}`), so it's
+  `devAbove("Moon", 1500)`. The side facing the parent is the body's last orbit backwards
+  (`Sim.towardParent`): the body's own offset from what it goes round.
+- **Measured against the pull** (2026-12-01, `sim.shipResponse` × `tuning.thrust` on each hull
+  with its default parts): the floater's main thruster gives **77.8 units/s²**, a hull with a real
+  thruster gives **420**. The Moon pulls **100** at its surface (`pullAccel`, reached at
+  `pullFull` 3,750 from its 3,000 radius). So the starting floater can't lift off the Moon once
+  it lands. Nothing was changed for it: the pull is the user's world data and the floater's engine
+  is the new-ship tuning. Step 2's hauler check hits the same numbers.
 
 **How we'll know**
 

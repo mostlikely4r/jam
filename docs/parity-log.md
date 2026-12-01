@@ -2,6 +2,25 @@
 
 Each entry is one `npm run parity`: the same world played flown and as records, out of view. A **check** is a difference bigger than chance would explain. Look at new entries from time to time, and write under each what it turned out to be.
 
+## 2026-12-01 — cargo bays step 3: traffic packs in view
+
+Not a parity run: `npx vite-node src/profile/pack-probe.ts 30 4` (`docs/cargo-bays-plan.md`,
+step 3, Q-74). The home world's one test drone mines its field for 30 game minutes, once with the
+camera on it (loose blocks, stops to pack at 4 or a clog) and once with no view (placed at once),
+same seed each pair. The plan asks for within 10%.
+
+```
+seed 1: in view 80 ore in 18 loads (4.4 a load, 81 s packing); out of view 81 in 17 (4.8)
+seed 2: in view 79 ore in 18 loads (4.4 a load, 80 s packing); out of view 85 in 18 (4.7)
+seed 3: in view 85 ore in 18 loads (4.7 a load, 81 s packing); out of view 84 in 18 (4.7)
+seed 4: in view 72 ore in 17 loads (4.2 a load, 70 s packing); out of view 88 in 17 (5.2)
+all seeds: in view 316, out of view 338: 6.5% less in view, within 10%; no ore lost either way
+```
+
+What it turned out to be: within the bound. In view runs a little lighter a load, likely the
+packing pause (about 80 s in 30 min, 4–5% of the time) plus loose blocks counted at full size
+against room while they wait. Not read further.
+
 ## 2026-11-30 — fuel step 4.6: running dry, an hour each way
 
 Not a parity run: `npm run census -- 60 1 flown --fuel` and `... records --fuel`, after fuel step

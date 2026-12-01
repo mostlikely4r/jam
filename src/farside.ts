@@ -83,7 +83,11 @@ export const STEP_PARTS: Record<string, FarSide> = {
   moveShots: { out: "in view only", far: "Fights out of view are flown: the dice only say when one starts. Stray shots between traffic aren't modelled yet." },
   fireShots: { out: "in view only", far: "As for shots." },
   collectOre: { out: "in view only", far: "Records collect at the end of a mining stay, all at once (`takeOre`)." },
-  shakeLoose: { out: "everywhere", note: "Only the player has loose blocks in its bays (`docs/cargo-bays-plan.md`, step 2), and the player's ship is always flown." },
+  packLoose: {
+    out: "in view only",
+    far: "Out of view a ship's scoops are placed at once, and any loose blocks it carried out of view are placed the tick it leaves (`docs/cargo-bays-plan.md`, step 3). Records hold none.",
+  },
+  shakeLoose: { out: "everywhere", note: "Loose blocks ride only in the player's bays and in AI bays on screen (`docs/cargo-bays-plan.md`, step 3); a ship that leaves view packs them at once, so none ride out there." },
   pullIntakeChunks: { out: "everywhere", note: "Ore on a service ring's beam lands and is paid for wherever the camera is: only the player drops it (`docs/docking-plan.md`, step 3)." },
   unloadOre: { out: "in view only", far: "Records unload during their dock or home visit, run all at once." },
   repairHull: { out: "in view only", far: "As for unloading." },
@@ -158,6 +162,7 @@ export const IN_VIEW: Record<string, string> = {
   sleepAndWake: "A field any of whose disc is on screen stays awake, and a sleeping one wakes.",
   layExtraField: "A new field on screen is laid with its rocks at once, not left as a seed.",
   moveOres: "Loose ore and loot on screen aren't forgotten, however far from POIs and ships.",
+  scoopsLoose: "An AI ship on screen gets what it scoops as loose blocks and stops now and then to pack them; out of view it places at once (`docs/cargo-bays-plan.md`, step 3).",
   moveBlackMarket: "The black market doesn't appear at its lane's far end while that is on screen, and leaving, flies on until it's off it.",
 };
 

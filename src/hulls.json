@@ -109,6 +109,9 @@
     ],
     "cockpitVisor": [
       "cockpit"
+    ],
+    "landingMain": [
+      "large engine"
     ]
   },
   "decalParts": [
@@ -2467,6 +2470,235 @@
           "framePart": "battery"
         }
       ]
+    },
+    "landingSite": {
+      "edge": [
+        [
+          2.5,
+          -25
+        ],
+        [
+          2.5,
+          25
+        ],
+        [
+          -2.5,
+          25
+        ],
+        [
+          -2.5,
+          -25
+        ]
+      ],
+      "shapes": [
+        {
+          "kind": "rect",
+          "role": "body",
+          "x": 0,
+          "y": 0,
+          "w": 5,
+          "h": 50
+        },
+        {
+          "kind": "rect",
+          "role": "rim",
+          "x": 0,
+          "y": 0,
+          "w": 5,
+          "h": 50,
+          "width": 1
+        },
+        {
+          "kind": "rect",
+          "role": "rim",
+          "x": 2.5,
+          "y": 0,
+          "w": 0.4,
+          "h": 12,
+          "width": 0.6
+        },
+        {
+          "kind": "circle",
+          "role": "glass",
+          "x": 2.5,
+          "y": -9.0,
+          "r": 0.7,
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 0.0,
+            "fade": true
+          },
+          "glow": 0.3
+        },
+        {
+          "kind": "circle",
+          "role": "glass",
+          "x": 2.5,
+          "y": -13.5,
+          "r": 0.7,
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 0.4,
+            "fade": true
+          },
+          "glow": 0.3
+        },
+        {
+          "kind": "circle",
+          "role": "glass",
+          "x": 2.5,
+          "y": -18.0,
+          "r": 0.7,
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 0.8,
+            "fade": true
+          },
+          "glow": 0.3
+        },
+        {
+          "kind": "circle",
+          "role": "glass",
+          "x": 2.5,
+          "y": -22.5,
+          "r": 0.7,
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 1.2,
+            "fade": true
+          },
+          "glow": 0.3
+        },
+        {
+          "kind": "circle",
+          "role": "glass",
+          "x": 2.5,
+          "y": 9.0,
+          "r": 0.7,
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 0.0,
+            "fade": true
+          },
+          "glow": 0.3
+        },
+        {
+          "kind": "circle",
+          "role": "glass",
+          "x": 2.5,
+          "y": 13.5,
+          "r": 0.7,
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 0.4,
+            "fade": true
+          },
+          "glow": 0.3
+        },
+        {
+          "kind": "circle",
+          "role": "glass",
+          "x": 2.5,
+          "y": 18.0,
+          "r": 0.7,
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 0.8,
+            "fade": true
+          },
+          "glow": 0.3
+        },
+        {
+          "kind": "circle",
+          "role": "glass",
+          "x": 2.5,
+          "y": 22.5,
+          "r": 0.7,
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 1.2,
+            "fade": true
+          },
+          "glow": 0.3
+        }
+      ],
+      "mounts": [
+        {
+          "id": "dock",
+          "name": "Landing pad",
+          "types": [
+            "dock"
+          ],
+          "x": 12.5,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "dock",
+          "data": {
+            "shape": "box",
+            "size": 120,
+            "for": "lane haulers",
+            "engine": "landingMain"
+          }
+        },
+        {
+          "id": "storage",
+          "name": "Storage",
+          "types": [
+            "storage"
+          ],
+          "x": 0,
+          "y": -6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "storage"
+        },
+        {
+          "id": "trade",
+          "name": "Trade point",
+          "types": [
+            "trade"
+          ],
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "trade",
+          "data": {
+            "buys": [
+              "any"
+            ],
+            "sells": []
+          }
+        },
+        {
+          "id": "workshop",
+          "name": "Hole",
+          "types": [
+            "factory"
+          ],
+          "x": 0,
+          "y": 6,
+          "angle": 0,
+          "scale": 1
+        }
+      ]
     }
   },
   "hullInfo": {
@@ -2619,6 +2851,14 @@
         "deposit"
       ],
       "name": "Field deposit"
+    },
+    "landingSite": {
+      "programs": [],
+      "loadouts": [],
+      "usedBy": [
+        "station"
+      ],
+      "name": "Landing site"
     }
   },
   "partStats": {},

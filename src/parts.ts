@@ -52,6 +52,7 @@ export type PartId =
   | "towControl"
   | "racerMain"
   | "floaterMain"
+  | "landingMain"
   | "turnThrusters"
   | "gun1"
   | "basicComputer"
@@ -128,6 +129,11 @@ export interface Part {
   set?: number;
   /** A main thruster sets the power of all a ship's thrusters: the racer's full, the floater's a fraction. */
   engine?: ShipModel;
+  /**
+   * A main thruster's power over the racer's full, which is 1: what every thruster on its ship is
+   * multiplied by. Left out, 1 (or the floater's fraction for a floater engine).
+   */
+  power?: number;
   /** A computer: the CPU it has for programs that calculate fast (docs/computer-plan.md). */
   cpu?: number;
   /** A computer: the RAM it has for programs that hold a lot of information. */
@@ -428,6 +434,25 @@ export const PARTS: Part[] = [
     description: "Full power for every thruster on the ship",
     tier: 0,
     icon: { ...ENGINE_COLORS, glyph: "engineLarge" },
+  },
+  {
+    id: "landingMain",
+    kind: "thruster",
+    engine: "racer",
+    // A main engine, as the others are: it comes on a hull, never sold as an upgrade.
+    builtIn: true,
+    // Sized from the landing plan's rule (decided 2026-12-01): a lane hauler with it on its four
+    // mains lifts off a body pulling 100 units/s² with half as much again to spare.
+    power: 5,
+    label: "Landing engine",
+    short: "land",
+    price: 900,
+    weight: 0,
+    description: "Five times the power for every thruster: enough to climb off a moon",
+    tier: 2,
+    // Only the site's own lane haulers carry it: no shop sells it unless the designer gives one its blueprint.
+    held: true,
+    icon: { ...ENGINE_COLORS, glyph: "engineLarge", mark: "L" },
   },
   {
     id: "floaterMain",

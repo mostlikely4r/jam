@@ -987,6 +987,37 @@
       }
     },
     {
+      "id": "landingMain",
+      "name": "Landing engine",
+      "type": "module",
+      "description": "Five times the power for every thruster: enough to climb off a moon",
+      "shape": {
+        "w": 2,
+        "h": 2
+      },
+      "price": 900,
+      "blueprintPrice": 675,
+      "icon": {
+        "glyph": "engineLarge",
+        "primary": "#8c9bb2",
+        "secondary": "#bec8d8",
+        "border": "#f0a868",
+        "mark": "L"
+      },
+      "recipe": {
+        "inputs": [
+          {
+            "item": "partA",
+            "n": 45
+          }
+        ],
+        "conditions": {
+          "factory": "workshop"
+        },
+        "time": 540
+      }
+    },
+    {
       "id": "floaterMain",
       "name": "Floater main thruster",
       "type": "module",

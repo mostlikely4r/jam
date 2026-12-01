@@ -381,3 +381,17 @@ Looked at: not yet.
 
 Looked at: 2026-11-29, after Q-32 (hull blueprints; an ordering station pays the hole). Every number matches the 08:49 entry, which ran on 79d1eec before it: with `stationUnlocks` off no station funds blueprints itself and nobody funds one, so neither the hull items nor the new payment comes up in this world. The five checks are the standing hits-taken, pirate-attack and traffic-sold gaps.
 
+
+## 2026-12-01 17:30 — cdf35d8 — landing fuel
+
+The landing site's lane hauler flown down and back up, 5 seeds (`src/profile/landing.ts`, `docs/landing-plan.md` step 3). Fuel is burned fuel; down is column top to docked, up is leaving the dock to out of the moon's pull.
+
+| Seed | Down, fuel | Down, s | Up, fuel | Up, s |
+|---:|---:|---:|---:|---:|
+| 1 | 4.13 | 26 | 1.01 | 14 |
+| 2 | 3.78 | 26 | 1.01 | 14 |
+| 3 | 3.23 | 27 | 1.00 | 14 |
+| 4 | 3.37 | 26 | 1.01 | 14 |
+| 5 | 3.19 | 25 | 1.00 | 14 |
+
+Average per leg: **2.27**, the default for `landingFuel`. Run on the Q-85 tree before its commit (cdf35d8 is its base); each seed also puts the moon further round from home.

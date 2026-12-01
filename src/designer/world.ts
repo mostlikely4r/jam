@@ -138,6 +138,12 @@ export interface WorldNode {
   faction: SpawnFaction;
   /** Spawn points only: its ships keep to it. Otherwise their home is the nearest base, as the player's is. */
   homeLocked: boolean;
+  /**
+   * Stations only: it stands on its parent's surface (`docs/landing-plan.md`), at its `orbitPhase`
+   * angle, its up away from the parent's centre; `orbitRadius` and `orbitPeriod` are ignored. Only
+   * a station whose parent is a body can be. Left out, it orbits.
+   */
+  ground?: boolean;
   /** How many go round in this orbit, itself included. Copies are the same thing without children. */
   count: number;
   /** How far each copy may wander from even spacing, as a % of half the gap between them. */
@@ -208,6 +214,16 @@ export function orbitShape(node: WorldNode, copy: Pick<Copy, "orbitRadius" | "or
   };
 }
 
+/**
+ * Where a node goes round its parent: its own orbit, or for a station on its parent's surface
+ * (`ground`), still at the parent's radius at its start angle.
+ */
+export function placeShape(node: WorldNode, parent: WorldNode | null, copy: Pick<Copy, "orbitRadius" | "orbitPhase"> | null = null): OrbitShape {
+  const shape = orbitShape(node, copy);
+  if (!(node.kind === "station" && node.ground === true && parent && isBody(parent.kind))) return shape;
+  return { ...shape, radius: parent.radius, eccentricity: 0, periapsis: 0, period: 0 };
+}
+
 /** Rotation about its own centre in radians at time `t`. */
 export function spinAngle(node: WorldNode, t: number): number {
   return ((node.spinPhase ?? 0) * Math.PI) / 180 + rate(node.spinPeriod) * t;
@@ -216,15 +232,15 @@ export function spinAngle(node: WorldNode, t: number): number {
 /** Every node's centre at time `t`, the root at the origin. */
 export function positions(world: World, t: number): Map<WorldNode, { x: number; y: number }> {
   const out = new Map<WorldNode, { x: number; y: number }>();
-  const visit = (node: WorldNode, px: number, py: number, isRoot: boolean) => {
+  const visit = (node: WorldNode, px: number, py: number, parent: WorldNode | null) => {
     // The root sits at the middle of everything: its own orbit counts for nothing.
-    const at = isRoot ? { x: 0, y: 0 } : orbitState(orbitShape(node), t);
+    const at = parent === null ? { x: 0, y: 0 } : orbitState(placeShape(node, parent), t);
     const x = px + at.x;
     const y = py + at.y;
     out.set(node, { x, y });
-    for (const child of node.children) visit(child, x, y, false);
+    for (const child of node.children) visit(child, x, y, node);
   };
-  visit(world.root, 0, 0, true);
+  visit(world.root, 0, 0, null);
   return out;
 }
 
@@ -554,7 +570,7 @@ export function copyPositions(
     out.set(
       node,
       copiesOf(node).map((copy) => {
-        const at = orbitState(orbitShape(node, copy), t);
+        const at = orbitState(placeShape(node, parent, copy), t);
         return { x: centre.x + at.x, y: centre.y + at.y };
       }),
     );
@@ -832,6 +848,7 @@ export function parseWorld(text: string): World | null {
         ships: Math.max(0, Math.floor(num("ships", places.ships))),
         faction: (SPAWN_FACTIONS as readonly unknown[]).includes(raw.faction) ? (raw.faction as SpawnFaction) : places.faction,
         homeLocked: typeof raw.homeLocked === "boolean" ? raw.homeLocked : places.homeLocked,
+        ...(kind === "station" && raw.ground === true ? { ground: true } : {}),
         count: Math.max(1, Math.floor(num("count", 1))),
         angleVariance: num("angleVariance"),
         orbitVariance: num("orbitVariance"),
@@ -859,7 +876,7 @@ export function parseWorld(text: string): World | null {
 const NODE_KEYS: (keyof WorldNode)[] = [
   "id", "name", "kind", "frame", "radius", "surface", "pull", "pullFull", "pullAccel", "atmosphere", "burnSpeed",
   "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "look", "color", "width", "height", "ringInner", "falloff", "arc", "opacity", "layer", "drawOrder", "density", "effects",
-  "template", "ships", "faction", "homeLocked",
+  "template", "ships", "faction", "homeLocked", "ground",
   "count", "angleVariance", "orbitVariance", "orbitRadius", "eccentricity", "periapsisAngle", "orbitPeriod", "orbitPhase",
   "spinPeriod", "spinPhase", "children",
 ];
@@ -897,6 +914,8 @@ export function stringifyWorld(world: World): string {
     typeof value === "object" && value !== null && !Array.isArray(value) && "kind" in value && "children" in value;
   const replacer = (key: string, value: unknown) => {
     if ((left.includes(key) && value === 0) || (lists.includes(key) && Array.isArray(value) && value.length === 0)) return undefined;
+    // A station that orbits, as every one did before grounded ones, saves without it.
+    if (key === "ground" && value !== true) return undefined;
     return isNode(value) ? ordered(value) : value;
   };
   return JSON.stringify(world, replacer, 2) + "\n";

@@ -378,6 +378,17 @@ export const DEFAULTS = {
   laneWait: 30,
   /** How fast a lane hauler cruises between its ends. */
   laneCruiseSpeed: 400,
+  /**
+   * How fast a lane hauler touches down on a landing site, units/s relative to the ground
+   * (`docs/landing-plan.md`, step 2). Its descent slows to this by the top of the site's dock.
+   */
+  touchdownSpeed: 20,
+  /**
+   * Fuel a lane hauler's trip record pays for each landing on a grounded site, and again for each
+   * climb back up, on top of its legs (`docs/landing-plan.md`, step 3). Measured from flown landings
+   * (`src/profile/landing.ts`, 2026-12-01): about 3.5 down and 1.0 up, so 2.27 each on average.
+   */
+  landingFuel: 2.27,
   /** What a lane hauler adds to a blueprint's price for bringing it, as a share. */
   laneDeliveryFee: 0.2,
   /** A base asks for a part while it holds fewer of it than this. */
@@ -806,6 +817,8 @@ export const GROUPS: Group[] = [
       { key: "laneRespawn", label: "Seconds before a lost lane hauler is replaced", min: 0, max: 3600, step: 30 },
       { key: "laneWait", label: "Seconds an idle lane hauler waits before asking again", min: 5, max: 600, step: 5 },
       { key: "laneCruiseSpeed", label: "Lane hauler cruise speed", min: 200, max: 6000, step: 100 },
+      { key: "touchdownSpeed", label: "Lane hauler's touchdown speed on a landing site", min: 5, max: 100, step: 5 },
+      { key: "landingFuel", label: "Fuel a lane hauler record pays per landing or climb", min: 0, max: 20, step: 0.1 },
       { key: "laneDeliveryFee", label: "Lane hauler's fee for bringing a blueprint (share)", min: 0, max: 1, step: 0.05 },
       { key: "itemTarget", label: "Parts a base holds before it stops asking", min: 0, max: 50, step: 1 },
       { key: "stationCashBuffer", label: "Credits the station holds back from blueprints", min: 0, max: 5000, step: 50 },

@@ -3,7 +3,7 @@
 Written 2026-11-30, from a talk with the user. Haulers land on the moon to trade with its hole,
 and the player can land on it too. It brings back the 2026-11-11 picture of haulers landing on
 a body, which `docs/fuel-plan.md` and `docs/lanes-prices-plan.md` parked "until a lane ends at
-a body". This plan makes that happen. Nothing here is built yet.
+a body". This plan makes that happen. Steps 1 to 3 are built (2026-12-01).
 
 ## Why
 
@@ -136,6 +136,8 @@ As built:
 
 ## Step 2: the landing site, and haulers flying down
 
+*Built 2026-12-01.*
+
 **The Moon port goes on the ground** (mine). It stays the same station node, `n81`, with the
 same parts (storage, trade, hole factory), so lanes `l2` and `l3`, prices and the hole don't
 change.
@@ -192,7 +194,65 @@ used when its bound station is grounded:
   - If it doesn't, stop and report the numbers to the user, rather than quietly lowering the
     pull or boosting the hull.
 
+- **Measured, and the user's call** (2026-12-01). The hauler hull's forward push, with its four
+  racer mains, is **33 units/s²** (`tuning.thrust` 420 × `shipResponse` 1/50.9 × four mains'
+  push): a third of the Moon's 100, and the rule wants 150. Same units: both are velocity
+  change per second. Four ways out went to the user: a lighter hauler, a weaker Moon, a landing
+  engine for the site's haulers, or a lighter hull for them.
+  - **A landing engine that only the site's lane haulers carry** (*decided*). The Moon's pull and
+    the hauler hull and weight stay as they are. It's a new module, `landingMain` in
+    `src/items.json` and `src/parts.ts`, sized from the 1.5× rule: a main thruster's new `power`
+    (what every thruster on the ship is multiplied by, the racer's main being 1) is 5, so the
+    hauler gives **165**, 1.65× the pull. The site's dock names it (`engine: "landingMain"` on
+    the frame's dock), and a lane hauler serving a place whose dock names an engine gets it on
+    every main mount (`Sim.fitLaneEngine`), new or from a save. Like the other main engines it is
+    `builtIn`, and no shop sells it (`held`).
+
 **Dev tool:** **Above the Moon** now puts you above the site.
+
+As built:
+
+- **Grounded stations.** `ground: true` on a station node (`src/designer/world.ts`), saved only
+  when true, read only for a station. `stationsFor` (`src/designer/link.ts`) places one through
+  `groundedAt`: the parent body's own chain of orbits plus one that stands still at the body's
+  radius plus half the frame's height (`stationHalves`), so the slab's bottom is on the ground,
+  not its middle. Its spin is its start angle and never turns; its chart ring is that circle. It
+  rides the body's orbit because its orbits are the body's plus its own. `StationSpec.ground`
+  names the body for the sim (`Sim.groundOf`). The designer has the checkbox "On the parent's
+  surface" for a station on a body, and greys out the orbit radius, period, shape and spin; its
+  map draws it on the surface (`placeShape`).
+- **The frame** is `landingSite` ("Landing site") in `src/hulls.json`: a slab 5 × 50 hull units
+  (60 × 600 world), eight amber lights on its top that sweep outward from the middle, the dock
+  box 150 above its middle with half-size 120 (a hauler is about 190 long and 95 wide), storage,
+  a trade point and a factory mount for the hole. The user redraws it in the hull designer.
+- **Its box.** Every station used to be a 300 square to bump into; now its box is its frame's
+  outline's bounds (`stationHalves`), for ships and for rocks. The plain station's is the same
+  square as before.
+- **Who docks.** The dock has `for: "lane haulers"`. `Sim.dockOpenTo` lets only a lane hauler
+  bound for it in; `dockedAt` skips it for anyone else, and `nearestDock` leaves it out (so it's
+  nobody's home or rebuild yard) unless it's the only station.
+- **The flight** (`LanePilot` in `src/pilot.ts`), worked out from where the hauler is, nothing
+  saved:
+  - **Approach**: `travel()` to the column's top, not to a hover point 400 above the site. The
+    route planner keeps out of the body's keep-out circle (its pull reach × 1.05 + 200, 8,075
+    for the Moon) and can't aim inside it, so the column starts just outside (`siteColumn`,
+    `SITE_TOP_SHARE` 1.02). `landingHover` isn't a tuning line.
+  - **Descent** while on the column (above the body, no higher than its top, within 1,000 of the
+    line): nose held along the site's up, the main thruster throttled to hold the speed target
+    plus the pull, the reverse when it needs to go down faster (above the pull there is nothing
+    to fall with), the strafe thrusters keeping it on the line. Sideways drift is corrected by
+    strafing, not by turning the nose: simpler and steadier. The target falls from
+    `laneCruiseSpeed` to `tuning.touchdownSpeed` (20; `landSpeed` was already the pad landing's)
+    at the top of the dock box, braking on half of what it has over the pull.
+  - **Docked** at the site it holds its nose up (the dock holds it still, and a docked ship isn't
+    pulled); the plain hold would turn it to brake and leave it tilted.
+  - **Take-off**: inside any body's pull (`climbingOut`, by `pullStart`, not the keep-out
+    circle, which a route grazing it would trip) it climbs nose up at cruise speed with no
+    drift, then `travel()` takes it on.
+  - One flown round trip, home to the site and back: about 160 s there, 410 s in all.
+- **Dev tool.** `devAbove` finds the body's landing site and puts you on its column.
+
+**How we'll know**
 
 **How we'll know**
 
@@ -211,6 +271,8 @@ used when its bound station is grounded:
 
 ## Step 3: out of view
 
+*Built 2026-12-01.*
+
 **A landing costs a fixed amount of fuel** (*decided* 2026-11-11, kept): `tuning.landingFuel`,
 one figure.
 
@@ -224,6 +286,21 @@ one figure.
 - **In view and out of view match.** A hauler that comes on screen mid-landing is flown again
   from where its record says it is, as traffic records are today. If it is between the hover
   point and the site, it starts the descent.
+
+As built:
+
+- **Measured**: `src/profile/landing.ts` flies the step-2 test's landing five times with the moon
+  at five places round the orbit, so the hauler comes in on a different line each time
+  (`siteWorld` in `src/profile/siteWorld.ts`, shared with the tests; the seed alone changed
+  nothing). About 3.5 fuel down (25 s) and 1.0 up (14 s): `landingFuel` is **2.27**, the average
+  of the ten legs. The first run is in `docs/parity-log.md`.
+- **The records charge it** in `laneArrived`: on a leg's arrival at a grounded station, and when
+  it leaves one. Leaving, the record sets out from the column's top, so the jump out of the
+  pull isn't also charged by the leg's distance.
+- **In view and out of view.** A record is never placed inside a body's keep-out circle
+  (`putRecord`), so one bound for the site waits at the circle's edge at its column until its
+  arrival. Woken there, it is on the column and starts the descent. The climb and descent take
+  no time in a record; their fuel is what they cost.
 
 **How we'll know**
 

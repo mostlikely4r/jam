@@ -355,7 +355,9 @@ describe("the things that stand still, as frames", () => {
       expect(shipModels()).not.toContain(frame);
       expect(hullInfo(frame).usedBy).not.toContain("newGame");
     }
-    expect(framesFor("station")).toEqual([STATION_FRAME]);
+    // The file may hold more station frames (a landing site's): each a frame, and the plain one among them.
+    expect(framesFor("station")).toContain(STATION_FRAME);
+    for (const frame of framesFor("station")) expect(isFrame(frame)).toBe(true);
     expect(framesFor("pirateBase")).toEqual([PIRATE_BASE_FRAME]);
     expect(framesFor("deposit")).toEqual([DEPOSIT_FRAME]);
     expect(shipModels().sort()).toEqual(["defender", "drone", "floater", "floaterCopy", "hauler", "pirate", "racer"]);

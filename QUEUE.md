@@ -24,18 +24,6 @@ strong: a new item type, a new pilot flying owned ships, and the save format.
 
 cheap: data, one designer field, one tweak and text renames; the plan names the tests.
 
-## Q-85 · Landing, steps 2–3: the landing site, haulers flying down, out of view · build
-- state: queued
-- who: strong
-- backlog: S-104
-- plan: docs/landing-plan.md
-- added: 2026-11-30
-- after: Q-84
-
-The Moon port on the surface as a grounded station with a lit slab, its dock for lane haulers
-only; lane haulers land nose up against the pull; records pay a measured landing cost.
-strong: new pilot flight against the pull, world.json and designer fields, trip records.
-
 ## Q-74 · Cargo bays, step 3: traffic packs in view · build
 - state: queued
 - who: strong
@@ -179,6 +167,21 @@ allows (scale, snap step, copy, the limit), the rest checked by hand in the desi
 cheap: clear outcomes, designer only.
 
 ## Done
+
+## Q-85 · Landing, steps 2–3: the landing site, haulers flying down, out of view · build
+- state: done
+- done: 2026-12-01
+- who: strong
+- backlog: S-104
+- plan: docs/landing-plan.md
+- added: 2026-11-30
+- after: Q-84
+
+The Moon port on the surface as a grounded station with a lit slab, its dock for lane haulers
+only; lane haulers land nose up against the pull; records pay a measured landing cost.
+strong: new pilot flight against the pull, world.json and designer fields, trip records.
+Built 2026-12-01 (strong lane, worktree): the hauler was short of the Moon's pull (33 vs 150), so on the
+user's call the site's lane haulers carry a new landing engine (power 5, 165). Commit names it; see the plan's as-built notes.
 
 ## Q-69 · Collision fits the hull's outline · build
 - state: done

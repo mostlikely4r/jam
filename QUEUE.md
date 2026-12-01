@@ -58,16 +58,6 @@ cheap: clear rules and tests; touches money and trip records but not the save fo
 Program packages at a discount, priced by what you don't own yet; the Targeting suite first.
 cheap: well specified, the tests cover it.
 
-## Q-78 · Docking, step 2: interiors in the designer · build
-- state: queued
-- who: strong
-- backlog: S-100
-- plan: docs/docking-plan.md
-- added: 2026-11-30
-- after: Q-97
-
-strong: a designer editor across two save files. Stop after step 2 for the user to try.
-
 ## Q-74 · Cargo bays, step 3: traffic packs in view · build
 - state: queued
 - who: strong
@@ -89,6 +79,16 @@ strong: in-view rules and a probe to judge.
 
 strong: rewrites traffic's decision ladder in `DronePilot` and touches the save format.
 Waits on Q-74, which changes the same ladder. Stop after step 2 for the user to try.
+
+## Q-78 · Docking, step 2: interiors in the designer · build
+- state: queued
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-11-30
+- after: Q-97
+
+strong: a designer editor across two save files. Stop after step 2 for the user to try.
 
 ## Q-79 · Docking, step 4: everyone docks the new way · build
 - state: queued

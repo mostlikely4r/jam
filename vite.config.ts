@@ -137,5 +137,10 @@ export default defineConfig({
     watch: { ignored: ["**/src/designer/world.json", "**/src/designer/layouts/**", "**/src/start.json", "**/src/hulls.json", "**/src/items.json", "**/src/programs.json", "**/src/cast.json", "**/src/minds.json"] },
   },
   // Agent sessions keep worktrees under .claude/worktrees: their copies of the suite are not ours.
-  test: { exclude: [...configDefaults.exclude, ".claude/**"] },
+  test: {
+    exclude: [...configDefaults.exclude, ".claude/**"],
+    // Four at most: the longest file (pilot) sets a run's length anyway, and agents testing in
+    // parallel worktrees each took a worker per core, starving one another into timeouts.
+    maxWorkers: 4,
+  },
 });

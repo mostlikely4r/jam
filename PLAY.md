@@ -27,17 +27,6 @@ fuel stock have moved as if haulers kept flying. The site's haulers carry a new 
 (five times the power) so they can climb off; nobody sells it. Judge: does the descent read as a
 landing, and is the slab (a plain draft, yours to redraw) in the right place?
 
-## P-44 · Collision fits the hull's outline
-- from: Q-69
-- plan: BACKLOG.md S-98
-- added: 2026-12-01
-
-`npm run dev` with `?dev`. Switch to the big hauler (Tab, the hull switch) and fly it into a rock
-and into a station: it should touch with its drawn outline, nose, side and tail, not a small circle
-at its middle. Shots hit where the hull is drawn too, and a small hull now collides smaller than
-before. Station interiors still use the old circle. Judge: does bumping a rock with the big hull
-look and feel right, and do small hulls now slip through gaps they shouldn't?
-
 ## P-42 · Face target: any target, main or closest
 - from: Q-14
 - plan: BACKLOG.md S-43
@@ -50,6 +39,18 @@ gets nearer. With nothing picked it leaves the controls alone. Judge: does Close
 a field, or does the nose swing too eagerly between picks?
 
 ## Passed
+
+## P-44 · Collision fits the hull's outline
+- from: Q-69
+- plan: BACKLOG.md S-98
+- added: 2026-12-01
+- passed: 2026-12-01
+
+`npm run dev` with `?dev`. Switch to the big hauler (Tab, the hull switch) and fly it into a rock
+and into a station: it should touch with its drawn outline, nose, side and tail, not a small circle
+at its middle. Shots hit where the hull is drawn too, and a small hull now collides smaller than
+before. Station interiors still use the old circle. Judge: does bumping a rock with the big hull
+look and feel right, and do small hulls now slip through gaps they shouldn't?
 
 ## P-48 · A bigger cargo bay swaps the small one out, and your ore comes along
 - from: Q-15

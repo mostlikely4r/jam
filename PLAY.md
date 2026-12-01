@@ -45,6 +45,19 @@ its next docks. Docked somewhere that doesn't sell the floater, the row says "(h
 Save and load: the goal is still there. Does watching a wingman become a different ship feel like
 yours, and is the wait in the dock too long?
 
+## P-35 · Loose blocks: scoop until the bay clogs, then shake or place
+- from: Q-73
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+`npm run dev`, mine a field with the tractor. Ore and loot tumble in the bay box; keep scooping
+until the entry clogs and the tractor holds a piece at the mouth ("Bay entry clogged" over the ship).
+Burn hard to shake it, or click a block to place it (left click on your ship places the block
+nearest the pointer; on the ship screen, I, click a lit block), and scoop again. With `?dev`, Tab,
+New ship group: **Scoop 5 ore loose** brings ore in without mining, and **Seconds the tractor holds
+a piece at a clogged bay** sets `entryWait`. Does clearing a clog feel like a small choice, or a
+chore on every trip?
+
 ## Passed
 
 ## P-30 · Running dry: the call, the fuel beam, a rescue

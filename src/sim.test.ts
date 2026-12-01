@@ -1576,7 +1576,8 @@ describe("the new ship", () => {
       wear: 0,
       count: 3,
     });
-    sim.step();
+    // The player's bay takes them in one at a time, as each clears the entry (`docs/cargo-bays-plan.md`, step 2).
+    for (let i = 0; i < 1 / TICK && sim.ores.length > 0; i++) sim.step();
     expect(sim.oreIn(sim.ship)).toBe(3);
   });
 

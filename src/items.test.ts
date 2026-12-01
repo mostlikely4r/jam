@@ -350,7 +350,7 @@ function loose(item: PartId, x: number, y: number, count = 1, from: Ship | null 
 /** Everything of one item there is, wherever the plan counts it. */
 function counted(sim: Sim, id: PartId): number {
   const inHold = (items: { module: { part: PartId } }[]) => items.filter((each) => each.module.part === id).length;
-  let sum = inHold(sim.ship.hold);
+  let sum = inHold(sim.ship.hold) + inHold(sim.ship.loose);
   for (const locker of sim.lockers.values()) sum += inHold(locker.items);
   for (const pilot of [...sim.drones, ...sim.traffic]) sum += inHold(pilot.ship.hold);
   for (const base of sim.bases) {
@@ -452,7 +452,7 @@ describe("the tractor", () => {
 });
 
 describe("pickup and sale", () => {
-  it("puts a piece of ore in the bay on a spot that sticks when a ship flies through it", async () => {
+  it("takes a piece of ore into the bay, loose, when the player flies through it", async () => {
     const { sim } = world();
     const { ship } = sim;
     sim.ores.push(loose(PLAIN, ship.x + 30, ship.y));
@@ -461,7 +461,8 @@ describe("pickup and sale", () => {
     await run(sim, 1);
     expect(sim.ores).toHaveLength(0);
     expect(sim.oreIn(ship)).toBe(1);
-    expect(ship.hold[0].turned === true || ship.hold[0].turned === false).toBe(true);
+    // The player's scoops come in loose (`docs/cargo-bays-plan.md`, step 2).
+    expect(ship.loose.map((block) => block.module.part)).toEqual([PLAIN]);
   });
 
   it("leaves it loose when the bay is full", async () => {

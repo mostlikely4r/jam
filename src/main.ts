@@ -1665,6 +1665,18 @@ function buildPanel(): void {
       body.append(empty, strand);
     }
 
+    if (group.title === "New ship") {
+      // Loose blocks (`docs/cargo-bays-plan.md`, step 2): ore straight in through the entry, to see a clog without mining.
+      const scoop = document.createElement("button");
+      scoop.textContent = "Scoop 5 ore loose";
+      scoop.addEventListener("click", () => {
+        const taken = sim.devScoopLoose(sim.ship, 5);
+        if (taken < 5) sim.say(taken === 0 ? "The bay's entry is clogged" : `Only ${taken} got in: the entry clogged`);
+        scoop.blur();
+      });
+      body.append(scoop);
+    }
+
     if (group.title === "Haulers") {
       // Lanes (`docs/lanes-prices-plan.md`): lose a lane hauler without waiting for pirates, to see it replaced.
       const wreck = document.createElement("button");
@@ -2127,6 +2139,15 @@ function pickAt(clientX: number, clientY: number): Targetable | null {
 
 canvas.addEventListener("mousedown", (event) => {
   audio.start();
+  // A left click on your own ship places the loose block in its bays nearest the pointer (`docs/cargo-bays-plan.md`, step 2).
+  if (event.button === 0 && !renderer.watchingWreck && sim.ship.loose.length > 0 && near(event.clientX, event.clientY, sim.ship.x, sim.ship.y, SHIP_RADIUS)) {
+    const spot = renderer.screenToWorld(event.clientX, event.clientY);
+    const index = renderer.looseAt(spot.x, spot.y);
+    if (index !== null) {
+      sim.placeLoose(sim.ship, index);
+      return;
+    }
+  }
   if (event.button === 0 && !renderer.watchingWreck && sim.ship.parts.has("targeting")) {
     selecting = { fromX: event.clientX, fromY: event.clientY, toX: event.clientX, toY: event.clientY, add: event.ctrlKey || event.metaKey };
   }

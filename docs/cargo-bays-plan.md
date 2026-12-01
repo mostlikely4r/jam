@@ -4,7 +4,7 @@ Written 2026-11-30, from play the same day (inbox I-29 → S-99, Q-70). A ship h
 since the inventory plan, and the hauler hull was drawn with only one. This plan lets a hull carry
 several bays, then brings back the loose cargo the item system took out (`docs/item-system-plan.md`,
 "Loose, bouncing ore in the bay. A later step (*decided*)"), now as real blocks that can clog the
-entry. Step 1 is built (2026-11-30); steps 2 and 3 are not.
+entry. Steps 1 and 2 are built (2026-11-30); step 3 is not.
 
 Items marked *decided* are the user's calls. The rest is my proposal.
 
@@ -104,7 +104,7 @@ a station: its two boxes show its load.
 - The S-44 smallest-bay test isn't written: S-44 (Q-15) isn't built yet, so there is no pick to
   test. Q-15 should test that it picks among all bays.
 
-### Step 2: loose blocks for the player
+### Step 2: loose blocks for the player (*built* 2026-11-30)
 
 - **Loose blocks:** a new `src/looseBay.ts` (the old `src/cargoBin.ts`, removed in 52f1321, is a
   reference for the feel). Each loose item is a body in its bay's box frame: `{ module, x, y, angle,
@@ -138,6 +138,43 @@ scooping until the entry clogs and the tractor holds a piece at the mouth. Burn 
 or click a block to place it, and scoop again.
 
 **Stop here for the user to try.**
+
+**As built (step 2):**
+
+- **`src/looseBay.ts`** holds the physics: each block a rectangle in its bay's grid frame, in cells,
+  knocked about by separating axes with a little bounce and grip, damped, asleep after half a
+  second still, and woken by a push or a knock. The ship's acceleration reaches it through
+  `FEEL` (0.04 cells a second a second per world unit), turned into each bay's frame by its mount's
+  facing; the ship's turning flings blocks out from the bay's middle. The physics is deterministic;
+  only a block's sideways drift and spin as it comes in use the sim's seeded random.
+- **Getting in:** a block is set touching the entry's edge, long side along it, tried from the
+  entry's middle outward in quarter cells; it comes in at 6 cells a second, so the next can follow a
+  beat later. An item that can't get in is held at the mouth (`Loose.mouth`, the first bay's mount)
+  for `tuning.entryWait`, then let go with a small kick, and the tractor leaves it be for another
+  `entryWait`, at least a second (`Loose.spurned`), so it doesn't catch it straight back. "Bay entry clogged" floats
+  over the ship once a piece has waited half a second (not while the last piece is still clearing
+  the way in). A flung piece of several items comes in one at a time.
+- **Room:** `intakeOpen(ship)` (a piece of ore could get in through some entry) is what the
+  player's tractor goes by. The player's `cargoSpace` is 0 while that's false, else the old
+  reachable room less the loose blocks' cells, at least 1. Placed items keep all their rules and
+  don't see loose blocks: a placed item set over one shoves it aside.
+- **Placing:** `placeLoose(ship, index)`. In flight, a left click on your own ship places the block
+  nearest the pointer (cells are a few pixels on screen, so the ship is the target); on the ship
+  screen a click on a lit block places it. With no spot, "No spot where it sticks" floats over the
+  ship and shows on the screen. Docked (or with `fitAnywhere`), a loose block drags like any item:
+  a new `ItemPlace` `{ at: "loose" }` that `toHold`, `toLocker` and `sellItem` take; fitting
+  straight from loose is refused, place it first.
+- **Selling:** the dock's unloading and a deposit take loose ore first. A loose ammo box doesn't
+  feed the guns until it's placed.
+- **Gone:** a wreck sets loose blocks adrift with the rest; a destroyed bay's loose blocks drift
+  out (docked: another bay, then the locker), as its placed items do. A hull change packs loose
+  blocks in with the rest of the cargo.
+- **Save version is 26**, not 24: 24 and 25 were taken by step 1 and wingman fits. Older saves
+  load with nothing loose. `src/start.json` is regenerated.
+- **Dev:** Tab, New ship group, **Scoop 5 ore loose** (`devScoopLoose`) brings ore in through the
+  entry without mining, to try a clog; `entryWait` is a tweak in the same group.
+- AI ships are untouched: `ship.loose` stays empty for them, and only the player's ship runs the
+  bay physics (`shakeLoose`, in view or not: the player is always flown).
 
 ### Step 3: traffic packs in view
 

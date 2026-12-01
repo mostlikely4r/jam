@@ -132,17 +132,6 @@ Waits on Q-74, which changes the same ladder. Stop after step 2 for the user to 
 
 strong: changes how trip records decide (`Sim.startRecord`, `nextLeg`) and the far-side list.
 
-## Q-73 · Cargo bays, step 2: loose blocks for the player · build
-- state: queued
-- who: strong
-- after: Q-72
-- backlog: S-99
-- plan: docs/cargo-bays-plan.md
-- added: 2026-11-30
-
-Scooped items tumble as blocks, the entry clogs, click to place; the bay room is physical for the player.
-strong: new physics, feel-driven, and the save format again.
-
 ## Q-74 · Cargo bays, step 3: traffic packs in view · build
 - state: queued
 - who: strong
@@ -276,6 +265,18 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-73 · Cargo bays, step 2: loose blocks for the player · build
+- state: done
+- done: 2026-11-30
+- who: strong
+- after: Q-72
+- backlog: S-99
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+Scooped items tumble as blocks, the entry clogs, click to place; the bay room is physical for the player.
+strong: new physics, feel-driven, and the save format again.
 
 ## Q-77 · Docking, step 1: the player flies in · build
 - state: done

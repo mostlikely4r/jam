@@ -128,6 +128,11 @@ export const DEFAULTS = {
   tractorCone: 30,
   tractorPull: 120,
   tractorSpeed: 100,
+  /**
+   * How long the player's tractor holds an item at the mouth of a clogged bay, in seconds, trying
+   * the entry each tick, before it lets the item go (`docs/cargo-bays-plan.md`, step 2).
+   */
+  entryWait: 3,
 
   /** A clamp grabs a rock whose edge is this close to the ship's edge (see `docs/clamp-tow-plan.md`). */
   clampRange: 40,
@@ -599,6 +604,7 @@ export const GROUPS: Group[] = [
       { key: "tractorCone", label: "Tractor cone (degrees)", min: 5, max: 360, step: 5 },
       { key: "tractorPull", label: "Tractor pull strength", min: 10, max: 600, step: 10 },
       { key: "tractorSpeed", label: "Tractor ore speed", min: 10, max: 400, step: 10 },
+      { key: "entryWait", label: "Seconds the tractor holds a piece at a clogged bay", min: 0, max: 15, step: 0.5 },
       { key: "clampRange", label: "Clamp reach past the ship (40)", min: 0, max: 400, step: 5 },
       { key: "clampSpeed", label: "Clamp: fastest the rock may drift", min: 5, max: 200, step: 5 },
       { key: "towMassScale", label: "Towed rock's mass, as a share of its own", min: 0, max: 3, step: 0.1 },

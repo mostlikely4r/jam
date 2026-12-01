@@ -413,7 +413,8 @@ describe("items as counted things", () => {
     loot.vy = ship.vy;
     sim.step();
     expect(sim.loot.length).toBe(0);
-    expect(ship.hold.map((item) => item.module.part)).toEqual(["gun2"]);
+    // It comes in loose, as everything the player scoops does (`docs/cargo-bays-plan.md`, step 2).
+    expect(ship.loose.map((block) => block.module.part)).toEqual(["gun2"]);
   });
 });
 
@@ -1512,7 +1513,7 @@ describe("several bays", () => {
     });
   });
 
-  it("ore scooped in flight with the front bay full goes into the back one", () => {
+  it("ore scooped in flight with the front bay full comes in loose through the back one", () => {
     twoBays((sim, front, back) => {
       const { ship } = sim;
       sim.placeInBay(ship, "ore" as PartId, cellsOf(sim, front));
@@ -1523,7 +1524,7 @@ describe("several bays", () => {
       for (let i = 0; i < 10 && sim.ores.includes(ore); i++) sim.step();
       expect(sim.ores).not.toContain(ore);
       expect(inBay(sim, front)).toHaveLength(cellsOf(sim, front));
-      expect(inBay(sim, back).map((item) => item.module.part)).toEqual(["ore"]);
+      expect(sim.looseIn(ship, back).map((block) => block.module.part)).toEqual(["ore"]);
     });
   });
 

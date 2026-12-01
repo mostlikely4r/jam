@@ -102,16 +102,6 @@ Seven independent fixes; the list is the S-96 text in BACKLOG.md. A test for eac
 allows; the right-click and label fixes may be checked by hand in the dev server instead.
 cheap: small bugs with clear outcomes.
 
-## Q-45 · Hull pictures sized to the hull · build
-- state: queued
-- who: cheap
-- backlog: S-56
-- added: 2026-11-26
-
-Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the shop's hull icon and
-the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
-cheap: small and visible, with a clear outcome.
-
 ## Q-68 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale · build
 - state: queued
 - who: cheap
@@ -121,6 +111,16 @@ cheap: small and visible, with a clear outcome.
 Four designer fixes; the list is the S-97 text in BACKLOG.md. A test for each where the logic
 allows (scale, snap step, copy, the limit), the rest checked by hand in the designer.
 cheap: clear outcomes, designer only.
+
+## Q-45 · Hull pictures sized to the hull · build
+- state: queued
+- who: cheap
+- backlog: S-56
+- added: 2026-11-26
+
+Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the shop's hull icon and
+the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
+cheap: small and visible, with a clear outcome.
 
 ## Done
 

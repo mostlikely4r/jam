@@ -3,10 +3,13 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-39 · Service ring: a slow pass drops ore, refuels, rearms and repairs
 - from: Q-97
 - plan: docs/docking-plan.md
 - added: 2026-12-01
+- passed: 2026-12-01
 
 1. `npm run dev`, open the game with `?dev`, start a new game.
 2. Open the dev panel (Tab) and press **To the ring, worn** (next to **To the mouth**): you're at
@@ -18,8 +21,6 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 4. Fly through it fast: nothing happens.
 5. Judge: does a pass through the ring feel like the everyday stop, between two mining runs? Is
    the field the right size, and the speed limit right? (Sliders in the Station group.)
-
-## Passed
 
 ## P-35 · Loose blocks: scoop until the bay clogs, then shake or place
 - from: Q-73

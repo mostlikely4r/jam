@@ -91,8 +91,10 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 **Leaving**
 
-- **A ship with the thrusters flies out by hand, for free** (*decided*). It thrusts off the pad
-  (the clamps let go) and flies back out through the interior, or out the launch tube.
+- **Any ship flies out by hand, for free** (*decided*, 2026-12-01, from play P-36 / I-6; it was
+  only a ship with the thrusters). Any thrust or turn lets the clamps go, so a click to move works
+  too, and the ship flies back out through the interior, or out the launch tube. The beam leaves a
+  ship on its way out be. Only flying *in* by hand still needs the reverse and strafe thrusters.
 - **The automatic launch costs a fee** (*decided*). The station beams the ship to the tube and
   fires it out at `tuning.launchSpeed` (a guess: 250) along the tube's facing. A ship that can't
   dock by hand always launches. It pays the fee if it can, and goes free if it can't (mine, as for
@@ -260,6 +262,9 @@ The smallest version the user can try: one interior at every station, player onl
 5. Thrust off the pad and fly out the way you came, for free.
 6. Judge: is flying in fun, and would it still be on the tenth visit? Is the interior roomy
    enough? Are the fees about right?
+
+**Changed after play (2026-12-01):** leaving by hand is free for every ship (I-6): any thrust or
+turn on the pad lets go, and the pad line reads "thrust off for free, or Launch" for everyone.
 
 ### 2. Interiors per station, in the designer
 

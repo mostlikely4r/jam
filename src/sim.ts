@@ -7653,8 +7653,13 @@ export class Sim {
     return pick === "auto" || pick === "hand" ? pick : "ask";
   }
 
-  /** Whether the beam takes this ship in: one that can't dock by hand always, else as its tweak or its answer says. */
+  /**
+   * Whether the beam takes this ship in: never one flying by hand (it chose to, or thrust off its
+   * pad and is on its way out), else one that can't dock by hand always, else as its tweak or its
+   * answer says.
+   */
   private beamsIn(ship: Ship): boolean {
+    if (ship.dock?.choice === "hand") return false;
     if (!this.canDockByHand(ship)) return true;
     const mode = this.dockingMode(ship);
     return mode === "auto" || (mode === "ask" && ship.dock?.choice === "auto");
@@ -7727,9 +7732,13 @@ export class Sim {
     const station = base.body;
     const thrusting = ship.controls.thrust !== 0 || ship.controls.strafe !== 0;
     if (dock.stage !== "claimed") {
-      // A ship with the thrusters takes over with any thrust: off the beam, or off the pad, free and without a refund.
-      if (thrusting && this.canDockByHand(ship)) {
+      // Any ship lets go of its pad for free with any thrust or turn (a click to move turns first) and
+      // flies out by hand, the beam leaving it be on the way out; only one with the thrusters takes
+      // over from the beam, with thrust, and without a refund.
+      const offPad = dock.stage === "clamped" && (thrusting || ship.controls.turn !== 0);
+      if (offPad || (thrusting && this.canDockByHand(ship))) {
         dock.stage = "claimed";
+        dock.choice = "hand";
         dock.settle = 0;
         delete dock.route;
         delete dock.along;

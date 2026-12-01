@@ -1017,7 +1017,7 @@ function updateDockPad(): void {
   } else if (dock.stage === "beamIn") label.textContent = `${pad}: on the beam`;
   else if (dock.stage === "beamOut") label.textContent = `${pad}: to the launch tube`;
   else {
-    label.textContent = byHand ? `${pad}: thrust off for free, or` : pad;
+    label.textContent = `${pad}: thrust off for free, or`;
     parts.push(button(`Launch (${launchFee} cr)`, () => sim.launch()));
   }
   dockPad.replaceChildren(...parts);

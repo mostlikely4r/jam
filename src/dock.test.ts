@@ -161,19 +161,50 @@ describe("docking inside a station, for the player", () => {
     expect(Math.hypot(sim.ship.vx, sim.ship.vy)).toBeCloseTo(sim.tuning.launchSpeed, 0);
   });
 
-  it("lets a ship with the thrusters thrust off its pad for free, and holds one without them", () => {
+  it("lets any ship thrust off its pad for free, even one without the thrusters", () => {
+    const sim = world(100);
+    sim.devDock();
+    expect(sim.canDockByHand()).toBe(false);
+    sim.controls.thrust = 1;
+    run(sim, 0.5);
+    expect(sim.ship.dock?.stage).toBe("claimed");
+    expect(sim.ship.dock?.choice).toBe("hand");
+    expect(sim.dockedAt()).toBeNull();
+    expect(Math.hypot(sim.ship.vx, sim.ship.vy)).toBeGreaterThan(0);
+    expect(sim.ship.credits).toBe(100);
+    sim.controls.thrust = 0;
+  });
+
+  it("lets go of the pad for a click to move behind the ship, which has to turn first", () => {
+    const sim = world(100);
+    sim.devDock();
+    sim.ship.parts.add("clickMove");
+    const back = { x: sim.ship.x - Math.cos(sim.ship.angle) * 600, y: sim.ship.y - Math.sin(sim.ship.angle) * 600 };
+    expect(sim.orderMove(back.x, back.y)).toBe(true);
+    expect(runUntil(sim, 2, () => sim.ship.dock?.stage !== "clamped")).toBe(true);
+    expect(sim.ship.credits).toBe(100);
+  });
+
+  it("leaves a ship that thrust off its pad off the beam at the mouth, and charges nothing", () => {
     const sim = world(100);
     sim.devDock();
     sim.controls.thrust = 1;
     run(sim, 0.2);
-    // Without the thrusters the clamp holds.
-    expect(sim.ship.dock?.stage).toBe("clamped");
-    sim.devHandDock = true;
-    run(sim, 0.5);
+    sim.controls.thrust = 0;
+    // Slow at the mouth's approach, where the beam would catch a ship coming in.
+    put(sim, interior(sim).approach);
+    run(sim, 2);
     expect(sim.ship.dock?.stage).toBe("claimed");
-    expect(sim.dockedAt()).toBeNull();
-    expect(Math.hypot(sim.ship.vx, sim.ship.vy)).toBeGreaterThan(0);
     expect(sim.ship.credits).toBe(100);
+  });
+
+  it("keeps a ship without the thrusters on the beam, thrust or not", () => {
+    const sim = world(100);
+    put(sim, interior(sim).approach);
+    expect(runUntil(sim, 5, () => sim.ship.dock?.stage === "beamIn")).toBe(true);
+    sim.controls.thrust = 1;
+    run(sim, 0.2);
+    expect(sim.ship.dock?.stage).toBe("beamIn");
     sim.controls.thrust = 0;
   });
 

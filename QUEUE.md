@@ -79,16 +79,6 @@ strong: a designer editor across two save files. Stop after step 2 for the user 
 AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
 strong: in-view rules and a probe to judge.
 
-## Q-79 · Docking, step 4: everyone docks the new way · build
-- state: queued
-- who: strong
-- backlog: S-100
-- plan: docs/docking-plan.md
-- added: 2026-11-30
-- after: Q-78, Q-97, Q-75
-
-strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
-
 ## Q-75 · AI designer, steps 1–2: the engine, traffic as rules, the Minds page · build
 - state: queued
 - who: strong
@@ -99,6 +89,16 @@ strong: moves all traffic and lane haulers to pads, lines and berths, removes th
 
 strong: rewrites traffic's decision ladder in `DronePilot` and touches the save format.
 Waits on Q-74, which changes the same ladder. Stop after step 2 for the user to try.
+
+## Q-79 · Docking, step 4: everyone docks the new way · build
+- state: queued
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-11-30
+- after: Q-78, Q-97, Q-75
+
+strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
 
 ## Q-76 · AI designer, step 3: out of view through the same rules · build
 - state: queued

@@ -50,6 +50,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
     out: "in view only",
     far: "Sleeping rocks don't move; a shot gap stays where it was. Blocks in the open out of view just lie there, as loose ore does.",
   },
+  dockStep: { out: "everywhere", note: "The player's pad at a station with an interior: only the player flies interiors yet (`docs/docking-plan.md`, step 1)." },
   swapNews: { out: "in view only", far: "A record swaps news at the start of its dock visit (`dockVisit`)." },
   letGoOfOre: { out: "in view only", far: "Records hold no ore in a beam; loose ore out of view is caught by no one." },
   pullOre: { out: "in view only", far: "Records mine by the clock: `recordOre*` rates, measured from flown ships." },

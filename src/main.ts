@@ -78,6 +78,7 @@ const shop = document.getElementById("shop") as HTMLDivElement;
 shop.dataset.drop = "shop";
 const inventoryBox = document.getElementById("inventory") as HTMLDivElement;
 const dockHint = document.getElementById("dockhint") as HTMLDivElement;
+const dockPad = document.getElementById("dockpad") as HTMLDivElement;
 /** Whether the dock shop is open: B opens and closes it while docked, and leaving the dock closes it. */
 let shopOpen = false;
 const renderer = new Renderer(canvas);
@@ -972,6 +973,46 @@ function updatePodPanel(): void {
   );
 }
 
+let dockPadState = "";
+
+/**
+ * The player's pad at a station with an interior (`docs/docking-plan.md`, step 1): its number
+ * while claimed, the Ask prompt's two buttons, and the launch button while clamped.
+ */
+function updateDockPad(): void {
+  const dock = sim.ship.dock;
+  const asking = sim.dockAsking();
+  const byHand = sim.canDockByHand();
+  const { autoDockFee, launchFee } = tuning;
+  const state = dock ? `${dock.index} ${dock.stage} ${asking} ${byHand} ${autoDockFee} ${launchFee}` : "";
+  if (state === dockPadState) return;
+  dockPadState = state;
+  dockPad.hidden = !dock;
+  if (!dock) return;
+  const label = document.createElement("span");
+  const pad = `Pad ${dock.index + 1}`;
+  const button = (text: string, act: () => void) => {
+    const made = document.createElement("button");
+    made.textContent = text;
+    made.addEventListener("click", () => {
+      act();
+      made.blur();
+    });
+    return made;
+  };
+  const parts: HTMLElement[] = [label];
+  if (dock.stage === "claimed") {
+    label.textContent = pad;
+    if (asking) parts.push(button(`Auto-dock (${autoDockFee} cr)`, () => sim.chooseDocking("auto")), button("Fly in", () => sim.chooseDocking("hand")));
+  } else if (dock.stage === "beamIn") label.textContent = `${pad}: on the beam`;
+  else if (dock.stage === "beamOut") label.textContent = `${pad}: to the launch tube`;
+  else {
+    label.textContent = byHand ? `${pad}: thrust off for free, or` : pad;
+    parts.push(button(`Launch (${launchFee} cr)`, () => sim.launch()));
+  }
+  dockPad.replaceChildren(...parts);
+}
+
 function updateShop(): void {
   const { ship } = sim;
   if (sim.down) {
@@ -1781,6 +1822,27 @@ function buildPanel(): void {
       const dockRow = document.createElement("div");
       dockRow.className = "row";
       dockRow.append(dockNow, dockPick);
+      // Docking inside (`docs/docking-plan.md`, step 1): off the nearest mouth with a pad claimed,
+      // and a switch that pretends the strafe and reverse thrusters are fitted.
+      const toMouth = document.createElement("button");
+      toMouth.textContent = "To the mouth";
+      toMouth.addEventListener("click", () => {
+        const where = sim.devToMouth();
+        said.textContent = where ? `Off the mouth of ${where}` : "No station with an interior";
+        toMouth.blur();
+      });
+      const byHand = document.createElement("label");
+      const byHandBox = document.createElement("input");
+      byHandBox.type = "checkbox";
+      byHandBox.checked = sim.devHandDock;
+      byHandBox.addEventListener("change", () => {
+        sim.devHandDock = byHandBox.checked;
+        byHandBox.blur();
+      });
+      byHand.append(byHandBox, " Can dock by hand");
+      const mouthRow = document.createElement("div");
+      mouthRow.className = "row";
+      mouthRow.append(toMouth, byHand);
       // Wingman fits (`docs/wingman-fits-plan.md`): money for them to buy with, and a dock to take a goal at.
       const rich = document.createElement("button");
       rich.textContent = "Wingmen rich";
@@ -1799,7 +1861,7 @@ function buildPanel(): void {
       const wingRow = document.createElement("div");
       wingRow.className = "row";
       wingRow.append(rich, wingDock);
-      body.append(note, row, programRow, hullRow, said, money, dockRow, fast, wingRow);
+      body.append(note, row, programRow, hullRow, said, money, dockRow, mouthRow, fast, wingRow);
     }
   }
 
@@ -2279,6 +2341,7 @@ function frame(now: number): void {
   sim.events.length = 0;
   audio.setThrust(!paused && sim.ship.firing.size > 0);
   updateShop();
+  updateDockPad();
   inventory().update();
   renderer.drag = drag && {
     ...drag,

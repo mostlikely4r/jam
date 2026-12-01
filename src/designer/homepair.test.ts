@@ -96,8 +96,11 @@ describe("a layout without the first field and station", () => {
     expect(sim.miningFields().map((each) => each.id)).not.toContain("field:0");
     expect(Number.isFinite(sim.ship.x)).toBe(true);
     const [base] = sim.bases;
-    const dock = sim.dockPoint(false, base.body);
-    Object.assign(sim.ship, { x: dock.x, y: dock.y, px: dock.x, py: dock.y, vx: 0, vy: 0 });
+    // On a pad, where the station has an interior (`docs/docking-plan.md`).
+    if (!sim.dockInside(sim.ship, base)) {
+      const dock = sim.dockPoint(false, base.body);
+      Object.assign(sim.ship, { x: dock.x, y: dock.y, px: dock.x, py: dock.y, vx: 0, vy: 0 });
+    }
     sim.step();
     expect(sim.dockedAt(sim.ship)).toBe(base.body);
     for (let i = 0; i < Math.round(5 / TICK); i++) sim.step();
@@ -166,7 +169,7 @@ describe("saves", () => {
 
   it("turn away a start saved by an older version, and take this one", () => {
     // Pinned, so bumping the version is always a deliberate turn away from old saves.
-    expect(SAVE_VERSION).toBe(25);
+    expect(SAVE_VERSION).toBe(26);
     const sim = play(seedWorld());
     const layout = layoutKey("any");
     const start = makeStart(sim, layout);

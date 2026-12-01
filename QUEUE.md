@@ -91,16 +91,6 @@ strong: touches fitting, the AI ships, the shop, the designer and a new screen. 
 Program packages at a discount, priced by what you don't own yet; the Targeting suite first.
 cheap: well specified, the tests cover it.
 
-## Q-77 · Docking, step 1: the player flies in · build
-- state: queued
-- who: strong
-- backlog: S-100
-- plan: docs/docking-plan.md
-- added: 2026-11-30
-
-Interior frame part, rooms, beam, pads, launch tube, for the player only; traffic keeps the old box.
-strong: new station collision, docking state on the ship and the save format. Stop after step 1 for the user to try.
-
 ## Q-78 · Docking, steps 2–3: interiors in the designer, the ore intake · build
 - state: queued
 - who: strong
@@ -286,6 +276,17 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-77 · Docking, step 1: the player flies in · build
+- state: done
+- done: 2026-11-30
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-11-30
+
+Interior frame part, rooms, beam, pads, launch tube, for the player only; traffic keeps the old box.
+strong: new station collision, docking state on the ship and the save format. Stop after step 1 for the user to try.
 
 ## Q-90 · Wingman fits, steps 4–5: the hull swap and saves · build
 - state: done

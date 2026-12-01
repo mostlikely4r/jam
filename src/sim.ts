@@ -2,13 +2,14 @@ import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
 import { blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerSize, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts } from "./fitting";
+import { computerSize, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
 import { pickHull, templateOf, type TemplateRole } from "./templates";
 import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
 import { frameMountSpot, partOn, partSpot, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
+import { checkInterior, interiorCells, interiorRoute, interiorSpots, interiorWalls, type InteriorPlace, type InteriorSpots, type Point, type Room, type RoomKind, type Wall } from "./interior";
 import { closestApproach as closestMeeting, type Motion } from "./relative";
 import { addParts, constructionFromOld, finishConstruction, isBuilt, placeBlock as setBlockIn, startConstruction, type Construction } from "./construction";
 import { accountOf as ownedAccount, type Account, type Agent, type Owned, ownerLoop } from "./owners";
@@ -20,6 +21,12 @@ import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } fr
 import { buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
 
 export const TICK = 1 / 120;
+/** Seconds a ship sits slow over its own pad before it clamps (`docs/docking-plan.md`). */
+const LAND_SECONDS = 0.5;
+/** How fast the beam turns a ship along its route, in radians a second. */
+const BEAM_TURN = 3;
+/** A ship moving away from a mouth faster than this claims no pad there. */
+const CLAIM_LEAVING_SPEED = 5;
 /**
  * A sleeping field wakes when the camera, or any ship, comes this far past its edge, and
  * a waking one sleeps once they're all further than the second. Both well past what the
@@ -184,6 +191,40 @@ function sameTarget(a: Target | null, b: Target | null): boolean {
   return false;
 }
 
+/**
+ * A ship's pad at a station with an interior (`docs/docking-plan.md`, step 1): claimed near the
+ * mouth, then beamed in or flown in by hand, clamped (docked), and beamed out to the tube.
+ */
+export interface ShipDock {
+  /** The base whose pad it is, by id. */
+  base: string;
+  kind: "pad";
+  /** Which pad, from 0: the HUD shows it from 1. */
+  index: number;
+  stage: "claimed" | "beamIn" | "clamped" | "beamOut";
+  /** The answer to the Ask prompt, once given. */
+  choice?: "auto" | "hand";
+  /** The beam's route in the station's axes, and how far along it the ship is. */
+  route?: Point[];
+  along?: number;
+  /** Seconds it has sat slow over its pad, toward clamping. */
+  settle?: number;
+  /** Clamped: which way it faces, against the station's own turn. */
+  heading?: number;
+}
+
+/** A station's interior worked out for the sim: its layout, where it sits, its walls and its places, all in the station's axes. */
+export interface StationInterior {
+  rooms: Room[];
+  place: InteriorPlace;
+  walls: Wall[];
+  spots: InteriorSpots & { mouth: NonNullable<InteriorSpots["mouth"]> };
+  /** The cells' middles and kinds, for drawing the floor. */
+  cells: (Point & { kind: RoomKind })[];
+  /** The spot off the mouth a ship comes to before going in. */
+  approach: Point;
+}
+
 export interface Ship extends Body, Fitting {
   model: ShipModel;
   /** Pirates and defenders. Everyone else is null. */
@@ -279,6 +320,8 @@ export interface Ship extends Body, Fitting {
   oreField: string | null;
   /** The rock or block its clamp is holding and flying with it, or null (`docs/clamp-tow-plan.md`). */
   tow: Rock | Block | null;
+  /** Its pad at a station with an interior, and how far it has got with it (`docs/docking-plan.md`), or null. */
+  dock: ShipDock | null;
   /** Seconds left before it explodes, once its hull has given out: out of control meanwhile. 0 while it's whole. */
   critical: number;
   /** Fuel its thrusters have burned since it was last in a dock. */
@@ -620,6 +663,49 @@ export function dockOf(poi: Poi): DockSpot | null {
   const spot = dock ? { ...partSpot(body.frame, dock), ...dock.data } : null;
   DOCKS.set(body.parts, spot);
   return spot;
+}
+
+const INTERIORS = new WeakMap<readonly FramePart[], { cell: number; interior: StationInterior | null }>();
+/** The layouts already warned of, so a bad one is named once. */
+const WARNED_INTERIORS = new WeakSet<readonly Room[]>();
+
+/**
+ * A body's interior (`docs/docking-plan.md`), with rooms of `cell` world units where the part
+ * says none. Null for anything without one, or with a layout `checkInterior` refuses (warned of
+ * once): such a station docks in its box as before.
+ */
+export function interiorOf(poi: Poi, cell: number): StationInterior | null {
+  if (!("parts" in poi)) return null;
+  const body = poi as FrameBody;
+  if (!working(body)) return null;
+  const known = INTERIORS.get(body.parts);
+  if (known && known.cell === cell) return known.interior;
+  const part = partOn(body.parts, "interior");
+  let interior: StationInterior | null = null;
+  if (part) {
+    const at = partSpot(body.frame, part);
+    const place: InteriorPlace = { cell: part.data.cell ?? cell, x: at.x, y: at.y, half: STATION_HALF };
+    const { rooms } = part.data;
+    const problems = checkInterior(rooms, place);
+    const spots = interiorSpots(rooms, place);
+    if (problems.length > 0 || !spots.mouth) {
+      if (!WARNED_INTERIORS.has(rooms)) console.warn(`Interior of ${body.frame} left out: ${problems.join("; ")}`);
+      WARNED_INTERIORS.add(rooms);
+    } else {
+      const { mouth } = spots;
+      const out = place.cell * 1.5;
+      interior = {
+        rooms,
+        place,
+        walls: interiorWalls(rooms, place),
+        spots: { ...spots, mouth },
+        cells: interiorCells(rooms, place),
+        approach: { x: mouth.x + mouth.dx * out, y: mouth.y + mouth.dy * out },
+      };
+    }
+  }
+  INTERIORS.set(body.parts, { cell, interior });
+  return interior;
 }
 
 /** Where a pad or berth sits on a body's frame, from its middle: the first mount of that type. Null without one. */
@@ -1834,10 +1920,45 @@ export class Sim {
     if (!data.gunBoxes) {
       for (const ship of [this.ship, ...this.pilots.map((pilot) => pilot.ship)]) this.boxIntoGuns(ship);
     }
+    this.settleLoadedDock(this.ship);
     this.clickPilot = new ClickPilot(this.ship);
     this.chatter = new Chatter(this.randomState.a);
     this.grudges = new WeakMap();
     this.events = [];
+  }
+
+  /**
+   * A loaded ship's dock (`docs/docking-plan.md`, step 1): clamped on a pad, it stays clamped
+   * there. Anything else inside a station (claimed, on the beam, hovering) is put at rest at the
+   * mouth's approach point, and a claim is dropped either way.
+   */
+  private settleLoadedDock(ship: Ship): void {
+    const base = this.dockBase(ship);
+    const interior = base ? this.interiorOf(base.body) : null;
+    if (ship.dock?.stage === "clamped" && base && interior && interior.spots.pads[ship.dock.index] !== undefined && Number.isInteger(ship.dock.index)) {
+      this.clampOnPad(ship, base, ship.dock.index);
+      ship.dock.heading = ship.angle - base.body.rotation;
+      ship.px = ship.x;
+      ship.py = ship.y;
+      return;
+    }
+    // A save from before pads (version 25) docked in the box: it loads on a pad there.
+    if (!ship.dock && this.fliesInteriors(ship)) {
+      for (const each of this.bases) {
+        const dock = dockOf(each.body);
+        if (!dock || dock.shape !== "box" || !this.interiorOf(each.body)) continue;
+        const local = this.toStationAxes(ship.x - each.body.x, ship.y - each.body.y, each.body);
+        if (Math.abs(local.x - dock.x) < dock.size && Math.abs(local.y - dock.y) < dock.size && this.dockInside(ship, each)) return;
+      }
+    }
+    const held = !!ship.dock && ship.dock.stage !== "claimed";
+    ship.dock = null;
+    const inside = this.insideStation(ship);
+    const station = inside ?? (held && base ? base.body : null);
+    const at = station ? this.interiorOf(station) : null;
+    if (!station || !at) return;
+    const spot = onBody(station, at.approach);
+    Object.assign(ship, { x: spot.x, y: spot.y, px: spot.x, py: spot.y, vx: 0, vy: 0, spin: 0 });
   }
 
   reset(seed: number): void {
@@ -3033,7 +3154,9 @@ export class Sim {
     if (poi.name === "station") {
       const base = this.baseOf(poi);
       if (base && this.orderDeliver(base)) return true;
-      const dock = dockOf(poi) ?? { x: 0, y: 0 };
+      // To the spot off the mouth where there's an interior, else to the dock.
+      const interior = this.interiorOf(poi);
+      const dock = interior?.approach ?? dockOf(poi) ?? { x: 0, y: 0 };
       this.clickPilot.travelTo(poi, dock.x, dock.y);
     } else if (poi.name === "pirate base") {
       this.clickPilot.travelTo(poi, 0, 0, poi.reach / 2);
@@ -3168,6 +3291,7 @@ export class Sim {
       destination: null,
       oreField: null,
       tow: null,
+      dock: null,
       critical: 0,
       burned: 0,
       burnTotal: 0,
@@ -3184,7 +3308,9 @@ export class Sim {
    */
   private respawn(ship: Ship): void {
     if (ship === this.ship) this.clickPilot.cancel();
-    const home = ship.faction === "pirate" ? this.homeOf(ship) : this.dockPoint(false, this.nearestDock(ship.x, ship.y, true));
+    const yard = this.nearestDock(ship.x, ship.y, true);
+    const home = ship.faction === "pirate" ? this.homeOf(ship) : this.dockPoint(false, yard);
+    ship.dock = null;
     ship.x = home.x;
     ship.y = home.y;
     ship.px = ship.x;
@@ -3210,6 +3336,9 @@ export class Sim {
     // A new ship starts with a clean name.
     ship.marked = false;
     ship.wanted = false;
+    // Rebuilt at a station with an interior: on a pad there, not in its box.
+    const base = ship.faction === "pirate" ? null : this.baseOf(yard);
+    if (base) this.dockInside(ship, base);
   }
 
   /** Every part adds weight, which divides all of the ship's thrust. A towed rock adds all of its own. */
@@ -6629,19 +6758,67 @@ export class Sim {
     return wingmen.length;
   }
 
-  /** For the dev panel: the player's ship jumps into the dock of a station (the nearest without an id), at rest. Returns the station's name. */
+  /**
+   * For the dev panel: the player's ship jumps into the dock of a station (the nearest without an
+   * id), at rest: clamped on a pad where the station has an interior. Returns the station's name.
+   */
   devDock(id?: string): string | null {
     const ship = this.ship;
-    const near =
-      this.bases.find((base) => base.id === id) ??
-      [...this.bases].sort((a, b) => Math.hypot(a.body.x - ship.x, a.body.y - ship.y) - Math.hypot(b.body.x - ship.x, b.body.y - ship.y))[0];
+    const near = this.bases.find((base) => base.id === id) ?? this.nearestBaseTo(ship);
     if (!near) return null;
+    this.clickPilot.cancel();
+    if (this.dockInside(ship, near)) return this.baseName(near.id);
     const dock = this.dockPoint(false, near.body);
     ship.x = ship.px = dock.x;
     ship.y = ship.py = dock.y;
     ship.vx = ship.vy = 0;
-    this.clickPilot.cancel();
     return this.baseName(near.id);
+  }
+
+  /**
+   * For the dev panel ("To the mouth"): the player's ship at rest at the nearest station's
+   * approach point, off its mouth, with a pad claimed. Returns the station's name, or null with no
+   * station with an interior.
+   */
+  devToMouth(): string | null {
+    const ship = this.ship;
+    const near = this.nearestBaseTo(ship, (base) => this.interiorOf(base.body) !== null);
+    const interior = near && this.interiorOf(near.body);
+    if (!near || !interior) return null;
+    this.clickPilot.cancel();
+    if (ship.tow) this.letGoTow(ship);
+    const at = onBody(near.body, interior.approach);
+    Object.assign(ship, { x: at.x, y: at.y, px: at.x, py: at.y, vx: 0, vy: 0, spin: 0 });
+    const index = this.freePad(near, interior);
+    ship.dock = index < 0 ? null : { base: near.id, kind: "pad", index, stage: "claimed" };
+    return this.baseName(near.id);
+  }
+
+  /** The base nearest a ship, of those that pass a test. */
+  private nearestBaseTo(ship: Ship, test: (base: Base) => boolean = () => true): Base | null {
+    let best: Base | null = null;
+    for (const base of this.bases) {
+      if (!test(base)) continue;
+      if (!best || Math.hypot(base.body.x - ship.x, base.body.y - ship.y) < Math.hypot(best.body.x - ship.x, best.body.y - ship.y)) best = base;
+    }
+    return best;
+  }
+
+  /**
+   * Clamps a ship that flies interiors on a free pad of a base with an interior, and says whether
+   * it did: for a ship put straight in a dock (a rebuild, the dev panel, a test).
+   */
+  dockInside(ship: Ship, base: Base): boolean {
+    const interior = this.interiorOf(base.body);
+    if (!this.fliesInteriors(ship) || !interior) return false;
+    const own = ship.dock?.base === base.id ? ship.dock.index : -1;
+    ship.dock = null;
+    const index = own >= 0 ? own : this.freePad(base, interior);
+    if (index < 0) return false;
+    this.clampOnPad(ship, base, index);
+    ship.px = ship.x;
+    ship.py = ship.y;
+    return true;
   }
 
   /**
@@ -6737,6 +6914,7 @@ export class Sim {
     lap?.("pull");
     this.moveOres(dt);
     lap?.("ore");
+    this.dockStep(this.ship, dt);
     this.moveShip(this.ship, dt);
     for (const pilot of pilots) this.moveShip(pilot.ship, dt);
     this.towRocks();
@@ -7329,15 +7507,349 @@ export class Sim {
     return { x: x * cos - y * sin, y: x * sin + y * cos };
   }
 
-  /** The station whose dock a ship is in, or null. */
+  /** The station whose dock a ship is in, or null: clamped on one of its pads, or else in its box. */
   dockedAt(ship: Ship = this.ship): Poi | null {
+    if (ship.dock?.stage === "clamped") {
+      const base = this.dockBase(ship);
+      if (base) return base.body;
+    }
     for (const station of this.docks) {
       const dock = dockOf(station);
       if (!dock || dock.shape !== "box") continue;
+      // A ship that flies interiors docks only on a pad where there is one. Step 4 takes the box away for everyone.
+      if (this.fliesInteriors(ship) && this.interiorOf(station)) continue;
       const local = this.toStationAxes(ship.x - station.x, ship.y - station.y, station);
       if (Math.abs(local.x - dock.x) < dock.size && Math.abs(local.y - dock.y) < dock.size) return station;
     }
     return null;
+  }
+
+  /** A station's interior at the tuning's cell size, or null (`interiorOf`). */
+  interiorOf(station: Poi): StationInterior | null {
+    return interiorOf(station, this.tuning.interiorCell);
+  }
+
+  /**
+   * Who flies into interiors and lands on pads. Only the player in step 1 of
+   * `docs/docking-plan.md`: traffic keeps the old box until step 4, which drops this.
+   */
+  fliesInteriors(ship: Ship): boolean {
+    return ship === this.ship;
+  }
+
+  /** For the dev panel ("Can dock by hand"): the player's ship counts as having the thrusters for it. Not saved. */
+  devHandDock = false;
+
+  /**
+   * Whether a ship can fly into a station by hand: a reverse and both strafe thrusters fitted,
+   * working and undamaged. A ship without them is always beamed in.
+   */
+  canDockByHand(ship: Ship = this.ship): boolean {
+    if (ship === this.ship && this.devHandDock) return true;
+    const roles = new Set<string>();
+    for (const mount of hullMounts(ship.model)) {
+      const module = ship.fit[mount.id];
+      if (mount.role && works(module) && !damaged(module) && partOf(module.part).kind === "thruster") roles.add(mount.role);
+    }
+    return roles.has("thrusterReverse") && roles.has("thrusterStrafeLeft") && roles.has("thrusterStrafeRight");
+  }
+
+  /** The ship's Docking tweak: ask at each pad, always beamed, or always by hand. */
+  dockingMode(ship: Ship = this.ship): "ask" | "auto" | "hand" {
+    const pick = pickOf(ship.tweaks, CARGO_TWEAKS, "docking");
+    return pick === "auto" || pick === "hand" ? pick : "ask";
+  }
+
+  /** Whether the beam takes this ship in: one that can't dock by hand always, else as its tweak or its answer says. */
+  private beamsIn(ship: Ship): boolean {
+    if (!this.canDockByHand(ship)) return true;
+    const mode = this.dockingMode(ship);
+    return mode === "auto" || (mode === "ask" && ship.dock?.choice === "auto");
+  }
+
+  /** Whether the Ask prompt is waiting on the player: a pad claimed, the thrusters for both ways, and no answer yet. */
+  dockAsking(ship: Ship = this.ship): boolean {
+    return ship.dock?.stage === "claimed" && !ship.dock.choice && this.dockingMode(ship) === "ask" && this.canDockByHand(ship);
+  }
+
+  /** The Ask prompt's answer: beamed in for the fee, or flying in by hand. */
+  chooseDocking(choice: "auto" | "hand", ship: Ship = this.ship): void {
+    if (ship.dock?.stage === "claimed") ship.dock.choice = choice;
+  }
+
+  /** The base a ship's pad is at, or null. */
+  dockBase(ship: Ship): Base | null {
+    const id = ship.dock?.base;
+    return id === undefined ? null : (this.bases.find((base) => base.id === id) ?? null);
+  }
+
+  /** Whether a point in a station's axes is inside its square. */
+  private insideSquare(local: { x: number; y: number }, margin = 0): boolean {
+    return Math.abs(local.x) < STATION_HALF + margin && Math.abs(local.y) < STATION_HALF + margin;
+  }
+
+  /** The station with an interior whose square a ship is inside, or null: there it's safe and the interior's drag holds it. */
+  insideStation(ship: Ship): Poi | null {
+    if (!this.fliesInteriors(ship)) return null;
+    for (const base of this.bases) {
+      if (!this.interiorOf(base.body)) continue;
+      if (this.insideSquare(this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body))) return base.body;
+    }
+    return null;
+  }
+
+  /** The first pad of a station's interior no ship has claimed, or -1. Only the player claims pads in step 1. */
+  private freePad(base: Base, interior: StationInterior): number {
+    const ships = [this.ship, ...this.pilots.map((pilot) => pilot.ship)];
+    const taken = new Set(ships.filter((ship) => ship.dock?.base === base.id).map((ship) => ship.dock!.index));
+    for (let index = 0; index < interior.spots.pads.length; index++) if (!taken.has(index)) return index;
+    return -1;
+  }
+
+  /** Pays a docking fee to the base if the ship can; a ship that can't goes free. */
+  private payDockFee(ship: Ship, base: Base, fee: number): void {
+    const account = this.accountOf(ship);
+    if (fee > 0 && account.credits >= fee) this.chargeCredits(account, fee, base);
+  }
+
+  /**
+   * A ship's docking this tick, before it moves (`docs/docking-plan.md`, step 1): a pad claimed
+   * near a mouth and lost far from it, the beam catching a ship set to auto, a hand landing
+   * clamping on its own pad, and thrust letting go of a clamp or the beam.
+   */
+  private dockStep(ship: Ship, dt: number): void {
+    if (!this.fliesInteriors(ship)) return;
+    const { tuning } = this;
+    let base = this.dockBase(ship);
+    let interior = base ? this.interiorOf(base.body) : null;
+    if (ship.dock && (!base || !interior || !Number.isInteger(ship.dock.index) || interior.spots.pads[ship.dock.index] === undefined)) ship.dock = null;
+    if (!ship.dock) {
+      // A fresh claim goes on to the beam and the landing on the same tick.
+      this.claimPad(ship);
+      base = this.dockBase(ship);
+      interior = base ? this.interiorOf(base.body) : null;
+    }
+    if (!ship.dock || !base || !interior) return;
+    const dock = ship.dock;
+    const station = base.body;
+    const thrusting = ship.controls.thrust !== 0 || ship.controls.strafe !== 0;
+    if (dock.stage !== "claimed") {
+      // A ship with the thrusters takes over with any thrust: off the beam, or off the pad, free and without a refund.
+      if (thrusting && this.canDockByHand(ship)) {
+        dock.stage = "claimed";
+        dock.settle = 0;
+        delete dock.route;
+        delete dock.along;
+      }
+      return;
+    }
+    const local = this.toStationAxes(ship.x - station.x, ship.y - station.y, station);
+    const { mouth } = interior.spots;
+    const fromMouth = Math.hypot(local.x - mouth.x, local.y - mouth.y);
+    if (fromMouth > tuning.dockLoseRange) {
+      ship.dock = null;
+      return;
+    }
+    const speed = Math.hypot(ship.vx, ship.vy);
+    if (this.beamsIn(ship) && !this.insideSquare(local) && fromMouth < tuning.beamCatch && speed < tuning.beamCatchSpeed) {
+      this.payDockFee(ship, base, tuning.autoDockFee);
+      const route = interiorRoute(interior.rooms, interior.place, { kind: "mouth" }, { kind: "pad", index: dock.index });
+      Object.assign(dock, { stage: "beamIn", route: [{ x: local.x, y: local.y }, ...route], along: 0 });
+      if (ship === this.ship) this.clickPilot.cancel();
+      return;
+    }
+    const pad = interior.spots.pads[dock.index];
+    if (Math.hypot(local.x - pad.x, local.y - pad.y) < tuning.padRadius && speed < tuning.landSpeed) {
+      dock.settle = (dock.settle ?? 0) + dt;
+      if (dock.settle >= LAND_SECONDS) this.clampOnPad(ship, base, dock.index);
+    } else dock.settle = 0;
+  }
+
+  /** Getting close claims a pad: within `dockClaimRange` of a mouth, the first free pad there. A ship already leaving (fired out of the tube) claims none. */
+  private claimPad(ship: Ship): void {
+    for (const base of this.bases) {
+      const interior = this.interiorOf(base.body);
+      if (!interior) continue;
+      const local = this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body);
+      const { mouth } = interior.spots;
+      const away = Math.hypot(local.x - mouth.x, local.y - mouth.y);
+      if (away > this.tuning.dockClaimRange) continue;
+      const speed = this.toStationAxes(ship.vx, ship.vy, base.body);
+      if (((local.x - mouth.x) * speed.x + (local.y - mouth.y) * speed.y) / (away || 1) > CLAIM_LEAVING_SPEED) continue;
+      const index = this.freePad(base, interior);
+      if (index < 0) continue;
+      ship.dock = { base: base.id, kind: "pad", index, stage: "claimed" };
+      return;
+    }
+  }
+
+  /** Clamps a ship on a pad of a base's interior: it stops dead, on the pad, keeping its heading. */
+  private clampOnPad(ship: Ship, base: Base, index: number): void {
+    const interior = this.interiorOf(base.body);
+    if (!interior) return;
+    const at = onBody(base.body, interior.spots.pads[index]);
+    ship.dock = { base: base.id, kind: "pad", index, stage: "clamped", heading: ship.angle - base.body.rotation };
+    ship.x = at.x;
+    ship.y = at.y;
+    ship.vx = ship.vy = ship.spin = 0;
+  }
+
+  /** The automatic launch: the beam takes a clamped ship to the tube and fires it out, for the fee if it can pay. */
+  launch(ship: Ship = this.ship): boolean {
+    const dock = ship.dock;
+    const base = this.dockBase(ship);
+    const interior = base ? this.interiorOf(base.body) : null;
+    if (dock?.stage !== "clamped" || !base || !interior) return false;
+    this.payDockFee(ship, base, this.tuning.launchFee);
+    const route = interiorRoute(interior.rooms, interior.place, { kind: "pad", index: dock.index }, { kind: "tube" });
+    Object.assign(dock, { stage: "beamOut", route, along: 0 });
+    return true;
+  }
+
+  /**
+   * A ship held by its dock this tick, instead of flying: on its pad, or carried along the beam's
+   * route, turning along it. At the route's end the beam clamps it on its pad, or fires it out of
+   * the tube at `launchSpeed` along the tube's facing.
+   */
+  private holdInDock(ship: Ship, dt: number): void {
+    const dock = ship.dock!;
+    const base = this.dockBase(ship);
+    const interior = base ? this.interiorOf(base.body) : null;
+    if (!base || !interior) {
+      ship.dock = null;
+      return;
+    }
+    const station = base.body;
+    ship.vx = ship.vy = ship.spin = 0;
+    if (dock.stage === "clamped") {
+      const at = onBody(station, interior.spots.pads[dock.index]);
+      ship.x = at.x;
+      ship.y = at.y;
+      ship.angle = station.rotation + (dock.heading ?? 0);
+      return;
+    }
+    const route = dock.route ?? [];
+    dock.along = (dock.along ?? 0) + this.tuning.beamSpeed * dt;
+    let left = dock.along;
+    let point: Point | undefined = route[route.length - 1];
+    let way: Point | null = null;
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1];
+      const b = route[i];
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      if (left <= length) {
+        const t = length > 0 ? left / length : 1;
+        point = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        way = { x: b.x - a.x, y: b.y - a.y };
+        break;
+      }
+      left -= length;
+    }
+    if (!point) {
+      ship.dock = null;
+      return;
+    }
+    const at = onBody(station, point);
+    ship.x = at.x;
+    ship.y = at.y;
+    if (way) {
+      // Turned along the path, at a steady rate rather than snapping round each bend.
+      const want = station.rotation + Math.atan2(way.y, way.x);
+      const off = Math.atan2(Math.sin(want - ship.angle), Math.cos(want - ship.angle));
+      const step = BEAM_TURN * dt;
+      ship.angle += Math.max(-step, Math.min(step, off));
+      return;
+    }
+    if (dock.stage === "beamIn") {
+      this.clampOnPad(ship, base, dock.index);
+      return;
+    }
+    // Out of the tube: fired along its facing, the pad given up.
+    const tube = interior.spots.tubes[0];
+    const out = this.fromStationAxes(tube.dx, tube.dy, station);
+    const from = onBody(station, { x: tube.x + tube.dx * SHIP_RADIUS, y: tube.y + tube.dy * SHIP_RADIUS });
+    ship.x = from.x;
+    ship.y = from.y;
+    ship.vx = out.x * this.tuning.launchSpeed;
+    ship.vy = out.y * this.tuning.launchSpeed;
+    ship.angle = Math.atan2(out.y, out.x);
+    ship.dock = null;
+  }
+
+  /** Where the player comes to before going in: off the mouth of a station with an interior, or at its dock without one. */
+  approachPoint(previous: boolean, station: Poi): { x: number; y: number } {
+    const interior = this.interiorOf(station);
+    return interior ? onBody(station, interior.approach, previous) : this.dockPoint(previous, station);
+  }
+
+  /**
+   * Moves a ship flying inside or near a station's square, pushed off the interior's walls: the
+   * part of its speed going into a wall is removed, a little of the rest is lost, and nothing is
+   * damaged. It moves in short steps, so it never passes through a wall.
+   */
+  private moveInInterior(ship: Ship, station: Poi, interior: StationInterior, dt: number): void {
+    const local = this.toStationAxes(ship.x - station.x, ship.y - station.y, station);
+    const velocity = this.toStationAxes(ship.vx, ship.vy, station);
+    const steps = Math.max(1, Math.ceil((Math.hypot(velocity.x, velocity.y) * dt) / (SHIP_RADIUS / 2)));
+    const scrape = this.tuning.wallScrape;
+    for (let step = 0; step < steps; step++) {
+      local.x += (velocity.x * dt) / steps;
+      local.y += (velocity.y * dt) / steps;
+      for (const wall of interior.walls) {
+        const wx = wall.bx - wall.ax;
+        const wy = wall.by - wall.ay;
+        const length = wx * wx + wy * wy;
+        const t = length > 0 ? Math.max(0, Math.min(1, ((local.x - wall.ax) * wx + (local.y - wall.ay) * wy) / length)) : 0;
+        let nx = local.x - (wall.ax + wx * t);
+        let ny = local.y - (wall.ay + wy * t);
+        const distance = Math.hypot(nx, ny);
+        if (distance >= SHIP_RADIUS) continue;
+        if (distance > 1e-9) {
+          nx /= distance;
+          ny /= distance;
+        } else {
+          // Right on the wall: back out the way it came.
+          const back = Math.hypot(velocity.x, velocity.y) || 1;
+          nx = -velocity.x / back;
+          ny = -velocity.y / back;
+        }
+        local.x += nx * (SHIP_RADIUS - distance);
+        local.y += ny * (SHIP_RADIUS - distance);
+        const into = velocity.x * nx + velocity.y * ny;
+        if (into < 0) {
+          velocity.x -= into * nx;
+          velocity.y -= into * ny;
+          velocity.x *= 1 - scrape;
+          velocity.y *= 1 - scrape;
+        }
+      }
+    }
+    const at = this.fromStationAxes(local.x, local.y, station);
+    const speed = this.fromStationAxes(velocity.x, velocity.y, station);
+    ship.x = station.x + at.x;
+    ship.y = station.y + at.y;
+    ship.vx = speed.x;
+    ship.vy = speed.y;
+  }
+
+  /** The station with an interior near enough for a ship that flies interiors to meet its walls this tick, or null. */
+  private interiorNear(ship: Ship, dt: number): { station: Poi; interior: StationInterior } | null {
+    if (!this.fliesInteriors(ship)) return null;
+    const reach = SHIP_RADIUS + Math.hypot(ship.vx, ship.vy) * dt + 1;
+    for (const base of this.bases) {
+      const interior = this.interiorOf(base.body);
+      if (!interior) continue;
+      if (this.insideSquare(this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body), reach)) return { station: base.body, interior };
+    }
+    return null;
+  }
+
+  /**
+   * Safe from shots and from anyone's aim: in a dock, inside a station's interior, or on its beam
+   * (`docs/docking-plan.md`).
+   */
+  safeAtDock(ship: Ship): boolean {
+    return this.isDocked(ship) || (!!ship.dock && ship.dock.stage !== "claimed") || this.insideStation(ship) !== null;
   }
 
   /** In any station's dock: it sells ore, repairs, and is safe. */
@@ -9331,6 +9843,12 @@ export class Sim {
 
     const perTick = dt * this.shipResponse(ship);
     ship.firing.clear();
+    // On its pad or on the beam, the dock holds it: it doesn't fly (`docs/docking-plan.md`).
+    if (ship.dock && ship.dock.stage !== "claimed") {
+      this.holdInDock(ship, dt);
+      this.tickGuns(ship, dt);
+      return;
+    }
     // Critical: nobody's flying it any more.
     if (ship.critical > 0) Object.assign(ship.controls, { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: false });
     // On a click order the pilot decides, or the retro switch would fight its coasting.
@@ -9398,6 +9916,10 @@ export class Sim {
       const keep = Math.exp(-tuning.dockDrag * dt);
       ship.vx *= keep;
       ship.vy *= keep;
+    } else if (this.insideStation(ship)) {
+      const keep = Math.exp(-tuning.interiorDrag * dt);
+      ship.vx *= keep;
+      ship.vy *= keep;
     }
 
     this.moveShipWithCollision(ship, dt);
@@ -9408,6 +9930,11 @@ export class Sim {
     if (ship === this.ship) {
       this.stats.topSpeed = Math.max(this.stats.topSpeed, Math.hypot(ship.vx, ship.vy));
     }
+    this.tickGuns(ship, dt);
+  }
+
+  /** A ship's guns this tick, flying or held: cooldowns run down, reloads go on, turrets turn. */
+  private tickGuns(ship: Ship, dt: number): void {
     ship.cooldown = Math.max(0, ship.cooldown - dt);
     for (const [mount, left] of ship.gunCooldowns) ship.gunCooldowns.set(mount, Math.max(0, left - dt));
     for (const [mount, ago] of ship.shotAgo) ship.shotAgo.set(mount, ago + dt);
@@ -9661,7 +10188,10 @@ export class Sim {
     let from = { x: 0, y: 0 };
     let move = { x: 0, y: 0 };
     let stationHit: ReturnType<typeof sweepBox> = null;
+    // A ship that flies interiors meets a station with one at its walls, not its box (below).
+    const near = this.interiorNear(ship, dt);
     for (const dock of this.docks) {
+      if (near && dock === near.station) continue;
       const dockFrom = this.toStationAxes(ship.x - dock.x, ship.y - dock.y, dock);
       const dockMove = this.toStationAxes(ship.vx * dt, ship.vy * dt, dock);
       const dockHit = sweepBox(dockFrom.x, dockFrom.y, dockMove.x, dockMove.y, stationReach, stationReach);
@@ -9689,6 +10219,10 @@ export class Sim {
     }
 
     if (!hit) {
+      if (near) {
+        this.moveInInterior(ship, near.station, near.interior, dt);
+        return;
+      }
       ship.x += ship.vx * dt;
       ship.y += ship.vy * dt;
       return;
@@ -9697,6 +10231,8 @@ export class Sim {
     ship.x += ship.vx * dt * hitT;
     ship.y += ship.vy * dt * hitT;
     this.resolveImpact(ship, hit);
+    // Off a rock by a station's mouth: still kept out of its walls.
+    if (near) this.moveInInterior(ship, near.station, near.interior, 0);
   }
 
   private resolveImpact(ship: Ship, rock: Rock): void {
@@ -10509,7 +11045,7 @@ export class Sim {
 
   /** A ship in the dock is safe: shots pass through. Anywhere else, hits do damage. */
   private shootShip(ship: Ship, shot: Shot): void {
-    if (this.isDocked(ship)) return;
+    if (this.safeAtDock(ship)) return;
     const damage = this.tuning.shotDamage;
     ship.hull -= damage;
     ship.damageTaken += damage;
@@ -10606,6 +11142,8 @@ export class Sim {
    * is lined up on a rock it may shoot.
    */
   private fireShots(ship: Ship): void {
+    // Guns don't fire inside a station, nor on its beam.
+    if (this.insideStation(ship) || (ship.dock && ship.dock.stage !== "claimed")) return;
     const working = this.workingGuns(ship);
     if (working.length === 0) return;
     // A gun that's out of what it consumes doesn't fire: it's undamaged, only dry.

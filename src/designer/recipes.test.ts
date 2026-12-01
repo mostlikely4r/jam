@@ -40,8 +40,11 @@ describe("the shipped world", () => {
     const { ship } = sim;
     ship.credits = 100000;
     expect(buyNow(sim, ship, "tractorAll")).toBe(false);
-    const dock = sim.dockPoint(false, far.body);
-    Object.assign(ship, { x: dock.x, y: dock.y, px: dock.x, py: dock.y, vx: 0, vy: 0 });
+    // On a pad, where the station has an interior (`docs/docking-plan.md`).
+    if (!sim.dockInside(ship, far)) {
+      const dock = sim.dockPoint(false, far.body);
+      Object.assign(ship, { x: dock.x, y: dock.y, px: dock.x, py: dock.y, vx: 0, vy: 0 });
+    }
     expect(buyNow(sim, ship, "tractorAll")).toBe(true);
   });
 

@@ -27,7 +27,8 @@
     "factory",
     "refinery pad",
     "block pad",
-    "berth"
+    "berth",
+    "interior"
   ],
   "partMounts": {
     "reverse": [
@@ -2146,6 +2147,67 @@
           "y": 0,
           "angle": 0,
           "scale": 1
+        },
+        {
+          "id": "interior",
+          "name": "Interior",
+          "types": [
+            "interior"
+          ],
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "interior",
+          "data": {
+            "rooms": [
+              {
+                "kind": "mouth",
+                "x": -2,
+                "y": -2,
+                "turn": 1
+              },
+              {
+                "kind": "bend",
+                "x": -2,
+                "y": -1,
+                "turn": 2
+              },
+              {
+                "kind": "straight",
+                "x": -1,
+                "y": -1,
+                "turn": 0
+              },
+              {
+                "kind": "hangar",
+                "x": 0,
+                "y": -1,
+                "turn": 0,
+                "w": 2,
+                "h": 2,
+                "pads": 2,
+                "doors": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "side": 2
+                  },
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "side": 1
+                  }
+                ]
+              },
+              {
+                "kind": "tube",
+                "x": 0,
+                "y": 1,
+                "turn": 1
+              }
+            ]
+          }
         }
       ]
     },

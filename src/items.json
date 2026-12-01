@@ -458,6 +458,25 @@
           "default": "on"
         },
         {
+          "id": "docking",
+          "name": "Docking",
+          "options": [
+            {
+              "id": "ask",
+              "name": "Ask"
+            },
+            {
+              "id": "auto",
+              "name": "Auto"
+            },
+            {
+              "id": "hand",
+              "name": "By hand"
+            }
+          ],
+          "default": "ask"
+        },
+        {
           "id": "keepAmmo",
           "name": "Keep ammo boxes",
           "options": [
@@ -537,6 +556,25 @@
           "default": "on"
         },
         {
+          "id": "docking",
+          "name": "Docking",
+          "options": [
+            {
+              "id": "ask",
+              "name": "Ask"
+            },
+            {
+              "id": "auto",
+              "name": "Auto"
+            },
+            {
+              "id": "hand",
+              "name": "By hand"
+            }
+          ],
+          "default": "ask"
+        },
+        {
           "id": "keepAmmo",
           "name": "Keep ammo boxes",
           "options": [
@@ -614,6 +652,25 @@
             }
           ],
           "default": "on"
+        },
+        {
+          "id": "docking",
+          "name": "Docking",
+          "options": [
+            {
+              "id": "ask",
+              "name": "Ask"
+            },
+            {
+              "id": "auto",
+              "name": "Auto"
+            },
+            {
+              "id": "hand",
+              "name": "By hand"
+            }
+          ],
+          "default": "ask"
         },
         {
           "id": "keepAmmo",

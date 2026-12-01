@@ -2970,7 +2970,7 @@ export class FighterPilot extends ShipPilot {
   }
 
   private wants(sim: Sim, other: Ship): boolean {
-    if (other === this.ship || other.hull <= 0 || sim.isDocked(other)) return false;
+    if (other === this.ship || other.hull <= 0 || sim.safeAtDock(other)) return false;
     // A pirate goes for cargo, or for whoever marked themselves by shooting one.
     if (this.ship.faction === "pirate") return sim.threatens(this.ship, other);
     return other.faction === "pirate" || other.wanted;

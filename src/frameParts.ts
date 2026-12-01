@@ -15,6 +15,7 @@
  */
 import { FRAME_PART_KINDS, HULL_USE_NAMES, hullInfo, hullMounts, isFrame, type FramePartKind, type FrameUse, type Mount, type MountId } from "./fitting";
 import type { FactoryData } from "./factories";
+import { readRooms, type Room } from "./interior";
 import { FACTORY_KINDS, itemDef, type FactoryKind } from "./items";
 import type { PartId, ShipModel, WantedId } from "./parts";
 
@@ -46,6 +47,11 @@ export interface FramePartData {
   blackMarket: Record<string, never>;
   /** Makes things from the station's storage: see `src/factories.ts`. */
   factory: FactoryData;
+  /**
+   * The way in for ships that fly in (`docs/docking-plan.md`): rooms on a grid of `cell` world
+   * units from the mount, `tuning.interiorCell` without one. See `src/interior.ts`.
+   */
+  interior: { cell?: number; rooms: Room[] };
 }
 
 /** One part fitted to a frame: what it is, which mount it's on, and its data. */
@@ -77,6 +83,11 @@ function defined<T extends Record<string, unknown>>(data: T): T {
 }
 
 export const FRAME_PARTS: { [K in FramePartKind]: FramePartDef<K> } = {
+  interior: {
+    name: "Interior",
+    mountType: "interior",
+    read: (raw) => defined({ cell: count(raw.cell) || undefined, rooms: readRooms(raw.rooms) }),
+  },
   dock: {
     name: "Dock",
     mountType: "dock",

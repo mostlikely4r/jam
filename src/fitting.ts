@@ -703,6 +703,38 @@ export function hullEdge(model: ShipModel): HullPoint[] {
   return HULL_EDGE[hullNamed(model)] ?? [];
 }
 
+/**
+ * How far a hull's outline reaches from its middle along a direction, in hull units (a hull radius
+ * being one). The direction is the hull's own: nose along +x, as the outline is drawn. A collision
+ * meets the edge where it is drawn from the side it touches: the furthest point of the outline that
+ * way, not a racer-sized circle round the middle. A hull with no outline, or a direction from its
+ * middle, reaches one.
+ */
+export function hullReach(model: ShipModel, dx: number, dy: number): number {
+  const edge = hullEdge(model);
+  if (edge.length < 3) return 1;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return 1;
+  const x = dx / length;
+  const y = dy / length;
+  let reach = -Infinity;
+  for (const [px, py] of edge) reach = Math.max(reach, px * x + py * y);
+  // The middle inside the outline always has something ahead; one is the fallback for a hull
+  // whose points all sit behind a direction (an edited outline gone off its middle).
+  return reach > 0 ? reach : 1;
+}
+
+/**
+ * The furthest a hull's outline reaches in any direction, in hull units: no `hullReach` is ever
+ * more, so a collision missed at this circle is missed by the outline too, and the outline's own
+ * reach need only be worked out for what comes this close.
+ */
+export function hullMaxReach(model: ShipModel): number {
+  let reach = 1;
+  for (const [px, py] of hullEdge(model)) reach = Math.max(reach, Math.hypot(px, py));
+  return reach;
+}
+
 /** The shapes drawn on a hull, falling back as `hullNamed` does. */
 export function hullShapes(model: ShipModel): ArtShape[] {
   return HULL_SHAPES[hullNamed(model)] ?? [];

@@ -178,8 +178,11 @@ Four designer fixes; the list is the S-97 text in BACKLOG.md. A test for each wh
 allows (scale, snap step, copy, the limit), the rest checked by hand in the designer.
 cheap: clear outcomes, designer only.
 
+## Done
+
 ## Q-69 · Collision fits the hull's outline · build
-- state: queued
+- state: done
+- done: 2026-12-01
 - who: cheap
 - backlog: S-98
 - added: 2026-11-30
@@ -187,8 +190,10 @@ cheap: clear outcomes, designer only.
 Find where a ship's collision size comes from and make it match the hull's drawn outline, for every
 hull, not only the racer. A test: a big hull (the user's new hauler) collides where its outline is.
 cheap: a bug with a measurable outcome.
-
-## Done
+Built 2026-12-01 (cheap lane, worktree): every physical collision used a fixed 12-unit circle;
+now `hullReach` (fitting.ts) / `shipReach` (sim.ts) give the outline's edge in each direction, for
+rocks, stations, ground, shots and towed rocks. Left on the circle: station interior walls, click
+and targeting radii, line of fire, ore pickup.
 
 ## Q-81 · Computer, step 2: packages · build
 - state: done

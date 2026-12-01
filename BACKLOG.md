@@ -1029,7 +1029,7 @@ From play on 2026-11-30 (inbox I-26, I-27, I-32, I-33):
 - 4 should not be the largest scale for parts.
 
 ## S-98 · Collision fits the hull's outline
-- status: idea
+- status: built
 - area: World
 
 From play on 2026-11-30 (inbox I-25): larger ships seem to have limited collision; the user's new

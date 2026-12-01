@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-44 · Collision fits the hull's outline
+- from: Q-69
+- plan: BACKLOG.md S-98
+- added: 2026-12-01
+
+`npm run dev` with `?dev`. Switch to the big hauler (Tab, the hull switch) and fly it into a rock
+and into a station: it should touch with its drawn outline, nose, side and tail, not a small circle
+at its middle. Shots hit where the hull is drawn too, and a small hull now collides smaller than
+before. Station interiors still use the old circle. Judge: does bumping a rock with the big hull
+look and feel right, and do small hulls now slip through gaps they shouldn't?
+
 ## P-43 · Computer step 2: the Targeting suite at a discount
 - from: Q-81
 - plan: docs/computer-plan.md

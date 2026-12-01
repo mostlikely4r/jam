@@ -2,7 +2,7 @@ import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
 import { blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerBudget, fitPrograms, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged } from "./fitting";
+import { computerBudget, fitPrograms, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged } from "./fitting";
 import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
@@ -46,6 +46,19 @@ const FOREVER = 1e9;
 const WARM_UP_AWAY = 4e6;
 export const TRAFFIC_SLEEP_DISTANCE = 12000;
 export const SHIP_RADIUS = 12;
+
+/**
+ * How far a ship's outline reaches from its middle, in world units, toward a direction in world
+ * axes: its hull's edge turned the way the ship faces and scaled to the world's size. A collision
+ * meets this, so a long hauler touches things where its hull is drawn, not at a racer-sized circle
+ * round its middle.
+ */
+export function shipReach(ship: { model: ShipModel; angle: number }, dx: number, dy: number): number {
+  const cos = Math.cos(ship.angle);
+  const sin = Math.sin(ship.angle);
+  return hullReach(ship.model, dx * cos + dy * sin, -dx * sin + dy * cos) * SHIP_RADIUS;
+}
+
 /** How far above a body's surface a ship still counts as on its ground (`docs/landing-plan.md`, step 1). */
 const GROUND_SLACK = 2;
 /** A shot's own width: a ship this close to the line is in the way even if the point passes beside it. */
@@ -9677,7 +9690,8 @@ export class Sim {
 
     for (const other of this.ships) {
       if (other === ship) continue;
-      if (!against(other, held.radius + SHIP_RADIUS, this.shipWeight(other))) return;
+      const reach = held.radius + shipReach(other, held.x - other.x, held.y - other.y);
+      if (!against(other, reach, this.shipWeight(other))) return;
     }
 
     for (const dock of this.docks) {
@@ -10479,6 +10493,9 @@ export class Sim {
   private moveShipWithCollision(ship: Ship, dt: number): void {
     let hit: Rock | null = null;
     let hitT = Infinity;
+    // The circle round the whole outline: a rock that misses it misses the hull, and the outline's
+    // own reach (dearer, a pass over its points) is only worked out for the few that don't.
+    const outer = hullMaxReach(ship.model) * SHIP_RADIUS;
 
     for (const rock of this.rocks) {
       // A ship flies with its own towed rock: it's held where it is, and no bump comes of that.
@@ -10487,8 +10504,18 @@ export class Sim {
       const relY = ship.y - rock.y;
       const dx = (ship.vx - rock.vx) * dt;
       const dy = (ship.vy - rock.vy) * dt;
-      const reach = rock.radius + SHIP_RADIUS;
-      const t = sweepCircle(relX, relY, dx, dy, reach);
+      if (sweepCircle(relX, relY, dx, dy, rock.radius + outer) === null) continue;
+      let reach = rock.radius + shipReach(ship, -relX, -relY);
+      let t = sweepCircle(relX, relY, dx, dy, reach);
+      // The side that meets it is the one at the touch, not where the tick began: an around-the-side
+      // approach can bring a longer part of the outline to bear by the time they touch.
+      if (t !== null && t > 0) {
+        const atContact = rock.radius + shipReach(ship, -(relX + dx * t), -(relY + dy * t));
+        if (Math.abs(atContact - reach) > 0.01) {
+          reach = atContact;
+          t = sweepCircle(relX, relY, dx, dy, reach);
+        }
+      }
       // Already overlapping and moving out: let it leave. Holding it here while
       // two overlapping rocks trade it back and forth would let thrust build unseen.
       const leaving = t === 0 && relX * dx + relY * dy > dt * reach;
@@ -10498,7 +10525,7 @@ export class Sim {
       }
     }
 
-    const stationReach = STATION_HALF + SHIP_RADIUS;
+    let stationReach = STATION_HALF;
     let station = NOWHERE;
     let from = { x: 0, y: 0 };
     let move = { x: 0, y: 0 };
@@ -10509,12 +10536,14 @@ export class Sim {
       if (near && dock === near.station) continue;
       const dockFrom = this.toStationAxes(ship.x - dock.x, ship.y - dock.y, dock);
       const dockMove = this.toStationAxes(ship.vx * dt, ship.vy * dt, dock);
-      const dockHit = sweepBox(dockFrom.x, dockFrom.y, dockMove.x, dockMove.y, stationReach, stationReach);
+      const reach = STATION_HALF + shipReach(ship, dock.x - ship.x, dock.y - ship.y);
+      const dockHit = sweepBox(dockFrom.x, dockFrom.y, dockMove.x, dockMove.y, reach, reach);
       if (dockHit && (!stationHit || dockHit.t < stationHit.t)) {
         station = dock;
         from = dockFrom;
         move = dockMove;
         stationHit = dockHit;
+        stationReach = reach;
       }
     }
     if (stationHit && stationHit.t < hitT) {
@@ -10558,7 +10587,7 @@ export class Sim {
     ny /= dist;
 
     // Push out of any overlap, so a ship never stays stuck inside a rock.
-    const reach = rock.radius + SHIP_RADIUS + 0.01;
+    const reach = rock.radius + shipReach(ship, -nx, -ny) + 0.01;
     ship.x = rock.x + nx * reach;
     ship.y = rock.y + ny * reach;
 
@@ -10589,7 +10618,8 @@ export class Sim {
       ship.hull -= damage;
       ship.damageTaken += damage;
       // It lands on the side that touched.
-      this.damageModule(ship, -nx * SHIP_RADIUS, -ny * SHIP_RADIUS, damage);
+      const reach = shipReach(ship, -nx, -ny);
+      this.damageModule(ship, -nx * reach, -ny * reach, damage);
       const player = ship === this.ship;
       this.events.push({ type: "impact", x: ship.x, y: ship.y, damage, player });
       if (ship.hull <= 0) this.wreckShip(ship);
@@ -10642,7 +10672,7 @@ export class Sim {
           }
         }
       }
-      const reach = body.radius + SHIP_RADIUS;
+      const reach = body.radius + shipReach(ship, -dx, -dy);
       if (body.surface === "none" || distance >= reach + GROUND_SLACK) continue;
       if (body.surface === "death") {
         // Deadly ground is deadly from the moment it's touched, not the slack above it.
@@ -11352,7 +11382,7 @@ export class Sim {
           shot.y - ship.y,
           (shot.vx - ship.vx) * dt,
           (shot.vy - ship.vy) * dt,
-          SHIP_RADIUS,
+          shipReach(ship, shot.x - ship.x, shot.y - ship.y),
         );
         if (t !== null && t < hitT) {
           hitT = t;

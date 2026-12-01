@@ -36,17 +36,6 @@ The Moon port on the surface as a grounded station with a lit slab, its dock for
 only; lane haulers land nose up against the pull; records pay a measured landing cost.
 strong: new pilot flight against the pull, world.json and designer fields, trip records.
 
-## Q-74 · Cargo bays, step 3: traffic packs in view · build
-- state: queued
-- who: strong
-- after: Q-73, Q-75
-- backlog: S-99
-- plan: docs/cargo-bays-plan.md
-- added: 2026-11-30
-
-AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
-strong: in-view rules and a probe to judge.
-
 ## Q-76 · AI designer, step 3: out of view through the same rules · build
 - state: queued
 - who: strong
@@ -179,6 +168,18 @@ allows (scale, snap step, copy, the limit), the rest checked by hand in the desi
 cheap: clear outcomes, designer only.
 
 ## Done
+
+## Q-74 · Cargo bays, step 3: traffic packs in view · build
+- state: done
+- done: 2026-12-01
+- who: strong
+- after: Q-73, Q-75
+- backlog: S-99
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
+strong: in-view rules and a probe to judge.
 
 ## Q-69 · Collision fits the hull's outline · build
 - state: done

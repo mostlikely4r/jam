@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-45 · Traffic packs its bays in view
+- from: Q-74
+- plan: docs/cargo-bays-plan.md
+- added: 2026-12-01
+
+`npm run dev`, park near a field with miners at work. Watch their bay boxes fill with tumbling
+blocks, and now and then a miner drift a moment while its blocks click into place. The dev panel
+(Tab with `?dev`) has two tweaks beside the tractor's: **Traffic in view packs at this many loose
+blocks** and **seconds per block**. Judge: does the pause read as a miner packing, and is it often
+enough to notice without miners looking stuck?
+
 ## P-44 · Collision fits the hull's outline
 - from: Q-69
 - plan: BACKLOG.md S-98

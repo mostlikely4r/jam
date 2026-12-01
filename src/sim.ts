@@ -358,9 +358,15 @@ export interface Ship extends Body, Fitting {
   /**
    * What tumbles loose in its bays, each block in the bay it rides in (`docs/cargo-bays-plan.md`,
    * step 2): what the player scoops arrives here, until it's placed. Part of the ship's cargo. AI
-   * ships place what they scoop at once, so theirs stays empty.
+   * ships that scoop get loose blocks too while in view, and pack them now and then (step 3); out
+   * of view they place what they scoop at once, so theirs stays empty there.
    */
   loose: LooseBlock[];
+  /**
+   * An AI ship stopped to pack its loose blocks (`docs/cargo-bays-plan.md`, step 3): seconds until
+   * the next one snaps into place. Absent while it isn't packing. It coasts meanwhile.
+   */
+  packing?: number;
 }
 
 /**
@@ -5061,7 +5067,8 @@ export class Sim {
     for (const { mount, grid } of this.bays(ship)) room += reachableCells(grid, inBay(this.packed(ship), mount));
     // The player's room is physical (`docs/cargo-bays-plan.md`, step 2): none while nothing can get
     // in through an entry, and what tumbles loose takes its cells.
-    if (ship !== this.ship) return room;
+    // An AI ship's loose blocks take their cells too: it packs them later (step 3).
+    if (ship !== this.ship) return ship.loose.length === 0 ? room : Math.max(0, room - looseCells(ship.loose));
     if (!this.intakeOpen(ship)) return 0;
     return Math.max(1, room - looseCells(ship.loose));
   }
@@ -7241,6 +7248,8 @@ export class Sim {
     for (const pilot of this.pilots) {
       this.fireShots(pilot.ship);
       this.collectOre(pilot.ship, dt);
+      this.packLoose(pilot.ship, dt);
+      this.shakeLoose(pilot.ship, dt);
       this.unloadOre(pilot.ship, dt);
       this.repairHull(pilot.ship, dt);
       this.mendInCloud(pilot.ship, dt);
@@ -10178,8 +10187,8 @@ export class Sim {
       this.tickGuns(ship, dt);
       return;
     }
-    // Critical: nobody's flying it any more.
-    if (ship.critical > 0) Object.assign(ship.controls, { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: false });
+    // Critical: nobody's flying it any more. Packing its bays, it coasts (`docs/cargo-bays-plan.md`, step 3).
+    if (ship.critical > 0 || ship.packing !== undefined) Object.assign(ship.controls, { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: false });
     // On a click order the pilot decides, or the retro switch would fight its coasting.
     const usesSwitch = ship === this.ship && !this.clickPilot.flying;
     // Face target turns the nose for this tick only: the pilot's own controls are put back after.
@@ -13361,6 +13370,13 @@ export class Sim {
       this.scoopLoose(ship, dt, touch);
       return;
     }
+    // In view, a ship that scoops gets loose blocks as the player does (`docs/cargo-bays-plan.md`,
+    // step 3); packing them, it takes nothing.
+    if (ship.packing !== undefined) return;
+    if (this.scoopsLoose(ship)) {
+      this.scoopLooseAi(ship, touch);
+      return;
+    }
     // Ore: any other ship takes it by touching it, as many as fit, placed at once.
     this.ores = this.ores.filter((ore) => {
       if (!touch(ore)) return true;
@@ -13433,6 +13449,80 @@ export class Sim {
     if (this.loot.length > 0) this.loot = this.loot.filter((loot) => !scoop(loot, false));
     if (this.ores.length > 0) this.ores = this.ores.filter((ore) => !scoop(ore, true));
     this.stats.bestOre = Math.max(this.stats.bestOre, this.oreIn(ship));
+  }
+
+  /**
+   * Whether an AI ship gets what it scoops as loose blocks (`docs/cargo-bays-plan.md`, step 3): it
+   * has a bay, and it's on screen. Out of view, and in tests with no view, it places at once.
+   */
+  private scoopsLoose(ship: Ship): boolean {
+    return ship !== this.ship && this.inView(ship.x, ship.y) && this.bays(ship).length > 0;
+  }
+
+  /**
+   * An AI ship in view scooping (`docs/cargo-bays-plan.md`, step 3): each piece of ore it touches
+   * comes in through an entry as a loose block, as long as it has room for one. What can't get in
+   * yet stays out there, touching, for the next tick: the last block may still be clearing the way.
+   */
+  private scoopLooseAi(ship: Ship, touch: (body: Body) => boolean): void {
+    this.ores = this.ores.filter((ore) => {
+      if (ship.packing !== undefined || !touch(ore)) return true;
+      while (ore.count > 0 && this.cargoSpace(ship) > 0) {
+        if (!this.enterBay(ship, { part: ore.item, wear: ore.wear })) break;
+        ore.count--;
+        ship.oreField = this.miningFieldAt(ship.x, ship.y).id;
+      }
+      if (ore.count > 0) return true;
+      if (this.tuning.chatter) this.chatter.pickedUp(this, ship, ore);
+      this.events.push({ type: "pickup", x: ore.x, y: ore.y, kind: ore.kind });
+      return false;
+    });
+  }
+
+  /**
+   * An AI ship's loose blocks (`docs/cargo-bays-plan.md`, step 3). Packing, one snaps into the spot
+   * auto-place picks every `tuning.packEach` seconds, and it goes back to work once none is left.
+   * Out of view (or with a dock holding it), they're all placed at once. What won't place goes
+   * adrift, as a repack's leftovers do.
+   */
+  private packLoose(ship: Ship, dt: number): void {
+    if (ship.loose.length === 0) {
+      delete ship.packing;
+      return;
+    }
+    if (this.scoopsLoose(ship) && !ship.dock) {
+      if (ship.packing === undefined) {
+        // It stops for what it holds, or for an entry plainly clogged: shut a while, not just
+        // while the last block is still clearing the way in.
+        const shut = this.intakeOpen(ship) ? 0 : (this.clogged.get(ship) ?? 0) + dt;
+        this.clogged.set(ship, shut);
+        if (ship.loose.length < this.tuning.packAfter && shut < CLOG_NOTE_SECONDS) return;
+        this.clogged.delete(ship);
+        ship.packing = this.tuning.packEach;
+      }
+      ship.packing -= dt;
+      if (ship.packing > 0) return;
+      this.packOne(ship);
+      if (ship.loose.length > 0) ship.packing = this.tuning.packEach;
+      else delete ship.packing;
+      return;
+    }
+    while (ship.loose.length > 0) this.packOne(ship);
+    delete ship.packing;
+  }
+
+  /** How long each AI ship's entry has been shut while it isn't packing. Not saved: a loaded game counts afresh. */
+  private clogged = new WeakMap<Ship, number>();
+
+  /** Snaps an AI ship's first loose block into the spot auto-place picks in its bays, or sets it adrift if there's none. */
+  private packOne(ship: Ship): void {
+    const block = ship.loose.shift();
+    if (!block) return;
+    const spot = this.holdSpotFor(ship, block.module);
+    if (spot) ship.hold.push(spot);
+    else this.setAdrift(ship, block.module, 25);
+    // What it was resting on is gone: the rest wake.
+    for (const other of ship.loose) other.still = 0;
   }
 
   /**

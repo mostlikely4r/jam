@@ -4,7 +4,7 @@ Written 2026-11-30, from play the same day (inbox I-29 → S-99, Q-70). A ship h
 since the inventory plan, and the hauler hull was drawn with only one. This plan lets a hull carry
 several bays, then brings back the loose cargo the item system took out (`docs/item-system-plan.md`,
 "Loose, bouncing ore in the bay. A later step (*decided*)"), now as real blocks that can clog the
-entry. Steps 1 and 2 are built (2026-11-30); step 3 is not.
+entry. Steps 1 and 2 are built (2026-11-30), step 3 on 2026-12-01.
 
 Items marked *decided* are the user's calls. The rest is my proposal.
 
@@ -181,7 +181,7 @@ or click a block to place it, and scoop again.
   keeping the ship screen open to place blocks isn't a long-term answer. Auto-packing is parked as
   S-109.
 
-### Step 3: traffic packs in view
+### Step 3: traffic packs in view (*built* 2026-12-01)
 
 - AI ships that scoop (miners, traffic), while in view, get loose blocks as the player does.
 - **Packing:** when its entry clogs, or it holds `tuning.packAfter` (4, mine) loose blocks, the ship
@@ -198,6 +198,29 @@ out-of-view miner over the same field carries within 10% (log to `docs/parity-lo
 
 *Try it:* `npm run dev`, park near a field with miners at work. Watch their bay boxes fill with
 tumbling blocks, and now and then a miner drift a moment while its blocks click into place.
+
+**As built (step 3):**
+
+- **Who:** any AI ship with a bay, on screen (`Sim.scoopsLoose`: `inView` and a bay). Only ore:
+  AI ships still pick up nothing else. With no view set (tests, no-player runs, the bots) nothing is
+  on screen, so those keep instant auto-place.
+- **Getting in:** each piece it touches comes in through an entry as the player's do (`enterBay`).
+  No hold at the mouth: a piece that can't get in yet stays out there touching and is tried next
+  tick. The tractor and its pilot go by `cargoSpace`, which for an AI ship now takes its loose
+  blocks' cells off its room.
+- **Packing:** `Ship.packing` (seconds to the next snap; absent when not packing) starts at
+  `tuning.packAfter` loose blocks, or once no entry has been open for half a second (the same beat
+  as the player's clog note, so the last block clearing the way doesn't count). `moveShip` zeroes
+  its controls while it packs, as it does for a critical ship, so it coasts and holds fire; it
+  scoops nothing meanwhile. Each `tuning.packEach` the first loose block goes where `holdSpotFor`
+  (auto-place, front bay first) puts it, or adrift if nowhere. Both tweaks are in the dev panel
+  beside `entryWait`. Docked, or out of view, everything loose is placed at once.
+- `packing` saves with the ship; no save version change (an older save simply has none).
+- `farside.ts`: `packLoose` (in view only) and `scoopsLoose` (on the `IN_VIEW` list).
+- **Probe:** `npx vite-node src/profile/pack-probe.ts [minutes] [seeds]` runs the home world's test
+  drone with the camera on it and with no view, seed by seed, and compares ore delivered; result in
+  `docs/parity-log.md`: over 4 seeds of 30 minutes, in view carried 6.5% less (316 ore against
+  338), within the plan's 10%.
 
 ## How we'll know
 

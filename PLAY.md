@@ -21,17 +21,6 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 6. Judge: is flying in fun, and would it still be on the tenth visit? Is the interior roomy
    enough? Are the fees about right? (The numbers are sliders in the Station group.)
 
-## P-31 · Play the AI-designed system Quill, blind
-- from: Q-95
-- plan: docs/ai-system-plan.md
-- added: 2026-11-30
-- off: I-1
-
-Run `npm run dev`, open `http://localhost:5173/?dev&layout=ai-quill`, and play a new game from the
-start for at least 45 minutes, without reading `docs/ai-systems/quill-design.md`. Expect a system
-you haven't seen. Then write your play note (`docs/ai-systems/quill-play.md`, Q-96) before the seal
-is opened.
-
 ## P-35 · Loose blocks: scoop until the bay clogs, then shake or place
 - from: Q-73
 - plan: docs/cargo-bays-plan.md
@@ -47,6 +36,18 @@ a piece at a clogged bay** sets `entryWait`. Does clearing a clog feel like a sm
 chore on every trip?
 
 ## Passed
+
+## P-31 · Play the AI-designed system Quill, blind
+- from: Q-95
+- plan: docs/ai-system-plan.md
+- added: 2026-11-30
+- off: I-1
+- passed: 2026-12-01
+
+Run `npm run dev`, open `http://localhost:5173/?dev&layout=ai-quill`, and play a new game from the
+start for at least 45 minutes, without reading `docs/ai-systems/quill-design.md`. Expect a system
+you haven't seen. Then write your play note (`docs/ai-systems/quill-play.md`, Q-96) before the seal
+is opened.
 
 ## P-34 · Wingman goal hulls: a floater wingman, built while it waits
 - from: Q-90

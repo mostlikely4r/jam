@@ -3,7 +3,7 @@ import { homeSim } from "./home";
 import { partOf, TRAFFIC_BUY_ORDER } from "./parts";
 import { roundTrip } from "./save";
 import { DEFAULTS } from "./tuning";
-import { expectedOre, type Rock, SHIP_RADIUS, Sim, STATION_HALF, TICK, TOW_GAP } from "./sim";
+import { expectedOre, type Rock, SHIP_RADIUS, Sim, STATION_HALF, shipReach, TICK, TOW_GAP } from "./sim";
 import { frameMountSpot } from "./frameParts";
 import { buyNow, breathe, breatheNow } from "./testing";
 
@@ -199,7 +199,7 @@ describe("the clamp", () => {
     expect(sim.toggleClamp()).toBe(true);
     // Another ship, just out of the held rock's reach, straight ahead.
     const other = sim.drones[0].ship;
-    other.x = other.px = held.x + held.radius + SHIP_RADIUS + 0.5;
+    other.x = other.px = held.x + held.radius + shipReach(other, -1, 0) + 0.5;
     other.y = other.py = held.y;
     other.vx = 0;
     // Flying into it: the pair and the ship are knocked apart, and the rock feels it.

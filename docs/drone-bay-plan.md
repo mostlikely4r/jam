@@ -1,7 +1,8 @@
 # Drone bay plan
 
 Written 2026-11-30, from a product talk with the user (backlog S-105). Items marked *decided* are the
-user's calls; the rest is proposal, open to veto. Nothing here is built yet.
+user's calls; the rest is proposal, open to veto. Slice 1 (steps 1–3) is *built* (2026-12-01, Q-87);
+slice 2 (steps 4–7, Q-88) is not.
 
 ## Why
 
@@ -170,7 +171,7 @@ Premises:
 
 ### Slice 1: a collector you can try
 
-**1. The items and the mount.**
+**1. The items and the mount.** *built*
 
 - In `src/parts.ts`: the part kind `droneBay`, the `drones` stat and the `droneTank` part
   (`kind: "tank"`, `tank: 2`). `drones` goes into `PartStats` so the parts page edits it.
@@ -187,7 +188,7 @@ Premises:
   with its fuel. Dragging a collector from the grid onto the bay puts it in, and dragging it out
   takes it out.
 
-**2. Launch, collect, refuel, recall.**
+**2. Launch, collect, refuel, recall.** *built*
 
 - `ship.dronesOut` and the V key (`src/main.ts`).
 - `sim.bayDrones` and `CollectorPilot` in `src/pilot.ts`, covering:
@@ -206,7 +207,7 @@ Premises:
   - `droneLaunchGap` 0.5
 - The fuel reserve tweak on the bay item. "Collect" waits for step 5, so it always reads Any.
 
-**3. Saves and the dev button.**
+**3. Saves and the dev button.** *built*
 
 - `SAVE_VERSION` goes from 22 to 23, and `Module.drones` is saved.
 - A save made with drones out stores them as if docked: the fuel and wear they have, back in their
@@ -215,7 +216,35 @@ Premises:
 - A `?dev` button in the dev panel, **Give drone bay**, fits a drone bay with two full collectors
   on your ship's drone bay mount (the "Give" pattern of `devSet`).
 
-**Stop here for the user to try** (a play item). Is watching ore come at you fun? Does it beat the
+**What changed from the plan in slice 1** (built 2026-12-01):
+
+- `SAVE_VERSION` went from 27 to 28, not 22 to 23: the plan's numbers were stale. Drones out are
+  saved as a list of `{ owner, mount, aboard }` beside the ships and put back in their bays on load,
+  rather than by copying the ship.
+- Ore a drone threw carries `thrownAt` (the clock time), not `thrownBy`.
+- The fuel reserve tweak is `reserve` on the `droneBay` item, kept under the ship's `drones` picks
+  (`DRONE_TWEAKS`), as the cargo bay's are under `cargo`. Right click on the bay in the ship screen.
+- `droneTank` fits the ordinary `fuel tank` mount type; no mount type of its own.
+- The collector hull has `weight: 0.5` (a guess, to make it nimble) and no computer: its pilot needs
+  none. `fitting.test`'s "every hull has a computer" check skips bay drone hulls.
+- The collector's tractor is on while its owner has room (`cargoSpace` > 0); the ship's own pickup
+  and tractor are unchanged. A drone holds no ore because it has no cargo bay.
+- Docking waits through `Sim.dockedAt`: while a ship has a drone out that can still come home (fuel
+  left, not going up), it doesn't count as docked, and being in a dock recalls the drones. A course
+  (`ClickPilot`, a map trip) holds with its controls off and recalls them the same way.
+- A drone taken out of the bay to the cargo grid gives its fuel back to the ship's tanks (an item holds
+  none); one moved in starts empty and fills from the tanks. A bay with drones aboard or out can't
+  come off its mount or be sold.
+- A dry drone doesn't call for fuel and nobody comes to fill it: you fly onto it.
+- Bay drones aren't wingmen: they're in `sim.ships` (drawn, shot at, targetable), but not in the
+  flown `pilots` list, so selling, repairs, rescues and records never touch them.
+- The ship screen shows each drone on the bay's port, dimmed while it fills; the tooltip lists fuel,
+  how many are out and the room left. Drag a drone icon to the grid or locker; drag a collector onto
+  the bay, or press "To drone bay".
+- New tuning group "Bay drones" with the five sliders; `farside.ts` lists the four new step parts and
+  `CollectorPilot` as running everywhere (they only ever work round the player).
+
+**Stop here for the user to try** (a play item, P-46). Is watching ore come at you fun? Does it beat the
 tractor alone? Are the radius, throw speed and fuel right? Tune them in the tab menu's Bay drones
 group.
 

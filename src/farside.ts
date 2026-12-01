@@ -123,6 +123,10 @@ export const STEP_PARTS: Record<string, FarSide> = {
   runFactories: { out: "everywhere", note: "Base economy: a station's factories keep working while nobody is near, as its storage does." },
   moveBlackMarket: { out: "everywhere", note: "One ship, flown always. It comes and goes at its lane's far end, never on screen (`IN_VIEW`)." },
   "chatter.update": { out: "everywhere", note: "Radio: it only speaks of what's near the player." },
+  launchDrones: { out: "everywhere", note: "Bay drones (docs/drone-bay-plan.md) launch from the player's ship, which is always flown." },
+  throwOre: { out: "everywhere", note: "Bay drones throw ore at their ship: they work round the player, always in view." },
+  dockDrones: { out: "everywhere", note: "Bay drones come home to the player's ship, or are lost once far behind it." },
+  refuelDrones: { out: "everywhere", note: "Drones in a bay fill from their ship's tanks: the player's, always flown." },
 };
 
 /** Every pilot class in pilot.ts. */
@@ -136,6 +140,10 @@ export const PILOTS: Record<string, FarSide> = {
   LanePilot: {
     out: "records",
     note: "Lane haulers become `lane` records out of view (docs/lanes-prices-plan.md, step 5): legs between their ends and stays docked at them.",
+  },
+  CollectorPilot: {
+    out: "everywhere",
+    note: "A bay drone works round its ship, the player's: it's flown wherever the player is, and lost if left far behind.",
   },
   FacePilot: {
     out: "everywhere",

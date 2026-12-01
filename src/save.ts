@@ -4,7 +4,7 @@ import type { Sim } from "./sim";
  * Bump this whenever what a save holds changes shape, so an old save is turned away
  * rather than loaded into a world it no longer fits.
  */
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 /**
  * The oldest save that still loads: `Sim.restore` reads saves from here on into today's shape.
  * Version 11 kept a project's parts and funding loose on it, before construction was generic.
@@ -40,6 +40,8 @@ export const SAVE_VERSION = 27;
  * saved in the box of a station with an interior loads clamped on a pad there.
  * Version 26 had nothing loose in a bay (`docs/cargo-bays-plan.md`, step 2): its ships load with
  * no loose blocks, everything placed.
+ * Version 27 had no drone bays (`docs/drone-bay-plan.md`): its ships load with every bay empty and
+ * no drones out.
  */
 export const OLDEST_SAVE = 11;
 

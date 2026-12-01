@@ -1423,6 +1423,7 @@ export class HullDesigner {
         : []),
       ...(part.cpu !== undefined ? [stat("cpu", "CPU", 1)] : []),
       ...(part.ram !== undefined ? [stat("ram", "RAM", 1)] : []),
+      ...(part.drones !== undefined ? [cells("Drones it carries", part.drones, 1, (value) => (part.drones = value))] : []),
       ...(part.set !== undefined ? [stat("set", "Comes as a set of", 1)] : []),
       ...(part.explosive !== undefined ? [stat("explosive", "Explosive (hull points)", 5)] : []),
       threshold("damagedAt", "Damaged at (wear 0 to 1: works, but worse)", damagedAt(part.id)),

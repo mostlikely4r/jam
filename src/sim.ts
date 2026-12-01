@@ -1,9 +1,9 @@
 import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
-import { blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { blueprintItemId, CARGO_TWEAKS, DRONE_TWEAKS, droneHull, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerBudget, fitPrograms, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged } from "./fitting";
-import { ClickPilot, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
+import { computerBudget, fitPrograms, facing, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, type DroneAboard } from "./fitting";
+import { ClickPilot, CollectorPilot, DRONE_THROW_REACH, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
 import { pickHull, templateOf, type TemplateRole } from "./templates";
@@ -86,6 +86,10 @@ const CATCH_ARRIVE = 60;
  */
 const CATCH_TURN = 0.35;
 const CATCH_ALIGN = 0.35;
+/** How near its bay's spot a drone coming home docks (`docs/drone-bay-plan.md`). */
+const DRONE_DOCK_REACH = 20;
+/** A drone heads home with its trip home and this share of its tank left. */
+const DRONE_FUEL_MARGIN = 0.25;
 /** How long a word to the player stays on the screen. */
 const NOTE_SECONDS = 2.5;
 const ORE_RADIUS = 5;
@@ -361,6 +365,11 @@ export interface Ship extends Body, Fitting {
    * ships place what they scoop at once, so theirs stays empty.
    */
   loose: LooseBlock[];
+  /**
+   * Its drones are out (`docs/drone-bay-plan.md`): V turns it on and off. Out, every drone ready
+   * in a working drone bay launches; off, every drone out flies home. Only the player's ever is.
+   */
+  dronesOut?: boolean;
 }
 
 /**
@@ -1359,6 +1368,8 @@ export interface Loose extends Body {
   mouth?: number;
   /** Seconds left before the player's tractor will take it again, after letting it go at the mouth. */
   spurned?: number;
+  /** When a bay drone last threw it at its ship, on the clock: no drone catches it again for `droneThrowSeconds`. */
+  thrownAt?: number;
 }
 
 /** A piece of loose ore: what the tractor pulls and any ship takes by touching it. */
@@ -1635,6 +1646,13 @@ export class Sim {
   drones: DronePilot[] = [];
   /** Other people's ships, going about their own business. The player has no readout of them. */
   traffic: DronePilot[] = [];
+  /**
+   * Bay drones out flying (`docs/drone-bay-plan.md`): ships launched from a drone bay, owned by
+   * that bay's ship. Apart from `drones`, the wingmen. One that's home is an entry on its bay.
+   */
+  bayDrones: CollectorPilot[] = [];
+  /** When each ship may launch its next drone, on the clock. Not saved. */
+  private droneLaunchAt = new WeakMap<Ship, number>();
   fighters: FighterPilot[] = [];
   /** Where pirates dock: the layout's pirate base, in a game with pirates. */
   pirateBase: FrameBody | null = null;
@@ -1824,6 +1842,8 @@ export class Sim {
       ship: this.ship,
       drones: this.drones.map(pilot),
       traffic: this.traffic.map(pilot),
+      // Drones out are saved as if home: back in their bay, with the fuel and wear they have.
+      bayDrones: this.bayDrones.map((each) => ({ owner: each.ship.owner, mount: each.mount, aboard: this.droneEntry(each) })),
       fighters: this.fighters.map((each) => each.ship),
       fighterRecords: this.fighters.map((each) => each.record),
       laneHaulers: this.laneHaulers.map((each) => ({
@@ -1970,6 +1990,14 @@ export class Sim {
       made.rescuing = each.rescuing ?? null;
       return made;
     });
+    // Drones that were out go back into their bays; their ships' `dronesOut` sends them out again.
+    // A save from before drone bays (version 27) has none.
+    this.bayDrones = [];
+    for (const each of (data.bayDrones ?? []) as { owner: Ship | null; mount: MountId; aboard: DroneAboard }[]) {
+      // Its own bay kept its place; should it not, any bay of its owner with room takes it.
+      const owner = each.owner;
+      if (owner && !this.stowDrone(owner, each.mount, each.aboard)) this.droneBays(owner).some((bay) => this.stowDrone(owner, bay.mount.id, each.aboard));
+    }
     this.laneLost = data.laneLost ?? [];
     this.laneLog = data.laneLog ?? [];
     // A save from before regulars kept them (version 18): chatter settles them afresh, as strangers.
@@ -2097,6 +2125,7 @@ export class Sim {
     this.startPlayer();
     this.warmedUp = 0;
     this.drones = [];
+    this.bayDrones = [];
     this.distress = null;
     this.deposits = [];
     // The pirate base starts with plain ore, as the tuning's one number always was.
@@ -3068,7 +3097,7 @@ export class Sim {
 
   /** Every ship in the world, the player's included. */
   get ships(): Ship[] {
-    return [this.ship, ...this.pilots.map((pilot) => pilot.ship)];
+    return [this.ship, ...this.pilots.map((pilot) => pilot.ship), ...this.bayDrones.map((pilot) => pilot.ship)];
   }
 
   /**
@@ -3114,7 +3143,7 @@ export class Sim {
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     for (const other of this.ships) {
-      if (other === ship || other.hull <= 0) continue;
+      if (other === ship || other.hull <= 0 || this.sameSide(ship, other)) continue;
       const dx = other.x - ship.x;
       const dy = other.y - ship.y;
       const along = dx * cos + dy * sin;
@@ -6446,7 +6475,7 @@ export class Sim {
       this.dropOrderFor(ship, id);
     } else {
       const mounts = mountsHolding(ship, id);
-      if (mounts.length === 0 || partOf(id).builtIn) return false;
+      if (mounts.length === 0 || partOf(id).builtIn || mounts.some((mount) => this.dronesBusy(ship, mount))) return false;
       const sold = this.attempt(ship, base, () => {
         for (const mount of mounts) this.takeBack(account, unfit(ship, mount)!, base);
         this.refitDefaults(ship, base);
@@ -6503,6 +6532,8 @@ export class Sim {
    */
   canTake(ship: Ship, from: ItemPlace): boolean {
     if (!this.itemAt(ship, from)) return false;
+    // A drone bay comes off only empty, with none of its drones out.
+    if (from.at === "mount" && this.dronesBusy(ship, from.mount)) return false;
     return from.at !== "hold" || this.floatingWithout(ship, from.index).length === 0;
   }
 
@@ -7195,6 +7226,8 @@ export class Sim {
     } else {
       for (const pilot of pilots) pilot.update(this);
     }
+    this.launchDrones();
+    for (const pilot of this.bayDrones) pilot.update(this);
     this.movePois(dt);
     this.moveDeposits();
     this.moveGuards();
@@ -7209,6 +7242,8 @@ export class Sim {
     this.letGoOfOre();
     this.pullOre(this.ship, dt);
     for (const pilot of pilots) this.pullOre(pilot.ship, dt);
+    for (const pilot of this.bayDrones) this.pullOre(pilot.ship, dt);
+    this.throwOre();
     this.bodySpots = this.bodies.map((body) => ({ body, ...bodyAt(body, this.clock) }));
     this.pullTowardBodies(dt);
     lap?.("pull");
@@ -7217,11 +7252,15 @@ export class Sim {
     this.dockStep(this.ship, dt);
     this.moveShip(this.ship, dt);
     for (const pilot of pilots) this.moveShip(pilot.ship, dt);
+    for (const pilot of this.bayDrones) this.moveShip(pilot.ship, dt);
     this.towRocks();
     this.catchRocks(dt);
     this.touchBodies(this.ship, dt);
     for (const pilot of pilots) this.touchBodies(pilot.ship, dt);
+    for (const pilot of this.bayDrones) this.touchBodies(pilot.ship, dt);
     this.burnDown(dt);
+    this.dockDrones();
+    this.refuelDrones(dt);
     this.burnOreOnBodies();
     lap?.("ships");
     this.upkeepTargets(pilots);
@@ -7468,6 +7507,7 @@ export class Sim {
     this.carriers = this.carriersNow();
     this.carryShip(this.ship);
     for (const pilot of this.pilots) this.carryShip(pilot.ship);
+    for (const pilot of this.bayDrones) this.carryShip(pilot.ship);
     for (const rock of this.rocks) {
       const { turn } = this.carry(rock);
       rock.prevAngle = rock.angle;
@@ -7813,6 +7853,14 @@ export class Sim {
 
   /** The station whose dock a ship is in, or null: clamped on one of its pads, or else in its box. */
   dockedAt(ship: Ship = this.ship): Poi | null {
+    const dock = this.rawDockedAt(ship);
+    // Drones out hold the docking until they're home (`docs/drone-bay-plan.md`): the dock waits for them.
+    if (dock && this.bayDrones.length > 0 && this.dronesAway(ship)) return null;
+    return dock;
+  }
+
+  /** The dock a ship is in, drones or no drones. */
+  private rawDockedAt(ship: Ship): Poi | null {
     if (ship.dock?.stage === "clamped") {
       const base = this.dockBase(ship);
       if (base) return base.body;
@@ -9404,12 +9452,410 @@ export class Sim {
   tractorOn(ship: Ship): boolean {
     // The usual hull has neither: this runs for every ship every tick, so it says no cheaply.
     if (!ship.parts.has("tractor") && !ship.parts.has("tractorAll")) return false;
+    // A bay drone holds nothing itself: its beam is on while its owner has room for what it throws.
+    if (ship.owner && this.isBayDrone(ship)) return this.cargoSpace(ship.owner) > 0 && tractorMounts(ship).length > 0;
     return (ship === this.ship ? this.intakeOpen(ship) : this.cargoSpace(ship) > 0) && tractorMounts(ship).length > 0;
   }
 
   /** How wide one tractor's beam catches, in degrees: the all-round tractor's all the way round. */
   tractorCone(tractor: PartId): number {
     return tractor === "tractorAll" ? 360 : this.tuning.tractorCone;
+  }
+
+  // Bay drones (`docs/drone-bay-plan.md`): gear that launches from a drone bay and works round its ship.
+
+  /** Whether a ship is a bay drone, out of another ship's drone bay. */
+  isBayDrone(ship: Ship): boolean {
+    return this.bayDrones.length > 0 && this.bayDrones.some((pilot) => pilot.ship === ship);
+  }
+
+  /**
+   * A bay drone and its own side: shots pass between them, and neither stands in the other's line
+   * of fire. The wingmen aren't in it: only a drone and the ships it shares an owner with.
+   */
+  private sameSide(a: Ship, b: Ship): boolean {
+    if (this.bayDrones.length === 0) return false;
+    return (this.isBayDrone(a) || this.isBayDrone(b)) && this.ownerRoot(a) === this.ownerRoot(b);
+  }
+
+  /** The drone bays a ship has working: each one's mount, its module and how many drones it carries. */
+  droneBays(ship: Ship): { mount: Mount; module: Module; capacity: number }[] {
+    if (!ship.parts.has("droneBay")) return [];
+    const bays: { mount: Mount; module: Module; capacity: number }[] = [];
+    for (const mount of hullMounts(ship.model)) {
+      const module = ship.fit[mount.id];
+      if (!works(module)) continue;
+      const capacity = partOf(module.part).drones ?? 0;
+      if (capacity > 0) bays.push({ mount, module, capacity });
+    }
+    return bays;
+  }
+
+  /** A ship's drones out flying, from every bay or from one. */
+  dronesOutOf(ship: Ship, mount?: MountId): CollectorPilot[] {
+    return this.bayDrones.filter((pilot) => pilot.ship.owner === ship && (mount === undefined || pilot.mount === mount));
+  }
+
+  /**
+   * Room for one more drone in a bay: what it carries, less the drones aboard and those out from
+   * it, whose places are kept for them. `coming` is a drone out from it that's coming home.
+   */
+  droneRoom(ship: Ship, mount: MountId, coming?: CollectorPilot): number {
+    const module = ship.fit[mount];
+    if (!module || module.wear >= 1) return 0;
+    const capacity = partOf(module.part).drones ?? 0;
+    const out = this.bayDrones.filter((pilot) => pilot !== coming && pilot.ship.owner === ship && pilot.mount === mount).length;
+    return Math.max(0, capacity - (module.drones?.length ?? 0) - out);
+  }
+
+  /** Whether a mount's drone bay has drones aboard or out: it can't come off until it has none. */
+  private dronesBusy(ship: Ship, mount: MountId): boolean {
+    return (ship.fit[mount]?.drones?.length ?? 0) > 0 || (this.bayDrones.length > 0 && this.dronesOutOf(ship, mount).length > 0);
+  }
+
+  /** What a drone item's own tanks hold, full: its hull's default tanks. */
+  droneTankOf(item: PartId): number {
+    const model = droneHull(item);
+    if (!model || !shipModels().includes(model)) return 0;
+    return Object.values(hullDefaults(model)).reduce<number>((sum, part) => sum + (part ? (partOf(part).tank ?? 0) : 0), 0);
+  }
+
+  /**
+   * V: sends a ship's drones out, or calls every one home. Nothing happens with no drone aboard a
+   * bay and none out, and they don't go out from a dock. True when it changed something.
+   */
+  toggleDrones(ship: Ship = this.ship): boolean {
+    const aboard = this.droneBays(ship).reduce((sum, bay) => sum + (bay.module.drones?.length ?? 0), 0);
+    if (aboard + this.dronesOutOf(ship).length === 0) return false;
+    if (!ship.dronesOut && this.rawDockedAt(ship)) {
+      if (ship === this.ship) this.say("Drones stay in at a dock");
+      return false;
+    }
+    ship.dronesOut = !ship.dronesOut;
+    if (ship === this.ship) this.say(ship.dronesOut ? "Drones out" : "Drones in");
+    return true;
+  }
+
+  /** Calls a ship's drones home: a dock or a course waits for them. */
+  recallDrones(ship: Ship): void {
+    if (!ship.dronesOut) return;
+    ship.dronesOut = false;
+    if (ship === this.ship) this.say("Waiting for drones");
+  }
+
+  /**
+   * Whether a ship has a drone out that can still come home: one with fuel (or fuel off) that isn't
+   * going up. Docking and a course wait for these; a dry one is left to be picked up.
+   */
+  dronesAway(ship: Ship): boolean {
+    if (this.bayDrones.length === 0) return false;
+    return this.bayDrones.some((pilot) => pilot.ship.owner === ship && this.canComeHome(pilot.ship));
+  }
+
+  private canComeHome(drone: Ship): boolean {
+    return drone.critical <= 0 && drone.hull > 0 && (!this.tuning.fuel || drone.fuel > 0);
+  }
+
+  /**
+   * Whether a drone is on its way home: called in, its owner gone, or too little fuel left to work
+   * and still get back (its trip home and a quarter of its tank). Once low, it stays bound home.
+   */
+  droneHeadsHome(pilot: CollectorPilot): boolean {
+    const { ship } = pilot;
+    const owner = ship.owner;
+    if (!owner || !owner.dronesOut || pilot.low) return true;
+    if (!this.tuning.fuel) return false;
+    const home = this.droneHomeSpot(pilot);
+    const trip = (Math.hypot(home.x - ship.x, home.y - ship.y) / 1000) * this.fuelPerLength(ship);
+    if (ship.fuel < trip + tankCapacity(ship) * DRONE_FUEL_MARGIN) pilot.low = true;
+    return pilot.low;
+  }
+
+  /** Where a drone docks, now and a tick ago: the spot of the bay it goes into on its owner. */
+  droneHomeSpot(pilot: CollectorPilot): { x: number; y: number; px: number; py: number } {
+    const owner = pilot.ship.owner;
+    if (!owner) return { x: pilot.ship.x, y: pilot.ship.y, px: pilot.ship.px, py: pilot.ship.py };
+    const mount = this.droneDockMount(owner, pilot) ?? hullMounts(owner.model).find((each) => each.id === pilot.mount);
+    if (!mount) return { x: owner.x, y: owner.y, px: owner.px, py: owner.py };
+    const now = mountSpot(owner, mount);
+    const before = mountSpot({ x: owner.px, y: owner.py, angle: owner.prevAngle }, mount);
+    return { x: now.x, y: now.y, px: before.x, py: before.y };
+  }
+
+  /** The bay a drone coming home goes into: its own, with room, else the first with room, else none. */
+  private droneDockMount(owner: Ship, pilot: CollectorPilot): Mount | null {
+    const bays = this.droneBays(owner).filter((bay) => this.droneRoom(owner, bay.mount.id, pilot) > 0);
+    return (bays.find((bay) => bay.mount.id === pilot.mount) ?? bays[0])?.mount ?? null;
+  }
+
+  /** Thrown by a drone so lately that no drone catches it again yet. */
+  private freshThrow(ore: Loose): boolean {
+    return ore.thrownAt !== undefined && this.clock - ore.thrownAt < this.tuning.droneThrowSeconds;
+  }
+
+  /**
+   * Whether a collector may go for this ore: loose ore that's still there, nobody else's beam holds,
+   * no drone has just thrown and no other drone is after, inside the work circle round its owner,
+   * with room aboard the owner to take it.
+   */
+  collectorMayTake(pilot: CollectorPilot, ore: Loose, roomy?: boolean): boolean {
+    const owner = pilot.ship.owner;
+    if (!owner || !isOreItem(ore.item) || (ore.caughtBy && ore.caughtBy !== pilot.ship) || this.freshThrow(ore)) return false;
+    if (Math.hypot(ore.x - owner.x, ore.y - owner.y) > this.tuning.droneWorkRadius) return false;
+    if (this.bayDrones.some((other) => other !== pilot && other.ore === ore)) return false;
+    if (!(roomy ?? this.cargoSpace(owner) > 0)) return false;
+    return roomy !== undefined || this.ores.includes(ore);
+  }
+
+  /** The nearest loose ore a collector may go for, or null: none in reach, or no room aboard its owner. */
+  collectorPick(pilot: CollectorPilot): Loose | null {
+    const owner = pilot.ship.owner;
+    if (!owner || this.cargoSpace(owner) <= 0) return null;
+    let best: Loose | null = null;
+    let nearest = Infinity;
+    for (const ore of this.ores) {
+      if (!this.collectorMayTake(pilot, ore, true)) continue;
+      const distance = Math.hypot(ore.x - pilot.ship.x, ore.y - pilot.ship.y);
+      if (distance < nearest) {
+        nearest = distance;
+        best = ore;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * The throw: ore a drone's beam has pulled close is sent at its owner, at the owner's own speed
+   * plus `droneThrowSpeed` straight at it, so it arrives wherever the owner coasts to. It's let go
+   * and marked thrown; the owner takes it in by touch, or with its own tractor.
+   */
+  private throwOre(): void {
+    if (this.bayDrones.length === 0) return;
+    const speed = this.tuning.droneThrowSpeed;
+    for (const ore of this.ores) {
+      const drone = ore.caughtBy;
+      const owner = drone?.owner;
+      if (!drone || !owner || !this.isBayDrone(drone)) continue;
+      if (Math.hypot(ore.x - drone.x, ore.y - drone.y) > DRONE_THROW_REACH) continue;
+      const dx = owner.x - ore.x;
+      const dy = owner.y - ore.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      ore.vx = owner.vx + (dx / distance) * speed;
+      ore.vy = owner.vy + (dy / distance) * speed;
+      ore.caughtBy = null;
+      ore.thrownAt = this.clock;
+      for (const pilot of this.bayDrones) if (pilot.ore === ore) pilot.ore = null;
+    }
+  }
+
+  /** Whether a drone in a bay is ready to go out: a hull it flies as, not destroyed, and a full tank (or fuel off). */
+  private droneReady(entry: DroneAboard): boolean {
+    const model = droneHull(entry.item);
+    if (!model || !shipModels().includes(model) || entry.wear >= 1) return false;
+    return !this.tuning.fuel || entry.fuel >= this.droneTankOf(entry.item) - 1e-6;
+  }
+
+  /**
+   * Launches drones for every ship whose drones are out: one at a time, `droneLaunchGap` apart, the
+   * first ready one in each working bay. A ship in a dock calls its drones in instead.
+   */
+  private launchDrones(): void {
+    for (const owner of [this.ship, ...this.drones.map((pilot) => pilot.ship)]) {
+      if (!owner.dronesOut) continue;
+      if (this.rawDockedAt(owner)) {
+        this.recallDrones(owner);
+        continue;
+      }
+      if (owner.critical > 0 || this.clock < (this.droneLaunchAt.get(owner) ?? 0)) continue;
+      for (const bay of this.droneBays(owner)) {
+        const aboard = bay.module.drones ?? [];
+        const index = aboard.findIndex((entry) => this.droneReady(entry));
+        if (index < 0) continue;
+        const [entry] = aboard.splice(index, 1);
+        if (aboard.length === 0) delete bay.module.drones;
+        this.launchDrone(owner, bay.mount, entry);
+        this.droneLaunchAt.set(owner, this.clock + this.tuning.droneLaunchGap);
+        break;
+      }
+    }
+  }
+
+  /** A drone leaves its bay as a ship of its own: at the bay's spot, moving as its owner does, with its own fuel and wear. */
+  private launchDrone(owner: Ship, mount: Mount, entry: DroneAboard): CollectorPilot {
+    const spot = mountSpot(owner, mount);
+    const model = droneHull(entry.item)!;
+    const ship = this.bareShip(spot.x, spot.y, { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: true }, model);
+    ship.owner = owner;
+    ship.home = owner.home;
+    ship.angle = owner.angle;
+    ship.prevAngle = owner.angle;
+    ship.vx = owner.vx;
+    ship.vy = owner.vy;
+    ship.frame = owner.frame;
+    ship.hull = hullMax(model) * (1 - entry.wear);
+    ship.fuel = Math.max(0, entry.fuel);
+    ship.tankFuel = shareTanks(ship, ship.fuel);
+    const pilot = new CollectorPilot(ship, mount.id, entry.item);
+    pilot.side = this.dronesOutOf(owner).length % 2 === 0 ? 1 : -1;
+    this.bayDrones.push(pilot);
+    return pilot;
+  }
+
+  /** What a drone out would be back in its bay: its item, its frame's wear and its fuel. */
+  private droneEntry(pilot: CollectorPilot): DroneAboard {
+    const { ship } = pilot;
+    return { item: pilot.item, wear: Math.max(0, Math.min(0.999, 1 - ship.hull / hullMax(ship.model))), fuel: Math.max(0, ship.fuel) };
+  }
+
+  /** Puts a drone into a bay, as it comes home. False when the mount holds no drone bay with room. */
+  private stowDrone(owner: Ship, mount: MountId, entry: DroneAboard): boolean {
+    const module = owner.fit[mount];
+    if (!module || (partOf(module.part).drones ?? 0) <= (module.drones?.length ?? 0)) return false;
+    (module.drones ??= []).push({ item: entry.item, wear: entry.wear, fuel: entry.fuel });
+    return true;
+  }
+
+  /** A drone out of the world for good: wrecked, or left behind. Its place in its bay is free again. */
+  private loseDrone(pilot: CollectorPilot): void {
+    this.bayDrones = this.bayDrones.filter((each) => each !== pilot);
+    for (const ore of this.ores) if (ore.caughtBy === pilot.ship) ore.caughtBy = null;
+    if (this.distress?.ship === pilot.ship) this.distress = null;
+  }
+
+  /**
+   * Drones come in: one bound home docks at its bay's spot, and a dry one is taken in when its owner
+   * flies onto it, each into its own bay or the first with room. One left past `oreForgetDistance`
+   * from its owner is lost.
+   */
+  private dockDrones(): void {
+    if (this.bayDrones.length === 0) return;
+    for (const pilot of [...this.bayDrones]) {
+      const { ship } = pilot;
+      const owner = ship.owner;
+      if (!owner || Math.hypot(owner.x - ship.x, owner.y - ship.y) > this.tuning.oreForgetDistance) {
+        this.loseDrone(pilot);
+        continue;
+      }
+      if (ship.critical > 0 || ship.hull <= 0) continue;
+      const touching = Math.hypot(owner.x - ship.x, owner.y - ship.y) <= SHIP_RADIUS + PICKUP_MARGIN;
+      // A working drone stays out, however near; one bound home, or dry, comes in.
+      if (this.canComeHome(ship) && !this.droneHeadsHome(pilot)) continue;
+      const mount = this.droneDockMount(owner, pilot);
+      if (!mount) continue;
+      const spot = mountSpot(owner, mount);
+      if (!touching && Math.hypot(spot.x - ship.x, spot.y - ship.y) > DRONE_DOCK_REACH) continue;
+      const entry = this.droneEntry(pilot);
+      this.loseDrone(pilot);
+      this.stowDrone(owner, mount.id, entry);
+    }
+  }
+
+  /**
+   * Drones in a bay refuel from their ship's tanks at `droneRefuelRate`, only while the ship has more
+   * than the bay's Fuel reserve tweak keeps back. The fuel moves from tank to drone: nothing is made.
+   */
+  private refuelDrones(dt: number): void {
+    if (!this.tuning.fuel) return;
+    for (const owner of [this.ship, ...this.drones.map((pilot) => pilot.ship)]) {
+      const bays = this.droneBays(owner);
+      if (bays.length === 0) continue;
+      const reserve = this.droneReserve(owner) * tankCapacity(owner);
+      for (const bay of bays) {
+        for (const entry of bay.module.drones ?? []) {
+          this.settleTanks(owner);
+          const give = Math.min(this.droneTankOf(entry.item) - entry.fuel, this.tuning.droneRefuelRate * dt, owner.fuel - reserve);
+          if (give <= 0) continue;
+          this.drainTanks(owner, give);
+          entry.fuel += give;
+        }
+      }
+    }
+  }
+
+  /** The share of its tanks a ship keeps back from its drones: the drone bay's Fuel reserve tweak. */
+  droneReserve(ship: Ship): number {
+    const share = Number(pickOf(ship.tweaks, DRONE_TWEAKS, "reserve")) / 100;
+    return Number.isFinite(share) ? Math.max(0, Math.min(1, share)) : 0.5;
+  }
+
+  /** Sets a drone bay tweak: one set per ship, as the cargo bay's are. */
+  setDroneTweak(ship: Ship, tweakId: string, optionId: string): boolean {
+    return setTweakPick(ship.tweaks, DRONE_TWEAKS, tweakId, optionId);
+  }
+
+  /**
+   * Moves a drone item into a drone bay, from the bay grid, a loose block or the locker: the bay on
+   * `mount`, or the first with room. Where fitting works, as moving anything does. False with no room.
+   */
+  droneIn(ship: Ship, from: ItemPlace, mount?: MountId): boolean {
+    const item = this.itemAt(ship, from);
+    if (!item || from.at === "mount" || !this.fitsHere(ship) || !droneHull(item.part) || !this.canTake(ship, from)) return false;
+    const bays = this.droneBays(ship).filter((bay) => (mount === undefined || bay.mount.id === mount) && this.droneRoom(ship, bay.mount.id) > 0);
+    if (bays.length === 0) return false;
+    this.takeItem(ship, from);
+    // It comes in empty, and fills from the ship's tanks.
+    this.stowDrone(ship, bays[0].mount.id, { item: item.part, wear: item.wear, fuel: 0 });
+    return true;
+  }
+
+  /**
+   * Takes a drone out of a bay into the cargo grid (at `at`, or wherever it fits) or the locker.
+   * An item holds no fuel: what its tank had goes back into the ship's tanks, and what they have no
+   * room for is lost, booked in the ledger.
+   */
+  droneOut(ship: Ship, mount: MountId, index: number, to: "hold" | "locker" = "hold", at?: Spot): boolean {
+    const aboard = ship.fit[mount]?.drones;
+    const entry = aboard?.[index];
+    if (!aboard || !entry || !this.fitsHere(ship)) return false;
+    const module: Module = { part: entry.item, wear: entry.wear };
+    // Placed for a moment in the bay it came out of, then moved where it goes like any item.
+    aboard.splice(index, 1);
+    if (aboard.length === 0) delete ship.fit[mount]!.drones;
+    const spot = to === "hold" && !at ? this.holdSpotFor(ship, module) : null;
+    let done = false;
+    if (spot) {
+      ship.hold.push(spot);
+      done = true;
+    } else if (at || to === "locker") {
+      ship.hold.push({ module, x: -1000, y: -1000, turned: false });
+      const place: ItemPlace = { at: "hold", index: ship.hold.length - 1 };
+      done = to === "hold" ? this.toHold(ship, place, at) : this.toLocker(ship, place, at);
+      if (!done) ship.hold.pop();
+    }
+    if (!done) {
+      (ship.fit[mount]!.drones ??= []).splice(index, 0, entry);
+      return false;
+    }
+    if (entry.fuel > 0) {
+      const poured = this.pourIn(ship, entry.fuel);
+      if (entry.fuel - poured > 0) this.flow(FUEL, -(entry.fuel - poured));
+    }
+    return true;
+  }
+
+  /**
+   * For the dev panel (`?dev`): a drone bay on the ship's first drone bay mount, filled with full
+   * drones of the first drone item. What was on the mount goes into the bay grid, or adrift.
+   */
+  devGiveDroneBay(ship: Ship = this.ship): string | null {
+    const mount = hullMounts(ship.model).find((each) => mountTakes(each, "droneBay"));
+    if (!mount) return `The ${hullName(ship.model).toLowerCase()} has no drone bay mount`;
+    const drone = ITEMS.find((item) => item.type === "drone" && droneHull(item.id));
+    if (!drone) return "No drone in the items file";
+    const old = ship.fit[mount.id];
+    if (old?.part !== "droneBay") {
+      if (old && this.dronesBusy(ship, mount.id)) return "That bay has drones out";
+      if (old) {
+        const spot = this.holdSpotFor(ship, old);
+        if (spot) ship.hold.push(spot);
+        else this.setAdrift(ship, old, 25);
+      }
+      ship.fit[mount.id] = { part: "droneBay", wear: 0 };
+      refresh(ship);
+    }
+    const id = drone.id as PartId;
+    for (let room = this.droneRoom(ship, mount.id); room > 0; room--) this.stowDrone(ship, mount.id, { item: id, wear: 0, fuel: this.droneTankOf(id) });
+    return null;
   }
 
   // The clamp: one outside thing held and flown with the ship (docs/clamp-tow-plan.md).
@@ -10090,8 +10536,11 @@ export class Sim {
         edge: Math.cos(((Math.min(this.tractorCone(module.part), 360) / 2) * Math.PI) / 180),
       };
     });
+    const drone = ship.owner !== null && this.isBayDrone(ship);
     for (const ore of this.ores) {
       if (ore.caughtBy && ore.caughtBy !== ship) continue;
+      // Ore a drone has just thrown is left to fly to its ship.
+      if (drone && ore.caughtBy !== ship && this.freshThrow(ore)) continue;
       // Held at the mouth of a clogged bay, or just let go from it.
       if (ore.mouth !== undefined || (ship === this.ship && ore.spurned !== undefined)) continue;
       const dx = ship.x - ore.x;
@@ -10640,7 +11089,7 @@ export class Sim {
         thing.vy += (dy / distance) * accel * dt;
       }
     };
-    for (const ship of [this.ship, ...this.pilots.map((pilot) => pilot.ship)]) if (!this.isDocked(ship)) pull(ship);
+    for (const ship of this.ships) if (!this.isDocked(ship)) pull(ship);
     for (const ore of this.ores) pull(ore);
     for (const loot of this.loot) pull(loot);
   }
@@ -10754,7 +11203,7 @@ export class Sim {
 
   /** Counts down every critical ship, blowing up those whose time is up, and flies the player's pod. */
   private burnDown(dt: number): void {
-    for (const ship of [this.ship, ...this.pilots.map((pilot) => pilot.ship)]) {
+    for (const ship of this.ships) {
       if (ship.critical <= 0) continue;
       ship.critical -= dt;
       if (ship.critical <= 0) this.explode(ship);
@@ -10774,6 +11223,12 @@ export class Sim {
     ship.wrecks++;
     this.dropOre(ship);
     this.blowUp(ship);
+    // A bay drone is gone for good: what came through whole drifts as scrap, and its bay has room again.
+    const drone = this.bayDrones.find((pilot) => pilot.ship === ship);
+    if (drone) {
+      this.loseDrone(drone);
+      return;
+    }
     // A lane hauler is lost with its cargo, and its lane gets a new one in time.
     const hauler = this.laneHaulerOf(ship);
     if (hauler) {
@@ -11376,7 +11831,7 @@ export class Sim {
 
       let hitShip: Ship | null = null;
       for (const ship of this.ships) {
-        if (ship === shot.from || (shot.guard && ship.faction !== "pirate")) continue;
+        if (ship === shot.from || (shot.guard && ship.faction !== "pirate") || this.sameSide(shot.from, ship)) continue;
         const t = sweepCircle(
           shot.x - ship.x,
           shot.y - ship.y,
@@ -11434,7 +11889,7 @@ export class Sim {
     this.damageModule(ship, shot.x - ship.x, shot.y - ship.y, damage);
     ship.shotFrom = { x: shot.from.x, y: shot.from.y };
     this.distress = { ship, age: 0 };
-    if (this.tuning.chatter) this.chatter.shot(this, ship, shot.from);
+    if (this.tuning.chatter && !this.isBayDrone(ship)) this.chatter.shot(this, ship, shot.from);
     this.judgeHit(ship, shot.from);
     const player = ship === this.ship;
     this.events.push({ type: "impact", x: ship.x, y: ship.y, damage, player });
@@ -11515,6 +11970,8 @@ export class Sim {
     if (attacker === target || attacker.hull <= 0) return false;
     // A ship already going up is no danger, and shooting it more only wrecks what it would leave.
     if (target.critical > 0) return false;
+    // A bay drone is judged as its owner: a pirate that would go for you goes for your drones too.
+    if (target.owner && this.isBayDrone(target)) return attacker !== target.owner && this.threatens(attacker, target.owner);
     if (attacker.faction === "pirate") return target.faction !== "pirate" && (this.oreIn(target) > 0 || target.marked);
     if (attacker.faction === "defender") return target.wanted && this.canPayFine(target);
     return attacker.wanted && !target.wanted;
@@ -11748,7 +12205,7 @@ export class Sim {
       if (along === null) return false;
     }
     for (const other of this.ships) {
-      if (other === ship || other.hull <= 0) continue;
+      if (other === ship || other.hull <= 0 || this.sameSide(ship, other)) continue;
       const nearer = onLine(other.x - line.x, other.y - line.y, SHIP_RADIUS);
       if (nearer !== null && nearer < along) return false;
     }
@@ -12535,7 +12992,8 @@ export class Sim {
       return;
     }
     this.dryWasOn = true;
-    const ships = this.ships;
+    // A bay drone that runs dry waits to be picked up: it calls nobody, and nobody fills it.
+    const ships = this.bayDrones.length > 0 ? this.ships.filter((ship) => !this.isBayDrone(ship)) : this.ships;
     this.fuelCalls(ships);
     this.transferFuel(ships, dt);
     this.keepRescues(ships);

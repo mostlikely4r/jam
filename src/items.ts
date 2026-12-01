@@ -21,7 +21,7 @@ import type { Tuning } from "./tuning";
  * run it: a module is made by a station's workshop when it's bought, and a part by an ore factory
  * (until those exist, at the hub, off-screen). An ore has no recipe.
  */
-export const ITEM_TYPES = ["ore", "part", "module", "blueprint", "ammo"] as const;
+export const ITEM_TYPES = ["ore", "part", "module", "blueprint", "ammo", "drone"] as const;
 export type ItemType = (typeof ITEM_TYPES)[number];
 
 /** n of an item, as a recipe takes it in. */
@@ -129,6 +129,15 @@ export interface Consumes {
  */
 export const CARGO_TWEAKS = "cargo";
 
+/** Where a drone bay's tweaks are kept in a ship's picks, as the cargo bay's are: one set per ship. */
+export const DRONE_TWEAKS = "drones";
+
+/** The hull a drone item launches as, or null when the id isn't a drone's. */
+export function droneHull(id: string): string | null {
+  const item = itemDef(id);
+  return item?.type === "drone" ? (item.hull ?? null) : null;
+}
+
 export interface ItemDef {
   id: string;
   name: string;
@@ -153,6 +162,8 @@ export interface ItemDef {
   consumes?: Consumes;
   /** A module's tweaks, in a program's shape: a cargo bay's are the ship's `cargo` picks. */
   tweaks?: ProgramTweak[];
+  /** A drone (`docs/drone-bay-plan.md`): the hull it launches as, from a drone bay. */
+  hull?: string;
 }
 
 export interface ItemsFile {
@@ -323,6 +334,7 @@ function readItem(raw: Partial<ItemDef> | undefined, taken: Set<string>, known: 
     ...(raw.charges === true ? { charges: true } : {}),
     ...(readConsumes(raw.consumes, known) ?? {}),
     ...(readTweaks(raw.tweaks) ?? {}),
+    ...(type === "drone" && typeof raw.hull === "string" && raw.hull !== "" ? { hull: raw.hull } : {}),
   };
 }
 
@@ -426,6 +438,9 @@ function itemsChanged(): void {
   // A cargo bay's tweaks are the ship's one set of cargo picks: the first bay item that has them says what they are.
   const bay = ITEMS.find((item) => item.tweaks && modulePart(item.id)?.bay);
   registerTweaks(CARGO_TWEAKS, bay?.tweaks ?? []);
+  // A drone bay's tweaks likewise: one set per ship, from the first drone bay item that has them.
+  const drones = ITEMS.find((item) => item.tweaks && modulePart(item.id)?.kind === "droneBay");
+  registerTweaks(DRONE_TWEAKS, drones?.tweaks ?? []);
 }
 
 /** The items file as it is now, to save. */

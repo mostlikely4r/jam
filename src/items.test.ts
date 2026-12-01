@@ -54,7 +54,7 @@ describe("the items file", () => {
     const ids = ITEMS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const item of ITEMS) {
-      expect(["ore", "part", "module", "ammo"]).toContain(item.type);
+      expect(["ore", "part", "module", "ammo", "drone"]).toContain(item.type);
       expect(isProgram(item.id as PartId)).toBe(false);
       expect(Number.isInteger(item.shape.w) && item.shape.w >= 1).toBe(true);
       expect(Number.isInteger(item.shape.h) && item.shape.h >= 1).toBe(true);

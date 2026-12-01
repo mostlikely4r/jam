@@ -11,6 +11,7 @@
     "computer",
     "cargo bay",
     "fuel tank",
+    "drone bay",
     "cockpit",
     "wide cockpit",
     "dock",
@@ -69,6 +70,12 @@
       "fuel tank"
     ],
     "largeTank": [
+      "fuel tank"
+    ],
+    "droneBay": [
+      "drone bay"
+    ],
+    "droneTank": [
       "fuel tank"
     ],
     "flightComputer": [
@@ -315,6 +322,17 @@
           "alpha": 0.45
         },
         {
+          "id": "droneBay",
+          "name": "Drone bay",
+          "types": [
+            "drone bay"
+          ],
+          "x": 0.05,
+          "y": 0,
+          "angle": 0,
+          "scale": 1
+        },
+        {
           "id": "cockpit",
           "name": "Cockpit",
           "types": [
@@ -546,6 +564,17 @@
           "scale": 1.3,
           "default": "smallTank",
           "alpha": 0.45
+        },
+        {
+          "id": "droneBay",
+          "name": "Drone bay",
+          "types": [
+            "drone bay"
+          ],
+          "x": -0.65,
+          "y": 0,
+          "angle": 0,
+          "scale": 1
         },
         {
           "id": "cockpit",
@@ -1010,6 +1039,118 @@
           "angle": 0,
           "scale": 0.8,
           "decal": true
+        }
+      ]
+    },
+    "collector": {
+      "edge": [
+        [
+          0.55,
+          0
+        ],
+        [
+          0,
+          -0.42
+        ],
+        [
+          -0.42,
+          0
+        ],
+        [
+          0,
+          0.42
+        ]
+      ],
+      "shapes": [
+        {
+          "kind": "polygon",
+          "role": "shade",
+          "clip": true,
+          "points": [
+            [
+              0.2,
+              0
+            ],
+            [
+              -0.1,
+              -0.22
+            ],
+            [
+              -0.3,
+              0
+            ],
+            [
+              -0.1,
+              0.22
+            ]
+          ]
+        }
+      ],
+      "mounts": [
+        {
+          "id": "thrusterMain",
+          "name": "Main thruster",
+          "types": [
+            "small engine"
+          ],
+          "x": -0.42,
+          "y": 0,
+          "angle": 180,
+          "scale": 0.5,
+          "role": "thrusterMain",
+          "default": "floaterMain",
+          "order": -1
+        },
+        {
+          "id": "thrusterRotateLeft",
+          "name": "Left turning thruster",
+          "types": [
+            "turn thruster"
+          ],
+          "x": -0.2,
+          "y": -0.25,
+          "angle": -90,
+          "scale": 0.5,
+          "role": "thrusterRotateLeft",
+          "default": "turnThrusters"
+        },
+        {
+          "id": "thrusterRotateRight",
+          "name": "Right turning thruster",
+          "types": [
+            "turn thruster"
+          ],
+          "x": -0.2,
+          "y": 0.25,
+          "angle": 90,
+          "scale": 0.5,
+          "role": "thrusterRotateRight",
+          "default": "turnThrusters"
+        },
+        {
+          "id": "tractor",
+          "name": "Tractor",
+          "types": [
+            "tractor"
+          ],
+          "x": 0.4,
+          "y": 0,
+          "angle": 0,
+          "scale": 0.5,
+          "default": "tractor"
+        },
+        {
+          "id": "tank",
+          "name": "Tank",
+          "types": [
+            "fuel tank"
+          ],
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "scale": 0.5,
+          "default": "droneTank",
+          "alpha": 0.45
         }
       ]
     },
@@ -2539,6 +2680,17 @@
       "usedBy": [
         "drone"
       ]
+    },
+    "collector": {
+      "programs": [],
+      "loadouts": [],
+      "usedBy": [
+        "bayDrone"
+      ],
+      "name": "Collector",
+      "weight": 0.5,
+      "hull": 20,
+      "aiOnly": true
     },
     "pirate": {
       "programs": [],

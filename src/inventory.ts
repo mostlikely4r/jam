@@ -2,7 +2,7 @@ import { isTurretGun, wearLevel, mountsOf, tankCapacity, tweakMounts, type Modul
 import { canPlace, entryCells, fits, footprint, reachable, sticks, type GridSpec, type Placed } from "./grid";
 import { isItem, partOf, PARTS, type PartId } from "./parts";
 import { pickOf, tweaksOf, type ProgramTweak } from "./programs";
-import { CARGO_TWEAKS, fullCharges, hasCharges } from "./items";
+import { CARGO_TWEAKS, DRONE_TWEAKS, droneHull, fullCharges, hasCharges, itemDef } from "./items";
 import { partIcon } from "./icons";
 import { setTip } from "./tooltip";
 import { drawVectorShip } from "./shipArt";
@@ -246,6 +246,7 @@ export class Inventory {
     const out: HTMLButtonElement[] = [];
     // An item isn't a module: nothing to fit.
     if (place.at !== "mount" && !isItem(item.part)) out.push(act("Fit", () => sim.fitItem(ship, place)));
+    if (place.at !== "mount" && droneHull(item.part)) out.push(act("To drone bay", () => sim.droneIn(ship, place)));
     if (place.at !== "hold") out.push(act("To bay", () => sim.toHold(ship, place)));
     // The locker and the shop belong to a station.
     if (this.docked && place.at !== "locker") out.push(act("To locker", () => sim.toLocker(ship, place)));
@@ -386,8 +387,11 @@ export class Inventory {
       const full = boxed ? fullCharges(part.consumes!.item, this.sim.tuning) : 0;
       const ammoLine = dry ? "\nOut of ammo" : reloading ? "\nReloading from the bay" : boxed ? `\n${this.sim.loadedIn(module)} of ${full} rounds` : "";
       const bay = part.bay !== undefined;
-      setTip(port, () => `${mount.name}: ${part.label}${condition(module)}${ammoLine}${bay ? "\nRight click for the bay's settings" : ""}`);
+      const drones = part.kind === "droneBay";
+      if (drones) this.dronesOn(port, mount, module);
+      setTip(port, () => `${mount.name}: ${part.label}${condition(module)}${ammoLine}${drones ? this.dronesLine(mount, module) : ""}${bay || drones ? "\nRight click for the bay's settings" : ""}`);
       if (bay) this.cargoMenuOn(port);
+      if (drones) this.droneMenuOn(port);
     } else {
       port.textContent = "+";
       setTip(port, () => `${mount.name}: empty. Takes ${mount.types.join(", ")}`);
@@ -400,6 +404,54 @@ export class Inventory {
     port.addEventListener("click", () => this.select(place));
     if (this.fits) makeDraggable(port, () => ({ from: "item", place, module, turned: false, grab: this.centre(module, false) }), partOf(module.part).label);
     return port;
+  }
+
+  /**
+   * A drone bay's drones on its port (`docs/drone-bay-plan.md`): each aboard as its icon, dimmed
+   * while it fills from your tanks, dragged out to the bay grid or the locker where fitting works.
+   */
+  private dronesOn(port: HTMLElement, mount: Mount, module: Module): void {
+    const { sim } = this;
+    (module.drones ?? []).forEach((entry, index) => {
+      const icon = partIcon(partOf(entry.item), 14);
+      icon.classList.add("drone");
+      if (sim.tuning.fuel && entry.fuel < sim.droneTankOf(entry.item) - 1e-6) icon.classList.add("filling");
+      port.append(icon);
+      if (!this.fits) return;
+      // Its own drag, not the bay's.
+      icon.addEventListener("pointerdown", (event) => event.stopPropagation());
+      const dragged: Module = { part: entry.item, wear: entry.wear };
+      makeDraggable(icon, () => ({ from: "drone", mount: mount.id, index, module: dragged }), partOf(entry.item).label);
+    });
+    const out = sim.dronesOutOf(sim.ship, mount.id).length;
+    if (out > 0) {
+      const away = document.createElement("span");
+      away.className = "rounds";
+      away.textContent = `+${out}`;
+      port.append(away);
+    }
+  }
+
+  /** The tooltip's lines for a drone bay: each drone aboard with its fuel, how many are out, and the room left. */
+  private dronesLine(mount: Mount, module: Module): string {
+    const { sim } = this;
+    const lines = (module.drones ?? []).map((entry) => {
+      const name = itemDef(entry.item)?.name ?? partOf(entry.item).label;
+      const fuel = sim.tuning.fuel ? `: fuel ${entry.fuel.toFixed(1)} of ${sim.droneTankOf(entry.item)}` : "";
+      return `\n${name}${fuel}`;
+    });
+    const out = sim.dronesOutOf(sim.ship, mount.id).length;
+    const room = sim.droneRoom(sim.ship, mount.id);
+    return `${lines.join("")}${out > 0 ? `\n${out} out` : ""}${room > 0 ? `\nRoom for ${room} more` : ""}\nV sends them out and calls them in`;
+  }
+
+  /** Right click on a drone bay's port opens its settings: the Fuel reserve. */
+  private droneMenuOn(element: HTMLElement): void {
+    element.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.openTweaks(DRONE_TWEAKS, event.clientX, event.clientY, "Drone bay");
+    });
   }
 
   /** Right click on a cargo bay (its port, or the bay's heading) opens the bay's settings: Sell ore and Keep ammo boxes. */
@@ -426,7 +478,7 @@ export class Inventory {
     const tweaks = tweaksOf(id);
     if (tweaks.length === 0) {
       const note = document.createElement("span");
-      note.textContent = id === CARGO_TWEAKS ? "The bay has no settings." : "This program has no tweaks.";
+      note.textContent = id === CARGO_TWEAKS || id === DRONE_TWEAKS ? "The bay has no settings." : "This program has no tweaks.";
       menu.append(note);
     }
     for (const tweak of tweaks) {
@@ -467,6 +519,7 @@ export class Inventory {
       if (option.id === picked) button.className = "on";
       button.addEventListener("click", () => {
         if (id === CARGO_TWEAKS) this.sim.setCargoTweak(ship, tweak.id, option.id);
+        else if (id === DRONE_TWEAKS) this.sim.setDroneTweak(ship, tweak.id, option.id);
         else this.sim.setTweak(ship, id as PartId, tweak.id, option.id, mount);
         this.openTweaks(id, clientX, clientY, title);
         this.redraw();
@@ -676,7 +729,7 @@ export class Inventory {
   /** The module a payload would put on a grid. */
   private moduleOf(payload: DragPayload): Module | null {
     if (payload.from === "shop") return { part: payload.part, wear: 0 };
-    if (payload.from === "item") return payload.module;
+    if (payload.from === "item" || payload.from === "drone") return payload.module;
     return null;
   }
 
@@ -702,6 +755,8 @@ export class Inventory {
     if (drop.startsWith("mount:")) {
       const mount = drop.slice("mount:".length);
       if (payload.from === "shop") return () => sim.buyPart(ship, payload.part, { at: "mount", mount });
+      // A drone goes into a drone bay, not onto a mount.
+      if (payload.from === "item" && droneHull(payload.module.part)) return () => sim.droneIn(ship, payload.place, mount);
       if (payload.from === "item") return () => sim.fitItem(ship, payload.place, mount);
       return null;
     }
@@ -709,6 +764,7 @@ export class Inventory {
       const spot = this.spotAt(at.target!, payload, at);
       if (!spot) return null;
       if (payload.from === "shop") return () => sim.buyPart(ship, payload.part, { at: drop, spot } as BuyInto);
+      if (payload.from === "drone") return () => sim.droneOut(ship, payload.mount, payload.index, drop, spot);
       if (payload.from !== "item") return null;
       return drop === "hold" ? () => sim.toHold(ship, payload.place, spot) : () => sim.toLocker(ship, payload.place, spot);
     }
@@ -772,6 +828,8 @@ export class Inventory {
     if (payload.from === "shop") return sim.buyRefused ?? "It can't go there";
     if (payload.from !== "item") return "It can't go there";
     const { place, module } = payload;
+    if (place.at === "mount" && ((module.drones?.length ?? 0) > 0 || sim.dronesOutOf(ship, place.mount).length > 0)) return "A drone bay comes off only empty, with its drones home";
+    if (droneHull(module.part) && at?.target?.dataset.drop?.startsWith("mount:")) return "A drone goes into a drone bay with room";
     if (place.at === "hold") {
       const floating = sim.floatingWithout(ship, place.index);
       const staying = at?.target?.dataset.drop === "hold";

@@ -845,10 +845,12 @@ describe("hulls, defaults and decals", () => {
 
   it("lists every hull the file ships, and each one can fly", () => {
     // The ships' hulls: the station, pirate base and deposit frames don't fly (stationArt.test.ts).
-    expect([...shipModels()].sort()).toEqual(["defender", "drone", "floater", "floaterCopy", "hauler", "pirate", "racer"]);
+    expect([...shipModels()].sort()).toEqual(["collector", "defender", "drone", "floater", "floaterCopy", "hauler", "pirate", "racer"]);
     for (const model of shipModels()) {
-      expect(HULL_MOUNTS[model].length).toBeGreaterThan(6);
       expect(newFitting(model).fit.thrusterMain).toBeDefined();
+      // A bay drone is a small frame of a few parts with no computer: its pilot is in the bay (docs/drone-bay-plan.md).
+      if (HULL_INFO[model].usedBy.includes("bayDrone")) continue;
+      expect(HULL_MOUNTS[model].length).toBeGreaterThan(6);
       expect(newFitting(model).fit.computer).toBeDefined();
     }
   });
@@ -975,7 +977,7 @@ describe("hulls, defaults and decals", () => {
   it("keeps what each hull is used for", () => {
     expect(HULL_INFO.racer.usedBy).toContain("newGame");
     expect(HULL_INFO.pirate.usedBy).toEqual(["pirate"]);
-    expect(HULL_USES).toEqual(["newGame", "sold", "traffic", "defender", "pirate", "drone", "hauler", "station", "pirateBase", "deposit"]);
+    expect(HULL_USES).toEqual(["newGame", "sold", "traffic", "defender", "pirate", "drone", "hauler", "station", "pirateBase", "deposit", "bayDrone"]);
     expect(HULL_INFO.hauler.usedBy).toEqual(["hauler"]);
     withFile(
       () => (HULL_INFO.drone.usedBy = ["drone", "traffic"]),

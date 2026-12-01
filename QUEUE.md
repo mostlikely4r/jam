@@ -68,6 +68,17 @@ cheap: well specified, the tests cover it.
 
 strong: a designer editor across two save files. Stop after step 2 for the user to try.
 
+## Q-74 · Cargo bays, step 3: traffic packs in view · build
+- state: queued
+- who: strong
+- after: Q-73
+- backlog: S-99
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
+strong: in-view rules and a probe to judge.
+
 ## Q-79 · Docking, step 4: everyone docks the new way · build
 - state: queued
 - who: strong
@@ -98,17 +109,6 @@ Waits on Q-74, which changes the same ladder. Stop after step 2 for the user to 
 - after: Q-75
 
 strong: changes how trip records decide (`Sim.startRecord`, `nextLeg`) and the far-side list.
-
-## Q-74 · Cargo bays, step 3: traffic packs in view · build
-- state: queued
-- who: strong
-- after: Q-73
-- backlog: S-99
-- plan: docs/cargo-bays-plan.md
-- added: 2026-11-30
-
-AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
-strong: in-view rules and a probe to judge.
 
 ## Q-40 · Face cast: first interviews · other
 - state: in progress

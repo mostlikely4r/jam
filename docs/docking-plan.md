@@ -196,7 +196,9 @@ The smallest version the user can try: one interior at every station, player onl
 - **The beam**: within `tuning.beamCatch` (a guess: 150) of the mouth and slower than
   `tuning.beamCatchSpeed` (a guess: 60), a ship set to auto is caught. It pays
   `tuning.autoDockFee` (a guess: 10 credits) if it can, then is carried along `interiorRoute` at
-  `tuning.beamSpeed` (a guess: 60), turned along the path, and clamped on its pad. A ship that can
+  `tuning.beamSpeed` (a guess: 60), without turning (*decided* after play, I-4), and clamped on its
+  pad with the heading it was caught with. Leaving by the beam, it turns only in the launch tube,
+  to face out. A ship that can
   dock by hand cancels the beam with any thrust, without a refund. Input is ignored for a ship
   that can't.
 - **Landing by hand**, **hovering**, **leaving** (thrust off the pad for free, or **Launch (N cr)**
@@ -274,6 +276,8 @@ The smallest version the user can try: one interior at every station, player onl
 
 **Changed after play (2026-12-01):** leaving by hand is free for every ship (I-6): any thrust or
 turn on the pad lets go, and the pad line reads "thrust off for free, or Launch" for everyone.
+The beam no longer turns the ship along the way (I-4): it keeps its heading and turns only in
+the launch tube.
 
 ### 2. Interiors per station, in the designer
 

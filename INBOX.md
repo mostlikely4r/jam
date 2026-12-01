@@ -4,17 +4,7 @@
 Triage with the user: each note becomes a backlog item, a queue entry or a direct fix, or is dropped;
 then delete it here. Format: see vibeview/FORMAT.md -->
 
-## I-2 · P-36 Docking step 1: fly into a station: "No station with an interior". And I d…
-- added: 2026-12-01 09:10
-
-P-36 Docking step 1: fly into a station: "No station with an interior". And I didn't see how to make one.
-
 ## I-3 · P-35 Loose blocks: scoop until the bay clogs, then shake or place: The loose pi…
 - added: 2026-12-01 09:17
 
 P-35 Loose blocks: scoop until the bay clogs, then shake or place: The loose pieces need to be affected by ship thrust.
-
-## I-4 · P-36 Docking step 1: fly into a station: Correction it now works as wanted. Wou…
-- added: 2026-12-01 10:06
-
-P-36 Docking step 1: fly into a station: Correction it now works as wanted. Would prefer the ship not the be rotated during transport or have specific 'rotate' points.

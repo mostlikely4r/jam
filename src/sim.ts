@@ -7740,6 +7740,7 @@ export class Sim {
         dock.stage = "claimed";
         dock.choice = "hand";
         dock.settle = 0;
+        delete dock.heading;
         delete dock.route;
         delete dock.along;
       }
@@ -7756,7 +7757,7 @@ export class Sim {
     if (this.beamsIn(ship) && !this.insideSquare(local) && fromMouth < tuning.beamCatch && speed < tuning.beamCatchSpeed) {
       this.payDockFee(ship, base, tuning.autoDockFee);
       const route = interiorRoute(interior.rooms, interior.place, { kind: "mouth" }, { kind: "pad", index: dock.index });
-      Object.assign(dock, { stage: "beamIn", route: [{ x: local.x, y: local.y }, ...route], along: 0 });
+      Object.assign(dock, { stage: "beamIn", route: [{ x: local.x, y: local.y }, ...route], along: 0, heading: ship.angle - station.rotation });
       if (ship === this.ship) this.clickPilot.cancel();
       return;
     }
@@ -7810,7 +7811,8 @@ export class Sim {
 
   /**
    * A ship held by its dock this tick, instead of flying: on its pad, or carried along the beam's
-   * route, turning along it. At the route's end the beam clamps it on its pad, or fires it out of
+   * route keeping its heading in the station's axes, turning only in the launch tube's last leg to
+   * face out (play P-36: no turning on the way). At the route's end the beam clamps it on its pad, or fires it out of
    * the tube at `launchSpeed` along the tube's facing.
    */
   private holdInDock(ship: Ship, dt: number): void {
@@ -7835,6 +7837,7 @@ export class Sim {
     let left = dock.along;
     let point: Point | undefined = route[route.length - 1];
     let way: Point | null = null;
+    let lastLeg = false;
     for (let i = 1; i < route.length; i++) {
       const a = route[i - 1];
       const b = route[i];
@@ -7843,6 +7846,7 @@ export class Sim {
         const t = length > 0 ? left / length : 1;
         point = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
         way = { x: b.x - a.x, y: b.y - a.y };
+        lastLeg = i === route.length - 1;
         break;
       }
       left -= length;
@@ -7855,7 +7859,13 @@ export class Sim {
     ship.x = at.x;
     ship.y = at.y;
     if (way) {
-      // Turned along the path, at a steady rate rather than snapping round each bend.
+      dock.heading ??= ship.angle - station.rotation;
+      if (dock.stage !== "beamOut" || !lastLeg) {
+        // Carried without turning: the heading it was caught or clamped with, turning with the station.
+        ship.angle = station.rotation + dock.heading;
+        return;
+      }
+      // In the tube, turned to face out at a steady rate rather than snapping round.
       const want = station.rotation + Math.atan2(way.y, way.x);
       const off = Math.atan2(Math.sin(want - ship.angle), Math.cos(want - ship.angle));
       const step = BEAM_TURN * dt;

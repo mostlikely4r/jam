@@ -144,6 +144,22 @@ describe("docking inside a station, for the player", () => {
     expect(sim.insideStation(sim.ship)).toBe(sim.station);
   });
 
+  it("carries a ship on the beam without turning it, and clamps it with the heading it was caught with", () => {
+    const sim = world(100);
+    put(sim, interior(sim).approach);
+    expect(runUntil(sim, 5, () => sim.ship.dock?.stage === "beamIn")).toBe(true);
+    const held = sim.ship.angle - sim.station.rotation;
+    const turn = (angle: number) => Math.abs(Math.atan2(Math.sin(angle - held), Math.cos(angle - held)));
+    let most = 0;
+    expect(
+      runUntil(sim, 60, () => {
+        most = Math.max(most, turn(sim.ship.angle - sim.station.rotation));
+        return sim.ship.dock?.stage === "clamped";
+      }),
+    ).toBe(true);
+    expect(most).toBeLessThan(1e-9);
+  });
+
   it("launches out of the tube at the launch speed, for the fee", () => {
     const sim = world(100);
     sim.devDock();

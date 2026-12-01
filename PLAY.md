@@ -14,19 +14,6 @@ blocks, and now and then a miner drift a moment while its blocks click into plac
 blocks** and **seconds per block**. Judge: does the pause read as a miner packing, and is it often
 enough to notice without miners looking stuck?
 
-## P-46 · Drone bay: a collector throws ore at you
-- from: Q-87
-- plan: docs/drone-bay-plan.md
-- added: 2026-12-01
-
-`npm run dev` with `?dev`, new game in the floater. Open the dev panel (Tab) and press **Give drone
-bay**. Fly into a field, hover beside a rock and shoot it until loose ore drifts away. Press **V**:
-two small drones leave your ship, fly out to the ore and throw it back at you, and the ore count in
-your hold climbs without you moving. Press V again and they come home. Start a map trip while
-they're out: the trip waits for them. Open the ship screen (I): the bay shows both drones and their
-fuel. Is watching ore come at you fun? Does it beat the tractor alone? Tune radius, throw speed and
-fuel in the tab menu's Bay drones group.
-
 ## P-47 · Haulers land on the Moon's lit slab
 - from: Q-85
 - plan: docs/landing-plan.md
@@ -87,6 +74,20 @@ does the shop's line make the swap clear before you pay, and does the big bay fe
 fitted rather than patched on?
 
 ## Passed
+
+## P-46 · Drone bay: a collector throws ore at you
+- from: Q-87
+- plan: docs/drone-bay-plan.md
+- added: 2026-12-01
+- passed: 2026-12-01
+
+`npm run dev` with `?dev`, new game in the floater. Open the dev panel (Tab) and press **Give drone
+bay**. Fly into a field, hover beside a rock and shoot it until loose ore drifts away. Press **V**:
+two small drones leave your ship, fly out to the ore and throw it back at you, and the ore count in
+your hold climbs without you moving. Press V again and they come home. Start a map trip while
+they're out: the trip waits for them. Open the ship screen (I): the bay shows both drones and their
+fuel. Is watching ore come at you fun? Does it beat the tractor alone? Tune radius, throw speed and
+fuel in the tab menu's Bay drones group.
 
 ## P-49 · Credits and fuel on the ship screen
 - from: Q-44

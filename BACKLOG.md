@@ -755,7 +755,7 @@ The ship screen (I) shows parts and cargo but not your credits or how much fuel 
 Add both. Minor. In flight the ship art already shows cargo and fuel, which is enough there.
 
 ## S-77 · Road to a fun system designed by AI or procedure
-- status: building
+- status: parked
 - plan: docs/ai-system-plan.md
 - area: World
 - from: grooming, 2026-11-26
@@ -765,6 +765,10 @@ a procedure) design a system that is fun to play, then play it. The road starts 
 session (pair) that sets up how a system gets designed this way, what "fun" is measured against
 (the experience targets in `docs/vision.md`) and a first system to try. Builds on the system
 designer and the layout recipes (`npm run layout`).
+
+Parked 2026-12-01 after the first try, Quill (`docs/ai-systems/log.md`): the user says it proved
+the concept, but the game is too much in flux for a fair test. Next try, once the core loop is
+steady: the brief asks how the player learns each place exists, and stations mustn't starve.
 
 ## S-78 · Station frames: a station is a hull, its behaviour parts
 - status: built

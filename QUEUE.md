@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-96 · AI system, step 3: play, rate, open the seal · other
-- state: queued
-- who: pair
-- after: Q-95
-- backlog: S-77
-- plan: docs/ai-system-plan.md
-- added: 2026-11-30
-
-After the user has played blind: their play note, then open the sealed design together, compare
-forecast and rating, write docs/ai-systems/log.md, decide what's next.
-pair: needs the user's play and verdict.
-
 ## Q-87 · Drone bay, steps 1–3: a collector you can try · build
 - state: queued
 - who: strong
@@ -244,6 +232,19 @@ hull, not only the racer. A test: a big hull (the user's new hauler) collides wh
 cheap: a bug with a measurable outcome.
 
 ## Done
+
+## Q-96 · AI system, step 3: play, rate, open the seal · other
+- state: done
+- done: 2026-12-01
+- who: pair
+- after: Q-95
+- backlog: S-77
+- plan: docs/ai-system-plan.md
+- added: 2026-11-30
+
+After the user has played blind: their play note, then open the sealed design together, compare
+forecast and rating, write docs/ai-systems/log.md, decide what's next.
+pair: needs the user's play and verdict.
 
 ## Q-84 · Landing, step 1: ground you can rest on · build
 - state: done

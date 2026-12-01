@@ -1,7 +1,7 @@
 # AI system plan
 
 Written 2026-11-30, from the Q-94 spec session (backlog S-77). Steps 1 and 2 *built* 2026-11-30 (Q-95);
-step 3 waits for the user's play.
+step 3 done 2026-12-01 (Q-96): result in `docs/ai-systems/log.md`, the road paused (*decided*).
 
 ## Why
 
@@ -108,7 +108,7 @@ before rating (at least 30 minutes, its call above that).
 
 **Stop here for the user to try.**
 
-### 3. Play, rate, open the seal (with the user)
+### 3. Play, rate, open the seal (with the user) — *done*
 
 A pair session after the user has played.
 

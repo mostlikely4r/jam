@@ -58,27 +58,26 @@ cheap: clear rules and tests; touches money and trip records but not the save fo
 Program packages at a discount, priced by what you don't own yet; the Targeting suite first.
 cheap: well specified, the tests cover it.
 
-## Q-74 · Cargo bays, step 3: traffic packs in view · build
-- state: queued
-- who: strong
-- after: Q-73
-- backlog: S-99
-- plan: docs/cargo-bays-plan.md
-- added: 2026-11-30
-
-AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
-strong: in-view rules and a probe to judge.
-
 ## Q-75 · AI designer, steps 1–2: the engine, traffic as rules, the Minds page · build
 - state: queued
 - who: strong
 - backlog: S-101
 - plan: docs/ai-designer-plan.md
 - added: 2026-11-30
-- after: Q-74
 
 strong: rewrites traffic's decision ladder in `DronePilot` and touches the save format.
-Waits on Q-74, which changes the same ladder. Stop after step 2 for the user to try.
+Moved ahead of Q-74 (2026-12-01): the loose-block loop is unsettled, so Q-74 builds on these rules later. Stop after step 2 for the user to try.
+
+## Q-74 · Cargo bays, step 3: traffic packs in view · build
+- state: queued
+- who: strong
+- after: Q-73, Q-75
+- backlog: S-99
+- plan: docs/cargo-bays-plan.md
+- added: 2026-11-30
+
+AI scoopers in view get loose blocks and pause to pack; out of view unchanged; a parity probe.
+strong: in-view rules and a probe to judge.
 
 ## Q-76 · AI designer, step 3: out of view through the same rules · build
 - state: queued

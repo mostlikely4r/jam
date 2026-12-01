@@ -60,10 +60,13 @@ New ship group: **Scoop 5 ore loose** brings ore in without mining, and **Second
 a piece at a clogged bay** sets `entryWait`. Does clearing a clog feel like a small choice, or a
 chore on every trip?
 
+## Passed
+
 ## P-38 · Ground you can rest on: land on the Moon and stay there
 - from: Q-84
 - plan: docs/landing-plan.md
 - added: 2026-12-01
+- passed: 2026-12-01
 
 `npm run dev`, press Tab (with `?dev`), then **Above the Moon**. Let the pull take you down and
 brake to land gently: you come to rest and stay there, no sliding. Thrust up to leave. Come in
@@ -71,8 +74,6 @@ hard on purpose: a knock and hull damage. Tab's **Impacts** group holds the thre
 with. Leave in a hull with real thrusters, not the starting floater: its main thruster gives 78
 units/s², the Moon pulls 100 at its surface, so a floater that lands there can't lift off (worth
 your call: the Moon's pull, the floater's engine, or land in the racer).
-
-## Passed
 
 ## P-37 · Computers with CPU and RAM, and the program screen (K)
 - from: Q-80

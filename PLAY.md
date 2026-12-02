@@ -3,10 +3,13 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-52 · A round station: its hull, its throats, its room editor
 - from: Q-98
 - plan: docs/free-shape-stations-plan.md
 - added: 2026-12-02
+- passed: 2026-12-02
 
 `npm run dev` with `?dev`. In the system designer (O), pick Planet base and set its frame to Round
 station; leave with Esc. Fly at the station: you bump its round hull, not a square. In the dev panel
@@ -19,8 +22,6 @@ hangar, left of the tube, facing left: two cells from the hull, its strip turns 
 list says it has no way out within 2 cells. Judge: is fitting rooms into a round hull quick, and do
 the throats read as docking tunnels? (The round frame is a plain draft, yours to redraw; no place
 uses it.)
-
-## Passed
 
 ## P-51 · Haulers fly nose first and brake on their mains
 - from: Q-99

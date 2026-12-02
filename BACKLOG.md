@@ -1182,6 +1182,44 @@ base), S-87 (going broke), S-82 (ore types) and S-83 (power).
   *Proposal:* a wanderer who comes home with crystals knows where they came from, so you can buy the
   spot or follow them.
 
+## S-114 · Red crystals and the laser
+- status: idea
+- area: World
+
+First slice of S-113, with S-82 and S-83 behind it; agreed as the next spec on 2026-12-02. One far
+field with red crystals, one laser, one station that builds it from crystals it actually holds. Blue
+crystals, founded stations and the six-station economy wait.
+
+- **The laser** (the user's rough numbers): a beam, no ammo, about half of Gun 2's damage per second,
+  half the range. Its cost besides the price is being slow and short (agreed); power waits for S-83.
+- **Today's numbers:** every hit takes 1 from a rock and 4 from a ship. Gun 1 fires 7 a second, Gun 2
+  fires 2. Range is about 1,210, and a turret cuts it to a third, about 400. So the laser is about
+  1 a second on rocks, with a range of 605, or 200 in a turret if the turret's cut stays.
+- **Open:** the range in a turret, and whether it frees ore the way Gun 2 does.
+
+## S-115 · Second level of the three guns: spray gun, railgun, arc laser
+- status: idea
+- area: Ships and gear
+
+The user's general ideas, 2026-12-02: a direction, not decisions. Each is a different way to play, not
+only a stronger gun. After the laser (S-114).
+
+- **Spray gun** (from Gun 1): a 30 degree cone with auto fire, less damage a shot but a higher damage
+  per second, its own cheaper ammo in boxes of 100. It is also the missing half of "spray and swoop"
+  in `docs/shopping-trip-test.md`.
+- **Railgun** (from Gun 2): charges for at least 3 seconds, longer range, and one shot breaks the
+  asteroid and gives the ore you'd normally get. Its own ammo in boxes of 10.
+- **Arc laser** (from the laser): sweeps a 90 degree arc for 2 seconds, like a laser in a turret firing
+  as it turns, then a 10 second cooldown.
+
+Open:
+- Spray gun: does "auto fire" mean holding the button, or firing by itself?
+- Railgun: does one shot also break the pieces, down to ore?
+- Arc laser: it fires 2 seconds in 12, so it needs about six times the laser's damage, or several rocks
+  in the arc, to keep up with it.
+- All: a gun already names its ammo item, but rounds per box and damage per hit are one number for
+  every gun today.
+
 ## S-107 · Wingman goal fits: shape your wingmen
 - status: built
 - area: Ships and gear

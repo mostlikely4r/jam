@@ -1123,6 +1123,23 @@ Parked 2026-11-30 from the drone bay talk: a drone that carries what it catches 
 the bay, for what a throw can't do: blocks to your clamp, rare pieces you don't want to risk, ore
 picked up at speed. The collector throws instead (docs/drone-bay-plan.md).
 
+## S-111 · Traffic and wingmen launch their bay drones
+- status: idea
+- area: Ships and gear
+
+From a talk on 2026-12-02. The drone bay plan (S-105, `docs/drone-bay-plan.md`) leaves AI ships out:
+after Q-88 a hull can come with drones aboard, but only the player's ship sends them out. Wanted:
+traffic and wingmen use theirs too. What it needs (proposal):
+- `Sim.launchDrones` goes over traffic as well as the player's ship and the wingmen.
+- A rule for when: out while mining, in before leaving or when a pirate is near. Probably one of the
+  AI designer's rules.
+- A way to get them: the hull's defaults (Q-88, step 6), or the bay and collectors in the buy order;
+  for wingmen, a bay and its drones in the goal fit (`docs/wingman-fits-plan.md` leaves them out).
+- Out of view: trip records fly no drones, so a miner with drones has to earn the same there as in
+  view.
+
+Comes after Q-88.
+
 ## S-107 · Wingman goal fits: shape your wingmen
 - status: built
 - area: Ships and gear

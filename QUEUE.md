@@ -2,6 +2,25 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-99 · Drive, step 1: every pilot flies by its fitted thrusters · build
+- state: queued
+- who: strong
+- backlog: S-95
+- plan: docs/drive-plan.md
+- added: 2026-12-02
+
+strong: replaces the steering every AI pilot and the autopilot share, with judgement on the sticky pick; stops for the user to try.
+
+## Q-100 · Drive, step 2: the work owns the nose once in reach · build
+- state: queued
+- who: cheap
+- backlog: S-95
+- plan: docs/drive-plan.md
+- added: 2026-12-02
+- after: Q-99
+
+cheap: well specified, three pilots and the tests the plan names.
+
 ## Q-98 · Free-shape stations: interiors and collision follow the drawn outline · build
 - state: queued
 - who: strong
@@ -31,37 +50,6 @@ cheap: data, one designer field, one tweak and text renames; the plan names the 
 - after: Q-78, Q-97, Q-75, Q-98
 
 strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
-
-## Q-66 · AI thrusters: one drive module over the fitted thrusters · spec
-- state: queued
-- who: pair
-- backlog: S-95
-- added: 2026-11-30
-
-Back to the designer lane on 2026-12-01, after a probe of a shipped-world lane hauler. The
-symptoms in S-95 are one thing: the pilot's arithmetic is written for a hull with one unit of push
-per role, and the hauler's four mains sum to eight times one (`thrustOf`). Measured over 420 s of
-flying: main lit 0% of 48,000 moving ticks, tail-first 99% of the time, reverse lit while speeding
-up 11,326 ticks, and 6,680 reverse on/off flips. Cause in `src/pilot.ts`: (1) `steer` picks its way
-per tick, and picking "reverse" holds the nose 180° off the need, so the next tick picks reverse
-again; (2) `braking` (617) assumes braking on the reverse part with a hard 0.3 s flip and never
-weighs flipping to brake on the mains; (3) `turnTo`, `flipSeconds`, `turnTime`, `braking` and
-`stoppingSpeed` leave out the push magnitudes `moveShip` applies — measured 1.75× on the hauler's
-rotate mounts, 1.175× on the floater's.
-
-The spec to write: a drive module over the fitted push set. Per-tick mix from the parallelogram of
-thrust and strafe; a sticky orientation that lines the strongest push at the need; and the trip
-profile — flip and brake on the mains, or brake on reverse now, from distance and closing speed.
-Every pilot calls it, and `flightNose`, `coastNose`, `waysAlong`, `fastestWay` and `braking` fold
-into it. The nose belongs to the work while it has some (a gun, a tractor cone), and the drive
-moves the ship around that nose with what it has; with no work, the drive owns it (*decided*,
-2026-12-02). Work starts once the target is a little inside the gun's or tool's reach, so the turn
-is done when it can fire, and ends once out of it: the approach and a run away are the drive's
-(*decided*, 2026-12-02). The collector (main plus two rotate) is the three-thruster case that must
-still come out right.
-
-Maybe the tests: chatter count, tail-first share, and spin gained per turning tick against the
-hull's own physics.
 
 ## Q-40 · Face cast: first interviews · other
 - state: in progress
@@ -132,6 +120,39 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-66 · AI thrusters: one drive module over the fitted thrusters · spec
+- state: done
+- done: 2026-12-02
+- who: pair
+- backlog: S-95
+- plan: docs/drive-plan.md
+- added: 2026-11-30
+
+Back to the designer lane on 2026-12-01, after a probe of a shipped-world lane hauler. The
+symptoms in S-95 are one thing: the pilot's arithmetic is written for a hull with one unit of push
+per role, and the hauler's four mains sum to eight times one (`thrustOf`). Measured over 420 s of
+flying: main lit 0% of 48,000 moving ticks, tail-first 99% of the time, reverse lit while speeding
+up 11,326 ticks, and 6,680 reverse on/off flips. Cause in `src/pilot.ts`: (1) `steer` picks its way
+per tick, and picking "reverse" holds the nose 180° off the need, so the next tick picks reverse
+again; (2) `braking` (617) assumes braking on the reverse part with a hard 0.3 s flip and never
+weighs flipping to brake on the mains; (3) `turnTo`, `flipSeconds`, `turnTime`, `braking` and
+`stoppingSpeed` leave out the push magnitudes `moveShip` applies — measured 1.75× on the hauler's
+rotate mounts, 1.175× on the floater's.
+
+The spec to write: a drive module over the fitted push set. Per-tick mix from the parallelogram of
+thrust and strafe; a sticky orientation that lines the strongest push at the need; and the trip
+profile — flip and brake on the mains, or brake on reverse now, from distance and closing speed.
+Every pilot calls it, and `flightNose`, `coastNose`, `waysAlong`, `fastestWay` and `braking` fold
+into it. The nose belongs to the work while it has some (a gun, a tractor cone), and the drive
+moves the ship around that nose with what it has; with no work, the drive owns it (*decided*,
+2026-12-02). Work starts once the target is a little inside the gun's or tool's reach, so the turn
+is done when it can fire, and ends once out of it: the approach and a run away are the drive's
+(*decided*, 2026-12-02). The collector (main plus two rotate) is the three-thruster case that must
+still come out right.
+
+Maybe the tests: chatter count, tail-first share, and spin gained per turning tick against the
+hull's own physics.
 
 ## Q-78 · Docking, step 2: interiors in the designer · build
 - state: done

@@ -718,9 +718,9 @@ describe("no ammo at the dock", () => {
     ]);
     expect(said(sim)).toContain("No rounds left here. I'm off to Ringside.");
     expect(devCard(sim, home)!.notes).toContain("Miners moved: 0 in, 1 out");
-    // It flies to its new home, where the dock fills its gun and its bay.
-    besideIt(sim, pilot.ship, 300, () => sim.dockedAt(pilot.ship) === other.body && !sim.outOfAmmo(pilot.ship));
-    expect(sim.dockedAt(pilot.ship)).toBe(other.body);
+    // It flies to its new home, where the service ring fills its gun and its bay.
+    besideIt(sim, pilot.ship, 300, () => sim.stopAt(pilot.ship) === other && !sim.outOfAmmo(pilot.ship));
+    expect(sim.stopAt(pilot.ship)).toBe(other);
     expect(guns(sim, pilot.ship)).toEqual([20]);
     expect(boxes(sim, pilot.ship)).toEqual([20, 20]);
     expect(pilot.ship.home).toBe(other.id);

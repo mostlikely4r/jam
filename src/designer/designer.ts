@@ -1216,7 +1216,7 @@ Layouts: ${layouts.join(", ")}`, "");
    */
   private interiorRows(node: WorldNode): HTMLElement[] {
     const part = interiorPart(node.frame, node.parts);
-    if (!part) return [this.text("Its frame has no interior: ships dock in its box.")];
+    if (!part) return [this.text("Its frame has no interior: ships dock at its berth or in its dock zone, where it has one.")];
     const note = this.text("");
     const reset = this.button("Use the frame's", () => {
       setOwnInterior(node, null);

@@ -54,8 +54,9 @@ export interface Home {
   pirateCarryFull: number;
   pirateCarryNone: number;
   /**
-   * Whether the station keeps its frame's interior (`docs/docking-plan.md`). Off in the plain home
-   * until step 4: its tests dock the player in the box, as traffic still does. Temporary.
+   * Whether ships dock as at any station, on its pads and at its berth (`docs/docking-plan.md`). Off
+   * in the plain home: it has a dock zone there instead, as a landing site does, so the many tests
+   * of what happens in a dock put a ship in it and needn't fly it in. Docking's own tests turn it on.
    */
   stationInterior: boolean;
   /**
@@ -164,7 +165,7 @@ export function homeStation(home: Home = HOME): StationSpec {
       shop: override("shop", { unlocked: moduleIds().filter((id) => id !== "tractorAll"), items: [{ item: "ammo", n: 30 }] }),
       projects: override("projects"),
       radio: override("radio"),
-      ...(home.stationInterior ? {} : { interior: null }),
+      ...(home.stationInterior ? {} : { interior: null, haulerBerth: null, dock: override("dock", { shape: "ring", size: 150 }) }),
       ...(home.stationIntake ? {} : { intake: null }),
     },
   };

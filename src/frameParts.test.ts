@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { frameMountSpot, framePartRefusal, override, partOn, placeParts, resolveParts } from "./frameParts";
-import { hullMounts } from "./fitting";
+import { framesFor, hullMounts } from "./fitting";
 import { homeSim } from "./home";
 import { dockOf, hasPart, padOf, shopData, type Sim } from "./sim";
 import { DEFAULTS } from "./tuning";
@@ -36,24 +36,20 @@ function moveTo(sim: Sim, x: number, y: number): void {
 }
 
 describe("frame parts", () => {
-  it("put the dock, pads and berths on the frames exactly where the code had them", () => {
-    // The old constants: the dock box beside the deck, the refinery pad opposite, the block pad
-    // off the dock's line, the hauler's berth along the far side, and the black market's out past the pirates' ring.
-    expect(frameMountSpot("station", "dock")).toEqual({ x: 300, y: 0 });
+  it("put the pads, the zone and the pirates' berth on the frames exactly where the code had them", () => {
+    // The old constants: the refinery pad beside the deck, the block pad off its line, and the
+    // black market's berth out past the pirates' ring.
     expect(frameMountSpot("station", "refinery pad")).toEqual({ x: -300, y: 0 });
     expect(frameMountSpot("station", "block pad")).toEqual({ x: 300, y: 300 });
-    expect(frameMountSpot("station", "berth")).toEqual({ x: -240, y: 0 });
     const berth = frameMountSpot("pirateBase", "berth")!;
     expect(Math.hypot(berth.x, berth.y)).toBe(270);
-    const station = resolveParts("station");
-    expect(partOn(station, "dock")?.data).toEqual({ shape: "box", size: 150 });
     expect(partOn(resolveParts("pirateBase"), "dock")?.data).toEqual({ shape: "ring", size: 200 });
     expect(partOn(resolveParts("deposit"), "dock")).toBeUndefined();
   });
 
   it("give each frame only the parts it has: no field for what it doesn't do", () => {
     const kinds = (model: string) => resolveParts(model).map((part) => part.kind).sort();
-    expect(kinds("station")).toEqual(["battery", "dock", "factory", "intake", "interior", "refinery", "repair", "shipyard", "shop", "storage", "trade"]);
+    expect(kinds("station")).toEqual(["battery", "berth", "factory", "intake", "interior", "refinery", "repair", "shipyard", "shop", "storage", "trade"]);
     expect(kinds("pirateBase")).toEqual(["blackMarket", "dock", "storage", "trade"]);
     expect(kinds("deposit")).toEqual(["battery", "storage", "trade"]);
   });
@@ -78,8 +74,15 @@ describe("frame parts", () => {
     expect(partOn(parts, "shipyard")).toBeUndefined();
     expect(partOn(parts, "projects")).toBeDefined();
     expect(partOn(parts, "battery")?.data).toEqual({ count: 2 });
-    // The frame's own data stays under a place's: the dock is the frame's.
-    expect(partOn(parts, "dock")?.data).toEqual({ shape: "box", size: 150 });
+    // The frame's own data stays under a place's: the ring is the frame's.
+    expect(partOn(parts, "intake")?.data).toEqual(partOn(resolveParts("station"), "intake")?.data);
+  });
+
+  it("drop the old dock box, off a frame or a place from before the berths, so nothing reads one", () => {
+    const mount = hullMounts("station").find((each) => each.types.includes("dock"))!.id;
+    const old = { [mount]: { kind: "dock", data: { shape: "box", size: 150 } } } as unknown as Parameters<typeof resolveParts>[1];
+    expect(partOn(resolveParts("station", old), "dock")).toBeUndefined();
+    for (const model of framesFor("station")) for (const part of resolveParts(model)) if (part.kind === "dock") expect(part.data.shape).toBe("ring");
   });
 });
 

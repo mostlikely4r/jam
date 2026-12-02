@@ -222,8 +222,8 @@ describe("traffic turned away at a full store", () => {
     fixRoll(sim, pilot, "station");
     await run(sim, sim.tuning.turnAwaySeconds + 1);
     expect(pilot.sellAt).toBe(sim.bases[1].id);
-    await run(sim, 900, () => sim.dockedAt(pilot.ship) === sim.bases[1].body);
-    expect(sim.dockedAt(pilot.ship)).toBe(sim.bases[1].body);
+    await run(sim, 900, () => sim.stopAt(pilot.ship) === sim.bases[1]);
+    expect(sim.stopAt(pilot.ship)).toBe(sim.bases[1]);
     // Turned away again. Both bases have turned this load away, so the top roll, once the next
     // station, now falls on whatever's left.
     sim.roll = () => 0.999;

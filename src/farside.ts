@@ -54,7 +54,12 @@ export const STEP_PARTS: Record<string, FarSide> = {
     out: "in view only",
     far: "Sleeping rocks don't move; a shot gap stays where it was. Blocks in the open out of view just lie there, as loose ore does.",
   },
-  dockStep: { out: "everywhere", note: "The player's pad at a station with an interior: only the player flies interiors yet (`docs/docking-plan.md`, step 1)." },
+  dockHasHelm: { out: "in view only", far: "Only asks whether a flown ship's docking has its helm (`docs/docking-plan.md`, step 4)." },
+  "pilot.flyDock": { out: "in view only", far: "As for `dockStep`: a record never flies in or out by hand, and is on no beam." },
+  dockStep: {
+    out: "in view only",
+    far: "Pads, berths and lines are for flown ships (`docs/docking-plan.md`, step 4). A record docks with no pad and no fee: its stay is marked on it (`stayAt`), and one whose stay comes into view takes a free place or joins the line (`wakeStay`).",
+  },
   swapNews: { out: "in view only", far: "A record swaps news at the start of its dock visit (`dockVisit`)." },
   letGoOfOre: { out: "in view only", far: "Records hold no ore in a beam; loose ore out of view is caught by no one." },
   pullOre: { out: "in view only", far: "Records mine by the clock: `recordOre*` rates, measured from flown ships." },
@@ -88,7 +93,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
     far: "Out of view a ship's scoops are placed at once, and any loose blocks it carried out of view are placed the tick it leaves (`docs/cargo-bays-plan.md`, step 3). Records hold none.",
   },
   shakeLoose: { out: "everywhere", note: "Loose blocks ride only in the player's bays and in AI bays on screen (`docs/cargo-bays-plan.md`, step 3); a ship that leaves view packs them at once, so none ride out there." },
-  pullIntakeChunks: { out: "everywhere", note: "Ore on a service ring's beam lands and is paid for wherever the camera is: only the player drops it (`docs/docking-plan.md`, step 3)." },
+  pullIntakeChunks: { out: "everywhere", note: "Ore on a service ring's beam lands and is paid for wherever the camera is, whoever dropped it, even one that is a record by now. Records drop none: they unload in their visit, all at once (`docs/docking-plan.md`, steps 3 and 4)." },
   unloadOre: { out: "in view only", far: "Records unload during their dock or home visit, run all at once." },
   repairHull: { out: "in view only", far: "As for unloading." },
   mendInCloud: {

@@ -239,20 +239,9 @@ describe("docking inside a station, for the player", () => {
     expect(beamed.ship.dock?.stage).toBe("beamIn");
     const after = world();
     roundTrip(beamed, after);
-    expect(after.ship.dock).toBeNull();
+    expect(after.ship.dock).toMatchObject({ stage: "claimed", index: beamed.ship.dock!.index });
     const at = onBody(after.station, interior(after).approach);
     expect(Math.hypot(after.ship.x - at.x, after.ship.y - at.y)).toBeLessThan(1e-6);
     expect(after.ship.vx).toBe(0);
-  });
-
-  it("leaves traffic docking in the box, where the player no longer docks", () => {
-    const sim = world();
-    const dock = sim.dockPoint(false, sim.station);
-    const other = sim.traffic[0]?.ship ?? sim.ships.find((ship) => ship !== sim.ship);
-    expect(other).toBeDefined();
-    Object.assign(other!, { x: dock.x, y: dock.y });
-    expect(sim.dockedAt(other)).toBe(sim.station);
-    Object.assign(sim.ship, { x: dock.x, y: dock.y });
-    expect(sim.dockedAt()).toBeNull();
   });
 });

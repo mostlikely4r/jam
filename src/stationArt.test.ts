@@ -2,6 +2,8 @@
  * The things that stand still, drawn from their frames: the station, the pirate base and a field
  * deposit look exactly as the code drew them before they were frames.
  *
+ * The station's dock box went with step 4 of `docs/docking-plan.md`, here too.
+ *
  * The old drawing is kept below as a fixture, the record of what they looked like. A recorder plays
  * both through a canvas that only remembers what ends up painted, worked through every translate,
  * turn and save, so two drawings that paint the same shapes in the same colours match however each
@@ -12,10 +14,6 @@ import { hullInfo, isFrame, shipModels, framesFor } from "./fitting";
 import { SHIP_MODELS } from "./parts";
 import { DEPOSIT_FRAME, DEPOSIT_HALF, PIRATE_BASE_FRAME, PIRATE_BASE_RADIUS, STATION_FRAME, STATION_HALF } from "./sim";
 import { drawDepositArt, drawPirateBaseArt, drawStationArt } from "./stationArt";
-import { frameMountSpot } from "./frameParts";
-
-/** Where the station frame's dock sits from its middle, along its own axis. */
-const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
 
 // ---------- the old drawing, as `Renderer` had it ----------
 
@@ -65,26 +63,16 @@ interface Station {
   x: number;
   y: number;
   rotation: number;
-  docked: boolean;
   ore: number;
   parts: number;
   fuel: boolean;
 }
 
-function oldStation(ctx: CanvasRenderingContext2D, { x, y, rotation, docked, ore, parts, fuel }: Station): void {
+function oldStation(ctx: CanvasRenderingContext2D, { x, y, rotation, ore, parts, fuel }: Station): void {
   const size = STATION_HALF * 2;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rotation);
-  const dockX = DOCK_OFFSET - STATION_HALF;
-  const dockY = -STATION_HALF;
-  ctx.fillStyle = docked ? "rgba(143, 227, 161, 0.2)" : "rgba(143, 227, 161, 0.07)";
-  ctx.fillRect(dockX, dockY, size, size);
-  ctx.strokeStyle = "#8fe3a1";
-  ctx.lineWidth = 2;
-  ctx.setLineDash([14, 10]);
-  ctx.strokeRect(dockX, dockY, size, size);
-  ctx.setLineDash([]);
   ctx.fillStyle = "#6b7280";
   ctx.fillRect(-STATION_HALF, -STATION_HALF, size, size);
   ctx.strokeStyle = "#aab1bd";
@@ -281,11 +269,11 @@ function paints(draw: (ctx: CanvasRenderingContext2D) => void): Paint[] {
 // ---------- the tests ----------
 
 describe("the things that stand still, as frames", () => {
-  it("draws the station exactly as the code did: dock, deck, ore, crates and tank, at any turn", () => {
+  it("draws the station exactly as the code did: deck, ore, crates and tank, at any turn", () => {
     const cases: Station[] = [
-      { x: 1200, y: -400, rotation: 0.7, docked: false, ore: 0, parts: 0, fuel: false },
-      { x: -50, y: 80, rotation: -2.1, docked: true, ore: 123, parts: 37, fuel: true },
-      { x: 0, y: 0, rotation: 0, docked: false, ore: 5000, parts: 900, fuel: true },
+      { x: 1200, y: -400, rotation: 0.7, ore: 0, parts: 0, fuel: false },
+      { x: -50, y: 80, rotation: -2.1, ore: 123, parts: 37, fuel: true },
+      { x: 0, y: 0, rotation: 0, ore: 5000, parts: 900, fuel: true },
     ];
     for (const station of cases) {
       const before = paints((ctx) => oldStation(ctx, station));
@@ -295,8 +283,7 @@ describe("the things that stand still, as frames", () => {
         ctx.rotate(station.rotation);
         drawStationArt(ctx, {
           frame: STATION_FRAME,
-          dock: { x: DOCK_OFFSET, y: 0, half: STATION_HALF },
-          docked: station.docked,
+          zone: null,
           ore: station.ore,
           parts: station.parts,
           half: STATION_HALF,
@@ -304,7 +291,7 @@ describe("the things that stand still, as frames", () => {
         });
         ctx.restore();
       });
-      expect(now.length).toBeGreaterThan(3);
+      expect(now.length).toBeGreaterThan(1);
       expect(now).toEqual(before);
     }
   });

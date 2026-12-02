@@ -137,7 +137,9 @@ describe("a base that's gone or can't do the job", () => {
     const aim = { x: outpost.body.x, y: outpost.body.y };
     pilot.record = { goal: "dock", target: "gone:0", stage: "travel", depart: sim.now, arrive: sim.now, path: [aim], aim };
     sim.step();
-    expect(sim.dockedAt(pilot.ship)).toBe(outpost.body);
+    // Its visit there is over in one go, so it's at the dock, on its way out of it again.
+    const dock = sim.dockPoint(false, outpost.body);
+    expect(Math.hypot(pilot.ship.x - dock.x, pilot.ship.y - dock.y)).toBeLessThan(100);
   });
 
   it("sends a wreck by a base without a shipyard to the nearest that has one", () => {
@@ -169,7 +171,7 @@ describe("saves", () => {
 
   it("turn away a start saved by an older version, and take this one", () => {
     // Pinned, so bumping the version is always a deliberate turn away from old saves.
-    expect(SAVE_VERSION).toBe(28);
+    expect(SAVE_VERSION).toBe(29);
     const sim = play(seedWorld());
     const layout = layoutKey("any");
     const start = makeStart(sim, layout);

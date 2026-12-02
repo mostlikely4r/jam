@@ -63,7 +63,7 @@ export interface Mount {
  * The parts that go on a frame rather than a ship: what a station, the pirate base and a field
  * deposit can do. See `src/frameParts.ts`; kept here because a mount names one.
  */
-export const FRAME_PART_KINDS = ["dock", "storage", "trade", "battery", "shop", "refinery", "repair", "shipyard", "projects", "radio", "blackMarket", "factory", "interior", "intake"] as const;
+export const FRAME_PART_KINDS = ["dock", "storage", "trade", "battery", "shop", "refinery", "repair", "shipyard", "projects", "radio", "blackMarket", "factory", "interior", "intake", "berth"] as const;
 export type FramePartKind = (typeof FRAME_PART_KINDS)[number];
 
 /** Where a mount sits and faces. */
@@ -123,6 +123,11 @@ export interface HullInfo {
   hull?: number;
   /** For AI ships only: no shop sells it, no station funds its blueprint, and a new game never offers it. */
   aiOnly?: boolean;
+  /**
+   * How it docks at a station (`docs/docking-plan.md`, step 4): `interior` flies in and lands on a
+   * pad, `berth` clamps to an external berth. Without one, `interior`.
+   */
+  docks?: "interior" | "berth";
 }
 
 /**
@@ -471,8 +476,9 @@ function readHullInfo(raw: Partial<HullInfo> | undefined): HullInfo {
   };
   // An empty name is no name: the id's words stand in.
   const name = typeof raw?.name === "string" && raw.name.trim() !== "" ? raw.name.trim() : undefined;
-  const info: HullInfo = { programs: [...new Set(programs)], loadouts: readLoadouts(raw?.loadouts), usedBy, name, price: stat("price"), blueprintPrice: stat("blueprintPrice"), weight: stat("weight"), hull: stat("hull"), aiOnly: undefined };
+  const info: HullInfo = { programs: [...new Set(programs)], loadouts: readLoadouts(raw?.loadouts), usedBy, name, price: stat("price"), blueprintPrice: stat("blueprintPrice"), weight: stat("weight"), hull: stat("hull"), aiOnly: undefined, docks: undefined };
   if (raw?.aiOnly === true) info.aiOnly = true;
+  if (raw?.docks === "berth") info.docks = "berth";
   return info;
 }
 

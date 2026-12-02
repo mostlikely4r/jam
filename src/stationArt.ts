@@ -1,7 +1,7 @@
 /**
  * How the things that stand still look: a station, the pirate base and a field deposit, each drawn
- * from its frame (a hull in `src/hulls.json`) with what its parts show on top: the dock's box or
- * ring, the ore and crates in its storage, its tank. Drawn in the thing's own frame, its middle at
+ * from its frame (a hull in `src/hulls.json`) with what its parts show on top: its dock
+ * zone, a berth's arms, the ore and crates in its storage, its tank. Drawn in the thing's own frame, its middle at
  * the origin, already turned: the caller translates and rotates, the way ships are drawn.
  *
  * What a frame's shapes can't carry (a dashed line, a pile that grows with what's stored, the dock
@@ -118,19 +118,7 @@ export function drawTankGauge(ctx: CanvasRenderingContext2D, x: number, y: numbe
   ctx.fillRect(x + 1.5, y + h / 2 - 1.5 - (h - 3) * fill, w - 3, (h - 3) * fill);
 }
 
-/** A dock's box: a square `half` across each way round its middle, brighter while a ship is in it. */
-export function drawDockBox(ctx: CanvasRenderingContext2D, x: number, y: number, half: number, inUse: boolean): void {
-  const size = half * 2;
-  ctx.fillStyle = inUse ? "rgba(143, 227, 161, 0.2)" : "rgba(143, 227, 161, 0.07)";
-  ctx.fillRect(x - half, y - half, size, size);
-  ctx.strokeStyle = DOCK_COLOR;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([14, 10]);
-  ctx.strokeRect(x - half, y - half, size, size);
-  ctx.setLineDash([]);
-}
-
-/** A round zone, dashed: a deposit's trading ring, the pirate base's docking ring. */
+/** A round zone, dashed: a deposit's trading ring, a dock zone. */
 export function drawZone(ctx: CanvasRenderingContext2D, radius: number, fill: string, edge: string): void {
   ctx.fillStyle = fill;
   ctx.strokeStyle = edge;
@@ -143,12 +131,13 @@ export function drawZone(ctx: CanvasRenderingContext2D, radius: number, fill: st
   ctx.setLineDash([]);
 }
 
-/** What a station shows: its frame, whether a ship is in its dock, what it stores, and its tank. */
+/** What a station shows: its frame, how ships dock at it, what it stores, and its tank. */
 export interface StationLook {
   frame: ShipModel;
-  /** The dock's middle and half its size, in the station's frame. None: a frame without a dock part. */
-  dock: { x: number; y: number; half: number } | null;
-  docked: boolean;
+  /** Its dock zone, a circle in the station's frame, lit while the player is in it. None: ships dock on its pads or berths. */
+  zone: { x: number; y: number; size: number; inUse: boolean } | null;
+  /** Its berths outside (`docs/docking-plan.md`, step 4). */
+  berths?: BerthLook[];
   /** Its storage: how much ore and how many parts, on a deck `half` across. */
   ore: number;
   parts: number;
@@ -159,6 +148,54 @@ export interface StationLook {
   interior?: InteriorLook | null;
   /** Its service ring, where it has one (`docs/docking-plan.md`, step 3). */
   ring?: RingLook | null;
+}
+
+/** A berth as drawn: its spot and which way is out, whether a ship lies at it, and whether that ship's cargo is moving. */
+export interface BerthLook extends Point {
+  dx: number;
+  dy: number;
+  ship: boolean;
+  cargo: boolean;
+}
+
+const ARM = "#8a93a3";
+const ARM_CARGO = "#d8c08a";
+/** How far apart a berth's two arms are, how far from the ship's middle they end, and how far in they start, under the hull. */
+const ARM_APART = 26;
+const ARM_END = 12;
+const ARM_START = 120;
+/** Between the blocks riding an arm, and how fast they ride, in world units and seconds. */
+const ARM_BLOCKS = 18;
+const ARM_SPEED = 22;
+
+/**
+ * A berth's two arms, drawn under the hull so only what sticks out shows: pulled in while the berth
+ * is free, out to the ship's side while one lies at it. While its cargo moves, blocks ride out along
+ * one arm and in along the other.
+ */
+function drawBerthArms(ctx: CanvasRenderingContext2D, berth: BerthLook): void {
+  const { dx, dy } = berth;
+  const end = berth.ship ? ARM_END : 34;
+  const at = (side: number, inward: number) => ({ x: berth.x - dx * inward - (dy * side * ARM_APART) / 2, y: berth.y - dy * inward + (dx * side * ARM_APART) / 2 });
+  for (const side of [-1, 1]) {
+    const from = at(side, ARM_START);
+    const to = at(side, end);
+    ctx.strokeStyle = ARM;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
+    ctx.fillStyle = berth.ship ? DOCK_COLOR : ARM;
+    ctx.fillRect(to.x - 4, to.y - 4, 8, 8);
+    if (!berth.cargo) continue;
+    ctx.fillStyle = ARM_CARGO;
+    const ridden = ((performance.now() / 1000) * ARM_SPEED) % ARM_BLOCKS;
+    for (let along = ridden; along < ARM_START - end; along += ARM_BLOCKS) {
+      const block = at(side, side < 0 ? end + along : ARM_START - along);
+      ctx.fillRect(block.x - 4.5, block.y - 4.5, 9, 9);
+    }
+  }
 }
 
 /** What a service ring shows: its field, lit while the player is served in it, and the ore on its beam. */
@@ -299,7 +336,13 @@ function drawInterior(ctx: CanvasRenderingContext2D, look: InteriorLook): void {
 
 /** A station: its dock, its frame, the ore and crates it stores, and its tank. */
 export function drawStationArt(ctx: CanvasRenderingContext2D, look: StationLook): void {
-  if (look.dock) drawDockBox(ctx, look.dock.x, look.dock.y, look.dock.half, look.docked);
+  if (look.zone) {
+    ctx.save();
+    ctx.translate(look.zone.x, look.zone.y);
+    drawZone(ctx, look.zone.size, look.zone.inUse ? "rgba(143, 227, 161, 0.2)" : "rgba(143, 227, 161, 0.07)", DOCK_COLOR);
+    ctx.restore();
+  }
+  for (const berth of look.berths ?? []) drawBerthArms(ctx, berth);
   if (look.ring) drawRingField(ctx, look.ring);
   const interior = look.interior;
   if (interior?.open) {

@@ -1062,7 +1062,7 @@ From play on 2026-11-30 (inbox I-29): support for multiple cargo bays on one shi
 hauler's cargo bays. Touches S-44 (Q-15), which waits on it.
 
 ## S-100 · Docking redesign
-- status: building
+- status: built
 - area: Ships and gear
 - plan: docs/docking-plan.md
 

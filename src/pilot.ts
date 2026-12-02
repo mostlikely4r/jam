@@ -10,7 +10,8 @@ import {
   type Block,
   type Body,
   type Deposit,
-  dockOf,
+  ringOf,
+  zoneOf,
   HAND_OVER_REACH,
   isBlock,
   type MiningField,
@@ -86,6 +87,23 @@ const GIVE_UP_SECONDS = 30;
 const AVOID_LOOK_AHEAD = 500;
 const AVOID_MARGIN = 30;
 const DOCK_ARRIVAL_SLACK = 100;
+/** How short of its way in's approach, or its spot in line, a docking ship stops: inside the beam's catch, near enough to start by hand. */
+const APPROACH_SLACK = 15;
+/** A hand flight in or out reaches each corner this near, and turns for the next. */
+const HAND_CORNER = 8;
+/** How hard a hand flight corrects its speed and how it slows for a corner, each a second. */
+const HAND_GAIN = 4;
+const HAND_SLOWING = 0.7;
+/** Seconds before a ship that went in to shop and found nothing to buy goes in for it again. */
+const SHOP_AGAIN = 180;
+/** Seconds a ship that went in to shop gives it on its pad. */
+const SHOP_SECONDS = 4;
+/** How many times over its purse must hold a docking fee before a fighter or a lane hauler pays it: the rules' default too (`src/minds.json`). */
+const FEE_TIMES = 20;
+/** The half width of the clear way in a trip to a station's own side looks for, at most: the approach off a mouth is nearer the hull than a big ship's reach. */
+const WAY_IN_WIDTH = 80;
+/** A trip to within this of a station's outer ring is one to that station: it goes straight in once the way is clear. */
+const STATION_NEAR = 200;
 /** Below this it heads home early, as long as it can pay for the repair when it gets there. */
 export const LOW_HULL = 30;
 
@@ -169,20 +187,15 @@ function toPoiAxes(poi: Poi, x: number, y: number): { x: number; y: number } {
   return { x: dx * cos + dy * sin, y: -dx * sin + dy * cos };
 }
 
-/** Whether a trip is to this station's berth: a spot within the dock's own box. */
-function aimsAtBerth(station: Poi, target: { x: number; y: number }): boolean {
+/** Whether a spot is where a station is come to from outside: in its dock zone, or off its mouth, its berths or in its service ring. */
+function aimsAtDock(sim: Sim, station: Poi, target: { x: number; y: number }): boolean {
+  const zone = zoneOf(station);
   const local = toPoiAxes(station, target.x, target.y);
-  const dock = dockOf(station);
-  if (!dock) return false;
-  return Math.abs(local.x - dock.x) <= dock.size && Math.abs(local.y - dock.y) <= dock.size;
-}
-
-/**
- * Whether a spot is past a station's dock face, in the station's own axes. From there the
- * straight line to the berth can't touch the solid box, so the ring has nothing left to guard.
- */
-function pastDockFace(station: Poi, x: number, y: number, radius = SHIP_RADIUS): boolean {
-  return toPoiAxes(station, x, y).x >= STATION_HALF + radius;
+  if (zone && Math.hypot(local.x - zone.x, local.y - zone.y) <= zone.size) return true;
+  const ring = ringOf(station);
+  if (ring && Math.hypot(local.x - ring.x, local.y - ring.y) <= ring.size) return true;
+  const at = sim.approachPoint(false, station);
+  return !zone && Math.hypot(target.x - at.x, target.y - at.y) <= ARRIVE_DISTANCE;
 }
 
 /** Whether a trip is to this station's refinery pad: the spot beside it, away from the dock. */
@@ -340,6 +353,105 @@ class ShipPilot {
   protected hold(sim: Sim, now: { x: number; y: number }, before: { x: number; y: number }): void {
     const { vx, vy } = this.relativeVelocity({ x: now.x, y: now.y, px: before.x, py: before.y });
     this.brake(sim, -vx, -vy, NEAR_TOLERANCE, null);
+  }
+
+  /**
+   * Docks at a station, as its hull does there (`docs/docking-plan.md`, step 4): to its way in, or its
+   * spot in line, then it's the station's and `flyDock`'s; or into the dock zone of a place that has
+   * only that. Asked every tick for as long as it wants the dock, docked or not. Answers whether it is.
+   */
+  protected dockAt(sim: Sim, station: Poi): boolean {
+    const { ship } = this;
+    ship.dockFor = sim.baseOf(station)?.id ?? null;
+    if (sim.dockedAt(ship) === station) {
+      this.hold(sim, sim.dockPoint(false, station, ship), sim.dockPoint(true, station, ship));
+      return true;
+    }
+    this.travel(sim, sim.dockAim(ship, station), sim.dockKind(ship, station) === null ? DOCK_ARRIVAL_SLACK : APPROACH_SLACK, 0, null);
+    return false;
+  }
+
+  /**
+   * Whether it's where a station serves it: in its service ring, or docked. Ore goes in only through
+   * the ring where there is one; everything else the ring does, a pad does too.
+   */
+  protected servedAt(sim: Sim, station: Poi, ore: boolean): boolean {
+    const { ship } = this;
+    if (sim.ringBase(ship)?.body === station) return true;
+    return sim.dockedAt(ship) === station && (!ore || ringOf(station) === null || ship.dock?.stage === "stay");
+  }
+
+  /**
+   * Goes for a station's service: to its service ring where it has one, without docking, else to its
+   * dock. Docked there already, it stays, unless it has ore for the ring. Answers whether it's served.
+   */
+  protected serveAt(sim: Sim, station: Poi, ore: boolean): boolean {
+    const { ship } = this;
+    const ring = ringOf(station);
+    const served = this.servedAt(sim, station, ore);
+    if (!ring || (served && sim.dockedAt(ship) === station)) return this.dockAt(sim, station);
+    const at = poiSpot(station, ring.x, ring.y);
+    if (served) this.hold(sim, at, { x: at.px, y: at.py });
+    else this.travel(sim, at, ring.size / 2, 0, null);
+    return served;
+  }
+
+  /** What its docking leaves to its pilot now, for a ship that could also fly it by hand: the beam in, the launch out, or nothing. */
+  dockChoice(sim: Sim): "beam" | "launch" | null {
+    const { dock } = this.ship;
+    if (!dock || dock.choice || dock.out || dock.index < 0 || !sim.canDockByHand(this.ship)) return null;
+    if (dock.stage === "claimed") return "beam";
+    return dock.stage === "clamped" && dock.leaving && dock.kind === "pad" ? "launch" : null;
+  }
+
+  /** Pays for the beam in or the launch out when its purse holds the fee well over, as the rules' default does for traffic. */
+  protected payWhenRich(sim: Sim): void {
+    const choice = this.dockChoice(sim);
+    const fee = choice === "beam" ? sim.tuning.autoDockFee : sim.tuning.launchFee;
+    if (choice && sim.purseOver(this.ship, fee, FEE_TIMES)) this.ship.dock!.choice = "auto";
+  }
+
+  /**
+   * On the station's beam it has nothing to do. By hand (`Sim.flyByHand`) it steers along its route
+   * through the rooms, or onto its berth, slowly and from corner to corner, with its reverse and
+   * strafe thrusters, its nose along the way it goes or along the berth.
+   */
+  flyDock(sim: Sim): void {
+    const { ship } = this;
+    const { controls } = ship;
+    Object.assign(controls, { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: false });
+    ship.aim = null;
+    const dock = ship.dock;
+    const hand = dock?.hand;
+    const station = hand && sim.dockBase(ship)?.body;
+    if (!dock || !hand || !station) return;
+    const last = hand.route.length - 1;
+    let spot = hand.route[Math.min(hand.leg, last)];
+    let at = poiSpot(station, spot.x, spot.y);
+    if (hand.leg <= last && Math.hypot(at.x - ship.x, at.y - ship.y) < HAND_CORNER && (hand.leg < last || dock.out)) {
+      hand.leg++;
+      if (hand.leg > last) return;
+      spot = hand.route[hand.leg];
+      at = poiSpot(station, spot.x, spot.y);
+    }
+    const dx = at.x - ship.x;
+    const dy = at.y - ship.y;
+    const distance = Math.hypot(dx, dy);
+    const { vx, vy } = this.relativeVelocity(at);
+    const speed = Math.min(sim.tuning.handDockSpeed, distance * HAND_SLOWING);
+    const needX = (distance > 0 ? (dx / distance) * speed : 0) - vx;
+    const needY = (distance > 0 ? (dy / distance) * speed : 0) - vy;
+    // Beside its berth it lies along it; in the rooms it looks where it's going, until it's there.
+    const berth = dock.kind === "berth" ? sim.berthHeading(ship) : null;
+    this.turnTo(sim, berth ?? (distance > 2 * HAND_CORNER ? Math.atan2(dy, dx) : ship.angle));
+    const cos = Math.cos(ship.angle);
+    const sin = Math.sin(ship.angle);
+    const forward = (needX * cos + needY * sin) * HAND_GAIN;
+    const side = (-needX * sin + needY * cos) * HAND_GAIN;
+    const push = (role: Parameters<Drive["pushOf"]>[1]) => Math.max(1e-6, this.drive.pushOf(sim, role));
+    const share = (want: number, full: number) => Math.max(-1, Math.min(1, want / full));
+    controls.thrust = share(forward, push(forward >= 0 ? "thrusterMain" : "thrusterReverse"));
+    controls.strafe = share(side, push(side >= 0 ? "thrusterStrafeRight" : "thrusterStrafeLeft"));
   }
 
   /** Comes to a stop: with retro when the thrusters cover every direction, or by hand. */
@@ -685,10 +797,11 @@ class ShipPilot {
     const front = Math.max(this.loadReach(), size);
     const stationRadius = Math.hypot(STATION_HALF, STATION_HALF) + front + 30;
     for (const station of sim.docks) {
-      // Coming in to a station's own berth, its ring stops guarding once the way in is clear:
-      // past the dock's face the straight run in clears the solid box, so holding the ship out
-      // on the ring there only keeps it off the dock. Other stations keep their rings.
-      if (aimsAtBerth(station, target) && pastDockFace(station, ship.x, ship.y, size)) continue;
+      // Coming in to a spot by the station itself, its ring stops guarding once the way there is
+      // clear of its hull: holding the ship out on the ring then only keeps it off its dock. Other
+      // stations keep their rings.
+      const near = Math.hypot(target.x - station.x, target.y - station.y) < stationRadius + STATION_NEAR;
+      if (near && sim.clearOfStation(station, ship, target, Math.min(size, WAY_IN_WIDTH))) continue;
       // A trip to the refinery pad has the same deal: past that face, the way in is clear.
       if (aimsAtPad(station, target) && pastPadFace(station, ship.x, ship.y, size)) continue;
       consider(station.x, station.y, stationRadius, Math.min(distance, Math.max(AVOID_LOOK_AHEAD * 3, lookAhead)));
@@ -902,6 +1015,10 @@ export class DronePilot extends ShipPilot {
   movedFrom: string[] = [];
   /** Whether this stay at the dock has had its fuel-line check (`Sim.leaveIfShort`). */
   fuelChecked = false;
+  /** The base it's going inside of to shop, by id, until it's done there, and when it last was: it doesn't go back in for nothing. */
+  private shopAt: string | null = null;
+  private shopped = -Infinity;
+  private shopFor = 0;
   /**
    * Dry at a dock, when it next asks what to do instead (`Sim.shortOfAmmo`): null until it has
    * asked this stay. Asked and with nothing found, it waits at home and asks again then, or
@@ -990,9 +1107,9 @@ export class DronePilot extends ShipPilot {
       this.dropsThisLoad = false;
       this.endLoad();
     }
-    // Out of the dock, the next dock is a new stop. Not while it runs, rescues or carries parts:
+    // Out of the dock or the service ring, the next one is a new stop. Not while it runs, rescues or carries parts:
     // the stop it was at is still the one it left.
-    if (!sim.isDocked(ship) && !this.fleeing && !this.rescuing && !this.carrying) {
+    if (!sim.stopAt(ship) && !this.fleeing && !this.rescuing && !this.carrying && this.shopAt === null) {
       this.fuelChecked = false;
       this.ammoCheckAt = null;
       this.turnedFor = 0;
@@ -1033,17 +1150,79 @@ export class DronePilot extends ShipPilot {
     return sim.oreIn(this.ship) > 0 || sim.canPayRepair(this.ship);
   }
 
-  /** Holds at the dock it's in, or flies to its home dock. */
+  /** Holds at the stop it's at, or flies to its home station. */
   private holdOrHome(sim: Sim): void {
-    const docked = sim.dockedAt(this.ship);
-    if (docked) {
-      this.hold(sim, sim.dockPoint(false, docked), sim.dockPoint(true, docked));
-      return;
+    this.waitAt(sim, sim.stopAt(this.ship)?.body ?? sim.homeBaseOf(this.ship).body);
+  }
+
+  /** Waits where a station serves it with nothing to do there: on a pad it gives its place up to a line. */
+  private waitAt(sim: Sim, station: Poi): void {
+    this.ship.dockIdle = true;
+    this.serveAt(sim, station, false);
+  }
+
+  /** Whether it has a reason to go inside the station whose ring it's in: something to buy there that it can pay for, or a new goal to take. */
+  private wantsShop(sim: Sim): boolean {
+    const { ship } = this;
+    const base = sim.stopAt(ship) ?? null;
+    if (this.shopAt !== null && sim.bases.some((each) => each.id === this.shopAt)) return true;
+    // Already docked, its shopping is done as it goes; and not again at once after finding nothing.
+    if (!base || sim.isDocked(ship) || sim.now - this.shopped < SHOP_AGAIN || sim.dockKind(ship, base.body) === null) return false;
+    if (this.pendingGoal) return true;
+    return this.wouldBuyAt(sim, base);
+  }
+
+  /** Whether its shopping (`shopUpgrades`, `shopDrones`) would buy something at a base, by the same lists, prices and buffers. */
+  private wouldBuyAt(sim: Sim, base: Base): boolean {
+    const { ship, goal } = this;
+    const credits = sim.accountOf(ship).credits;
+    const affords = (id: PartId, keep: number) => sim.sellsHere(ship, id) && credits - sim.partPrice(id) >= keep;
+    if (this.buys === "nothing") return false;
+    if (this.buys === "drones") {
+      if (ship.owner) return false;
+      const next = this.wishlist.slice(0, sim.tuning.droneParts).find((part) => sim.wouldUse(ship, part));
+      return next ? affords(next, 0) : ship.credits >= sim.tuning.dronePrice;
     }
-    const dock = sim.homeBaseOf(this.ship).body;
-    const at = sim.dockPoint(false, dock);
-    const before = sim.dockPoint(true, dock);
-    this.travel(sim, { x: at.x, y: at.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+    const keep = sim.bufferOf(ship);
+    if (ship.owner && goal && goal.model !== ship.model) {
+      if (sim.hullOrderFor(ship) || !sim.hullsSold(base).includes(goal.model)) return false;
+      const cost = sim.goalHullCost(ship, goal);
+      return cost !== null && credits - cost >= keep;
+    }
+    if (!ship.owner) {
+      // Rolled for here too: whether it turns tow ship is a thing it decides at its stop.
+      this.considerTow(sim);
+      if (this.towShip) {
+        if (!ship.software.has("towControl")) return affords("towControl", keep);
+        return !sim.hasClamp(ship) && affords("clamp", keep);
+      }
+    }
+    const wishes = sim.wishlistFor(ship);
+    const next = ship.owner && goal ? wishes.find((id) => sim.sellsHere(ship, id)) : wishes[0];
+    return next !== undefined && affords(next, keep);
+  }
+
+  /** Goes inside to shop: lines up for a pad at the station it's at, shops there (`shopUpgrades`, `shopDrones`), and is done once there's nothing more to buy. */
+  private dockToShop(sim: Sim): boolean {
+    const { ship } = this;
+    this.shopAt ??= sim.stopAt(ship)?.id ?? null;
+    const base = sim.bases.find((each) => each.id === this.shopAt);
+    if (!base) {
+      this.shopAt = null;
+      return false;
+    }
+    this.task = "to shop";
+    if (!this.dockAt(sim, base.body)) {
+      this.shopFor = 0;
+      return true;
+    }
+    this.task = "shopping";
+    this.shopFor += TICK;
+    if (this.shopFor >= SHOP_SECONDS) {
+      this.shopAt = null;
+      this.shopped = sim.now;
+    }
+    return true;
   }
 
   /**
@@ -1066,13 +1245,48 @@ export class DronePilot extends ShipPilot {
       hullOnOrder: (p) => p.empty() && p.sim().hullOrderFor(p.ship) !== null,
       dryAndIdle: (p) => p.dryAndIdle(p.sim()),
       fuelLow: (p) => p.fuelLow(p.sim()),
-      gunsDry: (p) => p.sim().outOfAmmo(p.ship) && !p.sim().isDocked(p.ship) && !p.trading,
+      gunsDry: (p) => p.sim().outOfAmmo(p.ship) && !p.sim().stopAt(p.ship) && !p.trading,
       towReady: (p) => p.empty() && p.towReady(p.sim()),
       hauling: (p) => p.hauling,
       holdFull: (p) => p.sim().oreIn(p.ship) >= p.sim().deliveryLoad(p.ship),
       emptyAndFree: (p) => p.empty() && !p.hauling,
+      // Out of view there are no pads, beams or rings: a record's stay is all of it at once.
+      purseOverFee: (p, value, level) => {
+        const choice = level === "far" ? null : p.dockChoice(p.sim());
+        if (!choice) return null;
+        return p.sim().purseOver(p.ship, choice === "beam" ? p.sim().tuning.autoDockFee : p.sim().tuning.launchFee, value);
+      },
+      oreOnBeam: (p, _, level) => (level === "far" ? null : p.empty() && p.sim().ringBase(p.ship) !== null && p.sim().onBeam(p.ship)),
+      wantsShop: (p, _, level) => (level === "far" ? null : p.empty() && p.wantsShop(p.sim())),
     },
     actions: {
+      payBeam: {
+        isUseful: (p) => p.dockChoice(p.sim()) === "beam",
+        run: (p) => {
+          p.ship.dock!.choice = "auto";
+          return true;
+        },
+      },
+      payLaunch: {
+        isUseful: (p) => p.dockChoice(p.sim()) === "launch",
+        run: (p) => {
+          p.ship.dock!.choice = "auto";
+          return true;
+        },
+      },
+      waitForBeam: {
+        // Its ore is paid for as it lands: it stays in the ring for the money, and what it buys with it.
+        isUseful: (p) => p.empty() && p.sim().ringBase(p.ship) !== null && p.sim().onBeam(p.ship),
+        run: (p) => {
+          p.task = "unloading";
+          p.serveAt(p.sim(), p.sim().ringBase(p.ship)!.body, true);
+          return true;
+        },
+      },
+      dockToShop: {
+        isUseful: (p) => p.empty() && p.wantsShop(p.sim()),
+        run: (p) => p.dockToShop(p.sim()),
+      },
       flee: {
         isUseful: (p) => p.fleeing,
         run: (p) => {
@@ -1109,8 +1323,7 @@ export class DronePilot extends ShipPilot {
         run: (p) => {
           const sim = p.sim();
           p.task = "repairing";
-          const dock = sim.dockedAt(p.ship) ?? sim.homeBaseOf(p.ship).body;
-          p.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
+          p.serveAt(sim, (sim.stopAt(p.ship) ?? sim.homeBaseOf(p.ship)).body, false);
           return true;
         },
         // Docked at a stop, it stays on in the dock while the repair goes on.
@@ -1164,15 +1377,9 @@ export class DronePilot extends ShipPilot {
         run: (p) => {
           const sim = p.sim();
           const dock = sim.hullOrderFor(p.ship)!.base.body;
-          if (sim.dockedAt(p.ship) === dock) {
-            p.task = "waiting for its new hull";
-            p.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
-            return true;
-          }
-          p.task = "to station";
-          const at = sim.dockPoint(false, dock);
-          const before = sim.dockPoint(true, dock);
-          p.travel(sim, { x: at.x, y: at.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+          // Nothing to do but wait once it's in: the pad goes to others in line meanwhile.
+          p.ship.dockIdle = true;
+          p.task = p.dockAt(sim, dock) ? "waiting for its new hull" : "to station";
           return true;
         },
         far: (p) => p.sim().recordLeg(p, "waitForHull"),
@@ -1185,16 +1392,10 @@ export class DronePilot extends ShipPilot {
         run: (p) => {
           const sim = p.sim();
           const home = sim.homeBaseOf(p.ship).body;
-          const docked = sim.dockedAt(p.ship);
-          if (docked && (docked === home || p.ammoCheckAt === null)) {
-            p.task = "waiting for ammo";
-            p.hold(sim, sim.dockPoint(false, docked), sim.dockPoint(true, docked));
-            return true;
-          }
-          p.task = "to station";
-          const dock = sim.dockPoint(false, home);
-          const before = sim.dockPoint(true, home);
-          p.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+          const stop = sim.stopAt(p.ship)?.body;
+          const here = stop !== undefined && (stop === home || p.ammoCheckAt === null);
+          p.task = here ? "waiting for ammo" : "to station";
+          p.waitAt(sim, here ? stop : home);
           return true;
         },
         far: (p) => p.sim().recordLeg(p, "waitForAmmo"),
@@ -1264,11 +1465,11 @@ export class DronePilot extends ShipPilot {
    */
   private chooseTrade(sim: Sim): void {
     const { ship } = this;
-    const docked = sim.isDocked(ship);
-    if (!docked) this.decidedTrade = false;
-    if (!docked || this.decidedTrade || this.trading || ship.owner || this.buys !== "upgrades") return;
+    const stop = sim.stopAt(ship);
+    if (!stop) this.decidedTrade = false;
+    if (!stop || this.decidedTrade || this.trading || ship.owner || this.buys !== "upgrades") return;
     // It decides on this dock's news: once the board and it have swapped what they know.
-    if (ship.newsFrom !== sim.baseOf(sim.dockedAt(ship)!)?.id) return;
+    if (ship.newsFrom !== stop.id) return;
     this.decidedTrade = true;
     const plan = sim.bestTrade(this);
     if (plan && this.tradePays(sim, plan)) this.trading = plan;
@@ -1315,7 +1516,7 @@ export class DronePilot extends ShipPilot {
     this.buyerChosen = true;
     // Already in a dock, damaged or short of fuel, it sells at the nearest, as it always did.
     const { ship } = this;
-    if (sim.isDocked(ship) || ship.hull < LOW_HULL || sim.crippled(ship) || this.fuelLow(sim)) return;
+    if (sim.stopAt(ship) || ship.hull < LOW_HULL || sim.crippled(ship) || this.fuelLow(sim)) return;
     const buyer = sim.oreBuyer(this);
     if (buyer) this.sellAt = buyer.id;
   }
@@ -1330,9 +1531,9 @@ export class DronePilot extends ShipPilot {
    */
   private chooseField(sim: Sim): void {
     const { ship } = this;
-    const docked = sim.isDocked(ship);
-    if (!docked) this.decidedField = false;
-    if (!docked || this.decidedField || ship.owner || this.buys !== "upgrades") return;
+    const stop = sim.stopAt(ship);
+    if (!stop) this.decidedField = false;
+    if (!stop || this.decidedField || ship.owner || this.buys !== "upgrades") return;
     this.decidedField = true;
     const fields = sim.miningFields();
     if (fields.length === 1) {
@@ -1356,13 +1557,14 @@ export class DronePilot extends ShipPilot {
     }
     // Selling away from its own base, it goes back to the field by its own.
     const own = sim.homeBaseOf(ship);
-    if (sim.dockedAt(ship) !== own.body) {
+    const stop = sim.stopAt(ship);
+    if (stop !== own) {
       const home = sim.miningFieldAt(own.body.x, own.body.y);
       if (open.includes(home)) return home;
     }
     const lately = ship.pirateKilledAt !== null && sim.now - ship.pirateKilledAt < tuning.fieldFearSeconds;
     const feared = lately && sim.roll() < tuning.fieldFearChance ? ship.pirateKilledIn : null;
-    const here = sim.dockedAt(ship) ?? sim.homeBaseOf(ship).body;
+    const here = (stop ?? sim.homeBaseOf(ship)).body;
     let best = fields[0];
     let bestCost = Infinity;
     for (const field of fields) {
@@ -1423,13 +1625,7 @@ export class DronePilot extends ShipPilot {
         this.trading = null;
         return;
       }
-      if (sim.dockedAt(ship) === source.body) {
-        this.bought(sim.traderBuy(ship, source, plan.item, plan.count, plan.sell));
-        return;
-      }
-      const dock = sim.dockPoint(false, source.body);
-      const before = sim.dockPoint(true, source.body);
-      this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+      if (this.dockAt(sim, source.body)) this.bought(sim.traderBuy(ship, source, plan.item, plan.count, plan.sell));
       return;
     }
     if (!sim.deposits.includes(source) || sim.oreCount(source.ore) < 1) {
@@ -1479,13 +1675,11 @@ export class DronePilot extends ShipPilot {
       this.carrying = null;
       sim.flowCounts.tradeRuns++;
       this.loadDone(sim);
-      this.hold(sim, sim.dockPoint(false, base.body), sim.dockPoint(true, base.body));
+      this.dockAt(sim, base.body);
       return;
     }
     this.task = "to sell";
-    const dock = sim.dockPoint(false, base.body);
-    const before = sim.dockPoint(true, base.body);
-    this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+    this.dockAt(sim, base.body);
   }
 
   /** Runs home to tell the station who attacked it. */
@@ -1536,15 +1730,11 @@ export class DronePilot extends ShipPilot {
     // A load banked on the way can't be lost.
     if (this.dropLoad(sim)) return;
     const station = sim.dockedAt(this.ship) ?? sim.nearestDock(this.ship.x, this.ship.y);
-    const dock = sim.dockPoint(false, station);
-    const before = sim.dockPoint(true, station);
-    if (!sim.isDocked(this.ship)) {
+    if (!this.dockAt(sim, station)) {
       this.task = "fleeing";
-      this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
       return;
     }
     this.task = "sheltering";
-    this.hold(sim, dock, before);
     if (this.reporting) {
       sim.reportWanted(this.reporting, this.ship);
       this.reporting = null;
@@ -1620,14 +1810,14 @@ export class DronePilot extends ShipPilot {
   }
 
   /**
-   * At a dock, once a stay, a floater that has bought everything ahead of it in its list may
+   * At a dock or in a service ring, once a stay, a floater that has bought everything ahead of it in its list may
    * turn tow ship: Tow control then a clamp join the list. Most of a base's traffic stays
    * mining, so the belt never empties.
    */
   considerTow(sim: Sim): boolean {
     const { ship } = this;
     if (this.towShip || ship.owner || this.buys !== "upgrades" || ship.model !== "floater") return false;
-    if (!sim.isDocked(ship) || sim.wishlistFor(ship).length > 0 || this.towRolled) return false;
+    if (!sim.stopAt(ship) || sim.wishlistFor(ship).length > 0 || this.towRolled) return false;
     this.towRolled = true;
     // Only from a shop that sells the pair, and on a hull whose mount takes the clamp.
     if (!sim.unlocked("towControl") || !sim.canBuy(ship, "towControl") || !sim.canBuy(ship, "clamp")) return false;
@@ -1694,7 +1884,7 @@ export class DronePilot extends ShipPilot {
       this.towDeliver(sim, ship.tow);
       return true;
     }
-    if (sim.isDocked(ship)) {
+    if (sim.stopAt(ship)) {
       if (!this.towDecided) {
         this.towDecided = true;
         this.towMining = false;
@@ -1878,30 +2068,27 @@ export class DronePilot extends ShipPilot {
     // A damaged ship is going to the station for repairs anyway, so it sells its load there too.
     if (this.dropsThisLoad && ship.hull >= LOW_HULL && this.dropLoad(sim)) return;
     const bound = this.boundFor(sim);
-    const docked = sim.dockedAt(ship);
-    if (docked && (!bound || docked === bound)) {
+    const stop = sim.stopAt(ship)?.body ?? null;
+    if (stop && (!bound || stop === bound) && this.servedAt(sim, stop, true)) {
       this.task = "unloading";
-      if (this.turnsAway(sim, docked)) return;
-      this.hold(sim, sim.dockPoint(false, docked), sim.dockPoint(true, docked));
+      if (this.turnsAway(sim, stop)) return;
+      this.serveAt(sim, stop, true);
       return;
     }
     // Sells at whichever station is nearest, or the one it chose when turned away.
     this.task = "to station";
-    const station = bound ?? sim.nearestDock(ship.x, ship.y);
-    const dock = sim.dockPoint(false, station);
-    const before = sim.dockPoint(true, station);
-    this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+    this.serveAt(sim, bound ?? sim.nearestDock(ship.x, ship.y), true);
   }
 
   /**
-   * Traffic docked with ore the station has no room for holds a few seconds, then rolls once for
+   * Traffic at a stop with ore the station has no room for holds a few seconds, then rolls once for
    * this stop: wait, a deposit, back to mining, or the next station over. Returns whether it's
    * leaving, in which case it's already on its way.
    */
-  private turnsAway(sim: Sim, docked: Poi): boolean {
+  private turnsAway(sim: Sim, stop: Poi): boolean {
     const { ship } = this;
     if (ship.owner || this.buys !== "upgrades" || this.waitsHere) return false;
-    const base = sim.baseOf(docked);
+    const base = sim.baseOf(stop);
     if (!base || sim.oreSale(base, ship).takes) {
       this.turnedFor = 0;
       return false;
@@ -2711,7 +2898,7 @@ export class ClickPilot extends ShipPilot {
   ): { x: number; y: number } {
     const { ship } = this;
     if ((ship.parts.has("clickRoute") && !this.order?.straight) || this.order?.follow) return super.routeAround(sim, target, exclude);
-    if (!this.order?.straight && sim.docks.some((station) => aimsAtBerth(station, target))) {
+    if (!this.order?.straight && sim.insideStation(ship) === null && sim.docks.some((station) => aimsAtDock(sim, station, target))) {
       return super.routeAround(sim, target, exclude, false);
     }
     // A hand-over goes to a pad on the far side of the station, so it goes round it as a dock's
@@ -2871,6 +3058,7 @@ export class FighterPilot extends ShipPilot {
     controls.stabilize = false;
     this.correctingDirectly = false;
     this.look = null;
+    this.payWhenRich(sim);
 
     // A rebuilt ship starts over, with nothing to remember.
     if (ship.wrecks !== this.wrecks) {
@@ -2955,15 +3143,25 @@ export class FighterPilot extends ShipPilot {
     if (sim.outOfAmmo(ship)) this.headingHome = true;
     // Dry at home with none to be had, it waits there rather than going back out.
     const busy = sim.oreIn(ship) > 0 || sim.canRepair(ship) || sim.outOfAmmo(ship);
-    if (sim.isHome(ship) && busy) {
+    // A defender's home is its base: its service ring does for all it comes for.
+    const station = this.isPirate && sim.pirateBase ? null : sim.homeBaseOf(ship).body;
+    const ore = sim.oreIn(ship) > 0;
+    const there = station ? this.servedAt(sim, station, ore) : sim.isHome(ship);
+    if (there && busy) {
       this.task = "at home";
-      this.hold(sim, sim.homeOf(ship), sim.homeOf(ship, ship.faction, true));
+      ship.dockIdle = true;
+      if (station) this.serveAt(sim, station, ore);
+      else this.hold(sim, sim.homeOf(ship), sim.homeOf(ship, ship.faction, true));
       this.headingHome = true;
       return true;
     }
-    if (sim.isHome(ship)) this.headingHome = false;
+    if (there) this.headingHome = false;
     if (!this.headingHome) return false;
     this.task = "heading home";
+    if (station) {
+      this.serveAt(sim, station, ore);
+      return true;
+    }
     const home = sim.homeOf(ship);
     const before = sim.homeOf(ship, ship.faction, true);
     this.flyTo(sim, { x: home.x, y: home.y, px: before.x, py: before.y }, HOME_SLACK, 0, null);
@@ -3203,12 +3401,15 @@ export class LanePilot extends ShipPilot {
     }
     const target = sim.bases.find((base) => base.id === this.bound);
     if (!target) return;
+    this.payWhenRich(sim);
     const docked = sim.dockedAt(ship);
     if (docked === target.body) {
       // On a landing site it stands nose up, ready to climb: the dock holds it, and its drag stops it.
       const column = sim.siteColumn(target);
       if (column) this.turnTo(sim, Math.atan2(column.up.y, column.up.x));
-      else this.hold(sim, sim.dockPoint(false, target.body), sim.dockPoint(true, target.body));
+      else this.dockAt(sim, target.body);
+      // Waiting for something worth carrying, it gives its berth up to a line.
+      ship.dockIdle = this.waitUntil !== null;
       if (this.waitUntil !== null && sim.now >= this.waitUntil) {
         this.waitUntil = null;
         this.traded = false;
@@ -3235,6 +3436,8 @@ export class LanePilot extends ShipPilot {
       this.traded = false;
       return;
     }
+    // It gave up its berth while it waited: it asks again once it's back in one.
+    if (this.waitUntil !== null) this.traded = false;
     this.waitUntil = null;
     this.task = `to ${sim.baseName(target.id)}`;
     // A landing site (`docs/landing-plan.md`, step 2): down its column nose up against the pull.
@@ -3256,9 +3459,7 @@ export class LanePilot extends ShipPilot {
       this.travel(sim, { x: column.top.x, y: column.top.y, px: before.x, py: before.y }, COLUMN_ARRIVAL_SLACK, 0, null);
       return;
     }
-    const dock = sim.dockPoint(false, target.body);
-    const before = sim.dockPoint(true, target.body);
-    this.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
+    this.dockAt(sim, target.body);
   }
 
   /** Whether it's on a landing site's column: above the body on the site's side, no higher than the top, near the line. */
@@ -3291,7 +3492,7 @@ export class LanePilot extends ShipPilot {
     const push = this.pushes(sim);
     // What it can brake with against the pull, with a margin: the falling target's slope.
     const brake = Math.max(1, push.forward - pull) * LANDING_MARGIN;
-    const above = Math.max(0, height - (dockOf(target.body)?.size ?? 0));
+    const above = Math.max(0, height - (zoneOf(target.body)?.size ?? 0));
     const want = -Math.min(tuning.laneCruiseSpeed, tuning.touchdownSpeed + Math.sqrt(2 * brake * above));
     const across = -Math.max(-LANDING_SIDE_SPEED, Math.min(LANDING_SIDE_SPEED, lateral * LANDING_SIDE_GAIN));
     this.flyUpright(sim, column.body, up, want, across);

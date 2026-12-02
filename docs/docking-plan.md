@@ -1,7 +1,7 @@
 # Docking plan
 
 Written 2026-11-30, after a talk the same day (inbox I-31 → S-100, Q-71). Step 1 is *built* (2026-11-30,
-Q-77), step 3 is *built* (2026-12-01, Q-97), step 2 is *built* (2026-12-02, Q-78); step 4 is not.
+Q-77), step 3 is *built* (2026-12-01, Q-97), step 2 is *built* (2026-12-02, Q-78), step 4 is *built* (2026-12-02, Q-79).
 
 **Why.** The station's dock is a gray-box square beside the station. Any ship floats into it, the
 dock's drag (`tuning.dockDrag`) slows it, and it counts as docked (`Sim.dockedAt`, the dock part's
@@ -395,7 +395,7 @@ because it changes the loop every trip; the room editor is a designer tool and c
 
 **Stop here for the user to try.**
 
-### 4. Everyone docks the new way
+### 4. Everyone docks the new way (*built* 2026-12-02)
 
 - **Traffic is served at the ring.** A miner passes through the ring for its ore, fuel, ammo
   and repairs and goes back to its field without docking. Only one with something else to do
@@ -439,6 +439,46 @@ because it changes the loop every trip; the room editor is a designer tool and c
   and turn back. Others line up off the mouth, go in one by one, and some come out of the tube
   fast while others crawl out of the mouth. A lane hauler clamps to the side and its cargo moves
   along the arms. Fly into the line yourself: you get your place, "In line: 2nd".
+  Dev panel: **Pads full** (by **To the mouth**) gives out no pad or berth, so everyone who comes
+  to dock lines up, you too; untick it and the line moves.
+
+**What changed from the plan in the build:**
+
+- **The berth mount moved.** It was on the station's −x face, where the refinery pad stands. On
+  `station` and `roundStation` it's now on the −y side, beside the mouth. A ship lies along its
+  mount's facing. The `dock` mounts stay, bare.
+- **`shape: "ring"` (a dock zone) stays for places without pads**: the pirate base and the landing
+  site, which had a box too. A zone counts only for a ship with no pad or berth to go to there. An
+  old `shape: "box"` on a place or in a layout is left out when its parts are read.
+- **The plain home keeps a switch** (`Home.stationInterior`, off): it has a dock zone there, like a
+  landing site, so the many tests of what happens in a dock needn't fly a ship in. Not temporary
+  any more. The title demo and the docking tests (`src/docking.test.ts`, `dock.test.ts`,
+  `intake.test.ts`) use the real interior. Test stations beside it are the real frame.
+- **The rule set's two choices** are a **Docking** strategy in `src/minds.json` with one trigger,
+  **purse over the fee** (20 ×), and two instant actions, **pay the beam** and **pay the launch**.
+  It also holds **wait for the beam** (ore still on its way in, not paid for yet) and **dock to
+  shop** (an upgrade it can pay for, or a new goal, at most every 3 minutes). Defenders and lane
+  haulers have no rule set, so the same 20 × is in their pilots.
+- **A ship on a pad leaves by its pilot no longer asking for that dock.** One that only waits there
+  (for ammo, a hull, a load) while others are in line gives its place up after
+  `dockYieldSeconds` (20) and joins the line at the back.
+- **By hand, an AI ship steers along the route itself** (`ShipPilot.flyDock`, at `handDockSpeed`),
+  not with `travel` and `hold`, which plan for open space. One that takes far too long is carried
+  the rest of the way by the beam, free, so no corridor is ever blocked.
+- **AI ships don't bump the interior's walls unless they fly by hand**; to the rest the station is
+  its outline. Ships under the roof aren't drawn while the roof is closed to you.
+- **A player who lifts off holds no pad** on the way out: the pad is free at once. It can set down
+  again on one nobody has or waits for.
+- **The berth has no launch tube and no launch fee**: it pushes a ship off. Its beam in costs the
+  auto-dock fee.
+- **A trip record's stay is kept on the ship** (`ship.dock.stage: "stay"`), since no box says it's
+  docked any more. One that comes into view takes a free place, or joins the line.
+- **Replaced traffic, defenders and new lane haulers start on a pad or at the berth** when one is free.
+- **Save version 29.** Claims are kept with the time they were made, so the lines are too. The
+  version 25 rule that put a player saved in the box on a pad is gone: they load undocked beside it.
+- **A lane hauler can still overshoot a station whose berth is on its far side** and come back
+  round, as it did with the box. It takes about a minute, some 30 s longer than the box did in one
+  traced arrival, since the berth is a tighter target.
 
 ## How we'll know
 

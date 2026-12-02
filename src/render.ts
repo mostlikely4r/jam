@@ -10,7 +10,7 @@ import { pickOf } from "./programs";
 import { relativeLine, willCollide, type Motion } from "./relative";
 import { cloudAt, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
 import { bayBoxes, type BayBox, colorOf, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
-import { drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
+import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
 import { canvasTip } from "./tooltip";
 import {
@@ -20,12 +20,13 @@ import {
   bodyAt,
   DEPOSIT_FRAME,
   DEPOSIT_HALF,
-  dockOf,
+  berthsOf,
   PIRATE_BASE_RADIUS,
   Sim,
   SHIP_RADIUS,
   mountSpot,
   STATION_HALF,
+  zoneOf,
   ringOf,
   TICK,
   targetSpot,
@@ -420,6 +421,7 @@ export class Renderer {
     this.drawBodies(sim, alpha, visible);
     this.drawClouds(sim, alpha, "back", visible);
     this.stationSpots = [];
+    this.findRoofed(sim);
     for (const base of sim.bases) this.drawStation(sim, base, alpha);
     this.drawDeposits(sim, alpha);
     this.drawBlockPads(sim, alpha);
@@ -683,10 +685,11 @@ export class Renderer {
     // Its lights read what's happening to it: a ship closing on its dock.
     setArtTime(performance.now() / 1000);
     setArtState(stationArtState(sim, station));
+    const zone = zoneOf(station);
     drawStationArt(ctx, {
       frame: station.frame,
-      dock: dockArt(station),
-      docked: sim.dockedAt() === station,
+      zone: zone && { x: zone.x, y: zone.y, size: zone.size, inUse: sim.dockedAt() === station },
+      berths: this.berthLooks(sim, base),
       ore: sim.oreCount(base.ore),
       parts: sim.partA(base),
       half: STATION_HALF,
@@ -698,6 +701,20 @@ export class Renderer {
     setArtTime(null);
     setArtState(null);
     ctx.restore();
+  }
+
+  /** A station's berths as drawn: a lane hauler's cargo moves while it loads, any other ship's while its hold is sold off. */
+  private berthLooks(sim: Sim, base: Base): BerthLook[] {
+    const berths = berthsOf(base.body);
+    if (berths.length === 0) return [];
+    const at = new Map<number, boolean>();
+    const note = (ship: Ship, loading: boolean) => {
+      const { dock } = ship;
+      if (dock?.kind === "berth" && dock.base === base.id && dock.stage === "clamped") at.set(dock.index, loading || ship.unloadTimer > 0);
+    };
+    note(sim.ship, false);
+    for (const pilot of sim.pilots) note(pilot.ship, "loading" in pilot && pilot.loading > 0);
+    return berths.map((berth, index) => ({ x: berth.x, y: berth.y, dx: berth.dx, dy: berth.dy, ship: at.has(index), cargo: at.get(index) ?? false }));
   }
 
   /** A station's service ring as drawn (`docs/docking-plan.md`, step 3): lit while it serves the player, with the ore on its beam. */
@@ -719,7 +736,7 @@ export class Renderer {
     if (!interior) return null;
     const { ship } = sim;
     const dock = ship.dock?.base === base.id ? ship.dock : null;
-    const open = sim.insideStation(ship) === base.body || (!!dock && dock.stage !== "claimed");
+    const open = this.roofOpen(sim, base.body);
     let beam: InteriorLook["beam"] = null;
     if (dock?.route && (dock.stage === "beamIn" || dock.stage === "beamOut")) {
       // From where the ship is on to the route's end.
@@ -746,7 +763,7 @@ export class Renderer {
       mouth: interior.spots.mouth,
       tubes: interior.spots.tubes,
       open,
-      mine: dock ? dock.index : null,
+      mine: dock?.kind === "pad" && dock.index >= 0 ? dock.index : null,
       beam,
     };
   }
@@ -1353,6 +1370,23 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
+  /** The ships under a station's roof this frame, so not drawn: those at a berth, or with the roof open to the player, are. */
+  private readonly roofed = new Set<Ship>();
+
+  private findRoofed(sim: Sim): void {
+    this.roofed.clear();
+    for (const pilot of sim.pilots) {
+      const station = pilot.ship.dock ? sim.underRoof(pilot.ship) : null;
+      if (station && !this.roofOpen(sim, station)) this.roofed.add(pilot.ship);
+    }
+  }
+
+  /** Whether a station's roof is drawn faded: the player is inside its outline or held by its dock. */
+  private roofOpen(sim: Sim, station: Poi): boolean {
+    const { ship } = sim;
+    return sim.insideStation(ship) === station || (ship.dock?.kind === "pad" && ship.dock.stage !== "claimed" && sim.dockBase(ship)?.body === station);
+  }
+
   private drawDrone(sim: Sim, drone: DronePilot, alpha: number): void {
     const { ship } = drone;
     const x = lerp(ship.px, ship.x, alpha);
@@ -1560,6 +1594,7 @@ export class Renderer {
     alpha: number,
     [red, green, blue]: number[],
   ): void {
+    if (this.roofed.has(ship)) return;
     const { ctx } = this;
     const angle = lerp(ship.prevAngle, ship.angle, alpha);
 
@@ -2134,24 +2169,18 @@ export class Renderer {
   }
 }
 
-/** A station's dock box as its art draws it, or none when its frame has no dock part. */
-function dockArt(station: Poi): { x: number; y: number; half: number } | null {
-  const dock = dockOf(station);
-  return dock && dock.shape === "box" ? { x: dock.x, y: dock.y, half: dock.size } : null;
-}
-
-/** Whether a world point is on a station drawn at `spot`: its body, or the dock beside it. */
+/** Whether a world point is on a station drawn at `spot`: its body, or its dock zone. */
 function onStation(spot: { base: Base; x: number; y: number; rotation: number }, at: { x: number; y: number }): boolean {
   const dx = at.x - spot.x;
   const dy = at.y - spot.y;
   const cos = Math.cos(spot.rotation);
   const sin = Math.sin(spot.rotation);
-  // Back into the station's own frame, where both boxes sit square.
+  // Back into the station's own frame, where its box sits square.
   const x = dx * cos + dy * sin;
   const y = -dx * sin + dy * cos;
   const on = (left: number, down: number, half: number) => Math.abs(left) <= half && Math.abs(down) <= half;
-  const dock = dockOf(spot.base.body);
-  return on(x, y, STATION_HALF) || (!!dock && on(x - dock.x, y - dock.y, dock.size));
+  const zone = zoneOf(spot.base.body);
+  return on(x, y, STATION_HALF) || (!!zone && Math.hypot(x - zone.x, y - zone.y) <= zone.size);
 }
 
 /** A module's colour: its own while it works, orange once damaged, near black once destroyed. */

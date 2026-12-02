@@ -22,16 +22,6 @@ cheap: well specified, three pilots and the tests the plan names.
 
 cheap: data, one designer field, one tweak and text renames; the plan names the tests.
 
-## Q-79 · Docking, step 4: everyone docks the new way · build
-- state: queued
-- who: strong
-- backlog: S-100
-- plan: docs/docking-plan.md
-- added: 2026-11-30
-- after: Q-78, Q-97, Q-75, Q-98
-
-strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
-
 ## Q-40 · Face cast: first interviews · other
 - state: in progress
 - who: pair
@@ -101,6 +91,17 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-79 · Docking, step 4: everyone docks the new way · build
+- state: done
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-11-30
+- after: Q-78, Q-97, Q-75, Q-98
+- done: 2026-12-02
+
+strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
 
 ## Q-98 · Free-shape stations: interiors and collision follow the drawn outline · build
 - state: done

@@ -1,5 +1,5 @@
 import { DronePilot } from "./pilot";
-import { homeSim } from "./home";
+import { type Home, homeSim } from "./home";
 import { Renderer } from "./render";
 import { type Rock, type Sim, TICK } from "./sim";
 import { DEFAULTS, type Tuning } from "./tuning";
@@ -93,7 +93,7 @@ export class ShipDemo {
       zoom: 1.2,
       dragAbsolute: true,
     };
-    this.sim = homeSim(this.seed++, tuning);
+    this.sim = homeSim(this.seed++, { ...tuning, stationInterior: true } as Tuning & Partial<Home>);
     this.age = 0;
     this.accumulator = 0;
     this.gesture = null;

@@ -14,7 +14,8 @@
         "tow",
         "haul",
         "trade",
-        "mine"
+        "mine",
+        "docking"
       ]
     },
     {
@@ -30,7 +31,8 @@
         "tow",
         "haul",
         "trade",
-        "mine"
+        "mine",
+        "docking"
       ]
     },
     {
@@ -46,7 +48,8 @@
         "tow",
         "haul",
         "trade",
-        "mine"
+        "mine",
+        "docking"
       ]
     },
     {
@@ -61,7 +64,8 @@
         "tow",
         "haul",
         "trade",
-        "mine"
+        "mine",
+        "docking"
       ]
     }
   ],
@@ -307,6 +311,45 @@
           "relevance": 0
         }
       ]
+    },
+    {
+      "id": "docking",
+      "name": "Docking",
+      "rules": [
+        {
+          "trigger": "purseOverFee",
+          "value": 20,
+          "actions": [
+            {
+              "action": "payBeam",
+              "relevance": 100
+            },
+            {
+              "action": "payLaunch",
+              "relevance": 100
+            }
+          ]
+        },
+        {
+          "trigger": "oreOnBeam",
+          "actions": [
+            {
+              "action": "waitForBeam",
+              "relevance": 69
+            }
+          ]
+        },
+        {
+          "trigger": "wantsShop",
+          "actions": [
+            {
+              "action": "dockToShop",
+              "relevance": 67
+            }
+          ]
+        }
+      ],
+      "defaults": []
     }
   ]
 }

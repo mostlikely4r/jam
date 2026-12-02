@@ -981,6 +981,14 @@ export class HullDesigner {
       this.changed();
     });
     aiOnly.append(aiBox, " AI only: no shop sells it, no station funds its blueprint, and a new game never offers it");
+    const docks = document.createElement("select");
+    docks.append(new Option("Inside, on a pad", "interior"), new Option("Outside, at a berth", "berth"));
+    docks.value = info.docks ?? "interior";
+    docks.addEventListener("change", () => {
+      if (docks.value === "berth") info.docks = "berth";
+      else delete info.docks;
+      this.changed();
+    });
     const programs = this.multi(
       `programs:${this.model}`,
       info.programs,
@@ -1031,7 +1039,7 @@ export class HullDesigner {
       intro,
       this.section("hull", "Hull", models, this.labelled("Name", named), namedNote, ...this.hullButtons()),
       this.section("hullshape", "Shape", ...this.shapesEditor()),
-      this.section("used", "Used by", usedBy, usedNote, aiOnly),
+      this.section("used", "Used by", usedBy, usedNote, aiOnly, this.labelled("Docks at a station", docks)),
       this.section("programs", "Default programs", programs, programsNote),
       this.section("loadouts", "Loadouts", ...this.loadoutsEditor(info)),
       this.section(

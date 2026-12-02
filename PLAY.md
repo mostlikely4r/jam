@@ -3,6 +3,19 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-53 · Everyone docks the new way: lines, berths, traffic through the ring
+- from: Q-79
+- plan: docs/docking-plan.md
+- added: 2026-12-02
+
+`npm run dev`, with `?dev` for the dev panel. Sit by your home station for a few minutes. Miners pass
+through the intake and turn back. Others line up off the mouth, go in one by one, and some come out
+of the tube fast while others crawl out of the mouth. A lane hauler clamps to the side and its cargo
+moves along the arms. Fly into the line yourself: you get your place, "In line: 2nd". To get a line
+at once: dev panel (Tab), tick **Pads full**, press **To the mouth**, watch, untick it. Judge: does
+the station feel busy or jammed, do the AI ships look like they know what they're doing, and is the
+berth (beside the mouth now) in a good place? Is 20 × the fee the right purse for paying?
+
 ## Passed
 
 ## P-52 · A round station: its hull, its throats, its room editor

@@ -1043,21 +1043,22 @@ function updatePodPanel(): void {
 let dockPadState = "";
 
 /**
- * The player's pad at a station with an interior (`docs/docking-plan.md`, step 1): its number
- * while claimed, the Ask prompt's two buttons, and the launch button while clamped.
+ * The player's pad, berth or place in line (`docs/docking-plan.md`): its number while claimed, the
+ * Ask prompt's two buttons, and the launch button while clamped on a pad. On the way out there's
+ * nothing to say.
  */
 function updateDockPad(): void {
-  const dock = sim.ship.dock;
+  const dock = sim.ship.dock?.out ? null : sim.ship.dock;
   const asking = sim.dockAsking();
-  const byHand = sim.canDockByHand();
+  const place = sim.linePlace();
   const { autoDockFee, launchFee } = tuning;
-  const state = dock ? `${dock.index} ${dock.stage} ${asking} ${byHand} ${autoDockFee} ${launchFee}` : "";
+  const state = dock ? `${dock.kind} ${dock.index} ${dock.stage} ${place} ${asking} ${autoDockFee} ${launchFee}` : "";
   if (state === dockPadState) return;
   dockPadState = state;
   dockPad.hidden = !dock;
   if (!dock) return;
   const label = document.createElement("span");
-  const pad = `Pad ${dock.index + 1}`;
+  const spot = `${dock.kind === "berth" ? "Berth" : "Pad"} ${dock.index + 1}`;
   const button = (text: string, act: () => void) => {
     const made = document.createElement("button");
     made.textContent = text;
@@ -1068,16 +1069,24 @@ function updateDockPad(): void {
     return made;
   };
   const parts: HTMLElement[] = [label];
-  if (dock.stage === "claimed") {
-    label.textContent = pad;
+  if (place > 0) label.textContent = `In line: ${ordinal(place)}`;
+  else if (dock.stage === "claimed") {
+    label.textContent = spot;
     if (asking) parts.push(button(`Auto-dock (${autoDockFee} cr)`, () => sim.chooseDocking("auto")), button("Fly in", () => sim.chooseDocking("hand")));
-  } else if (dock.stage === "beamIn") label.textContent = `${pad}: on the beam`;
-  else if (dock.stage === "beamOut") label.textContent = `${pad}: to the launch tube`;
+  } else if (dock.stage === "beamIn") label.textContent = `${spot}: on the beam`;
+  else if (dock.stage === "beamOut") label.textContent = dock.kind === "berth" ? "Pushing off" : "On the beam to the launch tube";
+  else if (dock.kind === "berth") label.textContent = `${spot}: thrust off`;
   else {
-    label.textContent = `${pad}: thrust off for free, or`;
+    label.textContent = `${spot}: thrust off for free, or`;
     parts.push(button(`Launch (${launchFee} cr)`, () => sim.launch()));
   }
   dockPad.replaceChildren(...parts);
+}
+
+/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
+function ordinal(n: number): string {
+  const tail = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${tail}`;
 }
 
 function updateShop(): void {
@@ -2020,6 +2029,16 @@ function buildPanel(): void {
         byHandBox.blur();
       });
       byHand.append(byHandBox, " Can dock by hand");
+      // Lines (`docs/docking-plan.md`, step 4): with no pad given out, whoever comes to dock waits, the player too.
+      const full = document.createElement("label");
+      const fullBox = document.createElement("input");
+      fullBox.type = "checkbox";
+      fullBox.checked = sim.devPadsFull;
+      fullBox.addEventListener("change", () => {
+        sim.devPadsFull = fullBox.checked;
+        fullBox.blur();
+      });
+      full.append(fullBox, " Pads full");
       // The service ring (`docs/docking-plan.md`, step 3): outside the nearest ring, worn and with ore, to try a pass.
       const toRing = document.createElement("button");
       toRing.textContent = "To the ring, worn";
@@ -2030,7 +2049,7 @@ function buildPanel(): void {
       });
       const mouthRow = document.createElement("div");
       mouthRow.className = "row";
-      mouthRow.append(toMouth, toRing, byHand);
+      mouthRow.append(toMouth, toRing, byHand, full);
       // Wingman fits (`docs/wingman-fits-plan.md`): money for them to buy with, and a dock to take a goal at.
       const rich = document.createElement("button");
       rich.textContent = "Wingmen rich";

@@ -26,9 +26,13 @@ export const HULL_UNIT = 12;
 
 /** The data each kind of frame part carries. */
 export interface FramePartData {
-  /** Where ships dock: a box `size` across each way from the mount (half its side), or a round zone of radius `size` round it. */
+  /**
+   * A round zone of radius `size` round the mount, where a ship is docked just by being in it: the
+   * pirate base's, and a landing site's pad. A station's ships dock on its interior's pads or at its
+   * berths instead (`docs/docking-plan.md`), so it needs none.
+   */
   dock: {
-    shape: "box" | "ring";
+    shape: "ring";
     size: number;
     /**
      * Who may dock here (`docs/landing-plan.md`). Left out, everyone. `lane haulers`: only a lane
@@ -68,6 +72,8 @@ export interface FramePartData {
    * the intake's beam and refuels, rearms and repairs. The mount is the slot the beam ends in.
    */
   intake: { size: number };
+  /** Where a big ship clamps to the outside (`docs/docking-plan.md`, step 4): its middle on the mount, its nose the way the mount faces. */
+  berth: Record<string, never>;
 }
 
 /** One part fitted to a frame: what it is, which mount it's on, and its data. */
@@ -109,11 +115,12 @@ export const FRAME_PARTS: { [K in FramePartKind]: FramePartDef<K> } = {
     mountType: "intake",
     read: (raw) => ({ size: count(raw.size) || 120 }),
   },
+  berth: { name: "Berth", mountType: "berth", onlyOn: "station", read: none },
   dock: {
-    name: "Dock",
+    name: "Dock zone",
     mountType: "dock",
     read: (raw) => ({
-      shape: raw.shape === "ring" ? "ring" : "box",
+      shape: "ring" as const,
       size: count(raw.size) ?? 0,
       ...(raw.for === "lane haulers" ? { for: "lane haulers" as const } : {}),
       ...(typeof raw.engine === "string" && raw.engine !== "" ? { engine: raw.engine as PartId } : {}),
@@ -170,7 +177,7 @@ export const FRAME_PARTS: { [K in FramePartKind]: FramePartDef<K> } = {
 };
 
 /** The mount types frame parts and the pads and berths use, for the ship file's list. */
-export const FRAME_MOUNT_TYPES = [...FRAME_PART_KINDS.map((kind) => FRAME_PARTS[kind].mountType), "refinery pad", "block pad", "berth"];
+export const FRAME_MOUNT_TYPES = [...FRAME_PART_KINDS.map((kind) => FRAME_PARTS[kind].mountType), "refinery pad", "block pad"];
 
 /** Whether a string names a frame part. */
 export function isFramePart(kind: unknown): kind is FramePartKind {
@@ -212,6 +219,8 @@ export function resolveParts(model: ShipModel, overrides: PartOverrides = {}): F
     if (!isFramePart(kind) || framePartRefusal(model, mount, kind) !== null) continue;
     // The frame's data counts only for the part it comes with.
     const base = mount.framePart === kind ? mount.data : undefined;
+    // A hull file from before the docking plan's step 4 can still have the old box dock: gone.
+    if (kind === "dock" && (override?.shape ?? base?.shape) === "box") continue;
     parts.push({ kind, mount: mount.id, data: partData(kind, base, override ?? undefined) } as FramePart);
   }
   return parts;

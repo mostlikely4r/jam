@@ -72,6 +72,14 @@ export const DEFAULTS = {
   launchFee: 10,
   /** How fast the launch tube fires a ship out. */
   launchSpeed: 250,
+  /** Everyone docks the new way (`docs/docking-plan.md`, step 4), guesses too: a hand clamp at a berth, the middle within this of it. */
+  berthRadius: 20,
+  /** How far apart AI ships hold in line off a mouth or a berth. */
+  lineSpacing: 110,
+  /** How fast an AI ship flies through an interior, or onto a berth, by hand. */
+  handDockSpeed: 30,
+  /** Seconds a ship with nothing left to do but wait keeps its pad or berth while others are in line. */
+  dockYieldSeconds: 20,
   /**
    * The service ring (`docs/docking-plan.md`, step 3), guesses too: a ship in its field slower than
    * `intakeSpeed` (against the station) is served, and drops an ore item every `intakeDrop`
@@ -600,7 +608,7 @@ export const GROUPS: Group[] = [
   {
     title: "Station",
     sliders: [
-      { key: "dockDrag", label: "Dock slowdown", min: 0, max: 3, step: 0.05 },
+      { key: "dockDrag", label: "Dock zone slowdown", min: 0, max: 3, step: 0.05 },
       { key: "interiorDrag", label: "Slowdown inside a station", min: 0, max: 3, step: 0.05 },
       { key: "wallScrape", label: "Speed lost along a wall in a bump", min: 0, max: 1, step: 0.05 },
       { key: "dockClaimRange", label: "Pad claimed this near the mouth", min: 100, max: 3000, step: 50 },
@@ -613,6 +621,10 @@ export const GROUPS: Group[] = [
       { key: "autoDockFee", label: "Auto-dock fee (credits)", min: 0, max: 200, step: 1 },
       { key: "launchFee", label: "Launch fee (credits)", min: 0, max: 200, step: 1 },
       { key: "launchSpeed", label: "Launch tube speed", min: 50, max: 800, step: 10 },
+      { key: "berthRadius", label: "Berth: clamps this near its middle", min: 2, max: 80, step: 1 },
+      { key: "lineSpacing", label: "Space between AI ships in line", min: 40, max: 400, step: 10 },
+      { key: "handDockSpeed", label: "AI ships flying in by hand at", min: 5, max: 120, step: 5 },
+      { key: "dockYieldSeconds", label: "Idle ship gives its pad up after (s)", min: 1, max: 300, step: 1 },
       { key: "intakeSpeed", label: "Service ring serves slower than", min: 10, max: 300, step: 5 },
       { key: "intakeDrop", label: "Service ring: seconds between ore drops", min: 0.05, max: 2, step: 0.05 },
       { key: "intakeBeamSpeed", label: "Service ring beam pulls ore at", min: 20, max: 500, step: 10 },

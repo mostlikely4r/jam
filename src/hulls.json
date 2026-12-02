@@ -2106,12 +2106,7 @@
           "x": 25,
           "y": 0,
           "angle": 0,
-          "scale": 1,
-          "framePart": "dock",
-          "data": {
-            "shape": "box",
-            "size": 150
-          }
+          "scale": 1
         },
         {
           "id": "storage",
@@ -2302,10 +2297,11 @@
           "types": [
             "berth"
           ],
-          "x": -20,
-          "y": 0,
+          "x": 5.8,
+          "y": -20,
           "angle": 0,
-          "scale": 1
+          "scale": 1,
+          "framePart": "berth"
         },
         {
           "id": "interior",
@@ -2557,12 +2553,7 @@
           "x": 27.5,
           "y": 0,
           "angle": 0,
-          "scale": 1,
-          "framePart": "dock",
-          "data": {
-            "shape": "box",
-            "size": 150
-          }
+          "scale": 1
         },
         {
           "id": "storage",
@@ -2753,10 +2744,11 @@
           "types": [
             "berth"
           ],
-          "x": -20,
-          "y": 0,
+          "x": 0,
+          "y": -22.5,
           "angle": 0,
-          "scale": 1
+          "scale": 1,
+          "framePart": "berth"
         },
         {
           "id": "interior",
@@ -3231,7 +3223,7 @@
           "scale": 1,
           "framePart": "dock",
           "data": {
-            "shape": "box",
+            "shape": "ring",
             "size": 120,
             "for": "lane haulers",
             "engine": "landingMain"
@@ -3417,7 +3409,8 @@
       ],
       "name": "Hauler",
       "weight": 50,
-      "hull": 400
+      "hull": 400,
+      "docks": "berth"
     },
     "station": {
       "programs": [],

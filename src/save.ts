@@ -4,7 +4,7 @@ import type { Sim } from "./sim";
  * Bump this whenever what a save holds changes shape, so an old save is turned away
  * rather than loaded into a world it no longer fits.
  */
-export const SAVE_VERSION = 28;
+export const SAVE_VERSION = 29;
 /**
  * The oldest save that still loads: `Sim.restore` reads saves from here on into today's shape.
  * Version 11 kept a project's parts and funding loose on it, before construction was generic.
@@ -36,12 +36,14 @@ export const SAVE_VERSION = 28;
  * ship's first bay.
  * Version 24 kept no goal fits on wingmen (`docs/wingman-fits-plan.md`, step 5): every wingman
  * loads on Its own list.
- * Version 25 had no pads (`docs/docking-plan.md`, step 1): its ships hold no claim, and a player
- * saved in the box of a station with an interior loads clamped on a pad there.
+ * Version 25 had no pads (`docs/docking-plan.md`, step 1): its ships hold no claim.
  * Version 26 had nothing loose in a bay (`docs/cargo-bays-plan.md`, step 2): its ships load with
  * no loose blocks, everything placed.
  * Version 27 had no drone bays (`docs/drone-bay-plan.md`): its ships load with every bay empty and
  * no drones out.
+ * Version 28 had only the player on pads (`docs/docking-plan.md`, step 4): its AI ships hold none and
+ * line up once they ask for a dock, and a player saved in a station's old dock box loads undocked
+ * beside it.
  */
 export const OLDEST_SAVE = 11;
 

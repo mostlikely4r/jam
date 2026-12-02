@@ -235,9 +235,11 @@ describe("a second base", () => {
     ship.y = ship.py = outpost.y + 1500;
     ship.vx = ship.vy = 0;
     sim.setOre(ship, sim.cargoSpace(ship));
-    let soldThere = false;
-    await run(sim, 120, () => (soldThere = sim.dockedAt(ship) === outpost && sim.oreIn(ship) === 0));
-    expect(soldThere).toBe(true);
+    const [first, second] = sim.bases.map((base) => sim.oreCount(base.ore));
+    await run(sim, 120, () => sim.oreIn(ship) === 0 && !sim.onBeam(ship));
+    expect(sim.oreIn(ship)).toBe(0);
+    expect(sim.oreCount(sim.bases[1].ore)).toBeGreaterThan(second);
+    expect(sim.oreCount(sim.bases[0].ore)).toBe(first);
   }, 60000);
 
   it("takes ships docked in it along when the designer moves it, and goes when it's taken away", async () => {

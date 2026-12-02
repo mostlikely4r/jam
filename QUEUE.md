@@ -2,6 +2,17 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-103 · Mining lab: ships and weapons timed to a full hold · build
+- state: queued
+- who: cheap
+- backlog: S-28
+- plan: docs/mining-lab-plan.md
+- added: 2026-12-02
+
+One ship, its fit and asteroids, flown by the traffic AI: a background script and a table per fit.
+Stops for the user to read the first table.
+cheap: well specified, a script beside the other probes, no game code.
+
 ## Q-101 · Lane stops and hauler ride, steps 1–3: lanes as lists of stops · build
 - state: queued
 - who: strong

@@ -20,18 +20,19 @@ list says it has no way out within 2 cells. Judge: is fitting rooms into a round
 the throats read as docking tunnels? (The round frame is a plain draft, yours to redraw; no place
 uses it.)
 
+## Passed
+
 ## P-51 · Haulers fly nose first and brake on their mains
 - from: Q-99
 - plan: docs/drive-plan.md
 - added: 2026-12-02
+- passed: 2026-12-02
 
 `npm run dev`, open with `?dev`, find a lane hauler on its way (the chart shows the lanes) and
 follow it. Expect it to fly nose first with its main flames lit, coast quietly, then turn round
 once and brake on its mains before the station. No flicker of four thrusters, and no long
 tail-first run. Judge: does the brake read as a quiet, steady burn, and does anything else (traffic
 at a field, the autopilot, collectors) now fly worse?
-
-## Passed
 
 ## P-47 · Haulers land on the Moon's lit slab
 - from: Q-85

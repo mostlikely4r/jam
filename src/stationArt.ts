@@ -207,6 +207,8 @@ function drawRingBeam(ctx: CanvasRenderingContext2D, ring: RingLook): void {
 export interface InteriorLook {
   cell: number;
   cells: Point[];
+  /** Each way out's floor through the hull, as the corners of its strip. */
+  throats: Point[][];
   walls: Wall[];
   pads: Point[];
   mouth: Opening;
@@ -255,6 +257,12 @@ function drawInterior(ctx: CanvasRenderingContext2D, look: InteriorLook): void {
   const half = look.cell / 2;
   ctx.fillStyle = FLOOR;
   for (const cell of look.cells) ctx.fillRect(cell.x - half, cell.y - half, look.cell, look.cell);
+  for (const throat of look.throats) {
+    ctx.beginPath();
+    throat.forEach((point, i) => (i === 0 ? ctx.moveTo(point.x, point.y) : ctx.lineTo(point.x, point.y)));
+    ctx.closePath();
+    ctx.fill();
+  }
   ctx.strokeStyle = WALL;
   ctx.lineWidth = 3;
   ctx.lineCap = "round";

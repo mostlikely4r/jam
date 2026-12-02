@@ -9,7 +9,8 @@ import { pathAround } from "./route";
 import { pickHull, templateOf, type TemplateRole } from "./templates";
 import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
 import { frameMountSpot, HULL_UNIT, partOn, partSpot, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
-import { checkInterior, interiorCells, interiorRoute, interiorSpots, interiorWalls, type InteriorPlace, type InteriorSpots, type Point, type Room, type RoomKind, type Wall } from "./interior";
+import { checkInterior, interiorCells, interiorRoute, interiorSpots, interiorThroats, interiorWalls, type InteriorPlace, type InteriorSpots, type Point, type Room, type RoomKind, type Wall } from "./interior";
+import { nearOutline, outlineReach, sweepOutline, type Outline as Loop } from "./outline";
 import { closestApproach as closestMeeting, type Motion } from "./relative";
 import { addParts, constructionFromOld, finishConstruction, isBuilt, placeBlock as setBlockIn, startConstruction, type Construction } from "./construction";
 import { accountOf as ownedAccount, type Account, type Agent, type Owned, ownerLoop } from "./owners";
@@ -246,6 +247,8 @@ export interface StationInterior {
   spots: InteriorSpots & { mouth: NonNullable<InteriorSpots["mouth"]> };
   /** The cells' middles and kinds, for drawing the floor. */
   cells: (Point & { kind: RoomKind })[];
+  /** Each way out's floor through the hull, as the corners of its strip. */
+  throats: Point[][];
   /** The spot off the mouth a ship comes to before going in. */
   approach: Point;
 }
@@ -775,6 +778,7 @@ export function interiorOf(poi: Poi, cell: number): StationInterior | null {
         rooms,
         place,
         walls: interiorWalls(rooms, place),
+        throats: interiorThroats(rooms, place).flatMap((throat) => (throat.exits && throat.exit ? [[...throat.from, throat.exits[1], throat.exit, throat.exits[0]]] : [])),
         spots: { ...spots, mouth },
         cells: interiorCells(rooms, place),
         approach: { x: mouth.x + mouth.dx * out, y: mouth.y + mouth.dy * out },
@@ -785,10 +789,10 @@ export function interiorOf(poi: Poi, cell: number): StationInterior | null {
   return interior;
 }
 
-/** Where an interior part's rooms sit on its frame: its cell size (`cell` where it says none), its mount, and the station's half side. */
+/** Where an interior part's rooms sit on its frame: its cell size (`cell` where it says none), its mount, and the frame's outline. */
 export function interiorPlace(frame: ShipModel, part: FramePart<"interior">, cell: number): InteriorPlace {
   const at = partSpot(frame, part);
-  return { cell: part.data.cell ?? cell, x: at.x, y: at.y, half: STATION_HALF };
+  return { cell: part.data.cell ?? cell, x: at.x, y: at.y, outline: stationOutline(frame).outline };
 }
 
 /** What's wrong with an interior part's layout on a frame (`checkInterior`), or nothing. */
@@ -1466,6 +1470,33 @@ export type Ore = Loose;
 /** A part or a module adrift: picked up only by flying through it. */
 export type Loot = Loose;
 
+/** A frame's outline as last worked out, with the drawn points it came from: the hull designer changes them in place. */
+const OUTLINES = new WeakMap<readonly unknown[], { from: number[]; outline: Loop; reach: number }>();
+const SQUARE_OUTLINE: Loop = [
+  { x: -STATION_HALF, y: -STATION_HALF },
+  { x: STATION_HALF, y: -STATION_HALF },
+  { x: STATION_HALF, y: STATION_HALF },
+  { x: -STATION_HALF, y: STATION_HALF },
+];
+
+/**
+ * A station's solid shape in its own axes (x forward, y across), in world units: its frame's drawn
+ * outline (`docs/free-shape-stations-plan.md`), or the plain `STATION_HALF` square for a frame
+ * with none. `reach` is how far it reaches from the middle at most.
+ */
+export function stationOutline(frame: ShipModel): { outline: Loop; reach: number } {
+  const edge = hullEdge(frame);
+  const known = OUTLINES.get(edge);
+  // Asked for every ship and shot near every station each tick: checked against the points
+  // without making anything.
+  if (known && known.from.length === edge.length * 2 && edge.every(([x, y], i) => known.from[i * 2] === x && known.from[i * 2 + 1] === y)) return known;
+  const from = edge.flat();
+  const outline = edge.length >= 3 ? edge.map(([x, y]) => ({ x: x * HULL_UNIT, y: y * HULL_UNIT })) : SQUARE_OUTLINE;
+  const shape = { from, outline, reach: outlineReach(outline) };
+  OUTLINES.set(edge, shape);
+  return shape;
+}
+
 /** Something a ship can pick as a target: a rock, a ship, a station, or something loose in space. */
 export type Targetable = Rock | Loose | Ship | Base;
 
@@ -1486,7 +1517,7 @@ export interface TargetSpot extends Body {
 export function targetSpot(target: Targetable): TargetSpot {
   if ("spec" in target) {
     const poi = target.body;
-    return { x: poi.x, y: poi.y, px: poi.px, py: poi.py, vx: (poi.x - poi.px) / TICK, vy: (poi.y - poi.py) / TICK, radius: STATION_HALF };
+    return { x: poi.x, y: poi.y, px: poi.px, py: poi.py, vx: (poi.x - poi.px) / TICK, vy: (poi.y - poi.py) / TICK, radius: stationOutline(poi.frame).reach };
   }
   if ("model" in target) return { x: target.x, y: target.y, px: target.px, py: target.py, vx: target.vx, vy: target.vy, radius: SHIP_RADIUS };
   if ("item" in target) return { x: target.x, y: target.y, px: target.px, py: target.py, vx: target.vx, vy: target.vy, radius: 6 };
@@ -8190,17 +8221,19 @@ export class Sim {
     return id === undefined ? null : (this.bases.find((base) => base.id === id) ?? null);
   }
 
-  /** Whether a point in a station's axes is inside its square. */
-  private insideSquare(local: { x: number; y: number }, margin = 0): boolean {
-    return Math.abs(local.x) < STATION_HALF + margin && Math.abs(local.y) < STATION_HALF + margin;
+  /** Whether a point in a station's axes is inside its outline, or nearer it than `margin`. */
+  private insideOutline(station: Poi, local: { x: number; y: number }, margin = 0): boolean {
+    const { outline, reach } = stationOutline((station as FrameBody).frame);
+    if (Math.hypot(local.x, local.y) >= reach + margin) return false;
+    return nearOutline(outline, local.x, local.y, margin);
   }
 
-  /** The station with an interior whose square a ship is inside, or null: there it's safe and the interior's drag holds it. */
+  /** The station with an interior whose outline a ship is inside, or null: there it's safe and the interior's drag holds it. */
   insideStation(ship: Ship): Poi | null {
     if (!this.fliesInteriors(ship)) return null;
     for (const base of this.bases) {
       if (!this.interiorOf(base.body)) continue;
-      if (this.insideSquare(this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body))) return base.body;
+      if (this.insideOutline(base.body, this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body))) return base.body;
     }
     return null;
   }
@@ -8263,7 +8296,7 @@ export class Sim {
       return;
     }
     const speed = Math.hypot(ship.vx, ship.vy);
-    if (this.beamsIn(ship) && !this.insideSquare(local) && fromMouth < tuning.beamCatch && speed < tuning.beamCatchSpeed) {
+    if (this.beamsIn(ship) && !this.insideOutline(station, local) && fromMouth < tuning.beamCatch && speed < tuning.beamCatchSpeed) {
       this.payDockFee(ship, base, tuning.autoDockFee);
       const route = interiorRoute(interior.rooms, interior.place, { kind: "mouth" }, { kind: "pad", index: dock.index });
       Object.assign(dock, { stage: "beamIn", route: [{ x: local.x, y: local.y }, ...route], along: 0, heading: ship.angle - station.rotation });
@@ -8460,7 +8493,7 @@ export class Sim {
     for (const base of this.bases) {
       const interior = this.interiorOf(base.body);
       if (!interior) continue;
-      if (this.insideSquare(this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body), reach)) return { station: base.body, interior };
+      if (this.insideOutline(base.body, this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body), reach)) return { station: base.body, interior };
     }
     return null;
   }
@@ -10661,7 +10694,7 @@ export class Sim {
   }
 
   /**
-   * Where a rock's path first touches a station's box: how far along it, the normal there
+   * Where a rock's path first touches a station's outline: how far along it, the normal there
    * (pointing out of the station), and how far it was already inside when it began. Without a
    * `dock`, the nearest of every station.
    */
@@ -10677,19 +10710,18 @@ export class Sim {
     for (const station of dock ? [dock] : this.docks) {
       const from = this.toStationAxes(fromX - station.x, fromY - station.y, station);
       const move = this.toStationAxes(dx, dy, station);
-      const halves = stationHalves((station as FrameBody).frame);
-      const hit = sweepBox(from.x, from.y, move.x, move.y, halves.x + rock.radius, halves.y + rock.radius);
+      const { outline, reach } = stationOutline((station as FrameBody).frame);
+      if (sweepCircle(from.x, from.y, move.x, move.y, reach + rock.radius) === null) continue;
+      const hit = sweepOutline(outline, from.x, from.y, move.x, move.y, rock.radius);
       if (!hit || (best && hit.t >= best.t)) continue;
       const normal = this.fromStationAxes(hit.nx, hit.ny, station);
-      // Already inside when the tick began: it comes back out the way it went in, as far as the
-      // nearer face, which is where the box's own nearest exit would put it.
-      const inside = hit.t === 0 ? Math.max(halves.x + rock.radius - Math.abs(from.x), halves.y + rock.radius - Math.abs(from.y)) : 0;
-      best = { t: hit.t, nx: normal.x, ny: normal.y, out: inside };
+      // Already inside when the tick began: it comes back out the shortest way.
+      best = { t: hit.t, nx: normal.x, ny: normal.y, out: hit.depth };
     }
     return best;
   }
 
-  /** Whether the straight line from one spot to another keeps clear of every station's box. */
+  /** Whether the straight line from one spot to another keeps clear of every station's outline. */
   clearOfStations(fromX: number, fromY: number, toX: number, toY: number): boolean {
     return this.stationHit({ radius: 0 }, fromX, fromY, toX - fromX, toY - fromY) === null;
   }
@@ -11273,37 +11305,34 @@ export class Sim {
       }
     }
 
-    let stationReach = { x: STATION_HALF, y: STATION_HALF };
     let station = NOWHERE;
     let from = { x: 0, y: 0 };
     let move = { x: 0, y: 0 };
-    let stationHit: ReturnType<typeof sweepBox> = null;
+    let stationHit: ReturnType<typeof sweepOutline> = null;
     // A ship that flies interiors meets a station with one at its walls, not its box (below).
     const near = this.interiorNear(ship, dt);
     for (const dock of this.docks) {
       if (near && dock === near.station) continue;
       const dockFrom = this.toStationAxes(ship.x - dock.x, ship.y - dock.y, dock);
       const dockMove = this.toStationAxes(ship.vx * dt, ship.vy * dt, dock);
+      const { outline, reach } = stationOutline((dock as FrameBody).frame);
+      // The ship is a circle of its reach toward the station (Q-69); one that misses the circle
+      // round the whole outline misses the outline.
       const own = shipReach(ship, dock.x - ship.x, dock.y - ship.y);
-      const halves = stationHalves((dock as FrameBody).frame);
-      const reach = { x: halves.x + own, y: halves.y + own };
-      const dockHit = sweepBox(dockFrom.x, dockFrom.y, dockMove.x, dockMove.y, reach.x, reach.y);
+      if (sweepCircle(dockFrom.x, dockFrom.y, dockMove.x, dockMove.y, reach + own) === null) continue;
+      const dockHit = sweepOutline(outline, dockFrom.x, dockFrom.y, dockMove.x, dockMove.y, own);
       if (dockHit && (!stationHit || dockHit.t < stationHit.t)) {
         station = dock;
         from = dockFrom;
         move = dockMove;
         stationHit = dockHit;
-        stationReach = reach;
       }
     }
     if (stationHit && stationHit.t < hitT) {
       // Rest on the surface, so a ship never stays stuck inside the station.
-      const restX = stationHit.nx !== 0
-        ? stationHit.nx * (stationReach.x + 0.01)
-        : from.x + move.x * stationHit.t;
-      const restY = stationHit.ny !== 0
-        ? stationHit.ny * (stationReach.y + 0.01)
-        : from.y + move.y * stationHit.t;
+      const out = stationHit.depth + 0.01;
+      const restX = from.x + move.x * stationHit.t + stationHit.nx * out;
+      const restY = from.y + move.y * stationHit.t + stationHit.ny * out;
       const rest = this.fromStationAxes(restX, restY, station);
       ship.x = station.x + rest.x;
       ship.y = station.y + rest.y;
@@ -12104,11 +12133,13 @@ export class Sim {
       shot.life -= dt;
       if (shot.life <= 0) continue;
 
-      let stationHit: ReturnType<typeof sweepBox> = null;
+      let stationHit: ReturnType<typeof sweepOutline> = null;
       for (const dock of this.docks) {
         const from = this.toStationAxes(shot.x - dock.x, shot.y - dock.y, dock);
         const move = this.toStationAxes(shot.vx * dt, shot.vy * dt, dock);
-        const dockHit = sweepBox(from.x, from.y, move.x, move.y, STATION_HALF, STATION_HALF);
+        const { outline, reach } = stationOutline((dock as FrameBody).frame);
+        if (sweepCircle(from.x, from.y, move.x, move.y, reach) === null) continue;
+        const dockHit = sweepOutline(outline, from.x, from.y, move.x, move.y, 0);
         if (dockHit && (!stationHit || dockHit.t < stationHit.t)) stationHit = dockHit;
       }
 

@@ -711,7 +711,7 @@ export class Renderer {
   }
 
   /**
-   * A station's interior as drawn: the roof open while the player is inside its square or on its
+   * A station's interior as drawn: the roof open while the player is inside its outline or on its
    * beam, the player's pad lit, and the rest of the beam's route while they ride it.
    */
   private interiorLook(sim: Sim, base: Base): InteriorLook | null {
@@ -740,6 +740,7 @@ export class Renderer {
     return {
       cell: interior.place.cell,
       cells: interior.cells,
+      throats: interior.throats,
       walls: interior.walls,
       pads: interior.spots.pads,
       mouth: interior.spots.mouth,

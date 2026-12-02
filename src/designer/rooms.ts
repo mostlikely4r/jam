@@ -1,21 +1,23 @@
 /**
- * Dev only: the room editor (`docs/docking-plan.md`, step 2). A station's interior drawn on its
- * square as a grid of cells: pick a room kind from the palette and click an empty cell to place
+ * Dev only: the room editor (`docs/docking-plan.md`, step 2). A station's interior drawn inside
+ * its frame's outline as a grid of cells: pick a room kind from the palette and click an empty cell to place
  * it, click a room to select it, right-click to turn it, Delete to remove it. A hangar's size and
  * pads have their own fields; its doors follow the rooms placed beside it (`fitDoors`), and
  * **Next entry** picks which of them is its entry, so which wall its pads stand along. What
  * `checkInterior` finds wrong is listed live, and the routes from the mouth to each pad and on to
- * the tubes are drawn faintly.
+ * the tubes are drawn faintly. Each mouth's and tube's way out through the hull (its throat,
+ * `docs/free-shape-stations-plan.md`) shows as a strip, red when it fails.
  *
  * The editor holds nothing of its own: every change is handed to its host as a new list of
  * rooms, and the host keeps it (a frame's mount, or a place's override). Both the hull designer
  * and the system designer use it.
  */
-import { cellRange, checkInterior, doorOnGrid, fitDoors, interiorCells, interiorRoute, interiorSpots, interiorWalls, roomAt, roomCells, ROOM_KINDS, type InteriorPlace, type Room, type RoomKind } from "../interior";
+import { cellAllowed, cellRange, checkInterior, doorOnGrid, fitDoors, interiorCells, interiorRoute, interiorSpots, interiorThroats, interiorWalls, roomAt, roomCells, ROOM_KINDS, THROAT_REACH, type InteriorPlace, type Room, type RoomKind } from "../interior";
+import { outlineBounds } from "../outline";
 
 const NAMES: Record<RoomKind, string> = { mouth: "Mouth", straight: "Straight", bend: "Bend", junction: "Junction", hangar: "Hangar", tube: "Launch tube" };
 const FLOORS: Record<RoomKind, string> = { mouth: "#2f4a5e", straight: "#2a3644", bend: "#2a3644", junction: "#2a3644", hangar: "#33402f", tube: "#4a3a2c" };
-/** Canvas pixels the station's square is drawn across. */
+/** Canvas pixels the station's outline is drawn across, its widest way. */
 const SIZE = 300;
 
 /** What the editor remembers per host between rebuilds of its panel: the kind picked, the turn last placed with, the room selected. */
@@ -130,9 +132,10 @@ export class RoomEditor {
     this.refresh();
   }
 
-  /** Canvas pixels per station unit: the station's square spans `SIZE`, centred. */
+  /** Canvas pixels per station unit: the station's outline spans `SIZE` its widest way, its middle centred. */
   private scale(): number {
-    return SIZE / (this.place.half * 2);
+    const { minX, minY, maxX, maxY } = outlineBounds(this.place.outline);
+    return SIZE / (2 * Math.max(-minX, -minY, maxX, maxY, 1));
   }
 
   private toCanvas(x: number, y: number): { x: number; y: number } {
@@ -239,12 +242,23 @@ export class RoomEditor {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.fillStyle = "#0b0f16";
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    // The cells a layout may use.
+    // The station's outline, faint and whole, under everything.
+    ctx.fillStyle = "#141b26";
+    ctx.beginPath();
+    place.outline.forEach((point, i) => {
+      const at = this.toCanvas(point.x, point.y);
+      if (i === 0) ctx.moveTo(at.x, at.y);
+      else ctx.lineTo(at.x, at.y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    // The cells a layout may use: those wholly inside the outline.
     const range = cellRange(place);
-    ctx.strokeStyle = "rgba(120,140,170,0.18)";
+    ctx.strokeStyle = "rgba(120,140,170,0.25)";
     ctx.lineWidth = 1;
     for (let cx = range.x[0]; cx <= range.x[1]; cx++) {
       for (let cy = range.y[0]; cy <= range.y[1]; cy++) {
+        if (!cellAllowed(place, cx, cy)) continue;
         const at = this.toCanvas(place.x + (cx - 0.5) * place.cell, place.y + (cy - 0.5) * place.cell);
         ctx.strokeRect(at.x, at.y, place.cell * k, place.cell * k);
       }
@@ -262,6 +276,18 @@ export class RoomEditor {
         ctx.fillStyle = "rgba(255,255,255,0.12)";
         ctx.fillRect(at.x, at.y, place.cell * k, place.cell * k);
       }
+    }
+    // The ways out through the hull: each throat's strip, red when it fails.
+    for (const throat of interiorThroats(this.rooms, place)) {
+      const [dx, dy] = [Math.round(Math.cos((throat.side * Math.PI) / 2)), Math.round(Math.sin((throat.side * Math.PI) / 2))];
+      const far = THROAT_REACH * place.cell;
+      const ends = throat.exits ?? throat.from.map((point) => ({ x: point.x + dx * far, y: point.y + dy * far }));
+      const corners = [throat.from[0], throat.from[1], ends[1], ends[0]].map((point) => this.toCanvas(point.x, point.y));
+      ctx.fillStyle = throat.problem ? "rgba(240,90,70,0.45)" : FLOORS[throat.kind];
+      ctx.beginPath();
+      corners.forEach((at, i) => (i === 0 ? ctx.moveTo(at.x, at.y) : ctx.lineTo(at.x, at.y)));
+      ctx.closePath();
+      ctx.fill();
     }
     // The walls, the station's outline among them.
     ctx.strokeStyle = "#9fb3cc";

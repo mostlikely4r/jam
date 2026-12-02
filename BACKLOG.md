@@ -1133,7 +1133,7 @@ own ship (hull, modules, programs), set at a dock and taken at its next dock; it
 your money and sells what it replaces; its job follows its parts (clamp + Tow control = tow ship).
 
 ## S-110 · Free-shape stations
-- status: specced
+- status: built
 - area: Ships and gear
 - plan: docs/free-shape-stations-plan.md
 

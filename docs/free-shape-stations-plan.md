@@ -1,7 +1,7 @@
 # Free-shape stations plan
 
 Written 2026-12-02, after a talk the same day that followed the docking plan's step 2 (Q-78,
-`docs/docking-plan.md`). Backlog S-110. Not built.
+`docs/docking-plan.md`). Backlog S-110. Step 1 is *built* (2026-12-02, Q-98).
 
 **Why.** Every station is a 300 × 300 square to the game, whatever its frame looks like. The room
 editor (docking step 2) only lets rooms sit inside that square (`STATION_HALF` in `interiorPlace`,
@@ -43,7 +43,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 ## The build
 
-### 1. Stations of any shape (one slice)
+### 1. Stations of any shape (one slice, *built* 2026-12-02)
 
 **Geometry, in `src/interior.ts`** (pure, so `test:fast` covers it):
 
@@ -138,6 +138,41 @@ to redraw (`docs/hull-art-guide.md`).
 
 **Stop here for the user to try.**
 
+**As built** (where it differs from the above, or says more):
+
+- The outline geometry is its own pure module, `src/outline.ts` (inside, nearest edge, ray
+  crossings, a box inside, and the swept circle `sweepOutline`); `src/interior.ts` and the sim both
+  use it. `stationOutline(frame)` in `src/sim.ts` gives a frame's outline in world units and its
+  reach, worked out again when the hull designer moves its points.
+- **Where a way out opens** is where the throat's *middle line* leaves the outline, not the middle
+  between its side lines' exits. On a straight edge they are the same point; on a curve the middle
+  between the exits sits inside the hull (on the round draft, 8 units in under the -x point), so the
+  approach, the beam's catch and the launch would start inside it.
+- **"Comes back in"** counts crossings: each of the throat's three lines (its two sides and its
+  middle) meets the outline exactly once from the room's edge to a cell past the exit. The plain
+  "strip stays outside" test refused a round hull, whose curve bulges past the side lines' exits
+  between them; that bulge is the stretch the throat opens.
+- **The outline is cut** between the two exits along the way round that passes through the
+  throat's own strip, so the gap includes that bulge.
+- The throat's floor is drawn in the cutaway and in the room editor, which also draws the outline,
+  only the cells wholly inside it, and a failing throat in red (out to `THROAT_REACH` when it never
+  leaves the hull). Its scale fits the outline's widest reach.
+- **Every station in `docks` collides by its outline**, so the pirate base (a 16-point circle) now
+  meets ships and shots at its round hull rather than its box, and the landing site's shots meet its
+  slab rather than the 300 square they met before. Neither takes an interior yet.
+- **Rocks:** only a towed or caught rock meets a station (loose rocks pass through, as before); the
+  test checks the outline is whole for them through `clearOfStations`, the same sweep, aimed into a
+  throat's exit.
+- **The draft frame** `roundStation`: twelve points 15 hull units out, the station's mounts with its
+  dock (27.5) and service ring (15) moved out to the larger hull, and a mouth one cell in from the
+  -x point (a throat of about 1.4 cells) into a 2 × 2 hangar, with a tube out the +y side (a short
+  throat). The sim tests use a round frame of their own, so they don't lean on the draft.
+- The tests: `src/interior.test.ts` (the square laid out exactly as before, the round hull's
+  cells, throats, walls and routes, a room in the way, a U whose throat crosses into its other arm)
+  and `src/outline.test.ts` (the sweep; a ship passing where the box's corner was and bouncing off
+  the curve along its normal; a shot stopped at the hull; a rock's path into a throat blocked; the
+  beam in through the mouth's throat and the launch out through the tube's).
+
 ## How we'll know
 
 - `npm test` and `npm run build` pass, with the tests above.
@@ -146,9 +181,12 @@ to redraw (`docs/hull-art-guide.md`).
   frame to `roundStation`; leave with Esc. Fly at the station: you bump its round hull, not a
   square. In the dev panel (Tab) press **To the mouth**: the beam carries you in through the short
   throat in the hull wall to a pad. Press **Launch**: out through the tube's throat on the far side.
-  Then in the hull designer (H), pick `roundStation`, open the Interior mount's **Interior rooms**
-  and move the mouth a cell further in: its throat grows; three cells in, the problems list says it
-  has no way out. Judge: is fitting rooms into a round hull quick, and do the throats read as
+  Then in the hull designer (H), pick Round station, select the Interior mount and open
+  **Interior rooms**: the mouth's throat is the blue strip out to the hull on the left. Remove the
+  mouth, put a Straight where it was and a Mouth one cell further out: its throat shrinks to a
+  sliver. Put another Mouth on the free cell under the hangar, left of the tube, facing left: two
+  cells from the hull, its strip turns red and the problems list says it has no way out within 2
+  cells. Judge: is fitting rooms into a round hull quick, and do the throats read as
   docking tunnels?
 
 ## Needs first

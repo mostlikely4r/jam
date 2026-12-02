@@ -3,6 +3,23 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-52 · A round station: its hull, its throats, its room editor
+- from: Q-98
+- plan: docs/free-shape-stations-plan.md
+- added: 2026-12-02
+
+`npm run dev` with `?dev`. In the system designer (O), pick Planet base and set its frame to Round
+station; leave with Esc. Fly at the station: you bump its round hull, not a square. In the dev panel
+(Tab) press **To the mouth**: the beam carries you in through the short throat in the hull wall to a
+pad. Press **Launch**: out through the tube's throat on the far side. Then in the hull designer (H),
+pick Round station, select the Interior mount and open **Interior rooms**: the mouth's throat is the
+blue strip out to the hull on the left. Remove the mouth, put a Straight where it was and a Mouth
+one cell further out: its throat shrinks to a sliver. Put another Mouth on the free cell under the
+hangar, left of the tube, facing left: two cells from the hull, its strip turns red and the problems
+list says it has no way out within 2 cells. Judge: is fitting rooms into a round hull quick, and do
+the throats read as docking tunnels? (The round frame is a plain draft, yours to redraw; no place
+uses it.)
+
 ## P-51 · Haulers fly nose first and brake on their mains
 - from: Q-99
 - plan: docs/drive-plan.md

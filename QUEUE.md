@@ -12,16 +12,6 @@
 
 cheap: well specified, three pilots and the tests the plan names.
 
-## Q-98 · Free-shape stations: interiors and collision follow the drawn outline · build
-- state: queued
-- who: strong
-- backlog: S-110
-- plan: docs/free-shape-stations-plan.md
-- added: 2026-12-02
-- after: Q-78
-
-strong: new polygon collision for every station (ships, rocks, shots) and throat geometry; one slice, stops for the user to try.
-
 ## Q-88 · Drone bay, steps 4–7: sold at home, Collect tweak, hull defaults, wingman · build
 - state: queued
 - who: cheap
@@ -111,6 +101,17 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-98 · Free-shape stations: interiors and collision follow the drawn outline · build
+- state: done
+- who: strong
+- backlog: S-110
+- plan: docs/free-shape-stations-plan.md
+- added: 2026-12-02
+- after: Q-78
+- done: 2026-12-02
+
+strong: new polygon collision for every station (ships, rocks, shots) and throat geometry; one slice, stops for the user to try.
 
 ## Q-99 · Drive, step 1: every pilot flies by its fitted thrusters · build
 - state: done

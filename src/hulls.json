@@ -2385,6 +2385,445 @@
         }
       ]
     },
+    "roundStation": {
+      "edge": [
+        [
+          15,
+          0
+        ],
+        [
+          12.990381,
+          7.5
+        ],
+        [
+          7.5,
+          12.990381
+        ],
+        [
+          0,
+          15
+        ],
+        [
+          -7.5,
+          12.990381
+        ],
+        [
+          -12.990381,
+          7.5
+        ],
+        [
+          -15,
+          0
+        ],
+        [
+          -12.990381,
+          -7.5
+        ],
+        [
+          -7.5,
+          -12.990381
+        ],
+        [
+          0,
+          -15
+        ],
+        [
+          7.5,
+          -12.990381
+        ],
+        [
+          12.990381,
+          -7.5
+        ]
+      ],
+      "shapes": [
+        {
+          "kind": "polygon",
+          "role": "body",
+          "points": [
+            [
+              15,
+              0
+            ],
+            [
+              12.990381,
+              7.5
+            ],
+            [
+              7.5,
+              12.990381
+            ],
+            [
+              0,
+              15
+            ],
+            [
+              -7.5,
+              12.990381
+            ],
+            [
+              -12.990381,
+              7.5
+            ],
+            [
+              -15,
+              0
+            ],
+            [
+              -12.990381,
+              -7.5
+            ],
+            [
+              -7.5,
+              -12.990381
+            ],
+            [
+              0,
+              -15
+            ],
+            [
+              7.5,
+              -12.990381
+            ],
+            [
+              12.990381,
+              -7.5
+            ]
+          ]
+        },
+        {
+          "kind": "polygon",
+          "role": "rim",
+          "points": [
+            [
+              15,
+              0
+            ],
+            [
+              12.990381,
+              7.5
+            ],
+            [
+              7.5,
+              12.990381
+            ],
+            [
+              0,
+              15
+            ],
+            [
+              -7.5,
+              12.990381
+            ],
+            [
+              -12.990381,
+              7.5
+            ],
+            [
+              -15,
+              0
+            ],
+            [
+              -12.990381,
+              -7.5
+            ],
+            [
+              -7.5,
+              -12.990381
+            ],
+            [
+              0,
+              -15
+            ],
+            [
+              7.5,
+              -12.990381
+            ],
+            [
+              12.990381,
+              -7.5
+            ]
+          ],
+          "width": 3
+        }
+      ],
+      "mounts": [
+        {
+          "id": "dock",
+          "name": "Dock",
+          "types": [
+            "dock"
+          ],
+          "x": 27.5,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "dock",
+          "data": {
+            "shape": "box",
+            "size": 150
+          }
+        },
+        {
+          "id": "storage",
+          "name": "Storage",
+          "types": [
+            "storage"
+          ],
+          "x": -6,
+          "y": -6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "storage"
+        },
+        {
+          "id": "trade",
+          "name": "Trade point",
+          "types": [
+            "trade"
+          ],
+          "x": 0,
+          "y": -6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "trade",
+          "data": {
+            "buys": [
+              "ore"
+            ],
+            "sells": [
+              "ore"
+            ]
+          }
+        },
+        {
+          "id": "turrets",
+          "name": "Turret battery",
+          "types": [
+            "turret battery"
+          ],
+          "x": 6,
+          "y": -6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "battery"
+        },
+        {
+          "id": "shop",
+          "name": "Shop",
+          "types": [
+            "shop"
+          ],
+          "x": -6,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "shop",
+          "data": {
+            "items": [
+              {
+                "item": "ammo",
+                "n": 30
+              }
+            ]
+          }
+        },
+        {
+          "id": "refinery",
+          "name": "Refinery",
+          "types": [
+            "refinery"
+          ],
+          "x": -6,
+          "y": 6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "refinery"
+        },
+        {
+          "id": "repair",
+          "name": "Repair",
+          "types": [
+            "repair"
+          ],
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "repair"
+        },
+        {
+          "id": "shipyard",
+          "name": "Shipyard",
+          "types": [
+            "shipyard"
+          ],
+          "x": 0,
+          "y": 6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "shipyard"
+        },
+        {
+          "id": "projects",
+          "name": "Projects",
+          "types": [
+            "projects"
+          ],
+          "x": 6,
+          "y": 0,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "radio",
+          "name": "Radio",
+          "types": [
+            "radio"
+          ],
+          "x": 6,
+          "y": 6,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "workshop",
+          "name": "Workshop",
+          "types": [
+            "factory"
+          ],
+          "x": 0,
+          "y": -12,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "factory",
+          "data": {
+            "kind": "workshop",
+            "speed": 20,
+            "mode": "order"
+          }
+        },
+        {
+          "id": "factory",
+          "name": "Factory",
+          "types": [
+            "factory"
+          ],
+          "x": 6,
+          "y": -12,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "factory2",
+          "name": "Second factory",
+          "types": [
+            "factory"
+          ],
+          "x": -6,
+          "y": -12,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "refineryPad",
+          "name": "Refinery pad",
+          "types": [
+            "refinery pad"
+          ],
+          "x": -25,
+          "y": 0,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "blockPad",
+          "name": "Block pad",
+          "types": [
+            "block pad"
+          ],
+          "x": 25,
+          "y": 25,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "haulerBerth",
+          "name": "Hauler berth",
+          "types": [
+            "berth"
+          ],
+          "x": -20,
+          "y": 0,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "interior",
+          "name": "Interior",
+          "types": [
+            "interior"
+          ],
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "interior",
+          "data": {
+            "rooms": [
+              {
+                "kind": "mouth",
+                "x": -1,
+                "y": 0,
+                "turn": 0
+              },
+              {
+                "kind": "hangar",
+                "x": 0,
+                "y": -1,
+                "turn": 0,
+                "w": 2,
+                "h": 2,
+                "pads": 2,
+                "doors": [
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "side": 2
+                  },
+                  {
+                    "x": 1,
+                    "y": 1,
+                    "side": 1
+                  }
+                ]
+              },
+              {
+                "kind": "tube",
+                "x": 1,
+                "y": 1,
+                "turn": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "intake",
+          "name": "Service ring",
+          "types": [
+            "intake"
+          ],
+          "x": 15,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "intake",
+          "data": {
+            "size": 120
+          }
+        }
+      ]
+    },
     "pirateBase": {
       "edge": [
         [
@@ -2987,6 +3426,14 @@
         "station"
       ],
       "name": "Station"
+    },
+    "roundStation": {
+      "programs": [],
+      "loadouts": [],
+      "usedBy": [
+        "station"
+      ],
+      "name": "Round station"
     },
     "pirateBase": {
       "programs": [],

@@ -8,6 +8,8 @@
  * -y. A room is drawn in its own frame and turned by `turn` quarter turns round its first cell.
  */
 
+import { boxInside, outlineBounds, perimeter, pointAlong, rayCrossings } from "./outline";
+
 export const ROOM_KINDS = ["mouth", "straight", "bend", "junction", "hangar", "tube"] as const;
 export type RoomKind = (typeof ROOM_KINDS)[number];
 
@@ -30,12 +32,41 @@ export interface Room {
   doors?: Door[];
 }
 
-/** Where a layout sits: its cell size, its mount in station coordinates, and half the station's side. */
+/**
+ * Where a layout sits: its cell size, its mount in station coordinates, and the station's outline
+ * in the same axes (`docs/free-shape-stations-plan.md`): its frame's drawn edge, one closed line.
+ */
 export interface InteriorPlace {
   cell: number;
   x: number;
   y: number;
-  half: number;
+  outline: readonly Point[];
+}
+
+/** How far a mouth's or a tube's way out may run through the hull to open space, in cells. */
+export const THROAT_REACH = 2;
+
+/**
+ * A mouth's or a tube's way out (`docs/free-shape-stations-plan.md`): its corridor carried straight
+ * on, a cell wide, from the room's edge until both its side lines have left the outline.
+ */
+export interface Throat {
+  kind: RoomKind;
+  /** The room's cell it runs from, and the side it runs out of. */
+  cx: number;
+  cy: number;
+  side: number;
+  /** The two corners of the cell's edge it starts at. */
+  from: [Point, Point];
+  /** Where each side line leaves the outline, and how far round the outline that is; null where one never does. */
+  exits: [Point, Point] | null;
+  along: [number, number] | null;
+  /** How far it runs, the farther of its side lines: Infinity with no way out. */
+  length: number;
+  /** Where it comes out: where its middle line leaves the outline. */
+  exit: Point | null;
+  /** What's wrong with it, or null. */
+  problem: string | null;
 }
 
 /** A point in station coordinates. */
@@ -77,7 +108,7 @@ const DIRS: readonly [number, number][] = [
   [0, -1],
 ];
 
-/** A room's open end: a side of one of its cells. `outer` ends (a mouth's and a tube's way out) must open out of the station. */
+/** A room's open end: a side of one of its cells. `outer` ends (a mouth's and a tube's way out) reach open space through a throat. */
 interface End {
   cx: number;
   cy: number;
@@ -230,22 +261,108 @@ function edgeMiddle(place: InteriorPlace, cx: number, cy: number, side: number):
 
 const EPSILON = 1e-6;
 
-/** Whether a cell lies wholly inside the station's square. */
-function insideSquare(place: InteriorPlace, cx: number, cy: number): boolean {
-  const at = middle(place, cx, cy);
-  const reach = place.half + EPSILON - place.cell / 2;
-  return Math.abs(at.x) <= reach && Math.abs(at.y) <= reach;
+/** Whether a cell lies wholly inside the station's outline, so a room may cover it. */
+export function cellAllowed(place: InteriorPlace, cx: number, cy: number): boolean {
+  return cellInside(place, cx, cy);
 }
 
-/** Whether a side of a cell lies on the station's outline, facing out. */
-function opensOutside(place: InteriorPlace, cx: number, cy: number, side: number): boolean {
-  const at = edgeMiddle(place, cx, cy, side);
-  const [dx, dy] = DIRS[side];
-  const along = dx !== 0 ? at.x * dx : at.y * dy;
-  return Math.abs(along - place.half) < EPSILON;
+/** Whether a cell lies wholly inside the station's outline. */
+function cellInside(place: InteriorPlace, cx: number, cy: number): boolean {
+  const at = middle(place, cx, cy);
+  const h = place.cell / 2;
+  return boxInside(place.outline, at.x - h, at.y - h, at.x + h, at.y + h);
 }
 
 const NAMES: Record<RoomKind, string> = { mouth: "mouth", straight: "straight", bend: "bend", junction: "junction", hangar: "hangar", tube: "tube" };
+
+/** A throat's strip as a box: from the cell's edge out `length`, a cell wide. */
+function stripBox(place: InteriorPlace, throat: { cx: number; cy: number; side: number }, length: number): { minX: number; minY: number; maxX: number; maxY: number } {
+  const m = edgeMiddle(place, throat.cx, throat.cy, throat.side);
+  const [dx, dy] = DIRS[throat.side];
+  const h = place.cell / 2;
+  const xs = dx !== 0 ? [m.x, m.x + dx * length] : [m.x - h, m.x + h];
+  const ys = dy !== 0 ? [m.y, m.y + dy * length] : [m.y - h, m.y + h];
+  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+}
+
+/** Every mouth's and tube's way out, in room order, with what's wrong with each. */
+function throatsOf(grid: Grid, place: InteriorPlace): Throat[] {
+  const at = (cx: number, cy: number) => `(${cx}, ${cy})`;
+  const reach = THROAT_REACH * place.cell + EPSILON;
+  const throats: Throat[] = [];
+  for (const shape of grid.shapes) {
+    for (const end of shape.ends) {
+      if (!end.outer) continue;
+      const name = `The ${NAMES[shape.room.kind]} at ${at(end.cx, end.cy)}`;
+      const [dx, dy] = DIRS[end.side];
+      const m = edgeMiddle(place, end.cx, end.cy, end.side);
+      const h = place.cell / 2;
+      const from: [Point, Point] = [
+        { x: m.x + dy * h, y: m.y - dx * h },
+        { x: m.x - dy * h, y: m.y + dx * h },
+      ];
+      // Each line's meetings with the outline: its sides', and down its middle.
+      const lines = [...from, m].map((point) => rayCrossings(place.outline, point.x, point.y, dx, dy));
+      const first = [lines[0][0], lines[1][0]];
+      const throat: Throat = { kind: shape.room.kind, cx: end.cx, cy: end.cy, side: end.side, from, exits: null, along: null, length: Infinity, exit: null, problem: null };
+      throats.push(throat);
+      if (!first[0] || !first[1]) {
+        throat.problem = `${name} has no way out within ${THROAT_REACH} cells`;
+        continue;
+      }
+      throat.exits = [
+        { x: from[0].x + dx * first[0].t, y: from[0].y + dy * first[0].t },
+        { x: from[1].x + dx * first[1].t, y: from[1].y + dy * first[1].t },
+      ];
+      throat.along = [first[0].along, first[1].along];
+      throat.length = Math.max(first[0].t, first[1].t);
+      // On a straight edge the middle between the exits; on a curve, out on the hull itself.
+      const out = lines[2][0]?.t ?? (first[0].t + first[1].t) / 2;
+      throat.exit = { x: m.x + dx * out, y: m.y + dy * out };
+      if (throat.length > reach) {
+        throat.problem = `${name} has no way out within ${THROAT_REACH} cells`;
+        continue;
+      }
+      // The cells it runs through, past its own.
+      for (let k = 1; (k - 1) * place.cell < throat.length - EPSILON; k++) {
+        if (grid.owner.has(key(end.cx + dx * k, end.cy + dy * k))) throat.problem ??= `${name} has a room in its way out`;
+      }
+      // Out once and for good: no line meets the outline again within a cell past the exit.
+      const beyond = throat.length + place.cell;
+      if (!throat.problem && lines.some((line) => line.filter((each) => each.t <= beyond).length !== 1)) throat.problem = `${name}'s way out comes back into the station`;
+    }
+  }
+  // Two ways out through the same stretch of hull.
+  for (let i = 0; i < throats.length; i++) {
+    for (let j = i + 1; j < throats.length; j++) {
+      const a = throats[i];
+      const b = throats[j];
+      if (!Number.isFinite(a.length) || !Number.isFinite(b.length)) continue;
+      const boxA = stripBox(place, a, a.length);
+      const boxB = stripBox(place, b, b.length);
+      const wide = Math.min(boxA.maxX, boxB.maxX) - Math.max(boxA.minX, boxB.minX);
+      const tall = Math.min(boxA.maxY, boxB.maxY) - Math.max(boxA.minY, boxB.minY);
+      if (wide <= EPSILON || tall <= EPSILON) continue;
+      for (const throat of [a, b]) throat.problem ??= `The ${NAMES[throat.kind]} at ${at(throat.cx, throat.cy)}'s way out crosses another`;
+    }
+  }
+  return throats;
+}
+
+/** A layout's ways out (`Throat`): for drawing them, and for the room editor to show which fail. */
+export function interiorThroats(rooms: readonly Room[], place: InteriorPlace): Throat[] {
+  return throatsOf(new Grid(rooms), place);
+}
+
+/** Where a throat comes out, once it has a way out at all. */
+function throatExit(throat: Throat): Point | null {
+  return throat.exits ? throat.exit : null;
+}
+
+/** The throat a room's outer end runs into. */
+function throatAt(throats: readonly Throat[], end: End): Throat | undefined {
+  return throats.find((each) => each.cx === end.cx && each.cy === end.cy && each.side === end.side);
+}
 
 /** What's wrong with a layout, in words: nothing when it is fine. */
 export function checkInterior(rooms: readonly Room[], place: InteriorPlace): string[] {
@@ -275,17 +392,15 @@ export function checkInterior(rooms: readonly Room[], place: InteriorPlace): str
   }
   for (const [cx, cy] of grid.overlaps) problems.push(`Rooms overlap at ${at(cx, cy)}`);
   for (const shape of grid.shapes) {
-    for (const [cx, cy] of shape.cells) if (!insideSquare(place, cx, cy)) problems.push(`The ${NAMES[shape.room.kind]} at ${at(cx, cy)} sticks out of the station`);
+    for (const [cx, cy] of shape.cells) if (!cellInside(place, cx, cy)) problems.push(`The ${NAMES[shape.room.kind]} at ${at(cx, cy)} sticks out of the station`);
   }
+  for (const throat of throatsOf(grid, place)) if (throat.problem) problems.push(throat.problem);
   for (const shape of grid.shapes) {
     for (const end of shape.ends) {
       const name = NAMES[shape.room.kind];
-      if (end.outer) {
-        if (!opensOutside(place, end.cx, end.cy, end.side)) problems.push(`The ${name} at ${at(end.cx, end.cy)} doesn't open out of the station`);
-        continue;
-      }
-      if (grid.meets(shape, end)) continue;
-      if (opensOutside(place, end.cx, end.cy, end.side)) problems.push(`The ${name} at ${at(end.cx, end.cy)} opens outside: only mouths and tubes may`);
+      if (end.outer || grid.meets(shape, end)) continue;
+      const [dx, dy] = DIRS[end.side];
+      if (!cellInside(place, end.cx + dx, end.cy + dy)) problems.push(`The ${name} at ${at(end.cx, end.cy)} opens outside: only mouths and tubes may`);
       else problems.push(`The ${name} at ${at(end.cx, end.cy)} has an open end facing a wall`);
     }
   }
@@ -319,14 +434,16 @@ export function checkInterior(rooms: readonly Room[], place: InteriorPlace): str
 
 /**
  * The walls, in station coordinates: every side of a room's cell that isn't inside the room, a
- * meeting with another room, or a way out; and the station's own outline, open only where a
- * mouth or a tube opens out of it.
+ * meeting with another room, or a way out; each throat's two side walls; and the station's own
+ * outline, open only where a throat comes out of it.
  */
 export function interiorWalls(rooms: readonly Room[], place: InteriorPlace): Wall[] {
   const grid = new Grid(rooms);
+  const throats = throatsOf(grid, place);
   const walls: Wall[] = [];
   const half = place.cell / 2;
-  const gaps: [number, number, number][] = [];
+  const cuts: [number, number][] = [];
+  const { total } = perimeter(place.outline);
   for (const shape of grid.shapes) {
     const own = new Set(shape.cells.map(([cx, cy]) => key(cx, cy)));
     for (const [cx, cy] of shape.cells) {
@@ -335,9 +452,13 @@ export function interiorWalls(rooms: readonly Room[], place: InteriorPlace): Wal
         if (own.has(key(cx + dx, cy + dy))) continue;
         const end = grid.endAt(shape, cx, cy, side);
         if (end && grid.meets(shape, end)) continue;
-        if (end?.outer && opensOutside(place, cx, cy, side)) {
-          const mid = edgeMiddle(place, cx, cy, side);
-          gaps.push([side, dx !== 0 ? mid.y : mid.x, half]);
+        const throat = end?.outer ? throatAt(throats, end) : undefined;
+        if (throat?.exits && throat.along) {
+          throat.from.forEach((point, i) => {
+            const exit = throat.exits![i];
+            if (Math.hypot(exit.x - point.x, exit.y - point.y) > EPSILON) walls.push({ ax: point.x, ay: point.y, bx: exit.x, by: exit.y });
+          });
+          cuts.push(cutBetween(place, throat, total));
           continue;
         }
         const mid = edgeMiddle(place, cx, cy, side);
@@ -347,34 +468,73 @@ export function interiorWalls(rooms: readonly Room[], place: InteriorPlace): Wal
       }
     }
   }
-  // The outline, a face at a time, cut where something opens out of it.
-  const h = place.half;
-  for (let side = 0; side < 4; side++) {
-    const [dx, dy] = DIRS[side];
-    const cuts = gaps.filter((gap) => gap[0] === side).map(([, at, size]) => [at - size, at + size] as [number, number]);
-    cuts.sort((a, b) => a[0] - b[0]);
-    let from = -h;
-    const spans: [number, number][] = [];
-    for (const [start, end] of cuts) {
-      if (start > from) spans.push([from, start]);
+  // The outline, an edge at a time, cut where a throat comes out of it.
+  const spans: [number, number][] = [];
+  for (const [start, end] of cuts) {
+    if (end <= total) spans.push([start, end]);
+    else spans.push([start, total], [0, end - total]);
+  }
+  spans.sort((x, y) => x[0] - y[0]);
+  const { at } = perimeter(place.outline);
+  const outline = place.outline;
+  for (let i = 0; i < outline.length; i++) {
+    const p = outline[i];
+    const q = outline[(i + 1) % outline.length];
+    const length = Math.hypot(q.x - p.x, q.y - p.y);
+    if (length <= EPSILON) continue;
+    const point = (s: number) => ({ x: p.x + ((q.x - p.x) * (s - at[i])) / length, y: p.y + ((q.y - p.y) * (s - at[i])) / length });
+    let from = at[i];
+    const to = at[i] + length;
+    const pieces: [number, number][] = [];
+    for (const [start, end] of spans) {
+      if (end <= from || start >= to) continue;
+      if (start > from) pieces.push([from, start]);
       from = Math.max(from, end);
     }
-    if (from < h) spans.push([from, h]);
-    for (const [a, b] of spans) {
-      if (dx !== 0) walls.push({ ax: dx * h, ay: a, bx: dx * h, by: b });
-      else walls.push({ ax: a, ay: dy * h, bx: b, by: dy * h });
+    if (from < to) pieces.push([from, to]);
+    for (const [s0, s1] of pieces) {
+      if (s1 - s0 <= EPSILON) continue;
+      const a = point(s0);
+      const b = point(s1);
+      walls.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y });
     }
   }
   return walls;
 }
 
-/** The mouth, the tubes and the pads of a layout, in station coordinates. */
+/**
+ * The stretch of outline a throat opens, as positions round it (the end may pass the total, to
+ * wrap): of the two ways round between its exits, the one through the throat's own strip.
+ */
+function cutBetween(place: InteriorPlace, throat: Throat, total: number): [number, number] {
+  const [s0, s1] = throat.along!;
+  const low = Math.min(s0, s1);
+  const high = Math.max(s0, s1);
+  const m = edgeMiddle(place, throat.cx, throat.cy, throat.side);
+  const [dx, dy] = DIRS[throat.side];
+  const inStrip = (s: number) => {
+    const point = pointAlong(place.outline, s);
+    const across = Math.abs((point.x - m.x) * -dy + (point.y - m.y) * dx);
+    const along = (point.x - m.x) * dx + (point.y - m.y) * dy;
+    return across <= place.cell / 2 + 1e-3 && along >= -1e-3;
+  };
+  const direct: [number, number] = [low, high];
+  const round: [number, number] = [high, low + total];
+  if (inStrip((low + high) / 2)) return direct;
+  if (inStrip((high + low + total) / 2)) return round;
+  return high - low <= total / 2 ? direct : round;
+}
+
+/** The mouth, the tubes and the pads of a layout, in station coordinates: a way out opens where its throat comes out. */
 export function interiorSpots(rooms: readonly Room[], place: InteriorPlace): InteriorSpots {
   const grid = new Grid(rooms);
+  const throats = throatsOf(grid, place);
   const opening = (shape: Shape): Opening | null => {
     const end = shape.ends.find((each) => each.outer);
     if (!end) return null;
-    const mid = edgeMiddle(place, end.cx, end.cy, end.side);
+    const throat = throatAt(throats, end);
+    const exit = throat && throatExit(throat);
+    const mid = exit ?? edgeMiddle(place, end.cx, end.cy, end.side);
     const [dx, dy] = DIRS[end.side];
     return { ...mid, dx, dy, face: end.side };
   };
@@ -398,6 +558,7 @@ export function interiorCells(rooms: readonly Room[], place: InteriorPlace): (Po
  */
 export function interiorRoute(rooms: readonly Room[], place: InteriorPlace, from: InteriorSpot, to: InteriorSpot): Point[] {
   const grid = new Grid(rooms);
+  const throats = throatsOf(grid, place);
   const points: Point[] = [];
   const links: number[][] = [];
   const node = (point: Point) => {
@@ -424,7 +585,8 @@ export function interiorRoute(rooms: readonly Room[], place: InteriorPlace, from
     const hub = node(middle(place, sum.x / shape.cells.length, sum.y / shape.cells.length));
     for (const end of shape.ends) {
       if (end.outer) {
-        const out = node(edgeMiddle(place, end.cx, end.cy, end.side));
+        const throat = throatAt(throats, end);
+        const out = node((throat && throatExit(throat)) ?? edgeMiddle(place, end.cx, end.cy, end.side));
         link(out, hub);
         if (shape.room.kind === "mouth") mouthNode = out;
         else tubeNodes.push(out);
@@ -492,11 +654,12 @@ export function roomAt(rooms: readonly Room[], cx: number, cy: number): number {
   return rooms.findIndex((room) => roomCells(room).some(([x, y]) => x === cx && y === cy));
 }
 
-/** The cells a layout may use: every cell wholly inside the station's square, as a range each way. */
+/** The cells a layout may use: every cell within the box round the station's outline, as a range each way. */
 export function cellRange(place: InteriorPlace): { x: [number, number]; y: [number, number] } {
-  const reach = place.half + EPSILON - place.cell / 2;
-  const span = (at: number): [number, number] => [Math.ceil((-reach - at) / place.cell), Math.floor((reach - at) / place.cell)];
-  return { x: span(place.x), y: span(place.y) };
+  const bounds = outlineBounds(place.outline);
+  const h = place.cell / 2 - EPSILON;
+  const span = (low: number, high: number, at: number): [number, number] => [Math.ceil((low + h - at) / place.cell), Math.floor((high - h - at) / place.cell)];
+  return { x: span(bounds.minX, bounds.maxX, place.x), y: span(bounds.minY, bounds.maxY, place.y) };
 }
 
 /**

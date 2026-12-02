@@ -16,18 +16,19 @@ fuel stock have moved as if haulers kept flying. The site's haulers carry a new 
 (five times the power) so they can climb off; nobody sells it. Judge: does the descent read as a
 landing, and is the slab (a plain draft, yours to redraw) in the right place?
 
+## Passed
+
 ## P-42 · Face target: any target, main or closest
 - from: Q-14
 - plan: BACKLOG.md S-43
 - added: 2026-12-01
+- passed: 2026-12-02
 
 Load Targeting and Face target and pick two or more targets (Ctrl-click adds), not only rocks: a
 ship, a station, loose ore. Face target turns the nose to the main one. Right-click Face target and
 set **Faces** to **Closest target**: the nose follows the nearest pick and swings to another as it
 gets nearer. With nothing picked it leaves the controls alone. Judge: does Closest feel useful in
 a field, or does the nose swing too eagerly between picks?
-
-## Passed
 
 ## P-45 · Traffic packs its bays in view
 - from: Q-74

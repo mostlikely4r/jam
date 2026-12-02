@@ -3,10 +3,13 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-47 · Haulers land on the Moon's lit slab
 - from: Q-85
 - plan: docs/landing-plan.md
 - added: 2026-12-01
+- passed: 2026-12-02
 
 `?dev`, Tab, **Above the Moon**: you're over the landing site, the lit slab on the Moon that the
 Moon port now is. Speed time up in the dev panel until a lane hauler comes in. Watch it turn nose
@@ -15,8 +18,6 @@ that nothing opens. Then fly far off, speed time up and come back: the site's st
 fuel stock have moved as if haulers kept flying. The site's haulers carry a new landing engine
 (five times the power) so they can climb off; nobody sells it. Judge: does the descent read as a
 landing, and is the slab (a plain draft, yours to redraw) in the right place?
-
-## Passed
 
 ## P-42 · Face target: any target, main or closest
 - from: Q-14

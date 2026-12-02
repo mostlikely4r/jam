@@ -1140,6 +1140,48 @@ traffic and wingmen use theirs too. What it needs (proposal):
 
 Comes after Q-88.
 
+## S-112 · Lanes as lists of stops, and riding a hauler
+- status: specced
+- area: World
+- plan: docs/lane-stops-ride-plan.md
+
+From a talk on 2026-12-02: you dock your ship to a hauler and ride it like a bus, to explore without
+the chart or to leave running. Lanes become lists of stops, so a hauler can make a round trip. First
+piece of S-113.
+
+## S-113 · The growing starter system: stations, crystals and the laser
+- status: idea
+- area: World
+
+The picture from a talk on 2026-12-02. The user's ideas, thought out loud, not decisions, except where
+marked. Suggestions from the agent are marked *proposal*. It draws on S-37 (expansion), S-84 (the far
+base), S-87 (going broke), S-82 (ore types) and S-83 (power).
+
+- **Two progressions side by side:** the player's rags to riches, and the world building stations as
+  you play. Credits must always have something useful to buy, and growth mustn't run away (200
+  stations in 50 hours) or feel cheap because the player drives it too early. Later the player may
+  take a major part.
+- **A living start, then slow growth:** a starter system of perhaps 20 stations, with room for a new
+  one about every hour, slow enough to witness one being built. *Proposal:* no timer. Real parts,
+  longer hauls, upkeep and good spots running out slow it down, and one building site near the player
+  is the cheapest test.
+- **A six-station economy round the Planet, the Moon and Planet II:** two stations at each, perhaps 2
+  big factory stations with sparse fields further off and 4 small ones with fields close by. Roughly 3
+  ores and 9 parts make today's modules and 3 sizes of hull (the player can buy 2). Four stations are
+  there today and Planet II has none. *Proposal:* start with about 4 parts. Every stop should be worth
+  getting off at, worth seeing, or on the way to one that is.
+- **Two far fields with new ore:** red crystals make lasers (a gun with no ammo), blue crystals make
+  the tractor. A station is built at one about 10 hours in, or after enough crystals are sold and
+  research starts. *Proposal:* by amount sold, not by time; red first, then blue; keep the basic
+  tractor as it is and use blue for a better one; the laser needs a cost besides its price.
+- **Traffic wanders to distant fields with a low chance** (*decided*), so discovery is a matter of
+  time, and the player can be the driving force or not. Watch: a tank covers about 80,000 (S-37's
+  note), so wanderers may need bigger ones.
+- **Filling in the chart:** riding haulers (S-112) comes first. Later, buying the locations of stations
+  and bodies, and a way to find unknown places such as fields: a probe or a scan, not settled.
+  *Proposal:* a wanderer who comes home with crystals knows where they came from, so you can buy the
+  spot or follow them.
+
 ## S-107 · Wingman goal fits: shape your wingmen
 - status: built
 - area: Ships and gear

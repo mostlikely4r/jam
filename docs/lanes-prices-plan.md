@@ -1,6 +1,7 @@
 # Lanes and prices plan (spec C)
 
 Written 2026-11-27, from a product talk with the user (roadmap steps 6–8, `docs/roadmap.md`).
+Its rule that a lane has two ends was scrapped on 2026-12-02: see `docs/lane-stops-ride-plan.md`.
 Slice 1 (steps 1–3) built 2026-11-28; slice 2 (steps 4–6) built 2026-11-29.
 Items marked *decided* are the user's calls; the rest is proposal, open
 to veto. The words (frame, mount, part, capability, owner, account) are in `docs/framework.md`.

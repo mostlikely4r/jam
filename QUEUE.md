@@ -2,6 +2,29 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-101 · Lane stops and hauler ride, steps 1–3: lanes as lists of stops · build
+- state: queued
+- who: strong
+- backlog: S-112
+- plan: docs/lane-stops-ride-plan.md
+- added: 2026-12-02
+- after: Q-79
+
+A lane becomes a list of stops haulers go round, the trading rule looks at every stop ahead, and the
+designer, dev chart and shipped lanes follow. Stop after step 3 for the user to try.
+strong: rewrites how haulers trade, in view and out, and edits the user's world file.
+
+## Q-102 · Lane stops and hauler ride, steps 4–6: ride a hauler · build
+- state: queued
+- who: strong
+- backlog: S-112
+- plan: docs/lane-stops-ride-plan.md
+- added: 2026-12-02
+- after: Q-101
+
+Board a hauler at a station with your ship, pay a small fare a leg, get off where you like.
+strong: a new ship state across moving, docking, records and the save format.
+
 ## Q-100 · Drive, step 2: the work owns the nose once in reach · build
 - state: queued
 - who: cheap

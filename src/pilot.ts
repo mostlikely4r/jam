@@ -952,6 +952,8 @@ export class DronePilot extends ShipPilot {
   private fleeing = false;
   private sinceSighting = 0;
   private hauling = false;
+  /** Low on fuel with an empty hold at or near a dry station: the base it goes on to (`Sim.fuelStopFor`), until it's there. Not saved: picked again. */
+  private fuelStop: string | null = null;
   /** Whether this load goes to a deposit to save the trip. */
   private dropsThisLoad = false;
   /** The trade it's off to make, if it chose trading over mining at its last dock (`docs/lanes-prices-plan.md`, step 4). */
@@ -1102,8 +1104,10 @@ export class DronePilot extends ShipPilot {
       this.loadEarned = ship.earned;
     }
     // Empty means delivered or wrecked. Either way, this load is over.
+    if (this.fuelStop !== null && (sim.oreIn(ship) > 0 || sim.stopAt(ship)?.id === this.fuelStop || !sim.bases.some((base) => base.id === this.fuelStop))) this.fuelStop = null;
     if (sim.oreIn(ship) === 0) {
-      this.hauling = false;
+      // On its way to fuel it's still hauling itself there, however the trip left looks on the way.
+      this.hauling = this.fuelStop !== null;
       this.dropsThisLoad = false;
       this.endLoad();
     }
@@ -2067,7 +2071,8 @@ export class DronePilot extends ShipPilot {
     if (this.sellAt !== null && this.turnAways === 0 && (ship.hull < LOW_HULL || this.fuelLow(sim))) this.sellAt = null;
     // A damaged ship is going to the station for repairs anyway, so it sells its load there too.
     if (this.dropsThisLoad && ship.hull >= LOW_HULL && this.dropLoad(sim)) return;
-    const bound = this.boundFor(sim);
+    this.fuelStop ??= sim.fuelStopFor(this)?.id ?? null;
+    const bound = this.boundFor(sim) ?? sim.bases.find((base) => base.id === this.fuelStop)?.body ?? null;
     const stop = sim.stopAt(ship)?.body ?? null;
     if (stop && (!bound || stop === bound) && this.servedAt(sim, stop, true)) {
       this.task = "unloading";

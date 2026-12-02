@@ -3,7 +3,7 @@ import { newFitting, tankCapacity } from "./fitting";
 import { devCard } from "./chart";
 import { MOON_PORT_PARTS } from "./designer/recipes";
 import { placeParts } from "./frameParts";
-import { homeSim, homeStations } from "./home";
+import { homeSim, homeStations, type Home } from "./home";
 import type { PartId, ShipModel } from "./parts";
 import { roundTrip } from "./save";
 import { type Base, dockOf, type Poi, type Sim, type StationSpec, TICK } from "./sim";
@@ -325,7 +325,7 @@ describe("fuel out of view", () => {
 // moon port's hole, and traffic moves away for good when its station runs low.
 
 /** Home, a second station with a shop a little way round the orbit, and a moon port past it. */
-function supplyWorld(tuning: Partial<typeof QUIET> = {}): { sim: Sim; other: Base; port: Base } {
+function supplyWorld(tuning: Partial<typeof QUIET & Home> = {}): { sim: Sim; other: Base; port: Base } {
   const sim = homeSim(1, { ...QUIET, trafficRacers: 1, trafficFloaters: 0, trafficRecords: false, fieldOrbitRadius: 60000, fieldOrbitPeriod: 10800, ...tuning });
   const home = Math.atan2(sim.field.y, sim.field.x) - (2 * Math.PI * sim.now) / 10800;
   const station = (id: string, name: string, apart: number, parts: StationSpec["parts"]): StationSpec => ({
@@ -465,7 +465,7 @@ describe("the supply chain: real stock", () => {
 
 describe("the supply chain: traffic leaving", () => {
   /** Home's one miner docked there, its line at the top of the band and home's stock at `stock`. */
-  function shortWorld(stock: number, tuning: Partial<typeof QUIET> = {}) {
+  function shortWorld(stock: number, tuning: Partial<typeof QUIET & Home> = {}) {
     const made = supplyWorld({ chatter: true, ...tuning });
     const { sim } = made;
     const home = sim.bases[0];
@@ -530,6 +530,60 @@ describe("the supply chain: traffic leaving", () => {
     nowhere.other.stock.set(FUEL, 200);
     nowhere.sim.step();
     expect(nowhere.pilot.ship.home).toBe(nowhere.home.id);
+  });
+
+  /** Home's one miner at the other station, empty and too low for its trip home with the margin. */
+  function lowAway(stock: number, share: number, tuning: Partial<typeof QUIET & Home> = {}) {
+    const made = shortWorld(200, tuning);
+    const { sim, other, pilot } = made;
+    other.stock.set(FUEL, stock);
+    dockAt(sim, pilot.ship, other.body);
+    // Moving with the station, as a ship that's been waiting there is.
+    const [now, before] = [false, true].map((previous) => sim.dockPoint(previous, other.body));
+    Object.assign(pilot.ship, { vx: (now.x - before.x) / TICK, vy: (now.y - before.y) / TICK });
+    // Far enough from home for the margin to count.
+    (pilot as unknown as { fuelCheckAt: number }).fuelCheckAt = 0;
+    const trip = pilot.homeNeed(sim) / sim.tuning.fuelReturn;
+    pilot.ship.fuel = trip * share;
+    return { ...made, trip };
+  }
+
+  it("goes on home from a station that can't fill it, when its fuel covers the trip, and waits there when it doesn't", async () => {
+    const { sim, home, other, pilot, trip } = lowAway(0, 1.45, { trafficRecords: false, rockCount: 0 });
+    expect(trip).toBeGreaterThan(0);
+    expect(pilot.fuelLow(sim)).toBe(true);
+    expect(sim.fuelStopFor(pilot)).toBe(home);
+    // Fuel to be had and paid for here: no need to go on.
+    other.stock.set(FUEL, 200);
+    pilot.ship.credits = 500;
+    expect(sim.fuelStopFor(pilot)).toBeNull();
+    // Broke, it can't buy any.
+    pilot.ship.credits = 0;
+    expect(sim.fuelStopFor(pilot)).toBe(home);
+    other.stock.set(FUEL, 0);
+    // Not enough for the trip, and nowhere nearer.
+    pilot.ship.fuel = trip * 0.5;
+    expect(sim.fuelStopFor(pilot)).toBeNull();
+    pilot.ship.fuel = trip * 1.45;
+    // It flies all the way (with no rocks to dodge: those cost far more than the estimate), though its fuel passes for enough on the way there.
+    let there = false;
+    let lowest = Infinity;
+    for (let i = 0; i < 400 / TICK && !there; i++) {
+      other.stock.set(FUEL, 0);
+      sim.step();
+      sim.events.length = 0;
+      there = sim.stopAt(pilot.ship) === home;
+      lowest = Math.min(lowest, pilot.ship.fuel);
+      await breatheNow(i);
+    }
+    expect(there).toBe(true);
+    expect(lowest).toBeGreaterThan(0);
+  }, 60000);
+
+  it("sends a record on from a dry station too", () => {
+    const { sim, home, pilot } = lowAway(0, 1.45);
+    sim.recordLeg(pilot, "haul");
+    expect(pilot.record).toMatchObject({ goal: "dock", target: home.id });
   });
 
   it("never moves back to a station it left, nor anywhere its tank can't reach", async () => {

@@ -213,6 +213,14 @@ for now. The tab menu's Fuel group has `fuelPrice`, `fuelReturn`, the player's t
 a **Fill the tank** button, since rescue is step 4. `src/farside.ts` says what refuelling does
 out of view: a record fills up during its dock visit, run all at once.
 
+**Added 2026-12-02, a dry station is not the end of the trip** (`Sim.fuelStopFor`): a miner low on
+fuel with an empty hold used to wait at the nearest dock even when that couldn't fill it. Now it
+goes on home if its fuel covers the trip with half the usual margin (1.25 times the estimate), else
+to the nearest other station with fuel it can reach and pay for, else it waits. Records do the same.
+In one cold 10-minute run of the shipped world, stays over 15 s in Station's ring fell from 27 to 7;
+traffic that ran dry was 11 before and 10 after. The estimate doesn't count dodging rocks, and it is
+far too low for `floaterCopy` (one trip burned 4.8 times it).
+
 Where the build differs from this section:
 
 - **`src/hulls.json` is untouched, on purpose:** the user's own uncommitted hull work is in that

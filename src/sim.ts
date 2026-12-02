@@ -9529,7 +9529,7 @@ export class Sim {
         // Turned away, it tries the station it chose; otherwise the nearest.
         const bound = pilot.sellAt !== null && this.bases.some((base) => base.id === pilot.sellAt) ? pilot.sellAt : null;
         pilot.task = "to station";
-        this.setLeg(pilot, "dock", bound ?? this.nearestBase(ship.x, ship.y).id);
+        this.setLeg(pilot, "dock", bound ?? this.fuelStopFor(pilot)?.id ?? this.nearestBase(ship.x, ship.y).id);
         return true;
       }
       case "mine": {
@@ -13537,6 +13537,30 @@ export class Sim {
     if (fuelPrice <= 0) return true;
     const purse = ship.faction === "pirate" ? this.pirateCredits : this.accountOf(ship).credits;
     return purse >= fuelPrice;
+  }
+
+  /**
+   * Where a miner low on fuel, with an empty hold, goes instead of the nearest dock when that one
+   * can't fill it (dry, or it can't pay, or its tank is as full as it gets): home if its fuel covers
+   * the trip with half the usual margin, else the nearest other station that has fuel it can pay for and reach with the margin
+   * of `fuelReturn`. Null when the nearest will do, or there's nowhere better: it waits there.
+   */
+  fuelStopFor(pilot: DronePilot): Base | null {
+    const { ship } = pilot;
+    if (!this.tuning.fuel || this.oreIn(ship) > 0 || ship.hull < LOW_HULL || this.crippled(ship) || !pilot.fuelLow(this)) return null;
+    const purse = this.accountOf(ship).credits;
+    const sells = (base: Base) => this.stockOf(base, FUEL) > 1e-9 && purse >= this.fuelUnitPrice(base);
+    const here = this.stopAt(ship);
+    const near = here ?? this.baseOf(this.nearestDock(ship.x, ship.y));
+    if (!near || (sells(near) && !(here && ship.fuel >= this.fuelMax(ship) * 0.99))) return null;
+    const home = this.homeBaseOf(ship);
+    if (near === home) return null;
+    // Half the usual margin: a short trip flown burns all of the estimate, and it mustn't run dry out there.
+    const margin = this.tuning.fuelReturn;
+    if (ship.fuel >= (pilot.homeNeed(this) / Math.max(margin, 1e-9)) * ((1 + Math.max(1, margin)) / 2)) return home;
+    const burn = (base: Base) => (Math.hypot(base.body.x - ship.x, base.body.y - ship.y) / 1000) * this.fuelPerLength(ship) * Math.max(1, this.tuning.fuelReturn);
+    const options = this.bases.filter((base) => base !== near && this.openDock(base.body) && sells(base) && burn(base) <= ship.fuel);
+    return options.sort((a, b) => burn(a) - burn(b))[0] ?? null;
   }
 
   /**

@@ -3,22 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-50 · Interiors in the designer: a second hangar off a junction
-- from: Q-78
-- plan: docs/docking-plan.md
-- added: 2026-12-02
-
-`npm run dev` with `?dev`. In the system designer (O), pick a station (Planet base, under Planet
-field) and open its **Interior** group. Click the bend by the mouth and press Delete, pick
-**Junction** and place it there (right-click to turn it until it opens up, down and right), put a
-**Straight** under it and a **Hangar** under that. The hangar's door opens by itself and its pads
-read 3 and 4. Break it (delete the mouth): the problems list says why, and **Save to file** refuses
-and names the station. **Use the frame's** puts it back. Make it whole again, save, leave with Esc
-and fly there (**To the mouth** in the dev panel): the second hangar is there, pads 3 and 4. The
-hull designer (H) has the same editor for the station frame, under the **Interior** mount's
-**Interior rooms**. Judge: is placing, turning and removing rooms quick enough to lay out a
-station by hand?
-
 ## P-45 · Traffic packs its bays in view
 - from: Q-74
 - plan: docs/cargo-bays-plan.md
@@ -55,6 +39,23 @@ gets nearer. With nothing picked it leaves the controls alone. Judge: does Close
 a field, or does the nose swing too eagerly between picks?
 
 ## Passed
+
+## P-50 · Interiors in the designer: a second hangar off a junction
+- from: Q-78
+- plan: docs/docking-plan.md
+- added: 2026-12-02
+- passed: 2026-12-02
+
+`npm run dev` with `?dev`. In the system designer (O), pick a station (Planet base, under Planet
+field) and open its **Interior** group. Click the bend by the mouth and press Delete, pick
+**Junction** and place it there (right-click to turn it until it opens up, down and right), put a
+**Straight** under it and a **Hangar** under that. The hangar's door opens by itself and its pads
+read 3 and 4. Break it (delete the mouth): the problems list says why, and **Save to file** refuses
+and names the station. **Use the frame's** puts it back. Make it whole again, save, leave with Esc
+and fly there (**To the mouth** in the dev panel): the second hangar is there, pads 3 and 4. The
+hull designer (H) has the same editor for the station frame, under the **Interior** mount's
+**Interior rooms**. Judge: is placing, turning and removing rooms quick enough to lay out a
+station by hand?
 
 ## P-44 · Collision fits the hull's outline
 - from: Q-69

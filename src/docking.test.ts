@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { homeSim, homeStation, homeFields, homeOf, type Home } from "./home";
 import { override } from "./frameParts";
+import { hullEdge } from "./fitting";
 import type { Room } from "./interior";
 import type { PartId } from "./parts";
 import type { DronePilot } from "./pilot";
@@ -192,6 +193,59 @@ describe("an AI ship's way in and out", () => {
     expect(ship.credits).toBe(15);
     expect(ship.wrecks).toBe(0);
   }, 30000);
+
+  describe("by hand in a hull that reaches twice as far", () => {
+    const edge = hullEdge("racer");
+    const was = edge.map((point) => [...point]);
+    beforeEach(() => edge.forEach((point, i) => void ([point[0], point[1]] = [was[i][0] * 2, was[i][1] * 2])));
+    afterEach(() => edge.forEach((point, i) => void ([point[0], point[1]] = [was[i][0], was[i][1]])));
+
+    it("gets in through the mouth and out again, without the beam's help", () => {
+      const sim = world(2, { trafficRacers: 1 });
+      const pilot = sim.traffic[0];
+      const { ship } = pilot;
+      sim.devSet(ship, "reverse", true);
+      sim.devSet(ship, "strafe", true);
+      const wants = dockOnly(sim, pilot);
+      ship.credits = 15;
+      put(sim, ship, approach(sim, 100));
+      let beamed = false;
+      const note = () => void (beamed ||= ship.dock?.stage === "beamIn" || ship.dock?.stage === "beamOut");
+      expect(runUntil(sim, 120, () => (note(), ship.dock?.stage === "clamped"))).toBe(true);
+      wants.dock = false;
+      expect(runUntil(sim, 120, () => (note(), ship.dock === null))).toBe(true);
+      expect(beamed).toBe(false);
+    }, 30000);
+
+    it("lets the player in too, and is still solid to them away from the mouth", () => {
+      const sim = world(2);
+      sim.ship.model = "racer";
+      // By hand: without the thrusters the beam would take it in.
+      sim.devHandDock = true;
+      const { mouth } = sim.interiorOf(sim.station)!.spots;
+      // Flown straight at the face at the mouth, and then well beside it.
+      const fly = (beside: number) => {
+        const from = { x: mouth!.x + mouth!.dx * 60 - mouth!.dy * beside, y: mouth!.y + mouth!.dy * 60 + mouth!.dx * beside };
+        put(sim, sim.ship, from);
+        let nearest = Infinity;
+        for (let i = 0; i < 3 / TICK; i++) {
+          const at = onBody(sim.station, mouth!);
+          const further = onBody(sim.station, { x: mouth!.x + mouth!.dx, y: mouth!.y + mouth!.dy });
+          const out = { x: further.x - at.x, y: further.y - at.y };
+          const dx = sim.ship.x - at.x;
+          const dy = sim.ship.y - at.y;
+          // Only straight in: sliding along the face and round the corner isn't getting in.
+          if (Math.abs(dy * out.x - dx * out.y - beside) < 20) nearest = Math.min(nearest, dx * out.x + dy * out.y);
+          Object.assign(sim.ship, { vx: -out.x * 40, vy: -out.y * 40, angle: Math.atan2(-out.y, -out.x), spin: 0, dock: null });
+          sim.step();
+        }
+        return nearest;
+      };
+      expect(fly(0)).toBeLessThan(-10);
+      // Its nose reaches 30: far more than the 12 its walls are kept at.
+      expect(fly(150)).toBeGreaterThan(25);
+    });
+  });
 
   it("is paid for by one with the thrusters and a full purse", () => {
     const sim = world(2, { trafficRacers: 1 });

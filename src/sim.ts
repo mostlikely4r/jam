@@ -8881,14 +8881,24 @@ export class Sim {
     ship.vy = speed.y;
   }
 
-  /** The station with an interior near enough for a ship flying inside to meet its walls this tick, or null. */
+  /**
+   * The station with an interior near enough for a ship flying inside to meet its walls this tick, or
+   * null. Its outline is solid out to the hull's own reach, so a bigger hull has to meet the walls
+   * instead from that far out, or the outline would shut the way in: by the mouth and the tubes, and
+   * anywhere for an AI ship on its way to or from a pad by hand.
+   */
   private interiorNear(ship: Ship, dt: number): { station: Poi; interior: StationInterior } | null {
     if (!this.fliesInside(ship)) return null;
-    const reach = SHIP_RADIUS + Math.hypot(ship.vx, ship.vy) * dt + 1;
+    const moves = Math.hypot(ship.vx, ship.vy) * dt + 1;
+    const own = hullMaxReach(ship.model) * SHIP_RADIUS + moves;
     for (const base of this.bases) {
       const interior = this.interiorOf(base.body);
       if (!interior) continue;
-      if (this.insideOutline(base.body, this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body), reach)) return { station: base.body, interior };
+      const local = this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body);
+      const { mouth, tubes } = interior.spots;
+      const byHand = !!ship.dock?.hand && ship.dock.kind === "pad" && ship.dock.base === base.id;
+      const open = byHand || [mouth, ...tubes].some((way) => way && Math.hypot(local.x - way.x, local.y - way.y) < own + this.tuning.interiorCell / 2);
+      if (this.insideOutline(base.body, local, open ? own : SHIP_RADIUS + moves)) return { station: base.body, interior };
     }
     return null;
   }

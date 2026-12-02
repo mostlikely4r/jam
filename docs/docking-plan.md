@@ -469,6 +469,10 @@ because it changes the loop every trip; the room editor is a designer tool and c
   its outline. Ships under the roof aren't drawn while the roof is closed to you.
 - **A player who lifts off holds no pad** on the way out: the pad is free at once. It can set down
   again on one nobody has or waits for.
+- **A hull bigger than the small ships couldn't get in by hand** (found after the build, in a soak):
+  the solid outline stopped it at its own reach, before the interior's walls took over. It hung off
+  the mouth until the free beam took it, holding its pad for a minute or more. Now the walls take
+  over from that far out, by the mouth and the tubes, for the player too.
 - **The berth has no launch tube and no launch fee**: it pushes a ship off. Its beam in costs the
   auto-dock fee.
 - **A trip record's stay is kept on the ship** (`ship.dock.stage: "stay"`), since no box says it's

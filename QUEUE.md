@@ -53,8 +53,9 @@ The spec to write: a drive module over the fitted push set. Per-tick mix from th
 thrust and strafe; a sticky orientation that lines the strongest push at the need; and the trip
 profile — flip and brake on the mains, or brake on reverse now, from distance and closing speed.
 Every pilot calls it, and `flightNose`, `coastNose`, `waysAlong`, `fastestWay` and `braking` fold
-into it. One policy call is the user's: whether a pilot's nose belongs to the drive or to its work
-(a gun, a tractor cone). The collector (main plus two rotate) is the three-thruster case that must
+into it. The nose belongs to the work while it has some (a gun, a tractor cone), and the drive
+moves the ship around that nose with what it has; with no work, the drive owns it (*decided*,
+2026-12-02). The collector (main plus two rotate) is the three-thruster case that must
 still come out right.
 
 Maybe the tests: chatter count, tail-first share, and spin gained per turning tick against the

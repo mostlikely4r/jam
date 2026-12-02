@@ -1550,7 +1550,7 @@ export class DronePilot extends ShipPilot {
   /** The field a ship would pick from the dock it is at: the cheapest round trip, by its own rules. */
   pickField(sim: Sim): MiningField {
     const { ship } = this;
-    const fields = sim.miningFields();
+    const fields = this.fieldsInReach(sim, sim.miningFields());
     if (fields.length === 1) return fields[0];
     const { tuning } = sim;
     const open = fields.filter((field) => !sim.fieldEmpty(field));
@@ -1583,6 +1583,21 @@ export class DronePilot extends ShipPilot {
       }
     }
     return best;
+  }
+
+  /**
+   * The fields its tank covers, with what its dock is about to put in: out there and on to the
+   * nearest dock, with the margin a pilot keeps for its trip home (`fuelReturn`), as a trade run is
+   * judged (`Sim.bestTrade`). With none in reach, the one that costs least. Every field with fuel off.
+   */
+  private fieldsInReach(sim: Sim, fields: MiningField[]): MiningField[] {
+    if (!sim.tuning.fuel || fields.length < 2) return fields;
+    const { ship } = this;
+    const tank = ship.fuel + sim.fuelOnOffer(ship);
+    const away = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+    const length = (field: MiningField) => away(ship, field.poi) + away(field.poi, sim.nearestDock(field.poi.x, field.poi.y));
+    const reach = fields.filter((field) => (length(field) / 1000) * sim.fuelPerLength(ship) * Math.max(1, sim.tuning.fuelReturn) <= tank);
+    return reach.length > 0 ? reach : [fields.reduce((a, b) => (length(b) < length(a) ? b : a))];
   }
 
   /** Seconds from one place to another, by the route planner, round any body in the way. */

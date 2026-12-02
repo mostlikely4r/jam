@@ -221,6 +221,12 @@ In one cold 10-minute run of the shipped world, stays over 15 s in Station's rin
 traffic that ran dry was 11 before and 10 after. The estimate doesn't count dodging rocks, and it is
 far too low for `floaterCopy` (one trip burned 4.8 times it).
 
+**Added 2026-12-02, fields out of fuel range aren't picked** (`DronePilot.fieldsInReach`): out to the
+field and on to the nearest dock, times `fuelReturn`, has to fit the tank, with what the dock is
+about to sell counted in; with none in reach, the one that costs least. It guards the random far
+picks; it isn't why ships run dry. In one 15-minute run from the warmed start no pick was beyond the
+tank even without it, and 12 ships ran dry with it and 12 without.
+
 Where the build differs from this section:
 
 - **`src/hulls.json` is untouched, on purpose:** the user's own uncommitted hull work is in that

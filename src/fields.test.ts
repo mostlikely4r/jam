@@ -139,6 +139,24 @@ describe("traffic between fields", () => {
     expect(decide(sim, pilot)).toBe("second:0");
   });
 
+  it("leaves out a field its fuel doesn't cover, counting what the dock will sell it", () => {
+    const pick = (apart: number, fuel: boolean, tank: number, credits: number) => {
+      const { sim, pilot } = world(apart, { fieldWanderChance: 1, fuel });
+      sim.step();
+      Object.assign(pilot.ship, { fuel: tank, credits });
+      // Put in the dock in an instant: its estimate of the trip home is asked for afresh there.
+      Object.assign(pilot, { fuelCheckAt: 0, working: "none yet" });
+      return decide(sim, pilot);
+    };
+    // Half the orbit away, no tank covers the way there and back to a dock.
+    expect(pick(Math.PI, true, 20, 500)).toBe(FIRST_FIELD);
+    expect(pick(Math.PI, false, 20, 500)).toBe("second:0");
+    // A near one is in reach of a full tank, and of a low one the dock can fill; not of a low one it can't pay for.
+    expect(pick(0.15, true, 20, 0)).toBe("second:0");
+    expect(pick(0.15, true, 1, 500)).toBe("second:0");
+    expect(pick(0.15, true, 1, 0)).toBe(FIRST_FIELD);
+  });
+
   it("player's drones stay at the first field", () => {
     const { sim } = world(Math.PI, { testDrones: 1, fieldWanderChance: 1 });
     const drone = sim.drones[0];

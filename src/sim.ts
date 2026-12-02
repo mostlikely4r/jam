@@ -13700,12 +13700,8 @@ export class Sim {
     // A tank that's come off has taken nothing with it, and one just fitted starts empty.
     this.settleTanks(ship);
     const pirate = ship.faction === "pirate";
-    const room = this.fuelMax(ship) - ship.fuel;
-    const purse = pirate ? this.pirateCredits : this.accountOf(ship).credits;
-    const held = pirate ? Infinity : this.fuelHere(ship);
-    const each = this.fuelPriceFor(ship);
-    const units = Math.min(held, each > 0 ? Math.min(room, Math.floor(purse / each)) : room);
-    const cost = Math.round(units * each);
+    const units = this.fuelOnOffer(ship);
+    const cost = Math.round(units * this.fuelPriceFor(ship));
     if (ship.faction === "pirate") this.pirateCredits -= cost;
     else this.accountOf(ship).credits -= cost;
     const filled = this.pourIn(ship, units);
@@ -13713,6 +13709,17 @@ export class Sim {
     if (pirate) this.flow(FUEL, filled);
     else if (base) this.addTo(base.stock, FUEL, -filled);
     if (base) base.account.credits += cost;
+  }
+
+  /** The fuel the dock a ship is at would put in its tank now: as far as there's room, stock and money. */
+  fuelOnOffer(ship: Ship): number {
+    if (!this.servedHere(ship) || !this.canRefuel(ship)) return 0;
+    const pirate = ship.faction === "pirate";
+    const room = this.fuelMax(ship) - ship.fuel;
+    const purse = pirate ? this.pirateCredits : this.accountOf(ship).credits;
+    const held = pirate ? Infinity : this.fuelHere(ship);
+    const each = this.fuelPriceFor(ship);
+    return Math.min(held, each > 0 ? Math.min(room, Math.floor(purse / each)) : room);
   }
 
   /**

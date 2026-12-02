@@ -157,6 +157,16 @@ Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the sh
 the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
 cheap: small and visible, with a clear outcome.
 
+## Q-107 · Why ships run dry with fuel on · other
+- state: queued
+- who: strong
+- backlog: S-116
+- added: 2026-12-02
+
+Trace every ship that runs dry from the warmed start, find the main causes, and propose fixes to the
+user before building any. What is known and ruled out is in S-116.
+strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
+
 ## Done
 
 ## Q-79 · Docking, step 4: everyone docks the new way · build

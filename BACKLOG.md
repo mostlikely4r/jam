@@ -1237,6 +1237,44 @@ Open:
 - All: a gun already names its ammo item, but rounds per box and damage per hit are one number for
   every gun today.
 
+## S-116 · Why ships run dry with fuel on
+- status: idea
+- effort: L
+- area: Ships and gear
+
+Put off by the user on 2026-12-02 as a heavy task for later. Found while tracing long stays in the
+service ring after Q-79. Fuel is off by default, so it only shows with it on. The notes on the two
+fixes made on the way are in `docs/fuel-plan.md`, "Added 2026-12-02".
+
+**Measured, shipped world, fuel switched on, player parked by Station:**
+- From the warmed start (`src/start.json`): 5 of 24 traffic ships ran dry in about 10 game minutes,
+  12 of 23 or 24 in 15, so it seems to build up. The warmed start loads its own saved world: two seeds
+  gave the same run, so vary something else for a second sample.
+- A cold start misleads: every miner has 0 credits and can't buy fuel. Use the warmed start.
+
+**Not the main cause:**
+- Stations out of fuel: with endless stock everywhere, a cold run had 30 dry-outs against 20. Station's
+  own stock does drain, though: 200 to 4 in 10 minutes from the warmed start.
+- Fields out of range: no pick was beyond the tank in 15 minutes with the new check (98a5beb) off, and
+  12 ships ran dry with it and 12 without.
+- A bigger reserve alone: `fuelReturn` 5 for 1.5 gave 4 dry ships for 5.
+
+**Leads, none proven to be the main one:**
+- Trips already under way when fuel is switched on: four of the first five were on very long ones. That
+  is the test's own switch, and anyone's who turns fuel on in a running world. Start the count after
+  those have landed, or re-warm a start with fuel on.
+- `floaterCopy` has no burn of its own (`Sim.fuelPerLength` gives it the floater's) and burns about
+  twice a floater's; one trip burned 4.8 times its estimate. All three in each cold run on seed 3 ran dry.
+- Fleeing: one racer burned about 10 fuel in 75 s while making little way.
+- The low-fuel line is only the trip home × `fuelReturn`, often 1 to 3 of 20 units, and the estimate
+  doesn't count dodging rocks. Ships ran dry thousands of units from home.
+- Ships out of view travel on with an empty tank, and are stranded when they come into view.
+
+**To do:** for each ship that runs dry, log its fuel, credits and the station's stock at its last stop,
+what it burned since by task, and when it counted itself low. Sort the ships by cause, then propose
+fixes, the biggest first. The probe scripts used so far were throwaway and are gone; a kept one
+belongs in `src/profile`, run in the background.
+
 ## S-107 · Wingman goal fits: shape your wingmen
 - status: built
 - area: Ships and gear

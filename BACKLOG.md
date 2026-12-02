@@ -1130,3 +1130,12 @@ picked up at speed. The collector throws instead (docs/drone-bay-plan.md).
 From a talk on 2026-11-30 (S-13's drone upgrades): each wingman gets a goal fit, copied from your
 own ship (hull, modules, programs), set at a dock and taken at its next dock; it buys toward it with
 your money and sells what it replaces; its job follows its parts (clamp + Tow control = tow ship).
+
+## S-110 · Free-shape stations
+- status: specced
+- area: Ships and gear
+- plan: docs/free-shape-stations-plan.md
+
+From a talk on 2026-12-02 after docking step 2: a station frame of any drawn shape (no holes), its
+interior fitted inside the outline with automatic throats for mouths and tubes, and stations
+colliding by their outline instead of a box.

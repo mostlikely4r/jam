@@ -474,7 +474,8 @@ because it changes the loop every trip; the room editor is a designer tool and c
 - **Service rooms**: a hub with the shop, fitting and hull swaps in rooms of their own. For now,
   any pad gives every service.
 - **Bigger stations**: a frame larger than the `STATION_HALF` square, so a hub's interior can
-  sprawl. Today every station frame is one size.
+  sprawl. Today every station frame is one size. Specced 2026-12-02 as free-shape stations
+  (`docs/free-shape-stations-plan.md`, Q-98), queued before step 4.
 - **Recipes that build interiors** (`npm run layout`), as they build sectors.
 - **Paying to jump the line** (priority clearance), perhaps as a unique item. It was raised and
   left open.

@@ -2,6 +2,16 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-98 · Free-shape stations: interiors and collision follow the drawn outline · build
+- state: queued
+- who: strong
+- backlog: S-110
+- plan: docs/free-shape-stations-plan.md
+- added: 2026-12-02
+- after: Q-78
+
+strong: new polygon collision for every station (ships, rocks, shots) and throat geometry; one slice, stops for the user to try.
+
 ## Q-88 · Drone bay, steps 4–7: sold at home, Collect tweak, hull defaults, wingman · build
 - state: queued
 - who: cheap
@@ -18,7 +28,7 @@ cheap: data, one designer field, one tweak and text renames; the plan names the 
 - backlog: S-100
 - plan: docs/docking-plan.md
 - added: 2026-11-30
-- after: Q-78, Q-97, Q-75
+- after: Q-78, Q-97, Q-75, Q-98
 
 strong: moves all traffic and lane haulers to pads, lines and berths, removes the box dock, touches the save format.
 

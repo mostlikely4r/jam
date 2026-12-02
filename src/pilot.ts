@@ -3492,8 +3492,10 @@ export class LanePilot extends ShipPilot {
     const { controls } = ship;
     const body = bodyAt(from, sim.now);
     const side = { x: -up.y, y: up.x };
-    const vx = ship.vx - body.vx;
-    const vy = ship.vy - body.vy;
+    // Its speed is kept relative to what carries it (by a landing site, the site and so the body),
+    // so what it was carried last tick goes back in before the body's own speed comes off.
+    const vx = ship.vx + (ship.carriedX - ship.prevCarriedX) / TICK - body.vx;
+    const vy = ship.vy + (ship.carriedY - ship.prevCarriedY) / TICK - body.vy;
     const pull = pullAt(from, Math.hypot(ship.x - body.x, ship.y - body.y));
     const push = this.pushes(sim);
     const nose = Math.atan2(up.y, up.x);

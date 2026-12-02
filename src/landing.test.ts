@@ -251,6 +251,33 @@ describe("the landing site", () => {
     expect(ship.hull).toBe(hullMax(ship.model));
     expect(ship.burnTotal).toBeGreaterThan(0);
   }, 240000);
+
+  it("brings a lane hauler down onto a site whose moon is moving, as the shipped one does", async () => {
+    // Near the site the hauler is carried with it, and its speed is kept relative to that:
+    // flown as if it were relative to space, it fought a drift it didn't have and stuck to the slab.
+    const { sim, moon, site, home } = siteWorld({ haulers: true, fuel: true, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, trafficRecords: false }, 1, 0.3);
+    moon.orbits[0].period = 3500;
+    (site.spec.orbits[0] as { period: number }).period = 3500;
+    sim.step();
+    home.stock.set(FUEL, 20);
+    site.stock.set(FUEL, 300);
+    sim.setLanes([{ id: "l1", from: home.id, to: site.id, haulers: 1 }]);
+    sim.step();
+    const hauler = sim.laneHaulers[0];
+    const { ship } = hauler;
+    let landing = 0;
+    let docked = false;
+    // From one run: on the column about 25 s before it docks, there by about 170.
+    for (let i = 0; i < 300 / TICK && !docked; i++) {
+      sim.step();
+      sim.events.length = 0;
+      await breatheNow(i);
+      if (hauler.task.startsWith("landing")) landing += TICK;
+      docked = sim.dockedAt(ship) === site.body;
+    }
+    expect(docked).toBe(true);
+    expect(landing).toBeLessThan(90);
+  }, 240000);
 });
 
 // Step 3: out of view (`docs/landing-plan.md`).

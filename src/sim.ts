@@ -761,8 +761,7 @@ export function interiorOf(poi: Poi, cell: number): StationInterior | null {
   const part = partOn(body.parts, "interior");
   let interior: StationInterior | null = null;
   if (part) {
-    const at = partSpot(body.frame, part);
-    const place: InteriorPlace = { cell: part.data.cell ?? cell, x: at.x, y: at.y, half: STATION_HALF };
+    const place = interiorPlace(body.frame, part, cell);
     const { rooms } = part.data;
     const problems = checkInterior(rooms, place);
     const spots = interiorSpots(rooms, place);
@@ -784,6 +783,41 @@ export function interiorOf(poi: Poi, cell: number): StationInterior | null {
   }
   INTERIORS.set(body.parts, { cell, interior });
   return interior;
+}
+
+/** Where an interior part's rooms sit on its frame: its cell size (`cell` where it says none), its mount, and the station's half side. */
+export function interiorPlace(frame: ShipModel, part: FramePart<"interior">, cell: number): InteriorPlace {
+  const at = partSpot(frame, part);
+  return { cell: part.data.cell ?? cell, x: at.x, y: at.y, half: STATION_HALF };
+}
+
+/** What's wrong with an interior part's layout on a frame (`checkInterior`), or nothing. */
+export function interiorProblems(frame: ShipModel, part: FramePart<"interior">, cell: number): string[] {
+  return checkInterior(part.data.rooms, interiorPlace(frame, part, cell));
+}
+
+/** The places whose own layout was already warned of, so each is named once. */
+const WARNED_PLACES = new Set<string>();
+
+/**
+ * A place's parts, with an interior of its own that `checkInterior` refuses swapped for the
+ * frame's layout (`docs/docking-plan.md`, step 2): a hand-edited file can hold one the designer
+ * wouldn't save. Warned of once, naming the place.
+ */
+export function placeInterior(frame: ShipModel, parts: FramePart[], overrides: PartOverrides | undefined, cell: number, name: string): FramePart[] {
+  const at = parts.findIndex((part) => part.kind === "interior");
+  if (at < 0 || !overrides?.[parts[at].mount]) return parts;
+  const part = parts[at] as FramePart<"interior">;
+  const problems = interiorProblems(frame, part, cell);
+  if (problems.length === 0) return parts;
+  const own = partOn(resolveParts(frame), "interior");
+  const note = `${name}: ${JSON.stringify(part.data.rooms)}`;
+  if (!WARNED_PLACES.has(note)) console.warn(`The interior of ${name} is left for its frame's: ${problems.join("; ")}`);
+  WARNED_PLACES.add(note);
+  const out = [...parts];
+  if (own && own.mount === part.mount) out[at] = own;
+  else out.splice(at, 1);
+  return out;
 }
 
 /** A service ring as `ringOf` gives it, in the station's axes: its field's middle and radius, and the slot its beam ends in. */
@@ -2617,6 +2651,7 @@ export class Sim {
 
   private fitBase(base: Base): void {
     this.fitBody(base.body, base.spec);
+    base.body.parts = placeInterior(base.body.frame, base.body.parts, base.spec.parts, this.tuning.interiorCell, base.spec.name || base.id);
     this.syncFactories(base);
   }
 

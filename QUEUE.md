@@ -12,16 +12,6 @@
 
 cheap: data, one designer field, one tweak and text renames; the plan names the tests.
 
-## Q-78 · Docking, step 2: interiors in the designer · build
-- state: queued
-- who: strong
-- backlog: S-100
-- plan: docs/docking-plan.md
-- added: 2026-11-30
-- after: Q-97
-
-strong: a designer editor across two save files. Stop after step 2 for the user to try.
-
 ## Q-79 · Docking, step 4: everyone docks the new way · build
 - state: queued
 - who: strong
@@ -129,6 +119,17 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-78 · Docking, step 2: interiors in the designer · build
+- state: done
+- done: 2026-12-02
+- who: strong
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-11-30
+- after: Q-97
+
+strong: a designer editor across two save files. Stop after step 2 for the user to try.
 
 ## Q-76 · AI designer, step 3: out of view through the same rules · build
 - state: done

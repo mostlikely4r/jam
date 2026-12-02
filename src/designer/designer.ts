@@ -51,6 +51,8 @@ import { isProgram, type PartId, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { multiSelect, withoutPick, withPick } from "./multiselect";
 import { TEMPLATE_ROLE_NAMES, TEMPLATES } from "../templates";
+import { RoomEditor } from "./rooms";
+import { interiorPart, ownsInterior, placeOf, setOwnInterior, worldLayoutProblems } from "./interiors";
 
 /** The game's zoom limits, for the screen boxes. */
 const DEFAULT_ZOOM = 0.8;
@@ -506,13 +508,21 @@ export class Designer {
     return true;
   }
 
-  private async saveFile(): Promise<void> {
-    if (this.layoutInPlay()) return;
+  /** Writes the world file. False when it wasn't written: a layout in play, an interior that can't be saved, or no dev server. */
+  private async saveFile(): Promise<boolean> {
+    if (this.layoutInPlay()) return false;
+    const refused = worldLayoutProblems(this.world);
+    if (refused.length > 0) {
+      this.status.textContent = `Can't save: ${refused.join("\n")}`;
+      return false;
+    }
     try {
       const response = await fetch("/__world", { method: "POST", body: stringifyWorld(this.world) });
       this.status.textContent = response.ok ? "Saved to src/designer/world.json" : `Couldn't save (${response.status})`;
+      return response.ok;
     } catch {
       this.status.textContent = "Couldn't save: run the game with npm run dev";
+      return false;
     }
   }
 
@@ -526,7 +536,7 @@ export class Designer {
     if (answer === null) return;
     const minutes = Math.max(1, Math.round(Number(answer) || 60));
     try {
-      await this.saveFile();
+      if (!(await this.saveFile())) return;
       this.status.textContent = `Warming up ${minutes} game minutes...`;
       const response = await fetch(`/__warm?minutes=${minutes}`, { method: "POST" });
       const report = await response.text();
@@ -927,6 +937,7 @@ Layouts: ${layouts.join(", ")}`, "");
           flag("shipyard", "Shipyard"),
           storage,
         ]),
+        ...this.group("Interior", this.interiorRows(node)),
         ...this.group("Blueprints", [
           this.text("Unlocked: the modules it has from the start, and sells. A module in no station's list is sold nowhere."),
           this.moduleList(`unlocked:${node.id}`, settings.unlocked, (id, on) => {
@@ -1196,6 +1207,34 @@ Layouts: ${layouts.join(", ")}`, "");
       changed: () => this.changed(),
       none: "No module items yet: add some on the hull designer's Items page (H).",
     });
+  }
+
+  /**
+   * A station's rooms (`docs/docking-plan.md`, step 2): its frame's layout until the first edit
+   * here, then its own, kept as an override on the frame's interior mount. **Use the frame's**
+   * drops its own.
+   */
+  private interiorRows(node: WorldNode): HTMLElement[] {
+    const part = interiorPart(node.frame, node.parts);
+    if (!part) return [this.text("Its frame has no interior: ships dock in its box.")];
+    const note = this.text("");
+    const reset = this.button("Use the frame's", () => {
+      setOwnInterior(node, null);
+      this.changed();
+      this.buildEditor();
+    });
+    const show = () => {
+      const own = ownsInterior(node);
+      note.textContent = own ? "Its own rooms, saved with the world. Pads are numbered in the order rooms were placed." : `Its frame's rooms (${hullName(node.frame)}, set in the hull designer). An edit here gives it its own.`;
+      reset.hidden = !own;
+    };
+    const editor = new RoomEditor(`place:${node.id}`, part.data.rooms, placeOf(node.frame, part), (rooms) => {
+      setOwnInterior(node, rooms);
+      this.changed();
+      show();
+    });
+    show();
+    return [note, editor.element, reset];
   }
 
   private group(title: string, fields: HTMLElement[]): HTMLElement[] {

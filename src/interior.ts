@@ -475,3 +475,61 @@ export function interiorRoute(rooms: readonly Room[], place: InteriorPlace, from
   for (let at = goal; at >= 0; at = back[at]) route.unshift(points[at]);
   return route;
 }
+
+/** The grid cells a room covers, laid out: for the room editor (`docs/docking-plan.md`, step 2). */
+export function roomCells(room: Room): [number, number][] {
+  return shapeOf(room).cells;
+}
+
+/** A hangar's door laid out on the grid: its cell and the side it opens on. */
+export function doorOnGrid(room: Room, door: Door): { cx: number; cy: number; side: number } {
+  const [x, y] = turned(door.x, door.y, room.turn);
+  return { cx: x + room.x, cy: y + room.y, side: mod4(door.side + room.turn) };
+}
+
+/** The index of the room that covers a cell, or -1. The first one wins where rooms overlap. */
+export function roomAt(rooms: readonly Room[], cx: number, cy: number): number {
+  return rooms.findIndex((room) => roomCells(room).some(([x, y]) => x === cx && y === cy));
+}
+
+/** The cells a layout may use: every cell wholly inside the station's square, as a range each way. */
+export function cellRange(place: InteriorPlace): { x: [number, number]; y: [number, number] } {
+  const reach = place.half + EPSILON - place.cell / 2;
+  const span = (at: number): [number, number] => [Math.ceil((-reach - at) / place.cell), Math.floor((reach - at) / place.cell)];
+  return { x: span(place.x), y: span(place.y) };
+}
+
+/**
+ * A layout with each hangar's doors where the rooms beside it open into it: every side of its
+ * cells that another room's open end faces. The entry stays the one it had, while it is still a
+ * door; else the first found. Hangars are the only rooms whose openings are data, so the room
+ * editor sets them from what's placed rather than asking.
+ */
+export function fitDoors(rooms: readonly Room[]): Room[] {
+  const out = rooms.map((room) => ({ ...room, ...(room.doors ? { doors: room.doors.map((door) => ({ ...door })) } : {}) }));
+  out.forEach((room, index) => {
+    if (room.kind !== "hangar") return;
+    const own = new Set(roomCells(room).map(([cx, cy]) => key(cx, cy)));
+    const found: Door[] = [];
+    for (const [cx, cy] of roomCells(room)) {
+      for (let side = 0; side < 4; side++) {
+        const [dx, dy] = DIRS[side];
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (own.has(key(nx, ny))) continue;
+        const other = out.findIndex((each, at) => at !== index && roomCells(each).some(([x, y]) => x === nx && y === ny));
+        if (other < 0 || out[other].kind === "hangar") continue;
+        const facing = shapeOf(out[other]).ends.some((end) => end.cx === nx && end.cy === ny && end.side === mod4(side + 2));
+        if (!facing) continue;
+        // Back into the hangar's own frame: undo its place, then its turn.
+        const [x, y] = turned(cx - room.x, cy - room.y, -room.turn);
+        found.push({ x, y, side: mod4(side - room.turn) });
+      }
+    }
+    const same = (a: Door, b: Door) => a.x === b.x && a.y === b.y && a.side === b.side;
+    const entry = room.doors?.[0];
+    const first = entry ? found.find((door) => same(door, entry)) : undefined;
+    room.doors = first ? [first, ...found.filter((door) => door !== first)] : found;
+  });
+  return out;
+}

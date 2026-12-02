@@ -1,7 +1,7 @@
 # Docking plan
 
 Written 2026-11-30, after a talk the same day (inbox I-31 → S-100, Q-71). Step 1 is *built* (2026-11-30,
-Q-77), step 3 is *built* (2026-12-01, Q-97); steps 2 and 4 are not.
+Q-77), step 3 is *built* (2026-12-01, Q-97), step 2 is *built* (2026-12-02, Q-78); step 4 is not.
 
 **Why.** The station's dock is a gray-box square beside the station. Any ship floats into it, the
 dock's drag (`tuning.dockDrag`) slows it, and it counts as docked (`Sim.dockedAt`, the dock part's
@@ -279,7 +279,7 @@ turn on the pad lets go, and the pad line reads "thrust off for free, or Launch"
 The beam no longer turns the ship along the way (I-4): it keeps its heading and turns only in
 the launch tube.
 
-### 2. Interiors per station, in the designer
+### 2. Interiors per station, in the designer (*built* 2026-12-02)
 
 - **A room editor** in the designer (`src/designer/designer.ts`), in a station frame's view and
   in a place's view:
@@ -298,6 +298,36 @@ the launch tube.
   `npm run world` keeps the key order with an interior in it.
 - **Try it (step 2):** in the designer (O), pick a station, add a second hangar off a junction,
   save, fly there: the new hangar is there, with its pads numbered after the first hangar's.
+
+**What changed from the plan in the build:**
+
+- **One editor, two hosts.** `src/designer/rooms.ts` (`RoomEditor`) is the canvas, palette, fields
+  and problem list; it hands each new layout to its host. The hull designer shows it as an
+  **Interior rooms** section under a frame's `interior` mount, and writes the mount's data. The
+  system designer shows it as an **Interior** group on a station place, and writes the place's
+  override (`src/designer/interiors.ts`: `setOwnInterior`, `ownsInterior`). A place starts on its
+  frame's layout; its first edit gives it its own. **Use the frame's** shows only while it has one.
+- **A hangar's doors follow its neighbours** (`fitDoors` in `src/interior.ts`): every side of its
+  cells that another room's open end faces is a door, so the editor never asks for doors. The entry
+  stays the one it was while it's still a door; **Next entry** picks another, which moves the pads
+  to the wall facing it. A new hangar comes unturned (its size and doors say all a turn would), and
+  turning one doesn't change the turn the next room is placed with.
+- **Rooms aren't moved**, only placed, turned and removed. Pads are numbered in room order, so a
+  new hangar's pads come after the others'.
+- **The Save refusals** are `frameLayoutProblems` (hull Save) and `worldLayoutProblems` (world Save,
+  and the warm-up, which saves first). They check at the default `interiorCell`. Each names the
+  frame or place and what's wrong.
+- **The fallback is in `Sim.fitBase`** (`placeInterior` in `src/sim.ts`): a place's own layout that
+  `checkInterior` refuses is swapped for its frame's, with one console warning naming the place.
+  A frame's own bad layout still leaves the station on its box, as in step 1.
+- **In the hull designer, each room edit is one step to undo** (Ctrl+Z), recorded at once rather
+  than after a burst.
+- `src/designer/rooms.ts` is in the editor-boundary check (`scripts/boundaries.mjs`).
+- Seen while trying it, not changed: pressing O in the system designer closes it, and the game's own
+  O at once opens it again (`main.ts`'s key handler runs after the designer's). Esc and **Back to
+  the game** work.
+
+**Stop here for the user to try.**
 
 ### 3. The service ring, for the player (built before step 2, *decided* 2026-12-01; *built* 2026-12-01)
 

@@ -108,6 +108,8 @@ import { UndoStack } from "./undo";
 import { shippedWorld } from "./shipped";
 import { stationSettings, walk } from "./world";
 import { FRAME_PART_KINDS, FRAME_PARTS, framePartRefusal, type FramePartKind } from "../frameParts";
+import { RoomEditor } from "./rooms";
+import { frameLayoutProblems, mountInterior, placeOf } from "./interiors";
 
 /** The hulls the game's own code flies by name (traffic, a new game, pirates, defenders): never removed. */
 const CODE_HULLS: readonly ShipModel[] = ["racer", "floater", "defender", "pirate", "drone"];
@@ -275,6 +277,25 @@ export class HullDesigner {
    * part is listed; one the mount or the frame refuses can't be picked, and says why ("Station
    * only for now" for a thin part on another frame).
    */
+  /**
+   * A frame's interior mount: its rooms in the room editor (`docs/docking-plan.md`, step 2). The
+   * layout is every place's default, unless a place keeps its own; it is saved with the hulls.
+   */
+  private roomsSection(mount: Mount): HTMLElement[] {
+    if (!isFrame(this.model) || mount.framePart !== "interior") return [];
+    const part = mountInterior(this.model, mount.id);
+    if (!part) return [];
+    const editor = new RoomEditor(`frame:${this.model}:${mount.id}`, part.data.rooms, placeOf(this.model, part), (rooms) => {
+      mount.data = { ...(mount.data ?? {}), rooms };
+      // Redrawn by the editor itself, so the panel isn't rebuilt; each edit is one step to undo.
+      this.changed(false);
+      this.settle();
+    });
+    const note = document.createElement("p");
+    note.textContent = "The rooms every place with this frame has, unless the place keeps its own (the system designer's Interior group).";
+    return [this.section("rooms", "Interior rooms", note, editor.element)];
+  }
+
   private framePartPicker(mount: Mount): HTMLElement {
     const wrap = document.createElement("div");
     const select = document.createElement("select");
@@ -1253,6 +1274,7 @@ export class HullDesigner {
         this.does,
         tools,
       ),
+      ...this.roomsSection(mount),
       this.keysSection(),
     ];
   }
@@ -2733,6 +2755,12 @@ export class HullDesigner {
   }
 
   private async save(): Promise<void> {
+    const refused = frameLayoutProblems();
+    if (refused.length > 0) {
+      this.status = `Can't save: ${refused.join(" / ")}`;
+      this.rebuild();
+      return;
+    }
     try {
       const file = shipFileNow();
       const response = await fetch("/__hulls", { method: "POST", body: JSON.stringify(file, null, 2) + "\n" });

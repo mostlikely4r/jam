@@ -1197,7 +1197,8 @@ base), S-87 (going broke), S-82 (ore types) and S-83 (power).
   spot or follow them.
 
 ## S-114 · Red crystals and the laser
-- status: idea
+- status: specced
+- plan: docs/laser-plan.md
 - area: World
 
 First slice of S-113, with S-82 and S-83 behind it; agreed as the next spec on 2026-12-02. One far
@@ -1211,7 +1212,7 @@ crystals, founded stations and the six-station economy wait.
   1 a second on rocks, with a range of 605, or 200 in a turret if the turret's cut stays.
 - **Range in a turret:** 200, the turret's cut stays (*decided* 2026-12-02). Real balancing is too hard
   now; the user will play with it. The mining lab (S-28) gives numbers to compare with.
-- **Open:** whether it frees ore the way Gun 2 does.
+- **Ore:** it frees ore while it cuts, about as much per rock as Gun 2 (*decided* 2026-12-02).
 
 ## S-115 · Second level of the three guns: spray gun, railgun, arc laser
 - status: idea

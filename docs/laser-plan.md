@@ -1,0 +1,242 @@
+# Laser and red crystals plan
+
+*2026-12-02. Not built yet. Backlog S-114, first piece of S-113 (the growing starter system).*
+
+## Why
+
+The shopping journey (`docs/vision.md`) is stuck at 2 for want of an item that really changes how you
+play. A gun that never runs dry might be one. It also pays into idle mining, which no longer stops for
+ammo, and it is named there as the first link of the hunt. The crystals it is made of give the world's
+wandering traffic something worth finding.
+
+Where the premises come from:
+
+- The laser, the crystals, the close field and the blueprint coming after the material are the user's
+  calls, from the talk on 2026-12-02.
+- That a slow, short, ammo-free beam is fun is a **guess**. Slice 1 is the laser alone, for the user to
+  play with before any crystals exist.
+- How often a wanderer reaches the crystal field is a **guess** until slice 2's step 5 measures it.
+- The code facts below were read in the source on 2026-12-02, not run.
+
+## The picture
+
+Items marked *decided* are the user's calls. The rest is proposal.
+
+**The laser**
+
+- **A beam, no ammo, about half of Gun 2's damage a second, half the range** (*decided*). In a turret the
+  turret's cut stays, so about 200 (*decided*: "I will play with it").
+- **It frees ore while it cuts, as Gun 2 does** (*decided*): about as much ore per rock, at half the speed.
+  The ore stays with the rock, and nothing is flung.
+- **Its cost is being slow and short** (*decided*). Power waits for S-83.
+- It goes wherever a gun goes, turrets included, fires with the same button, and works with auto
+  targeting, auto-mine and turret tracking.
+- The beam stops at the first thing it hits. A ship takes half of what Gun 2 deals it.
+- AI pilots know each gun's own reach, so a "Copy my fit" wingman and the lab use it properly. Traffic
+  doesn't buy one.
+
+Today's numbers (`src/tuning.ts`), and the laser's:
+
+| | Gun 1 | Gun 2 | Laser |
+|---|---|---|---|
+| Taken from a rock a second | 7 | 2 | 1 |
+| Dealt to a ship a second | 28 | 8 | 4 |
+| Reach | 1,210 | 1,210 | 605 |
+| Reach in a turret | 403 | 403 | 202 |
+
+**The crystals**
+
+- **Red crystal, an ore found in one field** (*decided*), a **new small field near Planet II**
+  (*decided*), since the six bases planned for this region are to be round the Planet and its bodies
+  (S-113).
+- **Traffic wanders to a random field weighted by distance** (*decided*), so it wanders to this one more
+  often than to a far one. It never picks a field past what its tank can do there and back.
+- **No scanner or probe yet** (*decided*). You find the field by passing it, or by the news board: when
+  traffic sells crystals, the board says which field, and a click sets your course there. Boards do
+  this today for Ore B.
+- The field's rocks have a faint red glow.
+
+**The unlock**
+
+- **Planet base builds the laser** (*decided*).
+- **Its blueprint comes after the material** (*decided*): once Planet base holds 10 crystals, the laser
+  joins its **wanted** list and the radio says the base has ideas for these crystals. Before that,
+  nothing mentions a laser.
+- **The blueprint then comes as every other one does** (*decided*): funded by you or by the station, and
+  brought from the moon port by a hauler.
+- The 10 crystals stay in stock, and each laser uses up 10. It doesn't matter who brought them.
+- Lane haulers and traders don't carry crystals. You bring them, or a miner that found the field sells
+  its own load.
+
+## The build
+
+Before editing `src/items.json`, `src/hulls.json` or `src/designer/world.json`, check `git status`: a
+change there that isn't yours is the user's work, so stop and ask. Balance numbers are sliders or item
+fields.
+
+### Slice 1: the laser by itself
+
+**1. One place for a gun's numbers.** A new `src/guns.ts` answers, for a gun part and whether it's in a
+turret: shot or beam, its reach, how often it fires, what a hit takes from a rock and from a ship, and
+whether it frees ore as it hits. Gun 1 and Gun 2 answer exactly what they do today, from the same
+tuning. Then every reader asks it instead of doing its own sum:
+
+- `Sim.gunLine`, `Sim.fireGun` and `Sim.trackedRock` in `src/sim.ts`. `trackedRock` uses the reach of that
+  turret's gun; with several turrets, the longest.
+- `ShipPilot.attack` and `FighterPilot.fight` in `src/pilot.ts`, and the reach in `src/bot/bot.ts`.
+- `Sim.crippled`, which names `gun1` and `gun2` today: a ship is crippled with no working part of kind
+  gun.
+
+Nothing changes in play at this point, and the tests that were there pass untouched.
+
+**2. The beam.**
+
+- The part `laser` (kind gun, no `consumes`): its id in `src/parts.ts`, its item in `src/items.json`, and
+  its mounts in `src/hulls.json`, the same as Gun 2's. Shape 1×2, price 1,500, blueprint price 1,125, its
+  recipe left to slice 3. Until then it has part A alone (20), so the item is whole.
+- **Bites.** A beam bites 4 times a second. A bite takes 0.25 from a rock's `hp`, frees plain ore with a
+  quarter of `preciseChance` through `releaseOre`, and breaks the rock with nothing flung when its `hp`
+  runs out. On a ship a bite deals 1. Sliders: bites a second, a bite's share of a Gun 2 hit, and the
+  laser's share of the gun range (0.5).
+- **The line.** At each bite, cast from the muzzle along the gun's line for its reach, and take the
+  nearest of rock, ship and station outline, with the rules shots follow: `sameSide`, `safeAtDock`,
+  stations in the way. Take the hit code out of the shot loop (`src/sim.ts` about 12603–12621, and
+  `shootShip`) into helpers that take the hit's spot, its damage and who fired, so shots and beams share
+  one set of rules, wanted marks and distress among them. Loose ore doesn't stop it.
+- **Its own wait.** Holding fire today gives every gun the longest wait of those that fired. A beam next
+  to a Gun 2 would lose half its bites, so a beam keeps only its own wait (`gunCooldowns`) and never adds
+  to `ship.cooldown`. Auto-mine the same.
+- **No flight time.** A beam hits where it points: `likelyHit` with lead, and the pilots' aim, use no
+  flight time for it.
+- **Drawing.** The sim keeps each lit beam's start and end for the renderer, worked out every tick so it
+  follows the ship, and cleared when the gun isn't firing. It isn't saved. `src/render.ts` draws a thin
+  bright red line with a soft edge and sparks at the end. A quiet hum in `src/audio.ts` while the player's
+  is lit, not a shot sound four times a second.
+
+**3. The AI at short range.** In `ShipPilot.attack` the pilot stands off at 300 and starts shooting up to
+150 further out. For a ship whose longest reach is a beam's, it stands off at the smaller of 300 and 0.6 of
+the reach, starts within 0.3 of the reach beyond that (never more than 150), and measures "in range" to
+the rock's surface. Ships with today's guns fly as today. If Q-100 is built by then, it has its own idea
+of "a little inside the gun's reach": give it the number from `src/guns.ts`.
+
+**4. The lab.** Add the laser to the guns in `src/profile/lab-run.ts` (`docs/mining-lab-plan.md`), run it in
+the background, and put the laser's rows beside the guns' in the reply.
+
+**Dev tool:** the dev panel's Parts group (Tab with `?dev`) puts any part on. Check the laser is listed
+there; if it isn't, add it.
+
+**Stop here for the user to try.**
+
+### Slice 2: crystals and wandering
+
+**5. Measure first.** A background script in `src/profile` runs the shipped world for a few game hours
+with the player parked, and logs traffic departures an hour from the stations round the Planet, how many
+wandered, where to, and how many wanderers got there. Log to `docs/parity-log.md`. Run it again after
+step 6.
+
+**6. Wandering weighted by distance.** In `DronePilot.pickField` (`src/pilot.ts`) the wander branch picks
+evenly from every open field but the current one. Instead, weight each by 1 / (trip seconds from the
+stop)², with a floor of 60 seconds, the power a slider. With fuel on, leave out fields where a trip there
+and back, × `fuelReturn`, is more than a full tank. With none left, it doesn't wander. `fieldWanderChance`
+stays 0.02: report what the measurement says and let the user set it.
+
+**7. The crystal.** The item `redCrystal` (type ore, 1×1, price 60, a red diamond icon), its id in
+`src/parts.ts` too, and two new optional item fields:
+
+- `handCarried`: lane haulers and traffic's trade runs skip it when they choose goods.
+- `glowsInRock`: rocks of a field that drops it get a faint glow in the icon's glow colour, drawn in
+  `drawRocks`. Which fields glow is worked out once per layout, not per rock per frame.
+
+**8. Out of view.** Two things in today's code would break pillar 1:
+
+- `Sim.takeOre`, the mining of a trip record, only ever gives plain ore. It must roll the field's `drops`
+  too, at the rate breaking rocks gives them, into the same load. A field without drops draws nothing
+  more from the random stream, so seeded runs stay as they are.
+- `Sim.postOreNews` announces every ore the field drops, whether or not the ship sold any. It must
+  announce only an ore that was really sold in that sale.
+
+Both change Ore B for the better as well. Check the sleep, record and forget table in `src/farside.ts`
+still says what happens.
+
+**9. The field.** A new small field under Planet II in `src/designer/world.json`: about 150 rocks, radius
+2,500, on an orbit clear of the two rings, `drops` of `redCrystal` at chance 0.15. Then `npm run world`.
+Its own commit, so the user can move or drop it.
+
+**Dev tools:** a **To the crystals** button, and one that sends the nearest traffic ship to the crystal
+field on its next trip, so the news can be tried without waiting.
+
+**Stop here for the user to try.**
+
+### Slice 3: Planet base
+
+**10. Wants after a material.** A new list in the shop part's data (`src/frameParts.ts`): when the station
+holds `n` of `item`, `wants` joins its wanted list. Any station can have one. Check it when the station
+takes in goods. The station's `wanted` set is saved already, so it happens once, and it holds after the
+crystals are used. Nothing happens if the station already wants or holds it. The radio says so once. The
+designer's station page gets the list, beside Wanted. Planet base gets 10 `redCrystal` → `laser`.
+
+**11. The workshop uses ore.** What a station buys as ore goes in `base.ore`, but the workshop reads and
+takes its inputs from `base.stock`, so crystals would never count. `hasInputsFor`, `missingFor`, `supply`
+and `orderModule` in `src/sim.ts` must count both stores (`heldAt`) and take ore first (`takeFrom`). A
+refund goes back to the store it came from.
+
+**12. The laser's recipe** becomes 20 part A and 10 `redCrystal` in the workshop, 372 seconds. Hold the
+price at 1,500 and adjust after play.
+
+**Checks while building:** `blueprintQueue` returns nothing with the `stationUnlocks` switch off. See how
+the shipped game has it, and say in the reply whether the station saves up for the laser by itself or
+only the player can fund it.
+
+**Dev tool:** a **Give 10 crystals** button, with no room meaning fewer.
+
+**Stop here for the user to try.**
+
+## How we'll know
+
+Tests run on small worlds they build themselves, never on what's in the shipped files.
+
+- **Slice 1:** Gun 1 and Gun 2 have the same reach, rate and damage through `src/guns.ts` as before. A
+  laser takes 1 a second from a rock, and a second Gun 2 beside it doesn't slow it. It reaches 605, and
+  202 in a turret, and not past. It stops at a ship in front of a rock, and at a station. Over many rocks
+  it frees about as much ore as Gun 2, within 15%. It uses no ammo. A ship with only a laser isn't crippled.
+  Shooting traffic with it marks you as a shot does. An AI miner with a turret laser fills its hold.
+- **Slice 2:** wandering picks nearer fields more often, and never one past the tank. A trip record in a
+  field with drops brings some home, and one without draws no extra random numbers. News goes up only for
+  an ore really sold. Lane haulers and traders leave a `handCarried` item alone.
+- **Slice 3:** 9 crystals change nothing, the 10th adds the laser to the wanted list, once, and it
+  survives a save and load. The workshop builds from ore in the ore store, and says what's missing
+  without it.
+- **The full check** after each slice: `npm test`, then `npm run build`. `npm run parity` in the background
+  after slice 2, since it changes records.
+
+**Try it, slice 1:** `npm run dev` with `?dev`, a floater with a turret. In the dev panel (Tab), Parts, put
+the laser on. Float up to a rock and hold fire, then try it with auto targeting and auto-mine. Expect a
+red beam, ore drifting loose as it cuts, and no ammo used. Judge: is 200 a pleasant distance or a chore?
+Is it worth having beside Gun 2?
+
+**Try it, slice 2:** press **To the crystals**. Look for the red glow before you read any label, and mine a
+few. Then send the nearest traffic ship there, and watch the news board at the dock it sells at. Click
+the line.
+
+**Try it, slice 3:** mine 10 crystals, or press **Give 10 crystals**, and sell them at Planet base. Listen
+for the radio, find the laser in the shop, fund it, wait for the hauler and buy one.
+
+## Needs first
+
+- **The mining lab** (`docs/mining-lab-plan.md`, Q-103), so today's guns are the baseline. Not built yet.
+- Blueprints as items (Q-32, Q-61), the news board and field drops. All in the code on 2026-12-02.
+- Q-100 (drive, step 2) touches `ShipPilot.attack` too. Either order works; don't run both at once.
+
+## Not in this build
+
+- Power on a ship or a station (S-83).
+- Blue crystals and the better tractor, research at a station, and new stations (S-113).
+- The second level of the guns (S-115). `src/guns.ts` is where their numbers would go.
+- Scanners, probes and buying the location of a field.
+- The six-station layout.
+- Traffic buying lasers, and pirates or defenders using them.
+
+## Not doing
+
+- A special ship whose job is prospecting: ordinary traffic finds the field.
+- A station asking for crystals before anyone has brought any.

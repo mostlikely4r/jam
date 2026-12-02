@@ -13,6 +13,39 @@ One ship, its fit and asteroids, flown by the traffic AI: a background script an
 Stops for the user to read the first table.
 cheap: well specified, a script beside the other probes, no game code.
 
+## Q-104 · Laser, slice 1: the laser by itself · build
+- state: queued
+- who: strong
+- backlog: S-114
+- plan: docs/laser-plan.md
+- added: 2026-12-02
+- after: Q-103
+
+A gun's numbers in one place, the beam, and AI pilots that know its reach. Stops for the user to play.
+strong: rewires the firing code every gun and pilot shares.
+
+## Q-105 · Laser, slice 2: red crystals and wandering traffic · build
+- state: queued
+- who: strong
+- backlog: S-114
+- plan: docs/laser-plan.md
+- added: 2026-12-02
+- after: Q-104
+
+Measure departures, weight wandering by distance, the crystal, its field and glow, and drops out of view.
+strong: changes trip records, traffic's field choice and the user's world file.
+
+## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
+- state: queued
+- who: cheap
+- backlog: S-114
+- plan: docs/laser-plan.md
+- added: 2026-12-02
+- after: Q-105
+
+Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
+cheap: well specified, and the tests cover it.
+
 ## Q-101 · Lane stops and hauler ride, steps 1–3: lanes as lists of stops · build
 - state: queued
 - who: strong

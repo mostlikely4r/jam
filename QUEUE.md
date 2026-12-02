@@ -55,7 +55,9 @@ profile — flip and brake on the mains, or brake on reverse now, from distance 
 Every pilot calls it, and `flightNose`, `coastNose`, `waysAlong`, `fastestWay` and `braking` fold
 into it. The nose belongs to the work while it has some (a gun, a tractor cone), and the drive
 moves the ship around that nose with what it has; with no work, the drive owns it (*decided*,
-2026-12-02). The collector (main plus two rotate) is the three-thruster case that must
+2026-12-02). Work starts once the target is a little inside the gun's or tool's reach, so the turn
+is done when it can fire, and ends once out of it: the approach and a run away are the drive's
+(*decided*, 2026-12-02). The collector (main plus two rotate) is the three-thruster case that must
 still come out right.
 
 Maybe the tests: chatter count, tail-first share, and spin gained per turning tick against the

@@ -214,13 +214,26 @@ Raised 2026-11-05, left as my call: the station unlocks what its shop can sell a
 
 Merged into S-25 2026-11-26.
 
-## S-28 · Automatic ship and upgrade runs
-- status: parked
+## S-28 · Mining lab: ships and weapons measured until the hold is full
+- status: idea
 - area: Testing
 
 Automatic runs over ship and upgrade combinations that report income, damage and so on. Limited by run time and by what the pilot knows how to use.
 
 Builds on the no-player bot (`docs/no-player-runs-plan.md`, `npm run run`), which plays one track today (2026-11-26).
+
+The user's first slice, 2026-12-02: a lab run. One ship, its equipment and asteroids, flown by the
+standard AI, measured until its hold is full, over the various ships and weapons.
+
+*Proposal:*
+- A script beside `src/profile`, run in the background, never a test that gates done.
+- The same rocks for every fit, and several seeds each. No station, pirates or other traffic.
+- A table: minutes to a full hold, ore a minute, rounds and fuel used, and why a run ended if the hold
+  never filled (a time limit, out of ammo, out of fuel).
+- Built before the laser (S-114), so today's guns are the baseline it is compared with.
+
+It shows how fits compare under the AI, not how they feel or what a player gets from them. The
+pilot works out one gun range for every gun today, so the laser's spec has to teach it the laser's.
 
 ## S-29 · 100-drone swarm test
 - status: dropped
@@ -1195,7 +1208,9 @@ crystals, founded stations and the six-station economy wait.
 - **Today's numbers:** every hit takes 1 from a rock and 4 from a ship. Gun 1 fires 7 a second, Gun 2
   fires 2. Range is about 1,210, and a turret cuts it to a third, about 400. So the laser is about
   1 a second on rocks, with a range of 605, or 200 in a turret if the turret's cut stays.
-- **Open:** the range in a turret, and whether it frees ore the way Gun 2 does.
+- **Range in a turret:** 200, the turret's cut stays (*decided* 2026-12-02). Real balancing is too hard
+  now; the user will play with it. The mining lab (S-28) gives numbers to compare with.
+- **Open:** whether it frees ore the way Gun 2 does.
 
 ## S-115 · Second level of the three guns: spray gun, railgun, arc laser
 - status: idea

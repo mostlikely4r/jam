@@ -1,7 +1,8 @@
 # AI designer plan: strategies, triggers and actions for traffic
 
 Written 2026-11-30, from a talk about a designer for what AI ships do. Steps 1 and 2 built
-2026-12-01 (Q-75), ahead of Q-74 on purpose: see **What changed in the build**. Step 3 is Q-76.
+2026-12-01 (Q-75), ahead of Q-74 on purpose: see **What changed in the build**. Step 3 built
+2026-12-02 (Q-76).
 
 ## Why
 
@@ -186,7 +187,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 *Played for:* tuning traffic in the Minds page, does it read as purposeful, and does the log make
 it clear why a ship did what it did?
 
-### 3. Out of view through the same rules
+### 3. Out of view through the same rules (*built* 2026-12-02)
 
 - Each action declares its levels. At each stop, `Sim.startRecord` / `nextLeg` ask the engine with
   the level "out of view" instead of running their own ladder. The legs they build stay as today:
@@ -258,6 +259,32 @@ Minds page `src/designer/minds.ts`, and the Mind log and Hurt target in the dev 
   `stop: old ← new (relevance) [trigger]`; prerequisites log `need:`, alternatives `else:`.
   The Try it line is corrected to that.
 - **The Minds page** opens from the pause menu, "Minds (dev)", with no key; Esc closes it.
+
+### Step 3, as built
+
+Built 2026-12-02 in `think`'s new `level` (`src/minds.ts`), each action's `far` form in
+`DronePilot.MIND` and `DronePilot.decideLeg` (`src/pilot.ts`), and `Sim.recordLeg` (`src/sim.ts`).
+
+- **An action's out-of-view form is `far`,** beside `run`; it sets the record's next leg through
+  `Sim.recordLeg` (one leg per action: `deliverParts`, `trade`, `haul`, `tow`, `mine`,
+  `waitForAmmo`, `waitForHull`, `repair`, and `hold` for no action). An action without one is
+  impossible out of view. The words carry `inViewOnly` (flee, rescue) for the Minds page, and a
+  test holds the two together.
+- **Triggers get the level:** `threatSeen`, `reporting` and `rescuing` answer null out of view.
+- **No running job out of view:** each stop decides afresh (nothing to beat, nothing stopped); the
+  pick becomes the job a flown ship carries on with when it comes into view.
+- **`startRecord`'s mining check is now `mine`'s far form:** in its working field, not at a dock,
+  with room in the hold, it mines on where it is; otherwise it flies to its field. A docked ship
+  still becomes a dock stay first, as before.
+- **The order is now the rules', not the old far ladder's.** Out of view a trader or a ship
+  carrying parts that is hurt or short of fuel now goes home first, and a laden ship with dry guns
+  out of a dock turns home, as flown ones already did. These are the differences parity may show.
+- **New out of view:** a wingman with a hull on order waits at (or flies to) the workshop's dock;
+  a repair still going when its stay ran long keeps it docked; no action holds at a dock or heads
+  home. Shopping runs once more at the stop, as one more docked tick would.
+- **The Mind log** marks out-of-view lines `far `: `far do: haul (40) [holdFull]`.
+- **Tests** are in `src/minds.test.ts` ("out of view, through the same rules"), not
+  `src/records.test.ts`: they use its one-racer world. The role without `trade` is one of them.
 
 ## Needs first
 

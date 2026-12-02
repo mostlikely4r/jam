@@ -141,7 +141,7 @@ export class MindsPage {
     const header = el("header", {}, [
       el("h1", { text: "Minds" }),
       el("p", {
-        text: "Rules for what AI ships do: triggers and actions are code, composed here. Edits are live. Out of view, ships still decide the old way for now, so an edit shows only on ships near you.",
+        text: "Rules for what AI ships do: triggers and actions are code, composed here. Edits are live, for ships in view and out of view alike.",
       }),
       el("span", { className: "status", text: this.status || (changed ? "Draft: not saved" : "") }),
       button("Save to src/minds.json", () => void this.save(), !changed),
@@ -310,6 +310,7 @@ export class MindsPage {
     const relevance = numberField(each.relevance, 0, 1000, 1, (value) => edit((target) => (target.relevance = value)));
     const notes = [
       word?.instant ? "instant" : null,
+      word?.inViewOnly ? "in view only" : null,
       word?.prerequisites?.length ? `needs first: ${word.prerequisites.join(", ")}` : null,
       word?.alternatives?.length ? `else: ${word.alternatives.join(", ")}` : null,
     ].filter(Boolean);

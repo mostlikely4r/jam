@@ -12,16 +12,6 @@
 
 cheap: data, one designer field, one tweak and text renames; the plan names the tests.
 
-## Q-76 · AI designer, step 3: out of view through the same rules · build
-- state: queued
-- who: strong
-- backlog: S-101
-- plan: docs/ai-designer-plan.md
-- added: 2026-11-30
-- after: Q-75
-
-strong: changes how trip records decide (`Sim.startRecord`, `nextLeg`) and the far-side list.
-
 ## Q-78 · Docking, step 2: interiors in the designer · build
 - state: queued
 - who: strong
@@ -139,6 +129,17 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-76 · AI designer, step 3: out of view through the same rules · build
+- state: done
+- who: strong
+- backlog: S-101
+- plan: docs/ai-designer-plan.md
+- added: 2026-11-30
+- done: 2026-12-02
+- after: Q-75
+
+strong: changes how trip records decide (`Sim.startRecord`, `nextLeg`) and the far-side list.
 
 ## Q-44 · Credits and fuel level in the ship screen · build
 - state: done

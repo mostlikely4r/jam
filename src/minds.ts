@@ -60,6 +60,8 @@ export interface TriggerWord {
 export interface ActionWord {
   text: string;
   instant?: boolean;
+  /** Runs only on a flown ship: a trip record out of view skips it and looks further down. */
+  inViewOnly?: boolean;
   prerequisites?: string[];
   alternatives?: string[];
 }
@@ -70,9 +72,9 @@ export interface ActionWord {
  * still made in code inside the action.
  */
 export const TRIGGERS: Record<string, TriggerWord> = {
-  threatSeen: { text: "A pirate, or a ship wanted by the station, is in view (only for a pilot that flees, with traffic fleeing switched on)" },
-  reporting: { text: "It was attacked and is running home to report the attacker" },
-  rescuing: { text: "It has answered a fuel call and is flying to the ship that made it" },
+  threatSeen: { text: "A pirate, or a ship wanted by the station, is in view (only for a pilot that flees, with traffic fleeing switched on). No answer out of view" },
+  reporting: { text: "It was attacked and is running home to report the attacker. No answer out of view" },
+  rescuing: { text: "It has answered a fuel call and is flying to the ship that made it. No answer out of view" },
   carryingParts: { text: "It bought parts on a trade and is taking them to sell" },
   canRepairHere: { text: "Docked with an empty hold where it can be repaired" },
   hullBelow: {
@@ -92,8 +94,8 @@ export const TRIGGERS: Record<string, TriggerWord> = {
 };
 
 export const ACTIONS: Record<string, ActionWord> = {
-  flee: { text: "Runs for the nearest dock, letting go of anything in its clamp, and shelters there until it's quiet" },
-  rescue: { text: "Flies to the ship that called for fuel and matches its drift for the transfer" },
+  flee: { text: "Runs for the nearest dock, letting go of anything in its clamp, and shelters there until it's quiet", inViewOnly: true },
+  rescue: { text: "Flies to the ship that called for fuel and matches its drift for the transfer", inViewOnly: true },
   deliverParts: { text: "Takes the parts it bought to the station it chose, sells them, and takes what's left home" },
   repair: { text: "Holds at the dock while it's repaired" },
   goHome: { text: "Takes what it has aboard to a buyer, the nearest dock when it's hurt or short of fuel (the same job as haul)" },
@@ -112,6 +114,12 @@ export const LOG_LINES = 20;
 
 /** Whether minds keep their logs: only with `?dev`, for the Mind log. */
 export const MINDS = { logging: false };
+
+/**
+ * Where a decision is made: on a flown ship each tick ("view"), or at a trip record's stop out of
+ * view ("far"), where an action sets the record's next leg instead of flying.
+ */
+export type Level = "view" | "far";
 
 /** What a pilot is doing and why, kept with the pilot. */
 export interface Mind {
@@ -141,16 +149,24 @@ export interface ActionImpl<C> {
   done?(c: C): boolean;
   /** Run once a higher job has taken over. */
   stop?(c: C): void;
+  /**
+   * Its out-of-view form: at a trip record's stop, sets the record's next leg. Answers false when
+   * it fails, as `run` does. Missing: it runs in view only, and is impossible out of view.
+   */
+  far?(c: C): boolean;
 }
 
 /** A vocabulary in code: what its triggers test, what its actions do, and what a pilot does with nothing to do. */
 export interface Vocabulary<C> {
-  triggers: Record<string, (c: C, value: number) => boolean | null>;
+  /** A trigger may answer null, no answer, at a level where it means nothing: it never fires there. */
+  triggers: Record<string, (c: C, value: number, level: Level) => boolean | null>;
   actions: Record<string, ActionImpl<C>>;
   /** The words: which actions are instant, and their prerequisites and alternatives. */
   words: { triggers: Record<string, TriggerWord>; actions: Record<string, ActionWord> };
   /** Nothing possible: it holds at its dock, or heads home. */
   noAction(c: C): void;
+  /** The same out of view: a record's leg that holds at its dock, or heads home. */
+  noActionFar(c: C): void;
 }
 
 /** A role made ready to run: its rules in order, and its defaults. */
@@ -278,14 +294,21 @@ interface Candidate {
  * A running job keeps its relevance: only a strictly higher one replaces it, and then its `stop`
  * runs. A job that's done, or fails, opens the decision to everything again. Nothing at all: the
  * vocabulary's `noAction`, and the log says so.
+ *
+ * Out of view (`level` "far", at a trip record's stop) the same rules decide, by each action's
+ * `far` form: one without it is impossible there, and a trigger with no answer there never fires.
+ * A record has no job ticking between stops, so each stop decides afresh, with no running job to
+ * beat; what it picks becomes the job a flown ship carries on with when it comes into view.
  */
-export function think<C>(mind: Mind, role: CompiledRole, vocabulary: Vocabulary<C>, c: C): void {
+export function think<C>(mind: Mind, role: CompiledRole, vocabulary: Vocabulary<C>, c: C, level: Level = "view"): void {
   const lines: string[] = [];
   const { actions, words } = vocabulary;
+  const far = level === "far";
   const queue: Candidate[] = [];
   const fired = new Set<string>();
+  if (far) mind.job = null;
   for (const rule of role.rules) {
-    if (vocabulary.triggers[rule.trigger]?.(c, rule.value) !== true) continue;
+    if (vocabulary.triggers[rule.trigger]?.(c, rule.value, level) !== true) continue;
     for (const each of rule.actions) {
       queue.push({ action: each.action, relevance: each.relevance, reason: rule.trigger });
       fired.add(each.action);
@@ -315,10 +338,12 @@ export function think<C>(mind: Mind, role: CompiledRole, vocabulary: Vocabulary<
   };
   const done = () => {
     if (!MINDS.logging) return;
-    const joined = lines.join("\n");
+    // Out of view, each line says so: "far do: haul (40) [holdFull]".
+    const said = far ? lines.map((line) => `far ${line}`) : lines;
+    const joined = said.join("\n");
     if (joined === mind.lastLines) return;
     mind.lastLines = joined;
-    mind.log.push(...lines);
+    mind.log.push(...said);
     if (mind.log.length > LOG_LINES) mind.log.splice(0, mind.log.length - LOG_LINES);
   };
 
@@ -330,6 +355,7 @@ export function think<C>(mind: Mind, role: CompiledRole, vocabulary: Vocabulary<
       if (!mind.job) break;
       // Nothing above the running job: it carries on.
       const job = mind.job;
+      // Never out of view: there each stop starts with no job.
       if (actions[job.action].run(c)) return done();
       lines.push(`try: ${job.action} failed (${job.relevance})`);
       tried.add(job.action);
@@ -353,18 +379,19 @@ export function think<C>(mind: Mind, role: CompiledRole, vocabulary: Vocabulary<
       }
       continue;
     }
-    if (action.isPossible && !action.isPossible(c)) {
+    if ((far && !action.far) || (action.isPossible && !action.isPossible(c))) {
       lines.push(`try: ${each.action} impossible (${each.relevance})`);
       alternatives(each);
       continue;
     }
     const was = mind.job;
+    const go = far ? action.far!.bind(action) : action.run.bind(action);
     if (words.actions[each.action]?.instant) {
-      action.run(c);
+      go(c);
       lines.push(`do: ${each.action} (${each.relevance}) [${each.reason}]`);
       continue;
     }
-    if (!action.run(c)) {
+    if (!go(c)) {
       lines.push(`try: ${each.action} failed (${each.relevance})`);
       alternatives(each);
       continue;
@@ -377,7 +404,8 @@ export function think<C>(mind: Mind, role: CompiledRole, vocabulary: Vocabulary<
     return done();
   }
   mind.job = null;
-  vocabulary.noAction(c);
+  if (far) vocabulary.noActionFar(c);
+  else vocabulary.noAction(c);
   lines.push("no action");
   done();
 }

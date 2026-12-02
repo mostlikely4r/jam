@@ -1177,6 +1177,12 @@ export interface TripRecord {
   site?: Deposit | Battery;
 }
 
+/**
+ * The legs a traffic record's mind sets out of view (`Sim.recordLeg`), one per action that has an
+ * out-of-view form, and "hold" for when nothing its rules offer is possible.
+ */
+export type RecordLeg = "waitForAmmo" | "waitForHull" | "repair" | "tow" | "deliverParts" | "trade" | "haul" | "mine" | "hold";
+
 interface ExtraField {
   spec: FieldSpec;
   poi: Poi;
@@ -8922,18 +8928,8 @@ export class Sim {
       pilot.record = { goal: "dock", target, stage: "travel", depart: this.clock, arrive: this.clock, path: [at], aim: at };
       return;
     }
-    const field = this.miningFieldAt(ship.x, ship.y);
-    // A tow ship's trip is its next tow or block leg, not a mining stay.
-    const mining =
-      !pilot.towShip &&
-      !pilot.trading &&
-      !pilot.carrying &&
-      !pilot.isHauling &&
-      this.oreIn(ship) < this.deliveryLoad(ship) &&
-      field.id === pilot.working &&
-      Math.hypot(ship.x - field.poi.x, ship.y - field.poi.y) < field.radius;
-    if (mining) this.startMining(pilot, field);
-    else this.nextLeg(pilot);
+    // Out in space its rules choose its leg, as at any stop: mining on where it is, a haul, a tow.
+    this.nextLeg(pilot);
   }
 
   /** Where a record's target is at a time on the clock. */
@@ -8963,64 +8959,114 @@ export class Sim {
     return this.bases.find((each) => each.id === record.target) ?? this.nearestBase(record.aim.x, record.aim.y);
   }
 
-  /** Sets off for the next stop, the way its pilot would: a buying run, home to sell, or to its field. */
+  /**
+   * Sets off for the next stop: its role's rules decide, out of view, as they do for a flown ship
+   * (`DronePilot.decideLeg`, `docs/ai-designer-plan.md` step 3). Each action's out-of-view form
+   * sets the leg through `recordLeg`.
+   */
   private nextLeg(pilot: DronePilot): void {
+    pilot.decideLeg(this);
+  }
+
+  /**
+   * A record's next leg for one of its mind's actions out of view. Answers whether it set one;
+   * false leaves the decision to the next action down. Every leg it sets is a fresh record.
+   */
+  recordLeg(pilot: DronePilot, leg: RecordLeg): boolean {
     const { ship } = pilot;
-    // Dry with nothing to do that needs no gun (ammo step 6): it waits at its home's dock and
-    // visits it again a few seconds on, or goes there from wherever it is.
-    if (pilot.dryAndIdle(this)) {
-      const home = this.homeBaseOf(ship);
-      const at = { x: ship.x, y: ship.y };
-      if (this.baseAt(ship) === home) {
-        pilot.task = "waiting for ammo";
-        pilot.record = { goal: "dock", target: home.id, stage: "travel", depart: this.clock, arrive: this.clock + AMMO_RECHECK, path: [at], aim: at };
-        return;
-      }
-      const record: TripRecord = { goal: "dock", target: home.id, stage: "travel", depart: this.clock, arrive: this.clock, path: [at], aim: at };
-      const { route, world } = pilot.plan(this, () => at, (t) => this.recordTargetAt(record, t));
-      record.arrive = route.arrive;
-      record.path = world.path;
-      record.aim = world.aim;
-      pilot.task = "to station";
-      pilot.record = record;
-      return;
-    }
-    if (pilot.towShip && this.nextTowLeg(pilot)) return;
-    let goal: TripRecord["goal"];
-    let target: string;
+    const at = { x: ship.x, y: ship.y };
     const fields = this.miningFields();
-    const lowHull = (ship.hull < LOW_HULL || this.crippled(ship)) && (this.oreIn(ship) > 0 || this.canPayRepair(ship));
-    if (pilot.carrying) {
-      // Parts bought on a trade: to the station it sells them at, where its pilot sells them.
-      goal = "dock";
-      target = this.bases.some((base) => base.id === pilot.carrying!.to) ? pilot.carrying.to : this.homeBaseOf(ship).id;
-      pilot.task = "to sell";
-    } else if (pilot.trading) {
-      const { source } = pilot.trading;
-      goal = "trade";
-      target = source === "pirate base" ? "pirate base" : "spec" in source ? source.id : String(this.deposits.indexOf(source));
-      pilot.task = "to buy";
-    } else if (pilot.sellDeposit && this.deposits.includes(pilot.sellDeposit) && this.oreIn(ship) > 0) {
-      // Turned away, it sells at a deposit: a stop its pilot runs, as for a buying run.
-      goal = "trade";
-      target = String(this.deposits.indexOf(pilot.sellDeposit));
-      pilot.task = "to deposit";
-    } else if (pilot.isHauling || this.oreIn(ship) >= this.deliveryLoad(ship) || lowHull || pilot.fuelLow(this)) {
-      goal = "dock";
-      // Where it sells, by what its news says each station pays, as a flown one chooses.
-      if (!lowHull && !pilot.fuelLow(this)) pilot.chooseBuyer(this);
-      else if (pilot.sellAt !== null && pilot.turnAwayCount === 0) pilot.sellAt = null;
-      // Turned away, it tries the station it chose; otherwise the nearest.
-      const bound = pilot.sellAt !== null && this.bases.some((base) => base.id === pilot.sellAt) ? pilot.sellAt : null;
-      target = bound ?? this.nearestBase(ship.x, ship.y).id;
-      pilot.task = "to station";
-    } else {
-      goal = "field";
-      const own = this.ownField(ship).id;
-      target = fields.some((field) => field.id === pilot.working) ? pilot.working : own;
-      pilot.task = target === own ? "to field" : "to far field";
+    switch (leg) {
+      case "waitForAmmo":
+      case "hold": {
+        // Dry with nothing to do that needs no gun (ammo step 6), or nothing to do at all: it waits
+        // at a dock and visits it again a few seconds on, or goes home from wherever it is. Dry,
+        // only its home's dock will do.
+        const home = this.homeBaseOf(ship);
+        const here = this.baseAt(ship);
+        if (here && (here === home || leg === "hold")) {
+          if (leg === "waitForAmmo") pilot.task = "waiting for ammo";
+          pilot.record = { goal: "dock", target: here.id, stage: "travel", depart: this.clock, arrive: this.clock + AMMO_RECHECK, path: [at], aim: at };
+          return true;
+        }
+        pilot.task = "to station";
+        this.setLeg(pilot, "dock", home.id);
+        return true;
+      }
+      case "waitForHull": {
+        const order = this.hullOrderFor(ship);
+        if (!order) return false;
+        if (this.baseAt(ship) === order.base) {
+          pilot.task = "waiting for its new hull";
+          pilot.record = { goal: "dock", target: order.base.id, stage: "travel", depart: this.clock, arrive: this.clock + AMMO_RECHECK, path: [at], aim: at };
+          return true;
+        }
+        pilot.task = "to station";
+        this.setLeg(pilot, "dock", order.base.id);
+        return true;
+      }
+      case "repair": {
+        // Still being repaired when its stay ran long: it stays on, docked.
+        const here = this.baseAt(ship);
+        if (!here) return false;
+        pilot.task = "repairing";
+        pilot.record = { goal: "dock", target: here.id, stage: "travel", depart: this.clock, arrive: this.clock, path: [at], aim: at };
+        return true;
+      }
+      case "tow":
+        return this.nextTowLeg(pilot);
+      case "deliverParts": {
+        // Parts bought on a trade: to the station it sells them at, where its pilot sells them.
+        if (!pilot.carrying) return false;
+        const to = pilot.carrying.to;
+        pilot.task = "to sell";
+        this.setLeg(pilot, "dock", this.bases.some((base) => base.id === to) ? to : this.homeBaseOf(ship).id);
+        return true;
+      }
+      case "trade": {
+        if (!pilot.trading) return false;
+        const { source } = pilot.trading;
+        pilot.task = "to buy";
+        this.setLeg(pilot, "trade", source === "pirate base" ? "pirate base" : "spec" in source ? source.id : String(this.deposits.indexOf(source)));
+        return true;
+      }
+      case "haul": {
+        if (pilot.sellDeposit && this.deposits.includes(pilot.sellDeposit) && this.oreIn(ship) > 0) {
+          // Turned away, it sells at a deposit: a stop its pilot runs, as for a buying run.
+          pilot.task = "to deposit";
+          this.setLeg(pilot, "trade", String(this.deposits.indexOf(pilot.sellDeposit)));
+          return true;
+        }
+        const lowHull = (ship.hull < LOW_HULL || this.crippled(ship)) && (this.oreIn(ship) > 0 || this.canPayRepair(ship));
+        // Where it sells, by what its news says each station pays, as a flown one chooses.
+        if (!lowHull && !pilot.fuelLow(this)) pilot.chooseBuyer(this);
+        else if (pilot.sellAt !== null && pilot.turnAwayCount === 0) pilot.sellAt = null;
+        // Turned away, it tries the station it chose; otherwise the nearest.
+        const bound = pilot.sellAt !== null && this.bases.some((base) => base.id === pilot.sellAt) ? pilot.sellAt : null;
+        pilot.task = "to station";
+        this.setLeg(pilot, "dock", bound ?? this.nearestBase(ship.x, ship.y).id);
+        return true;
+      }
+      case "mine": {
+        // Out in the field it works, with room in the hold: it mines from where it is.
+        const field = this.miningFieldAt(ship.x, ship.y);
+        const inField = !this.baseAt(ship) && field.id === pilot.working && Math.hypot(ship.x - field.poi.x, ship.y - field.poi.y) < field.radius;
+        if (inField && this.oreIn(ship) < this.deliveryLoad(ship)) {
+          this.startMining(pilot, field);
+          return true;
+        }
+        const own = this.ownField(ship).id;
+        const target = fields.some((each) => each.id === pilot.working) ? pilot.working : own;
+        pilot.task = target === own ? "to field" : "to far field";
+        this.setLeg(pilot, "field", target);
+        return true;
+      }
     }
-    const from = { x: ship.x, y: ship.y };
+  }
+
+  /** A fresh record travelling from where the ship is to a goal, its route planned round every body. */
+  private setLeg(pilot: DronePilot, goal: TripRecord["goal"], target: string): void {
+    const from = { x: pilot.ship.x, y: pilot.ship.y };
     const record: TripRecord = { goal, target, stage: "travel", depart: this.clock, arrive: this.clock, path: [from], aim: from };
     const { route, world } = pilot.plan(this, () => from, (t) => this.recordTargetAt(record, t));
     record.arrive = route.arrive;

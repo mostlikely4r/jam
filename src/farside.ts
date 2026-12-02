@@ -32,7 +32,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   },
   "pilot.update": {
     out: "in view only",
-    far: "Records call the same decisions at each stop (dock visits, choosing a field, buying), so they don't drift apart.",
+    far: "Records ask the same mind at each stop: its role's rules in `src/minds.json`, by each action's out-of-view form (`DronePilot.decideLeg`, `Sim.recordLeg`), and their dock visits and buying runs run its in-view rules all at once, so they don't drift apart.",
   },
   settleWanted: {
     out: "in view only",
@@ -138,7 +138,7 @@ export const PILOTS: Record<string, FarSide> = {
   ClickPilot: { out: "everywhere", note: "The player's own ship: always flown, it's where the camera is." },
   DronePilot: {
     out: "records",
-    note: "Traffic becomes a record out of view. The player's drones stay flown: they work near the player.",
+    note: "Traffic becomes a record out of view. The player's drones stay flown: they work near the player. A record's mind (`think` in `src/minds.ts`, level \"far\") picks each next leg by the same rules a flown one flies by; actions marked in view only (flee, rescue) are skipped there, and triggers with no answer there (a threat seen, reporting, rescuing) never fire.",
   },
   FighterPilot: { out: "records", note: "Pirates and defenders become records out of view." },
   LanePilot: {

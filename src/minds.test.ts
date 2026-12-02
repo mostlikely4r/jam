@@ -236,10 +236,14 @@ interface Toy {
   ran: string[];
   stopped: string[];
   idle: number;
+  /** Out of view: which actions have a far form, and what ran there. */
+  farForms: Set<string>;
+  farRan: string[];
+  farIdle: number;
 }
 
 function toy(): Toy {
-  return { on: new Set(), useless: new Set(), impossible: new Set(), failing: new Set(), finished: new Set(), ran: [], stopped: [], idle: 0 };
+  return { on: new Set(), useless: new Set(), impossible: new Set(), failing: new Set(), finished: new Set(), ran: [], stopped: [], idle: 0, farForms: new Set(), farRan: [], farIdle: 0 };
 }
 
 const toyAction = (id: string): ActionImpl<Toy> => ({
@@ -251,6 +255,11 @@ const toyAction = (id: string): ActionImpl<Toy> => ({
     return !c.failing.has(id);
   },
   stop: (c) => void c.stopped.push(id),
+  far: (c) => {
+    if (!c.farForms.has(id)) throw new Error(`${id} has no far form here`);
+    c.farRan.push(id);
+    return !c.failing.has(id);
+  },
 });
 
 const TOY_WORDS = {
@@ -269,9 +278,18 @@ const TOY_WORDS = {
 
 const TOY: Vocabulary<Toy> = {
   words: TOY_WORDS,
-  triggers: { a: (c) => c.on.has("a"), b: (c) => c.on.has("b"), c: (c) => c.on.has("c") },
-  actions: Object.fromEntries(Object.keys(TOY_WORDS.actions).map((id) => [id, toyAction(id)])),
+  // "c" means nothing out of view.
+  triggers: { a: (c) => c.on.has("a"), b: (c) => c.on.has("b"), c: (c, _, level) => (level === "far" ? null : c.on.has("c")) },
+  actions: Object.fromEntries(
+    Object.keys(TOY_WORDS.actions).map((id) => {
+      const made = toyAction(id);
+      // "high" runs in view only.
+      if (id === "high") delete made.far;
+      return [id, made];
+    }),
+  ),
   noAction: (c) => void c.idle++,
+  noActionFar: (c) => void c.farIdle++,
 };
 
 /** A role of one strategy, from rules written short: trigger → [action, relevance]. */
@@ -452,6 +470,50 @@ describe("the minds engine", () => {
   });
 });
 
+describe("the minds engine out of view", () => {
+  afterEach(() => {
+    MINDS.logging = false;
+  });
+
+  it("runs the far forms, skips an action with none, and leaves silent triggers unfired", () => {
+    MINDS.logging = true;
+    const c = toy();
+    c.on = new Set(["a", "c"]);
+    c.farForms = new Set(["mid", "low"]);
+    const mind = newMind();
+    const role = toyRole([["a", [["high", 60]]], ["c", [["mid", 50]]]], [["low", 0]]);
+    think(mind, role, TOY, c, "far");
+    // high has no far form; c has no answer out of view, so mid never comes up.
+    expect(c.ran).toEqual([]);
+    expect(c.farRan).toEqual(["low"]);
+    expect(mind.fired.has("mid")).toBe(false);
+    expect(mind.job?.action).toBe("low");
+    expect(mind.log).toEqual(["far try: high impossible (60)", "far do: low (0) [default]"]);
+  });
+
+  it("decides afresh at each stop: no running job to beat, none stopped", () => {
+    const c = toy();
+    c.on = new Set(["a"]);
+    c.farForms = new Set(["mid", "low"]);
+    const mind = newMind();
+    mind.job = { action: "mid", relevance: 50, reason: "a" };
+    think(mind, toyRole([["a", [["low", 10]]]]), TOY, c, "far");
+    expect(c.farRan).toEqual(["low"]);
+    expect(c.stopped).toEqual([]);
+    expect(mind.job?.action).toBe("low");
+  });
+
+  it("with nothing possible out of view, holds by the far form of no action", () => {
+    const c = toy();
+    c.on = new Set(["a"]);
+    const mind = newMind();
+    think(mind, toyRole([["a", [["high", 60]]]]), TOY, c, "far");
+    expect(c.farIdle).toBe(1);
+    expect(c.idle).toBe(0);
+    expect(mind.job).toBeNull();
+  });
+});
+
 describe("the minds file", () => {
   it("names only words the vocabulary knows, and every role's strategies exist", () => {
     const strategies = new Set(SHIPPED_MINDS.strategies.map((each) => each.id));
@@ -478,6 +540,10 @@ describe("the minds file", () => {
   it("every vocabulary word has code behind it, and the code no word without one", () => {
     expect(Object.keys(DronePilot.MIND.triggers).sort()).toEqual(Object.keys(TRIGGERS).sort());
     expect(Object.keys(DronePilot.MIND.actions).sort()).toEqual(Object.keys(ACTIONS).sort());
+  });
+
+  it("an action is marked in view only exactly when it has no out-of-view form", () => {
+    for (const [id, word] of Object.entries(ACTIONS)) expect(!DronePilot.MIND.actions[id].far, id).toBe(Boolean(word.inViewOnly));
   });
 });
 
@@ -548,5 +614,76 @@ describe("rules the designer changes", () => {
     pilot.update(sim);
     expect(pilot.task).toBe("to station");
     expect(pilot.mind.job?.action).toBe("haul");
+  });
+});
+
+describe("out of view, through the same rules", () => {
+  afterEach(() => useMindsFile(SHIPPED_MINDS));
+
+  /** A record's next leg from where it is now: its mind decides at level "far". */
+  function leg(sim: Sim, pilot: DronePilot): NonNullable<DronePilot["record"]> {
+    pilot.record = null;
+    (sim as unknown as { startRecord(pilot: DronePilot): void }).startRecord(pilot);
+    return pilot.record!;
+  }
+
+  const chosenTrade = (sim: Sim, pilot: DronePilot) => {
+    pilot.trading = { source: "pirate base", to: sim.bases[0], item: "ore", count: 5, buy: 1, sell: 2, rate: 1 } as DronePilot["trading"];
+    sim.pirateOre.set("ore", 50);
+  };
+
+  it("mines on in its field, hauls a full load, and sets off on a chosen trade", () => {
+    const { sim, pilot } = world();
+    inField(sim, pilot);
+    pilot.working = sim.miningFieldAt(pilot.ship.x, pilot.ship.y).id;
+    expect(leg(sim, pilot)).toMatchObject({ goal: "field", stage: "mining" });
+    sim.setOre(pilot.ship, sim.deliveryLoad(pilot.ship));
+    expect(leg(sim, pilot)).toMatchObject({ goal: "dock", stage: "travel" });
+    expect(pilot.mind.job?.action).toBe("haul");
+    sim.setOre(pilot.ship, 0);
+    chosenTrade(sim, pilot);
+    expect(leg(sim, pilot)).toMatchObject({ goal: "trade", target: "pirate base" });
+  });
+
+  it("a role without the trade strategy never trades out of view", () => {
+    const data = structuredClone(SHIPPED_MINDS);
+    const traffic = data.roles.find((role) => role.id === "traffic")!;
+    traffic.strategies = traffic.strategies.filter((id) => id !== "trade");
+    useMindsFile(data);
+    const { sim, pilot } = world();
+    inField(sim, pilot);
+    chosenTrade(sim, pilot);
+    expect(leg(sim, pilot).goal).toBe("field");
+    expect(pilot.mind.job?.action).toBe("mine");
+  });
+
+  it("raising hull below to 90 sends a record at 80 home", () => {
+    const { sim, pilot } = world();
+    inField(sim, pilot);
+    pilot.working = sim.miningFieldAt(pilot.ship.x, pilot.ship.y).id;
+    sim.setOre(pilot.ship, 2);
+    pilot.ship.hull = 80;
+    expect(leg(sim, pilot).stage).toBe("mining");
+    const data = structuredClone(SHIPPED_MINDS);
+    data.strategies.find((each) => each.id === "repair")!.rules.find((each) => each.trigger === "hullBelow")!.value = 90;
+    useMindsFile(data);
+    expect(leg(sim, pilot)).toMatchObject({ goal: "dock", stage: "travel" });
+    expect(pilot.mind.job).toEqual({ action: "goHome", relevance: 60, reason: "hullBelow" });
+  });
+
+  it("a threat in view means nothing out of view: a laden record hauls, it doesn't flee", () => {
+    MINDS.logging = true;
+    try {
+      const { sim, pilot } = world();
+      inField(sim, pilot);
+      sim.setOre(pilot.ship, sim.deliveryLoad(pilot.ship));
+      sim.ship.wanted = true;
+      pilot.update(sim);
+      expect(pilot.mind.job?.action).toBe("flee");
+      leg(sim, pilot);
+      expect(pilot.mind.log.at(-1)).toBe("far do: haul (40) [holdFull]");
+    } finally {
+      MINDS.logging = false;
+    }
   });
 });

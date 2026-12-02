@@ -1187,6 +1187,15 @@ export class DronePilot extends ShipPilot {
     think(this.mind, compileRole(this.role, DronePilot.MIND.words), DronePilot.MIND, this);
   }
 
+  /**
+   * A trip record's stop out of view: its role's rules choose the next leg, by each action's
+   * out-of-view form (`docs/ai-designer-plan.md`, step 3). Every form sets `record` afresh.
+   */
+  decideLeg(sim: Sim): void {
+    this.mindSim = sim;
+    think(this.mind, compileRole(this.role, DronePilot.MIND.words), DronePilot.MIND, this, "far");
+  }
+
   /** The sim of the tick being decided, for the vocabulary's tests and actions. */
   private mindSim: Sim | null = null;
 
@@ -1226,9 +1235,10 @@ export class DronePilot extends ShipPilot {
   static readonly MIND: Vocabulary<DronePilot> = {
     words: { triggers: TRIGGERS, actions: ACTIONS },
     triggers: {
-      threatSeen: (p) => p.fleeing && p.reporting === null,
-      reporting: (p) => p.reporting !== null,
-      rescuing: (p) => p.rescuing !== null,
+      // Out of view nothing is seen, attacked or called to: no answer there.
+      threatSeen: (p, _, level) => (level === "far" ? null : p.fleeing && p.reporting === null),
+      reporting: (p, _, level) => (level === "far" ? null : p.reporting !== null),
+      rescuing: (p, _, level) => (level === "far" ? null : p.rescuing !== null),
       carryingParts: (p) => p.carrying !== null,
       canRepairHere: (p) => p.empty() && p.sim().canRepair(p.ship),
       hullBelow: (p, value) => p.ship.hull < value && p.canAffordRepair(p.sim()),
@@ -1272,6 +1282,7 @@ export class DronePilot extends ShipPilot {
           p.deliver(p.sim());
           return true;
         },
+        far: (p) => p.sim().recordLeg(p, "deliverParts"),
       },
       repair: {
         // Repairs come before shopping, so it never spends its repair money on parts.
@@ -1283,6 +1294,8 @@ export class DronePilot extends ShipPilot {
           p.hold(sim, sim.dockPoint(false, dock), sim.dockPoint(true, dock));
           return true;
         },
+        // Docked at a stop, it stays on in the dock while the repair goes on.
+        far: (p) => p.sim().recordLeg(p, "repair"),
       },
       goHome: {
         // The same job as haul: started for a low hull, it isn't dropped when the hull is fixed mid-trip.
@@ -1292,6 +1305,7 @@ export class DronePilot extends ShipPilot {
           p.haul(p.sim());
           return true;
         },
+        far: (p) => p.sim().recordLeg(p, "haul"),
       },
       haul: {
         done: (p) => !p.hauling,
@@ -1300,6 +1314,7 @@ export class DronePilot extends ShipPilot {
           p.haul(p.sim());
           return true;
         },
+        far: (p) => p.sim().recordLeg(p, "haul"),
       },
       shopUpgrades: {
         isUseful: (p) => p.empty() && p.sim().atShop(p.ship),
@@ -1307,10 +1322,19 @@ export class DronePilot extends ShipPilot {
           p.shopUpgrades(p.sim());
           return true;
         },
+        // A record's dock stay shops as a flown ship's does (`Sim.dockVisit`); at the stop, once more.
+        far: (p) => {
+          p.shopUpgrades(p.sim());
+          return true;
+        },
       },
       shopDrones: {
         isUseful: (p) => p.empty() && p.sim().atShop(p.ship),
         run: (p) => {
+          p.shopDrones(p.sim());
+          return true;
+        },
+        far: (p) => {
           p.shopDrones(p.sim());
           return true;
         },
@@ -1332,6 +1356,7 @@ export class DronePilot extends ShipPilot {
           p.travel(sim, { x: at.x, y: at.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
           return true;
         },
+        far: (p) => p.sim().recordLeg(p, "waitForHull"),
       },
       waitForAmmo: {
         // Dry with nothing aboard and no job that needs no gun: the dock has asked what it does
@@ -1353,11 +1378,13 @@ export class DronePilot extends ShipPilot {
           p.travel(sim, { x: dock.x, y: dock.y, px: before.x, py: before.y }, DOCK_ARRIVAL_SLACK, 0, null);
           return true;
         },
+        far: (p) => p.sim().recordLeg(p, "waitForAmmo"),
       },
       tow: {
         // A tow ship's own work comes before mining: a block job, or a whole rock home.
         isUseful: (p) => p.empty() && p.towReady(p.sim()),
         run: (p) => p.tow(p.sim()),
+        far: (p) => p.sim().recordLeg(p, "tow"),
       },
       trade: {
         isUseful: (p) => p.empty() && !p.hauling,
@@ -1369,6 +1396,9 @@ export class DronePilot extends ShipPilot {
           p.trade(sim);
           return true;
         },
+        // The trade was chosen in the dock stay (`Sim.dockVisit` runs the in-view rules); out here it
+        // sets off for the source. Fails with none chosen.
+        far: (p) => p.sim().recordLeg(p, "trade"),
       },
       mine: {
         run: (p) => {
@@ -1377,12 +1407,17 @@ export class DronePilot extends ShipPilot {
           p.mine(sim);
           return true;
         },
+        far: (p) => p.sim().recordLeg(p, "mine"),
       },
     },
     // Nothing its rules offer is possible: it holds at its dock, or heads home.
     noAction: (p) => {
       p.task = "no action";
       p.holdOrHome(p.sim());
+    },
+    noActionFar: (p) => {
+      p.task = "no action";
+      p.sim().recordLeg(p, "hold");
     },
   };
 

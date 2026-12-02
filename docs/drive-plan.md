@@ -1,8 +1,8 @@
 # Drive plan
 
 Written 2026-12-02 for Q-66 (backlog S-95). AI pilots fly any hull by the thrusters actually
-fitted to it, through one drive module, instead of arithmetic written for the racer. Nothing here
-is built yet.
+fitted to it, through one drive module, instead of arithmetic written for the racer. Step 1 is
+*built* (2026-12-02, Q-99); step 2 is not.
 
 ## Why
 
@@ -98,7 +98,8 @@ else to push with, every correction is turn-then-burn, and the sticky pick is al
 
 ## What to build
 
-1. **The drive, flying every pilot by its fitted thrusters.**
+1. **The drive, flying every pilot by its fitted thrusters.** *Built* 2026-12-02 (Q-99); what
+   changed from the plan is under **Step 1 as built**.
    - New `src/drive.ts` with the module above: the real per-role pushes and turn rate, the trip
      profile (flip onto the mains, or reverse now), the sticky orientation and the per-tick mix.
    - `ShipPilot` in `src/pilot.ts` calls it from `steer`, `brake` and `flyTo`, and the helpers
@@ -161,6 +162,50 @@ else to push with, every correction is turn-then-burn, and the sticky pick is al
 - No per-hull or per-model code ("if hauler"). The fitted thrusters are the only input.
 - Not changing the physics in `moveShip` or the tuning numbers: the ship already turns and
   pushes as its hull says. Only the pilot's reckoning changes.
+
+## Step 1 as built
+
+`src/drive.ts` holds the drive; every `ShipPilot` owns one (`pilot.drive`), and `steer`, `turnTo`,
+`flipSeconds`, `turnTime`, `stoppingSpeed` and `stoppingDistance` are thin calls to it.
+`fastestWay`, `waysAlong`, `directWay`, `correctDirectly`, `pushWhileTurning` and `braking` are
+gone. Where it differs from the picture above, and why:
+
+- **Each tick fires the closest push, each control for its own share.** The plan's "parallelogram"
+  is taken literally: the thrust and strafe throttles whose push this tick comes closest to the
+  need, each clamped to 0–1 on its own. A control that wasn't firing needs 8% of its push to start
+  and one that was stops under 1%, so slivers don't flicker.
+- **The lined-up push still waits for the nose.** Firing the push being lined up while the nose
+  is far off made a main-only hull chase its own need in circles on a short move (the old code's
+  reason for its burn window). So the window stays: the lined push fires within 0.12 rad and keeps
+  going to 0.6; while the nose comes round, other pushes help only when they lie straight along
+  the need.
+- **A trip's brake is its own mode.** `flyTo` knows when the speed it can still stop from is what
+  holds it back. Then it brakes the way the trip profile worked that speed out for (`brakeWay`),
+  whatever size the need started at: a brake that starts as a small correction otherwise picked
+  the reverse and kept it while the need grew. It follows the falling speed at part throttle (a
+  steady burn at about half throttle, not bursts), coasts through its flip without other pushes
+  (the profile counted that coast), and leaves drift across the heading to a correction of its own
+  once it passes the tolerance.
+- **The profile reads nose first or tail first, not the nose's angle.** Which push faces the motion
+  goes by whether the ship flies nose first or tail first (with hysteresis), so a racer moving
+  backwards with its reverse still stops on its mains without turning. A cap that moved with
+  every turn of the nose turned the need, and the nose with it, round and round at low speed.
+- **Smaller pieces.** `flyTo`'s tolerance is never more than half the speed it means to fly at, so
+  a slow last stretch (a drone coming into its bay through the dock's drag) still gets flown. A
+  click order coasting in to brake keeps turning its nose round instead of letting the spin run. A
+  drawn facing holds the nose between burns, as before. The numbers are worked out once a tick.
+- **Routing uses the hull's own size.** `routeAround` cleared station corners and rocks by a
+  racer's radius. A lane hauler at a station's corner, past the dock face by a racer's measure,
+  ran straight at the berth and was held against the corner for good. It now uses
+  `hullMaxReach × SHIP_RADIUS`. This is outside the plan; it showed when haulers stopped flying
+  tail first.
+- **Tests.** `src/drive.test.ts` covers the long trip (nose first, brakes on the mains, under one
+  thruster flip a second), the profile, the short reverse hop, the turn prediction (within 10%)
+  and the three-thruster hull. The fighter test is step 2's. Two existing tests changed what they
+  measure: the blind floater's rock test also checks it ends short of the rock (the bounce happens
+  inside a tick), and the tow test judges both flights against the station's corners rather than
+  against each other.
+- **Probe.** `src/profile/drive.ts`; before and after are in `docs/parity-log.md`.
 
 **Not in this build**
 

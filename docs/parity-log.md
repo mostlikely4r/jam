@@ -414,3 +414,38 @@ The landing site's lane hauler flown down and back up, 5 seeds (`src/profile/lan
 | 5 | 3.19 | 25 | 1.00 | 14 |
 
 Average per leg: **2.27**, the default for `landingFuel`. Run on the Q-85 tree before its commit (cdf35d8 is its base); each seed also puts the moon further round from home.
+## 2026-12-02 10:53 — ? (with uncommitted changes) — 6 to check
+
+8 seeds × 60 game minutes, camera far away. Took 254 min; flown side 105948 s of work, records 13501 s.
+
+| Total | Flown | Records | |
+|---|---:|---:|---|
+| traffic wrecked | 27 | 26 | ok |
+| pirate wrecked | 1 | 10 | ok |
+| defender wrecked | 1 | 3 | ok |
+| traffic left | 197 | 198 | ok |
+| pirates left | 16 | 11 | ok |
+| defenders left | 31 | 29 | ok |
+| traffic hits taken | 5211 | 1412 | **check** |
+| pirate hits taken | 184 | 344 | **check** |
+| defender hits taken | 90 | 144 | **check** |
+| attacks begun by pirate | 36 | 58 | ok |
+| attacks begun by defender | 15 | 16 | ok |
+| traffic sold | 12613 | 18998 | **check** |
+| pirate credits | 5756 | 3675 | **check** |
+| pirate ore | 0 | 0 | ok |
+| base ore | 5692 | 3246 | **check** |
+
+Looked at: not yet.
+
+
+## 2026-12-02 11:23 — ac0a246 (with uncommitted changes) — drive probe, before
+
+Not a parity run: `npx vite-node src/profile/drive.ts` (`docs/drive-plan.md`, step 1). The shipped world's first lane hauler, flown with records off.
+
+```
+hauler hauler, 420 s, seed 2: 48245 moving ticks
+main lit 0.0%, tail first 100.0%, reverse lit while speeding up 11021 ticks
+thruster on/off flips 26968 (64.21 a second)
+spin gained per turning tick 0.00199 rad/s against 0.00199 from rotationThrust × response × turn push (15654 ticks)
+```

@@ -565,14 +565,19 @@ describe("tow control", () => {
         closest = Math.min(closest, Math.hypot(station.x - held.x, station.y - held.y));
         if (held.x < station.x - 500) break;
       }
-      return { closest, reach, hp: held.hp };
+      return { closest, reach, hp: held.hp, radius: held.radius };
     };
 
     const plain = passStation(false);
     const wide = passStation(true);
     // Slice 1's straight line takes the load well inside the ring the program keeps it out of.
     expect(plain.closest).toBeLessThan(Math.hypot(STATION_HALF, STATION_HALF) + plain.reach + 30);
-    expect(wide.closest).toBeGreaterThan(plain.closest + 50);
+    // The program's ring keeps the load's edge its margin clear of the station's corners; the
+    // straight line brings it inside that. (Measured against the corners, not against the other
+    // flight: how far the pair swings as the nose turns to brake differs between pilots.)
+    const clear = Math.hypot(STATION_HALF, STATION_HALF) + wide.radius + 30;
+    expect(wide.closest).toBeGreaterThan(clear);
+    expect(plain.closest).toBeLessThan(clear);
     // Neither bumps the station on its way past: the room is the point, not the damage.
     expect(plain.hp).toBe(6);
     expect(wide.hp).toBe(6);

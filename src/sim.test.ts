@@ -1691,7 +1691,12 @@ describe("the new ship", () => {
       }
       const touching = rock.radius + SHIP_RADIUS + 0.5;
       if (planner) expect(closest).toBeGreaterThan(touching);
-      else expect(closest).toBeLessThanOrEqual(touching);
+      else {
+        // Blind, it runs into the rock and is thrown back short of it. The bounce happens inside
+        // a tick, so the closest the ticks see can be a little past touching.
+        expect(closest).toBeLessThanOrEqual(touching + 1);
+        expect(sim.ship.x).toBeLessThan(rock.x - rock.radius);
+      }
     }
   }, 30000);
 

@@ -1,5 +1,6 @@
-import { computerBudget, fitPrograms, type MountId, thrustOf } from "./fitting";
-import { DRONE_BUY_ORDER, isProgram, type PartId, type ShipModel, type ThrusterRole } from "./parts";
+import { computerBudget, fitPrograms, hullMaxReach, type MountId } from "./fitting";
+import { Drive, SETTLED_SHARE } from "./drive";
+import { DRONE_BUY_ORDER, isProgram, type PartId, type ShipModel } from "./parts";
 import { pickOf } from "./programs";
 import { planRoute, type Route, type Vec } from "./route";
 import {
@@ -33,28 +34,6 @@ import { ACTIONS, compileRole, newMind, think, TRIGGERS, type Mind, type Vocabul
 /** How many of its last mined loads a miner averages for what its mining earns. */
 const MINING_LOADS = 4;
 
-/** Well under what the rotation thrusters can reach, so turns look unhurried. */
-const SPIN_LIMIT = 3;
-/** Plans to brake at this share of full thrust, as a margin for imperfect flips. */
-const BRAKE_MARGIN = 0.5;
-/** Starts a burn once the nose is this close to the needed direction, in radians. */
-const BURN_START_ANGLE = 0.12;
-/** Keeps an ongoing burn going within this angle, so it's one burn and not a flicker. */
-const BURN_KEEP_ANGLE = 0.6;
-/** A thruster's push has to lie this much along a change to be worth firing for it: about 72 degrees. */
-const USEFUL_SHARE = 0.3;
-/**
- * The pair the nose is turned for has to be nearly on the change (about 18 degrees): below that
- * the turn is cheaper than what a burn made across the change leaves to undo.
- */
-const ALIGNED_SHARE = 0.95;
-/**
- * A push less straight than this along a change (about 45 degrees) spends more of itself making
- * motion across the change, to be got rid of later, than the turn it saves is worth.
- */
-const STRAIGHT_PUSH = 0.7;
-/** Time to bring the nose to bear when braking with the reverse thruster. */
-const REVERSE_BRAKE_SECONDS = 0.3;
 const ORE_SIGHT = 800;
 const PASS_THROUGH_ORE_SPEED = 45;
 
@@ -74,6 +53,8 @@ const UPRIGHT_GAIN = 1.5;
 const UPRIGHT_ANGLE = 0.3;
 /** Flying to a field, it stops this share of the field's radius in from the middle: well inside. */
 const FIELD_ARRIVAL_SHARE = 0.7;
+/** A brake's drift correction runs until the drift is under this, units/s. */
+const DRIFT_SETTLED = 0.5;
 
 function minus(a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number } {
   return { x: a.x - b.x, y: a.y - b.y };
@@ -100,14 +81,6 @@ const NEAR_TOLERANCE = 10;
 const NEAR_DISTANCE = 250;
 /** Coasts instead of burning for speed as long as it keeps this share of the planned speed. */
 const COAST_SHARE = 0.6;
-/** Stops correcting once the error falls to this share of the tolerance. */
-const SETTLED_SHARE = 0.3;
-/** Spin eases off in proportion to the angle left, so the nose settles without wobbling. */
-const SETTLE_RATE = 4;
-/** Small spin errors aren't worth firing the rotation thrusters for. */
-const QUIET_SPIN = 0.15;
-/** A push on the rotation thrusters carries on until the error is this share of the above. */
-const SPIN_PUSH_FINISH = 0.2;
 const RETARGET_SECONDS = 0.5;
 const GIVE_UP_SECONDS = 30;
 const AVOID_LOOK_AHEAD = 500;
@@ -208,8 +181,8 @@ function aimsAtBerth(station: Poi, target: { x: number; y: number }): boolean {
  * Whether a spot is past a station's dock face, in the station's own axes. From there the
  * straight line to the berth can't touch the solid box, so the ring has nothing left to guard.
  */
-function pastDockFace(station: Poi, x: number, y: number): boolean {
-  return toPoiAxes(station, x, y).x >= STATION_HALF + SHIP_RADIUS;
+function pastDockFace(station: Poi, x: number, y: number, radius = SHIP_RADIUS): boolean {
+  return toPoiAxes(station, x, y).x >= STATION_HALF + radius;
 }
 
 /** Whether a trip is to this station's refinery pad: the spot beside it, away from the dock. */
@@ -224,8 +197,8 @@ function aimsAtPad(station: Poi, target: { x: number; y: number }): boolean {
  * Whether a spot is out past a station's pad face, in the station's own axes. From there the
  * straight line to the pad can't touch the solid box, so the ring has nothing left to guard.
  */
-function pastPadFace(station: Poi, x: number, y: number): boolean {
-  return toPoiAxes(station, x, y).x <= -STATION_HALF - SHIP_RADIUS;
+function pastPadFace(station: Poi, x: number, y: number, radius = SHIP_RADIUS): boolean {
+  return toPoiAxes(station, x, y).x <= -STATION_HALF - radius;
 }
 
 /** How far a route's corners run, all told. */
@@ -241,35 +214,39 @@ const FUEL_CHECK_SECONDS = 2;
 const RESCUE_SLACK = 40;
 
 /**
- * One way the ship can push along a needed change without turning. A control fires one of its
- * pair of thrusters, and its push lies along the change by `share`.
- */
-interface PushWay {
-  /** The control it fires, and which way: +1 or -1 on that control. */
-  control: "thrust" | "strafe";
-  sign: number;
-  /** Its full push in the ship's frame, as an acceleration in units a second squared. */
-  x: number;
-  y: number;
-  /** The share of that push that lies along the change, -1 to 1, and what that comes to per second. */
-  share: number;
-  along: number;
-}
-
-/**
  * Flying skills any automated pilot can use. It only reads what a pilot can see and
  * only sets the ship's controls, so it obeys the same physics and fit as any other ship.
  */
 class ShipPilot {
-  /** Keeps a small speed error from causing a flip and burn until it's worth correcting. */
-  protected burning = false;
-  protected thrusting = false;
+  /**
+   * How it turns a needed change of velocity into the controls, by the thrusters fitted
+   * (`src/drive.ts`, `docs/drive-plan.md`).
+   */
+  readonly drive: Drive;
+  /** A correction is under way: see `Drive.burning`. */
+  protected get burning(): boolean {
+    return this.drive.burning;
+  }
+  protected set burning(on: boolean) {
+    this.drive.burning = on;
+  }
+  protected get thrusting(): boolean {
+    return this.drive.thrusting;
+  }
+  protected set thrusting(on: boolean) {
+    this.drive.thrusting = on;
+  }
+  /** A flight's brake is on: it follows the speed it can still stop from down to its target. */
+  private onBrake = false;
+  /** Braking, drift across the heading has grown enough to take out, and is being taken out. */
+  private brakeDrift = false;
   /** The current correction doesn't need the nose, so the gun stays usable. */
-  protected correctingDirectly = false;
-  /** The way this correction is being made, decided when it starts: see `fastestWay`. */
-  private way: "direct" | "nose" | "reverse" | null = null;
-  /** The direction the rotation thrusters are pushing, or 0. */
-  private spinPush = 0;
+  protected get correctingDirectly(): boolean {
+    return this.drive.direct;
+  }
+  protected set correctingDirectly(on: boolean) {
+    this.drive.direct = on;
+  }
   /** What the last check of a trip home came to, and when the next one is due. */
   private fuelHome = 0;
   private fuelCheckAt = 0;
@@ -286,7 +263,9 @@ class ShipPilot {
    */
   rescuing: Ship | null = null;
 
-  constructor(readonly ship: Ship) {}
+  constructor(readonly ship: Ship) {
+    this.drive = new Drive(ship);
+  }
 
   /** Flies to the ship it's rescuing and matches its drift, alongside, for the transfer to do the rest. */
   protected flyRescue(sim: Sim): void {
@@ -401,23 +380,51 @@ class ShipPilot {
     const heading = this.routeAround(sim, target, exclude);
     // Tow control: the speed the pair can still be stopped at, short of what's ahead of it.
     const tow = this.towLimit(sim, heading, target);
-    const limit = Math.min(this.speedLimitHere(sim), this.stoppingSpeed(sim, distance), tow ?? Infinity);
+    // The speed it can still stop from, the way that's quicker as it flies: nose first, or tail
+    // first with its nose already round to brake (`Drive.stoppingSpeed`).
+    const stopping = this.stoppingSpeed(sim, distance, heading);
+    const limit = Math.min(this.speedLimitHere(sim), stopping, tow ?? Infinity);
     const speed = Math.max(limit, tow === null ? arrivalSpeed : Math.min(arrivalSpeed, tow));
 
     // Split the motion into along the heading and across it. Being a bit slow is fine.
     const along = vx * heading.x + vy * heading.y;
     const acrossX = vx - along * heading.x;
     const acrossY = vy - along * heading.y;
-    const coasting = along <= speed && along >= speed * this.coastShare(sim);
-    const change = coasting ? 0 : speed - along;
-    const tolerance = distance < NEAR_DISTANCE ? NEAR_TOLERANCE : TRAVEL_TOLERANCE;
-    this.steer(
+    // Never more than half the speed it means to fly at: a slow last stretch, where the speed it
+    // can still stop from is a few units a second, would otherwise never count as worth a burn.
+    const tolerance = Math.min(distance < NEAR_DISTANCE ? NEAR_TOLERANCE : TRAVEL_TOLERANCE, Math.max(1, speed / 2));
+    // The trip's brake: what it can still stop from is what holds it back, and it's up against
+    // that. It brakes the way that sum was worked out for, and follows the speed down as it falls:
+    // `fall` is what it'll come to by next tick, so the burn is one steady push, not bursts.
+    // Once on, the brake holds until the trip's cap stops binding or the ship is well under it:
+    // the cap rises once the nose is round (the push it brakes with then faces the motion), and the
+    // brake mustn't let go for that.
+    const tripBrake = along > 0 && speed === stopping;
+    const fall = tripBrake ? Math.max(0, stopping - this.stoppingSpeed(sim, Math.max(0, distance - along * TICK), heading)) : 0;
+    if (!tripBrake || along < speed * this.coastShare(sim)) this.onBrake = false;
+    else if (along > speed - 2 * fall) this.onBrake = true;
+    const braking = this.onBrake;
+    const coasting = !braking && along <= speed && along >= speed * this.coastShare(sim);
+    const change = braking ? Math.min(0, speed - fall - along) : coasting ? 0 : speed - along;
+    // A drawn facing holds the nose between burns, so the brake can't keep it on its own line then.
+    const facing = this.drawnFacing();
+    const brake = braking && facing === null ? this.drive.brakeWay(sim, along, heading) : null;
+    // While braking, drift across the heading is left until it's worth a correction of its own,
+    // then taken out in one go: the brake's own need is a sliver a tick, and a hair of drift beside
+    // it would swing it about.
+    const drift = Math.hypot(acrossX, acrossY);
+    if (drift > tolerance * SETTLED_SHARE) this.brakeDrift = true;
+    else if (drift < DRIFT_SETTLED) this.brakeDrift = false;
+    const across = !braking || this.brakeDrift ? 1 : 0;
+    this.drive.steer(
       sim,
-      heading.x * change - acrossX,
-      heading.y * change - acrossY,
+      heading.x * change - acrossX * across,
+      heading.y * change - acrossY * across,
       tolerance,
       this.flightNose(heading),
-      this.coastNose(sim, vx, vy),
+      // Braking, the nose keeps coming round to the brake between burns.
+      facing ?? (brake ? this.drive.noseFor(sim, brake, -heading.x, -heading.y) : this.coastNose(sim, vx, vy)),
+      brake,
     );
   }
 
@@ -526,6 +533,11 @@ class ShipPilot {
     return this.fuelHome * sim.tuning.fuelReturn;
   }
 
+  /** A facing the player drew, which the nose holds between burns, or null. */
+  protected drawnFacing(): number | null {
+    return null;
+  }
+
   /** Where the nose goes while coasting, or null to leave it. */
   protected coastNose(_sim: Sim, _vx: number, _vy: number): number | null {
     return null;
@@ -610,45 +622,24 @@ class ShipPilot {
     return COAST_SHARE;
   }
 
-  /** The braking acceleration, and the time it takes to turn for it: the two stopping sums share these. */
-  private braking(sim: Sim): { accel: number; flipSeconds: number } {
-    const { ship } = this;
-    const { tuning } = sim;
-    const hasReverse = ship.parts.has("reverse");
-    const thrust = hasReverse ? tuning.reverseThrust : tuning.thrust;
-    const accel = thrust * sim.shipResponse(ship) * BRAKE_MARGIN;
-    const spinAccel = ((tuning.rotationThrust * Math.PI) / 180) * sim.shipResponse(ship);
-    const flipSeconds = hasReverse
-      ? REVERSE_BRAKE_SECONDS
-      : Math.max(Math.PI / SPIN_LIMIT + 0.5, 2.5 * Math.sqrt(Math.PI / spinAccel));
-    return { accel, flipSeconds };
-  }
-
-  /** About how long it takes to turn the nose around, from its rotation thrust and top spin. */
+  /** How long it takes to turn the nose right round, at the turn thrusters' real push. */
   protected flipSeconds(sim: Sim): number {
-    const accel = ((sim.tuning.rotationThrust * Math.PI) / 180) * sim.shipResponse(this.ship);
-    const peak = Math.sqrt(accel * Math.PI);
-    if (peak <= SPIN_LIMIT) return (2 * peak) / accel;
-    return Math.PI / SPIN_LIMIT + SPIN_LIMIT / accel;
+    return this.drive.flipSeconds(sim);
   }
 
-  /** How long a turn through one angle takes, on the same reckoning as a whole turn. */
+  /** How long a turn through one angle takes, on the same reckoning. */
   protected turnTime(sim: Sim, angle: number): number {
-    return (Math.abs(angle) / Math.PI) * this.flipSeconds(sim);
+    return this.drive.turnTime(sim, angle);
   }
 
-  /** The fastest speed from which the ship can still turn and stop within a distance. */
-  protected stoppingSpeed(sim: Sim, distance: number): number {
-    const { accel, flipSeconds } = this.braking(sim);
-    const lead = accel * flipSeconds;
-    return -lead + Math.sqrt(lead * lead + 2 * accel * distance);
+  /** The fastest speed from which the ship can still stop within a distance: see `Drive.stoppingSpeed`. */
+  protected stoppingSpeed(sim: Sim, distance: number, toward?: { x: number; y: number }): number {
+    return this.drive.stoppingSpeed(sim, distance, toward);
   }
 
-  /** How far it takes to turn and stop from a speed: the inverse of `stoppingSpeed`. */
+  /** How far it takes to stop from a speed: the inverse of `stoppingSpeed`. */
   protected stoppingDistance(sim: Sim, speed: number): number {
-    const { accel, flipSeconds } = this.braking(sim);
-    const lead = accel * flipSeconds;
-    return (speed * speed + 2 * speed * lead) / (2 * accel);
+    return this.drive.stoppingDistance(sim, speed);
   }
 
   /**
@@ -689,15 +680,17 @@ class ShipPilot {
     // The station is big enough to plan around from further away.
     // Clears its corners, while the dock's center stays outside this radius. With a load out in
     // front, the ring has to clear that too.
-    const front = this.loadReach() || SHIP_RADIUS;
+    // Its own hull's reach, not a racer's: a big hull clears the corners by its own size.
+    const size = hullMaxReach(ship.model) * SHIP_RADIUS;
+    const front = Math.max(this.loadReach(), size);
     const stationRadius = Math.hypot(STATION_HALF, STATION_HALF) + front + 30;
     for (const station of sim.docks) {
       // Coming in to a station's own berth, its ring stops guarding once the way in is clear:
       // past the dock's face the straight run in clears the solid box, so holding the ship out
       // on the ring there only keeps it off the dock. Other stations keep their rings.
-      if (aimsAtBerth(station, target) && pastDockFace(station, ship.x, ship.y)) continue;
+      if (aimsAtBerth(station, target) && pastDockFace(station, ship.x, ship.y, size)) continue;
       // A trip to the refinery pad has the same deal: past that face, the way in is clear.
-      if (aimsAtPad(station, target) && pastPadFace(station, ship.x, ship.y)) continue;
+      if (aimsAtPad(station, target) && pastPadFace(station, ship.x, ship.y, size)) continue;
       consider(station.x, station.y, stationRadius, Math.min(distance, Math.max(AVOID_LOOK_AHEAD * 3, lookAhead)));
     }
     for (const rock of sim.rocks) {
@@ -732,13 +725,7 @@ class ShipPilot {
     };
   }
 
-  /**
-   * Applies a needed velocity change, the quickest way the fitted thrusters allow: pushing with
-   * what already points along it, or turning the nose to it and burning, or turning round to
-   * burn the reverse. Which of the three it is gets decided once per correction, so a hair's
-   * breadth of difference doesn't flip it back and forth. When there's nothing to correct it
-   * coasts, with the nose on `hold` if there's somewhere to look.
-   */
+  /** Applies a needed velocity change by the fitted thrusters: see `Drive.steer`. */
   protected steer(
     sim: Sim,
     needX: number,
@@ -747,179 +734,11 @@ class ShipPilot {
     hold: number | null,
     coast: number | null = null,
   ): void {
-    const { ship } = this;
-    const need = Math.hypot(needX, needY);
-    if (need > tolerance) this.burning = true;
-    else if (need < tolerance * SETTLED_SHARE) this.burning = false;
-
-    if (this.burning) {
-      const way = this.way ?? (this.way = this.fastestWay(sim, needX, needY));
-      if (way === "direct" && this.correctDirectly(sim, needX, needY, hold)) return;
-      // Nothing it can push there after all, or the need turned while it tried: decide again.
-      if (way === "direct") this.way = null;
-      const needAngle = Math.atan2(needY, needX);
-      const burnAngle = way === "reverse" ? needAngle + Math.PI : needAngle;
-      this.turnTo(sim, burnAngle);
-      const off = Math.abs(wrapAngle(burnAngle - ship.angle));
-      this.thrusting = off < (this.thrusting ? BURN_KEEP_ANGLE : BURN_START_ANGLE);
-      if (this.thrusting) ship.controls.thrust = way === "reverse" ? -1 : 1;
-      // Not lined up yet: whatever already points at the change still helps, so it fires now.
-      else this.pushWhileTurning(sim, needX, needY);
-      return;
-    }
-    this.way = null;
-    this.thrusting = false;
-    this.turnTo(sim, hold ?? coast ?? ship.angle);
-  }
-
-  /**
-   * The ways the ship can push along a needed change without turning: at most one per control,
-   * the better of its pair, and only where the push really lies along the change. All of it
-   * comes from the thrusters fitted and where they sit (`thrustOf`), so a strong reverse or a
-   * strafe that also pushes forward counts for what it does rather than for what it's called.
-   */
-  protected waysAlong(sim: Sim, needX: number, needY: number): PushWay[] {
-    const { ship } = this;
-    const { tuning } = sim;
-    const need = Math.hypot(needX, needY);
-    if (need === 0) return [];
-    const cos = Math.cos(ship.angle);
-    const sin = Math.sin(ship.angle);
-    // The change in the ship's frame: forward along the nose, side to the right.
-    const ux = (needX * cos + needY * sin) / need;
-    const uy = (-needX * sin + needY * cos) / need;
-    const { push } = thrustOf(ship);
-    const ways: PushWay[] = [];
-    const each = (control: PushWay["control"], role: ThrusterRole, sign: number, force: number) => {
-      const p = push[role];
-      if (!p || force <= 0) return;
-      const size = Math.hypot(p.x, p.y);
-      if (size === 0) return;
-      const share = (p.x * ux + p.y * uy) / size;
-      if (share < (control === "thrust" ? ALIGNED_SHARE : USEFUL_SHARE)) return;
-      ways.push({ control, sign, x: p.x * force, y: p.y * force, share, along: force * share * size });
-    };
-    each("thrust", "thrusterMain", 1, tuning.thrust);
-    each("thrust", "thrusterReverse", -1, tuning.reverseThrust);
-    each("strafe", "thrusterStrafeRight", 1, tuning.sideThrust);
-    each("strafe", "thrusterStrafeLeft", -1, tuning.sideThrust);
-    // One way per control: a pair's halves fight each other, so the better one fires.
-    return (["thrust", "strafe"] as const).flatMap((control) => {
-      let best: PushWay | null = null;
-      for (const way of ways) if (way.control === control && (!best || way.along > best.along)) best = way;
-      return best ? [best] : [];
-    });
-  }
-
-  /**
-   * The push the thrusters give along a change without turning, and how straight it is: the share
-   * of all that push which lies along the change. Two thrusters can cover a change between them
-   * that neither covers alone, so the pair is judged together.
-   */
-  protected directWay(sim: Sim, needX: number, needY: number): { ways: PushWay[]; accel: number; straight: number } {
-    const { ship } = this;
-    const ways = this.waysAlong(sim, needX, needY);
-    const need = Math.hypot(needX, needY) || 1;
-    const cos = Math.cos(ship.angle);
-    const sin = Math.sin(ship.angle);
-    const ux = (needX * cos + needY * sin) / need;
-    const uy = (-needX * sin + needY * cos) / need;
-    let x = 0;
-    let y = 0;
-    let accel = 0;
-    for (const way of ways) {
-      x += way.x;
-      y += way.y;
-      accel += way.along;
-    }
-    const size = Math.hypot(x, y);
-    return { ways, accel, straight: size === 0 ? 0 : (x * ux + y * uy) / size };
-  }
-
-  /**
-   * The quickest of the three ways to make a change: turning the nose to it and burning,
-   * turning round to burn the reverse, or pushing with what already points that way. Each way
-   * ends by the turn it takes plus the burn that follows, so a ship with a strong reverse
-   * where it wants it doesn't turn at all, and one whose reverse is weak turns and burns.
-   */
-  protected fastestWay(sim: Sim, needX: number, needY: number): "direct" | "nose" | "reverse" {
-    const { ship } = this;
-    const { tuning } = sim;
-    const need = Math.hypot(needX, needY);
-    if (need === 0) return "direct";
-    const { push } = thrustOf(ship);
-    const needAngle = Math.atan2(needY, needX);
-    // What the nose pushes along the change, and what the reverse does with the nose turned round.
-    const forward = tuning.thrust * (push.thrusterMain?.x ?? 0);
-    const backward = -tuning.reverseThrust * (push.thrusterReverse?.x ?? 0);
-    const direct = this.directWay(sim, needX, needY);
-    /** How long a way takes: the turn first, then the burn that follows it. */
-    const seconds = (angle: number, accel: number) =>
-      accel <= 0 ? Infinity : this.turnTime(sim, angle) + need / accel;
-    const nose = seconds(wrapAngle(needAngle - ship.angle), forward);
-    const reverse = seconds(wrapAngle(needAngle + Math.PI - ship.angle), backward);
-    // Pushing across the change leaves motion across it that has to be undone later, at the
-    // main's push: making the whole change this way leaves need × tan(off) of it to cancel.
-    const across = Math.tan(Math.min(Math.PI / 2 - 1e-3, Math.acos(Math.max(-1, Math.min(1, direct.straight)))));
-    const pushing =
-      direct.accel <= 0 || direct.straight < STRAIGHT_PUSH ? Infinity : need / direct.accel + (need * across) / tuning.thrust;
-    if (pushing < nose && pushing < reverse) return "direct";
-    return reverse < nose ? "reverse" : "nose";
-  }
-
-  /**
-   * While the nose comes round, the side thrusters fire: they point where they point, so their
-   * push is there now, at the share of it that helps. The pair waiting on the nose stays off,
-   * since a burn that far off the change spends itself turning the ship's own motion, and then
-   * the aim it is chasing never settles.
-   */
-  private pushWhileTurning(sim: Sim, needX: number, needY: number): void {
-    const push = this.directWay(sim, needX, needY);
-    if (push.straight < STRAIGHT_PUSH) return;
-    for (const way of push.ways) {
-      if (way.control !== "strafe") continue;
-      this.ship.controls.strafe = way.sign * way.share;
-    }
-  }
-
-  /** Makes a correction without turning, with whatever push already lies along it. */
-  protected correctDirectly(sim: Sim, needX: number, needY: number, hold: number | null): boolean {
-    const { ship } = this;
-    const push = this.directWay(sim, needX, needY);
-    // The change can swing while the correction is under way: once the push is too far across
-    // it, this is no longer the way to make it, and the caller turns instead.
-    if (push.ways.length === 0 || push.straight < STRAIGHT_PUSH) return false;
-    const ways = push.ways;
-    for (const way of ways) {
-      const size = way.sign * way.share;
-      if (way.control === "thrust") ship.controls.thrust = size;
-      else ship.controls.strafe = size;
-    }
-    this.thrusting = false;
-    this.correctingDirectly = true;
-    this.turnTo(sim, hold ?? ship.angle);
-    return true;
+    this.drive.steer(sim, needX, needY, tolerance, hold, coast);
   }
 
   protected turnTo(sim: Sim, angle: number): void {
-    const { ship } = this;
-    const { tuning } = sim;
-    const accel = ((tuning.rotationThrust * Math.PI) / 180) * sim.shipResponse(ship);
-    const error = wrapAngle(angle - ship.angle);
-    const size = Math.abs(error);
-    const braking = Math.sqrt(2 * accel * 0.7 * size);
-    const wanted = Math.sign(error) * Math.min(SPIN_LIMIT, braking, size * SETTLE_RATE);
-    const change = wanted - ship.spin;
-    // Once firing it finishes the correction, so it's one push and not a flicker.
-    const direction = Math.sign(change);
-    const finishing = direction === this.spinPush && Math.abs(change) > QUIET_SPIN * SPIN_PUSH_FINISH;
-    if (Math.abs(change) > QUIET_SPIN || finishing) {
-      ship.controls.turn = direction;
-      this.spinPush = direction;
-    } else {
-      this.spinPush = 0;
-      if (Math.abs(wanted) < QUIET_SPIN) ship.controls.stabilize = true;
-    }
+    this.drive.turnTo(sim, angle);
   }
 }
 
@@ -2758,10 +2577,14 @@ export class ClickPilot extends ShipPilot {
       // The nose has to come round against the motion first, and the hull coasts while it
       // does, so the brake starts where the turn and the burn end it on its spot.
       const turn = (Math.abs(wrapAngle(Math.atan2(-vy, -vx) - ship.angle)) / Math.PI) * this.flipSeconds(sim);
-      const accel = sim.tuning.thrust * sim.shipResponse(ship);
+      const accel = this.drive.pushOf(sim, "thrusterMain");
       const closing = (vx * (target.x - ship.x) + vy * (target.y - ship.y)) / (off || 1);
-      // Passing it without touching it: brake anyway, so the ship ends near its spot.
-      if (closing > 0 && off > speed * turn + (speed * speed) / (2 * accel)) return true;
+      // Passing it without touching it: brake anyway, so the ship ends near its spot. Coasting
+      // in, the nose keeps coming round against the motion, ready for the one brake.
+      if (closing > 0 && off > speed * turn + (speed * speed) / (2 * accel)) {
+        this.turnTo(sim, Math.atan2(-vy, -vx));
+        return true;
+      }
       order.braking = true;
     }
     this.brake(sim, -vx, -vy, LANDING_SPEED, order.face);
@@ -2820,20 +2643,18 @@ export class ClickPilot extends ShipPilot {
    */
   private trim(sim: Sim, needX: number, needY: number, hold: number | null): void {
     const { ship } = this;
-    const { tuning } = sim;
-    const perTick = TICK * sim.shipResponse(ship);
     const throttle = (change: number, full: number) => Math.max(-1, Math.min(1, change / full));
     const cos = Math.cos(ship.angle);
     const sin = Math.sin(ship.angle);
     const forward = needX * cos + needY * sin;
     const side = -needX * sin + needY * cos;
-    const { push } = thrustOf(ship);
-    const strafes = !!push.thrusterStrafeRight || !!push.thrusterStrafeLeft;
-    const reverses = !!push.thrusterReverse;
+    // What each thruster really gives in a tick, as fitted: four mains push four times one.
+    const full = (role: Parameters<Drive["pushOf"]>[1]) => this.drive.pushOf(sim, role) * TICK;
+    const strafes = full("thrusterStrafeRight") > 0 || full("thrusterStrafeLeft") > 0;
+    const reverses = full("thrusterReverse") > 0;
     if (strafes && (forward >= 0 || reverses)) {
-      const full = forward >= 0 ? tuning.thrust : tuning.reverseThrust;
-      ship.controls.thrust = throttle(forward, full * perTick);
-      ship.controls.strafe = throttle(side, tuning.sideThrust * perTick);
+      ship.controls.thrust = throttle(forward, full(forward >= 0 ? "thrusterMain" : "thrusterReverse"));
+      ship.controls.strafe = throttle(side, full(side >= 0 ? "thrusterStrafeRight" : "thrusterStrafeLeft"));
       this.turnTo(sim, hold ?? ship.angle);
       return;
     }
@@ -2847,8 +2668,7 @@ export class ClickPilot extends ShipPilot {
     if (off >= TRIM_ANGLE) return;
     // Only the part along the nose; what's left over waits for the next turn.
     const along = Math.hypot(needX, needY) * Math.cos(off);
-    const full = (useReverse ? tuning.reverseThrust : tuning.thrust) * perTick;
-    ship.controls.thrust = (useReverse ? -1 : 1) * throttle(along, full);
+    ship.controls.thrust = (useReverse ? -1 : 1) * throttle(along, full(useReverse ? "thrusterReverse" : "thrusterMain"));
   }
 
   protected override speedLimitHere(sim: Sim): number {
@@ -2858,7 +2678,7 @@ export class ClickPilot extends ShipPilot {
     // A click move's ceiling comes from the trip: full thrust to the halfway point and brake
     // for the rest peaks at sqrt(accel * distance), and it stays at 75% of that. A top speed
     // the pilot has picked holds it lower still.
-    const accel = sim.tuning.thrust * sim.shipResponse(this.ship);
+    const accel = this.drive.pushOf(sim, "thrusterMain");
     const peak = Math.sqrt(accel * (this.order?.trip ?? 0));
     const scaled = peak * TRIP_CEILING;
     return Math.min(sim.tuning.autopilotSpeed, scaled, this.speedCap());
@@ -2907,13 +2727,18 @@ export class ClickPilot extends ShipPilot {
 
   /**
    * A drawn facing, or else gets ready for the braking burn: nose against the motion, or along
-   * it with the reverse to burn, whichever this hull can do sooner.
+   * it with the reverse to burn, whichever way the drive's trip profile brakes from this speed.
    */
+  protected override drawnFacing(): number | null {
+    return this.order?.face ?? null;
+  }
+
   protected override coastNose(sim: Sim, vx: number, vy: number): number | null {
     if (this.order && this.order.face !== null) return this.order.face;
     if (Math.hypot(vx, vy) < COAST_TURN_SPEED) return null;
     const braking = Math.atan2(-vy, -vx);
-    return this.fastestWay(sim, -vx, -vy) === "reverse" ? braking + Math.PI : braking;
+    const speed = Math.hypot(vx, vy);
+    return this.drive.brakeWay(sim, speed, { x: vx / speed, y: vy / speed }) === "thrusterReverse" ? braking + Math.PI : braking;
   }
 }
 
@@ -3508,17 +3333,13 @@ export class LanePilot extends ShipPilot {
     controls.strafe = Math.max(-1, Math.min(1, needSide / push.side));
   }
 
-  /** What its thrusters give at full, units/s²: forward, reverse and each strafe. Never 0, so the shares stay finite. */
+  /** What its thrusters give at full, units/s², from the drive: forward, reverse and each strafe. Never 0, so the shares stay finite. */
   private pushes(sim: Sim): { forward: number; reverse: number; side: number } {
-    const { ship } = this;
-    const { tuning } = sim;
-    const { push } = thrustOf(ship);
-    const response = sim.shipResponse(ship);
-    const size = (role: ThrusterRole) => Math.hypot(push[role]?.x ?? 0, push[role]?.y ?? 0);
+    const { drive } = this;
     return {
-      forward: Math.max(1e-6, tuning.thrust * response * size("thrusterMain")),
-      reverse: Math.max(1e-6, tuning.reverseThrust * response * size("thrusterReverse")),
-      side: Math.max(1e-6, tuning.sideThrust * response * Math.min(size("thrusterStrafeLeft"), size("thrusterStrafeRight"))),
+      forward: Math.max(1e-6, drive.pushOf(sim, "thrusterMain")),
+      reverse: Math.max(1e-6, drive.pushOf(sim, "thrusterReverse")),
+      side: Math.max(1e-6, Math.min(drive.pushOf(sim, "thrusterStrafeLeft"), drive.pushOf(sim, "thrusterStrafeRight"))),
     };
   }
 }

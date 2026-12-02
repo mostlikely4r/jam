@@ -2,15 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-99 · Drive, step 1: every pilot flies by its fitted thrusters · build
-- state: queued
-- who: strong
-- backlog: S-95
-- plan: docs/drive-plan.md
-- added: 2026-12-02
-
-strong: replaces the steering every AI pilot and the autopilot share, with judgement on the sticky pick; stops for the user to try.
-
 ## Q-100 · Drive, step 2: the work owns the nose once in reach · build
 - state: queued
 - who: cheap
@@ -120,6 +111,16 @@ the start menu cards to each hull's own outline (and its mounts) instead of a ra
 cheap: small and visible, with a clear outcome.
 
 ## Done
+
+## Q-99 · Drive, step 1: every pilot flies by its fitted thrusters · build
+- state: done
+- who: strong
+- backlog: S-95
+- plan: docs/drive-plan.md
+- added: 2026-12-02
+- done: 2026-12-02
+
+strong: replaces the steering every AI pilot and the autopilot share, with judgement on the sticky pick; stops for the user to try.
 
 ## Q-66 · AI thrusters: one drive module over the fitted thrusters · spec
 - state: done

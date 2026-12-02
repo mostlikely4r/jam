@@ -449,3 +449,27 @@ main lit 0.0%, tail first 100.0%, reverse lit while speeding up 11021 ticks
 thruster on/off flips 26968 (64.21 a second)
 spin gained per turning tick 0.00199 rad/s against 0.00199 from rotationThrust × response × turn push (15654 ticks)
 ```
+## 2026-12-02 19:08 — db0a8ad (with uncommitted changes) — 3 to check
+
+8 seeds × 60 game minutes, camera far away. Took 160 min; flown side 68847 s of work, records 11753 s.
+
+| Total | Flown | Records | |
+|---|---:|---:|---|
+| traffic wrecked | 18 | 29 | ok |
+| pirate wrecked | 3 | 9 | ok |
+| defender wrecked | 3 | 2 | ok |
+| traffic left | 206 | 195 | ok |
+| pirates left | 17 | 8 | ok |
+| defenders left | 29 | 30 | ok |
+| traffic hits taken | 2505 | 1510 | **check** |
+| pirate hits taken | 225 | 406 | **check** |
+| defender hits taken | 142 | 126 | ok |
+| attacks begun by pirate | 13 | 65 | **check** |
+| attacks begun by defender | 24 | 16 | ok |
+| traffic sold | 14486 | 15411 | ok |
+| pirate credits | 4655 | 4749 | ok |
+| pirate ore | 0 | 0 | ok |
+| base ore | 2738 | 3636 | ok |
+
+Looked at: not yet.
+

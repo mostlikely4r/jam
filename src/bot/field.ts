@@ -146,6 +146,38 @@ export function bestPile(ship: Point, loose: readonly Loose[]): Pile | null {
   return best;
 }
 
+/**
+ * Where to head, from here, to come to a station at `dx, dy` that moves at `vx, vy` against what
+ * carries the ship. Within `held` of it the station carries the ship too, so that last stretch needs
+ * no lead.
+ */
+export function leadOn(dx: number, dy: number, vx: number, vy: number, speed: number, held: number): Point {
+  let lead = 0;
+  // It settles where the station is slower; where it isn't, a few rounds is as good a guess as any.
+  for (let i = 0; i < 12; i++) lead = Math.max(0, Math.hypot(dx + vx * lead, dy + vy * lead) - held) / speed;
+  return { x: dx + vx * lead, y: dy + vy * lead };
+}
+
+/**
+ * How wide a ship at speed `ship` passes that station on its present course: how far it is now, when
+ * it's behind.
+ */
+export function passes(dx: number, dy: number, vx: number, vy: number, ship: { vx: number; vy: number }, held: number): number {
+  const wide = (x: number, y: number, wx: number, wy: number) => {
+    const seconds = Math.max(0, (x * wx + y * wy) / (wx * wx + wy * wy || 1));
+    return Math.hypot(x - wx * seconds, y - wy * seconds);
+  };
+  const wx = ship.vx - vx;
+  const wy = ship.vy - vy;
+  const speed = Math.hypot(wx, wy);
+  const along = (dx * wx + dy * wy) / (speed || 1);
+  const past = wide(dx, dy, wx, wy);
+  if (along <= 0 || past >= held || Math.hypot(dx, dy) <= held) return past;
+  // Where the station takes over carrying it, and from there on its own speed alone.
+  const until = (along - Math.sqrt(held * held - past * past)) / speed;
+  return wide(dx - wx * until, dy - wy * until, ship.vx, ship.vy);
+}
+
 /** The first rock a straight line runs into, a hull and `room` wide, or null. */
 export function firstOnLine(from: Point, to: Point, rocks: readonly Rock[], exclude: Rock | null = null, room = ROCK_ROOM): { rock: Rock; along: number } | null {
   const distance = Math.hypot(to.x - from.x, to.y - from.y);

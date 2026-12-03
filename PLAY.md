@@ -60,6 +60,16 @@ on the page goes to ×10 and ×30: let a game hour pass with the page open. Expe
 little of it to the hole, fuel coming out, and haulers red. Pick one good at the top to see it alone; point at a
 "can't say" for why. Judge: can you follow one ore from rock to hole, and see where the loop breaks?
 
+## P-60 · Player bot: ore that drifts, and one burn home
+- from: Q-116
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+
+`npm run dev`, open with `?dev`, start a floater and press **J**. Watch loose ore that drifts off: it either goes and
+gets it on one order, or leaves it. Then watch it go home: one burn, a coast, and the corrections only once the
+station is in sight. Getting out of the field and round rocks still takes a few drags. Judge: does it
+let the right ore go, and does the way home look like yours now?
+
 ## Passed
 
 ## P-57 · Player bot: it mines, sells in the ring and says what it's doing

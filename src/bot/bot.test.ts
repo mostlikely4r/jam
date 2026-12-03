@@ -7,7 +7,7 @@ import { onBody, ringOf, SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Rock,
 import { DEFAULTS, type Tuning } from "../tuning";
 import { BOT_CALLS, Bot, CRUISE_SPEED, FIRE_CLOSE, PILE_SECONDS, REFUSE_SECONDS, SHIP_CLEARANCE, SIGHT, UNDOCK_SPEED } from "./bot";
 import { PLAYER_ACTIONS, PLAYER_TRIGGERS } from "../minds";
-import { pickTarget, scoopSpot, wayOut, worthShooting } from "./field";
+import { leadOn, passes, pickTarget, scoopSpot, wayOut, worthShooting } from "./field";
 import { BotLog, type RunInfo } from "./log";
 import { FLOATER_JOURNEY, type Plan } from "./plan";
 import { frameMountSpot } from "../frameParts";
@@ -916,6 +916,60 @@ describe("sweeping", () => {
     expect(sim.oreIn(sim.ship)).toBeGreaterThan(0);
   }, 30000);
 
+  /** Ore off to one side, drifting across. */
+  function driftingOre(sim: Sim, dx: number, vx: number, vy: number): Loose {
+    const ore = { ...oreAt(sim.ship.x + dx, sim.ship.y, sim.ship), vx, vy };
+    sim.ores.push(ore);
+    return ore;
+  }
+  const forOre = (bot: Bot) => bot.log.inputs.filter((input) => input.kind === "move" && input.detail.includes("ore"));
+
+  it("takes ore that drifts off with one drag, left alone while it's flown", () => {
+    for (const style of ["sweep", "grab"] as const) {
+      const sim = cleared();
+      driftingOre(sim, 400, 12, 16);
+      const bot = new Bot({ plan: null, style });
+      expect(playUntil(sim, bot, 40, () => sim.oreIn(sim.ship) > 0), style).toBe(true);
+      expect(forOre(bot).map((input) => input.detail.split(" at ")[0]), style).toEqual(["with a piece of drifting ore"]);
+    }
+  }, 30000);
+
+  it("gives another order once something has knocked the ore off its way", () => {
+    const sim = cleared();
+    const ore = driftingOre(sim, 500, 0, 20);
+    const bot = new Bot({ plan: null });
+    playUntil(sim, bot, PILE_SECONDS + 1, () => false);
+    expect(forOre(bot)).toHaveLength(1);
+    ore.vy = -20;
+    playUntil(sim, bot, 1, () => false);
+    expect(forOre(bot)).toHaveLength(2);
+  });
+
+  it("doesn't take an order given since for one that still goes to the ore", () => {
+    const sim = cleared();
+    driftingOre(sim, 500, 0, 20);
+    const bot = new Bot({ plan: null });
+    playUntil(sim, bot, PILE_SECONDS + 1, () => false);
+    expect(forOre(bot)).toHaveLength(1);
+    const rock = rockAt(sim, 2, -600, 0);
+    (bot as unknown as { goBeside(sim: Sim, rock: Rock): void }).goBeside(sim, rock);
+    expect(sim.clickPilot.active).toBe(true);
+    playUntil(sim, bot, 1, () => false);
+    expect(forOre(bot)).toHaveLength(2);
+  });
+
+  it("lets ore float away that drifts off too fast, or is too far to meet in time", () => {
+    for (const [dx, vx] of [[300, 60], [300, 42], [780, 30]]) {
+      for (const style of ["sweep", "grab"] as const) {
+        const sim = cleared();
+        driftingOre(sim, dx, vx, 0);
+        const bot = new Bot({ plan: null, style });
+        playUntil(sim, bot, 5, () => false);
+        expect(forOre(bot), `${style}, ${dx} out at ${vx}`).toHaveLength(0);
+      }
+    }
+  });
+
   it("from deep in a field leaves by the clear side, and straight home when that is clear", () => {
     const sim = cleared();
     const ship = { x: 0, y: 0 };
@@ -945,6 +999,60 @@ describe("sweeping", () => {
     expect(playUntil(sim, bot, 180, () => Math.hypot(ship.x - field.poi.x, ship.y - field.poi.y) > field.radius)).toBe(true);
     expect(sim.ship.damageTaken).toBe(0);
   }, 60000);
+});
+
+describe("home on one burn", () => {
+  /** A full hold far out in open space, the station going by at some speed. */
+  function farOut(extra: Partial<Tuning> & Partial<Home> = {}): Sim {
+    const sim = ringed(extra);
+    sim.rocks.length = 0;
+    const field = sim.miningFieldAt(sim.ship.x, sim.ship.y);
+    const { station, ship } = sim;
+    // Off the station's side of the field, square to the way out to it.
+    const out = Math.atan2(station.y - field.poi.y, station.x - field.poi.x) + 0.9;
+    const far = Math.hypot(station.x - field.poi.x, station.y - field.poi.y);
+    Object.assign(ship, { x: field.poi.x + Math.cos(out) * far, y: field.poi.y + Math.sin(out) * far, vx: 0, vy: 0, spin: 0 });
+    ship.px = ship.x;
+    ship.py = ship.y;
+    sim.setOre(ship, 100);
+    return sim;
+  }
+  const drags = (bot: Bot) => bot.log.inputs.filter((input) => input.kind === "move" && input.detail.startsWith("home") && input.detail.includes("drifting"));
+
+  it("comes home to a station that moves across its way with one drag before it's in sight, and sells", () => {
+    const sim = farOut({ orbitPeriod: 400 });
+    const start = Math.hypot(sim.station.x - sim.ship.x, sim.station.y - sim.ship.y);
+    expect(start).toBeGreaterThan(SIGHT * 2);
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 300, () => sim.oreIn(sim.ship) === 0 && !sim.onBeam(sim.ship))).toBe(true);
+    expect(drags(bot)).toHaveLength(1);
+  }, 30000);
+
+  it("still slips past a rock on the way, and then heads for home again", () => {
+    const sim = farOut();
+    const { ship, station } = sim;
+    const away = Math.hypot(station.x - ship.x, station.y - ship.y);
+    const rock = sim.makeRock(2, ship.x + ((station.x - ship.x) / away) * 1300, ship.y + ((station.y - ship.y) / away) * 1300, 0, 0);
+    sim.rocks.push(rock);
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 300, () => sim.oreIn(sim.ship) === 0 && !sim.onBeam(sim.ship))).toBe(true);
+    expect(drags(bot).length).toBeGreaterThan(1);
+    expect(sim.ship.damageTaken).toBe(0);
+  }, 30000);
+
+  it("aims where the station will be, and tells a near pass from a wide one", () => {
+    const ship = (aim: { x: number; y: number }) => ({ vx: (aim.x / Math.hypot(aim.x, aim.y)) * CRUISE_SPEED, vy: (aim.y / Math.hypot(aim.x, aim.y)) * CRUISE_SPEED });
+    for (const held of [0, 1500]) {
+      const aim = leadOn(5000, 0, 0, 54, CRUISE_SPEED, held);
+      expect(aim.y, `held ${held}`).toBeGreaterThan(500);
+      expect(passes(5000, 0, 0, 54, ship(aim), held), `held ${held}`).toBeLessThan(60);
+    }
+    // The last stretch, where the station carries the ship, needs no lead.
+    expect(leadOn(5000, 0, 0, 54, CRUISE_SPEED, 1500).y).toBeLessThan(leadOn(5000, 0, 0, 54, CRUISE_SPEED, 0).y);
+    expect(passes(5000, 0, 0, 54, ship({ x: 1, y: 0 }), 0)).toBeGreaterThan(SIGHT);
+    // Behind it: as far as it is.
+    expect(passes(-900, 0, 0, 0, ship({ x: 1, y: 0 }), 0)).toBe(900);
+  });
 });
 
 describe("the hold", () => {

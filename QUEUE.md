@@ -12,17 +12,6 @@
 From play of P-53 (inbox I-2): sitting in the ring to drop ore also claimed a pad. Player only.
 cheap: one rule in one method, and the tests cover it.
 
-## Q-116 · Player bot, steps 5a–5b: ore that drifts, and one burn home · build
-- state: queued
-- who: strong
-- backlog: S-117
-- plan: docs/player-bot-plan.md
-- added: 2026-12-03
-
-From play of P-57 (inbox I-1): it chases where ore was, and corrects its course home all the way. Before
-Q-109, whose dice measure trips.
-strong: flying judged by measured trips, which the tests only partly cover.
-
 ## Q-45 · Hull pictures sized to the hull · build
 - state: queued
 - who: cheap
@@ -208,6 +197,18 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-116 · Player bot, steps 5a–5b: ore that drifts, and one burn home · build
+- state: done
+- who: strong
+- backlog: S-117
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+- done: 2026-12-03
+
+From play of P-57 (inbox I-1): it chases where ore was, and corrects its course home all the way. Before
+Q-109, whose dice measure trips.
+strong: flying judged by measured trips, which the tests only partly cover.
 
 ## Q-113 · Flow view, steps 1–5: the loop, the meter and the Flow page · build
 - state: done

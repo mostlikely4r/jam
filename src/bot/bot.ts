@@ -16,7 +16,7 @@ import { isOreItem } from "../items";
 import { compileRole, mindsFileNow, newMind, PLAYER_ACTIONS, PLAYER_TRIGGERS, SHIPPED_MINDS, think, type CompiledRole, type Mind, type MindsFile, type Vocabulary } from "../minds";
 import { isProgram, partOf, type PartId } from "../parts";
 import { HAND_OVER_REACH, isRock, onBody, ringOf, SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Poi, type Rock, type Sim } from "../sim";
-import { bestPile, firstOnLine, looseInReach, pickTarget, rightInFront, scoopSpot, turnBetween, wayOut, worthShooting, type Pile } from "./field";
+import { bestPile, firstOnLine, leadOn, looseInReach, passes, pickTarget, rightInFront, scoopSpot, turnBetween, wayOut, worthShooting, type Pile } from "./field";
 import { BotLog, clock } from "./log";
 import { currentStep, missingPart, stepName, working, type Plan } from "./plan";
 import { SHIP, STATION } from "../pricing";
@@ -38,12 +38,21 @@ const GRAB_DISTANCE = 200;
 const OWN_TAKEN = 60;
 /** How long it will try for the same piece of ore before leaving it to drift. */
 const CHASE_SECONDS = 40;
-/** How many seconds of a piece's drift to lead it by, so a move through it meets it. */
+/** How many seconds of a slow piece's drift to lead it by, so a move through it meets it. */
 const ORE_LEAD = 4;
+/** How fast a drag closes on drifting ore, for how long it would take: 12 s from some 475 out when measured. */
+const MEET_SPEED = 60;
+/** Drifting ore that takes longer than this to meet, or opens faster than this, is left to float away. */
+const MEET_SECONDS = 20;
+const MEET_AWAY = 40;
+/** A standing order for ore holds while its spot keeps this near where it was against a still piece. */
+const SPOT_KEPT = 60;
 /** How far off a rock's edge it fires from: near enough that what it frees lands on the ship. */
 export const FIRE_CLOSE = 250;
 /** How slow a move straight in at ore lying against a rock is: well under `safeImpactSpeed`. */
 const NUDGE_SPEED = 40;
+/** How long a slow move takes to turn and get going, before it's on its way. */
+const NUDGE_START = 3;
 /** How near the ore that slow move starts. */
 const NUDGE_REACH = 250;
 /** The same pile isn't clicked again sooner than this, and ore this near the last click is the same pile. */
@@ -337,10 +346,16 @@ export class Bot {
   private lookedAt = -Infinity;
   private shooting: Rock | null = null;
   private scooping = false;
-  /** The last click for ore: where the ore was, and when. */
-  private pileClick: { x: number; y: number; at: number } | null = null;
+  /**
+   * The last order for ore: the piece, when, and where the order's spot was against it. The field
+   * moves and carries both, so a place in the world would say the ore had moved when it hadn't.
+   * `until`: for a drag, when it's done: Infinity is once the pilot has flown it, a nudge has its own time.
+   */
+  private pileClick: { ore: Loose; at: number; dx: number; dy: number; vx: number; vy: number; until: number | null } | null = null;
   /** The way out of the field it took to fly home, settled once: null is straight home. */
   private outWay: number | null | undefined = undefined;
+  /** The last drag home: out of the field, past a rock, or the one burn for home itself, and its heading. */
+  private homeLeg: { kind: "out" | "slip" | "home"; heading: number } | null = null;
   /** When it last clicked or dragged for home. */
   private homeClickAt: number | null = null;
   /** When it last left a dock or a ring, and how long its trips take. */
@@ -1286,7 +1301,8 @@ export class Bot {
   /**
    * One pass through a pile: a click on the line through the ore that never lands on or behind a
    * rock, or a slow move straight in where it lies against one. What can't be reached that way, or
-   * keeps getting away, is left. The same pile isn't clicked again within `PILE_SECONDS`.
+   * keeps getting away, is left. The same pile isn't clicked again within `PILE_SECONDS`. Drifting
+   * ore gets one drag that matches its drift, left alone until it's flown.
    */
   private scoop(sim: Sim, pile: Pile): void {
     const { ship, now } = sim;
@@ -1304,14 +1320,22 @@ export class Bot {
       return;
     }
     const last = this.pileClick;
-    const moved = last === null ? Infinity : Math.hypot(last.x - ore.x, last.y - ore.y);
+    const moved = last === null ? Infinity : Math.hypot(last.ore.x - ore.x, last.ore.y - ore.y);
     if (last && now - last.at < (moved < SAME_PILE ? PILE_SECONDS : 1)) return;
-    // A standing order through where the ore still is has the work in hand.
-    if (moved < 60 && sim.clickPilot.active && sim.clickPilot.task === "flying") return;
-    const lead = Math.min(ORE_LEAD, away / Math.max(40, Math.hypot(ship.vx, ship.vy)));
+    if (last?.ore === ore && this.oreOrderStands(sim, last)) return;
+    const drifting = Math.hypot(ore.vx, ore.vy) > DRIFTING;
+    const opening = (ore.vx * (ore.x - ship.x) + ore.vy * (ore.y - ship.y)) / (away || 1);
+    const meet = away / Math.max(1, MEET_SPEED - opening);
+    if (drifting && (opening > MEET_AWAY || meet > MEET_SECONDS)) {
+      this.ignored.add(ore);
+      this.chase = null;
+      return;
+    }
+    const lead = drifting ? meet : Math.min(ORE_LEAD, away / Math.max(40, Math.hypot(ship.vx, ship.vy)));
     const at = { x: ore.x + ore.vx * lead, y: ore.y + ore.vy * lead };
-    const spot = scoopSpot(ship, at, sim.rocks);
-    this.pileClick = { x: ore.x, y: ore.y, at: now };
+    const lies = scoopSpot(ship, drifting ? ore : at, sim.rocks);
+    // Drifting ore also has to be clear where the ship would meet it.
+    const spot = drifting && lies && !lies.slow && firstOnLine(ship, at, sim.rocks) ? null : lies;
     if (!spot) {
       // A rock is in front of it: past that first, if there's a clear way.
       const run = this.clearRun(sim, at);
@@ -1322,23 +1346,56 @@ export class Bot {
       }
       this.log.input(now, "move", `round a rock to some ore at ${Math.round(run.x)}, ${Math.round(run.y)}`);
       sim.orderMove(run.x, run.y);
-      this.clicked(sim);
+      this.clickedOre(sim, ore, run);
       return;
     }
     if (spot.slow && away < NUDGE_REACH) {
       // A drag that starts just off the ship and stops for nothing: it may touch the rock.
-      const ux = (at.x - ship.x) / (away || 1);
-      const uy = (at.y - ship.y) / (away || 1);
+      const slowLead = drifting ? away / NUDGE_SPEED : lead;
+      const tx = ore.x + ore.vx * slowLead - ship.x;
+      const ty = ore.y + ore.vy * slowLead - ship.y;
+      const ux = tx / (Math.hypot(tx, ty) || 1);
+      const uy = ty / (Math.hypot(tx, ty) || 1);
       const start = Math.min(DRAG_START, away / 2);
       const from = { x: ship.x + ux * start, y: ship.y + uy * start };
       this.log.input(now, "move", `through a piece of ore at ${Math.round(from.x)}, ${Math.round(from.y)}, slowly`);
       this.drift(sim, from, ux * NUDGE_SPEED, uy * NUDGE_SPEED);
-      this.clicked(sim);
+      this.clickedOre(sim, ore, from, now + away / NUDGE_SPEED + NUDGE_START);
+      return;
+    }
+    if (drifting && !spot.slow) {
+      // On the ore and moving as it does: the order's spot goes along with it, so the ship ends up at it.
+      this.log.input(now, "move", `with a piece of drifting ore at ${Math.round(ore.x)}, ${Math.round(ore.y)}`);
+      this.drift(sim, ore, ore.vx, ore.vy);
+      this.clickedOre(sim, ore, ore, Infinity);
       return;
     }
     this.log.input(now, "move", `through a piece of ore at ${Math.round(spot.x)}, ${Math.round(spot.y)}`);
     sim.orderMove(spot.x, spot.y);
+    this.clickedOre(sim, ore, spot);
+  }
+
+  /** Notes an order just given for ore. With `until` it's a drag, left alone until then. */
+  private clickedOre(sim: Sim, ore: Loose, spot: { x: number; y: number }, until: number | null = null): void {
+    this.pileClick = { ore, at: sim.now, dx: spot.x - ore.x, dy: spot.y - ore.y, vx: ore.vx, vy: ore.vy, until };
     this.clicked(sim);
+  }
+
+  /** Whether the last order for this ore still has the work in hand. */
+  private oreOrderStands(sim: Sim, last: NonNullable<Bot["pileClick"]>): boolean {
+    const { ore } = last;
+    const { clickPilot } = sim;
+    // Another order since: whatever is being flown now isn't for this ore.
+    if (this.clickedAt !== last.at) return false;
+    if (last.until !== null) {
+      // Hit, or caught by a tractor: what it was given for isn't where the ore goes now.
+      if (Math.hypot(ore.vx - last.vx, ore.vy - last.vy) * MEET_SECONDS > SAME_PILE) return false;
+      // A nudge coasts on past the ore with its order still standing, so it has a time instead.
+      return last.until === Infinity ? clickPilot.active : sim.now < last.until;
+    }
+    const { spot } = clickPilot;
+    if (!spot || clickPilot.task !== "flying") return false;
+    return Math.hypot(spot.x - ore.x - last.dx, spot.y - ore.y - last.dy) < SPOT_KEPT;
   }
 
   // Mining by grabbing: each piece of its own ore before the next shot, with the same clicks.
@@ -1585,6 +1642,7 @@ export class Bot {
     this.watch = null;
     this.homeSaid = null;
     this.outWay = undefined;
+    this.homeLeg = null;
   }
 
   /** Whether it's in its stop's ring, slow enough to be served. */
@@ -1742,7 +1800,7 @@ export class Bot {
         this.clicked(sim);
         return;
       }
-      this.dragHome(sim, spot, name);
+      this.dragHome(sim, station, spot, name);
       return;
     }
     // In the ring and slow: it stays, and is clicked back in only when it has drifted to the edge.
@@ -1759,27 +1817,52 @@ export class Bot {
     this.clicked(sim);
   }
 
-  /** The long part of the way home, by drags: the next one when it points off, slows, or a rock comes up ahead. */
-  private dragHome(sim: Sim, spot: { x: number; y: number }, name: string): void {
+  /**
+   * The long part of the way home: one burn at where the station will be, and then a coast. Another
+   * drag only past a rock, back from one or out of the field, when the coast has died, or when it
+   * would pass the station without ever seeing it. The rest is put right once it's in sight.
+   */
+  private dragHome(sim: Sim, stop: Poi, spot: { x: number; y: number }, name: string): void {
     const { ship, now } = sim;
     const field = this.field(sim);
     const inside = Math.hypot(ship.x - field.poi.x, ship.y - field.poi.y) < field.radius;
     if (!inside) this.outWay = null;
     else if (this.outWay === undefined) this.outWay = wayOut(ship, field, sim.rocks, spot);
     const out = this.outWay ?? null;
-    let heading = out ?? Math.atan2(spot.y - ship.y, spot.x - ship.x);
     const what = out === null ? `home to ${name}` : `home to ${name}, out of ${sim.fieldName(field.id)} first`;
+    // How the station moves against what carries the ship, which is what the ship's own speed is against.
+    const vx = (stop.x - stop.px - (ship.x - ship.px)) / TICK + ship.vx;
+    const vy = (stop.y - stop.py - (ship.y - ship.py)) / TICK + ship.vy;
+    // Near it, it carries the ship along: from halfway to the field's edge, or its full range.
+    const gap = Math.hypot(stop.x - field.poi.x, stop.y - field.poi.y) - field.radius;
+    const held = Math.max(0, Math.min(stop.carry.full, gap / 2));
+    const speed = Math.hypot(ship.vx, ship.vy);
+    const motion = Math.atan2(ship.vy, ship.vx);
+    const burning = sim.clickPilot.active && sim.clickPilot.drifting;
+    const leg = this.homeLeg;
+    // Still burning, it's the course it was given that counts; coasting, the one it's on.
+    const going = burning && leg ? { vx: Math.cos(leg.heading) * CRUISE_SPEED, vy: Math.sin(leg.heading) * CRUISE_SPEED } : ship;
+    const onCourse =
+      out === null && leg?.kind === "home" && (burning || speed >= CRUISE_SPEED * 0.5) && passes(spot.x - ship.x, spot.y - ship.y, vx, vy, going, held) <= SIGHT;
+    const aim = leadOn(spot.x - ship.x, spot.y - ship.y, vx, vy, CRUISE_SPEED, held);
+    let heading = out ?? (onCourse ? (burning ? leg!.heading : motion) : Math.atan2(aim.y, aim.x));
+    let kind: "out" | "slip" | "home" = out === null ? "home" : "out";
     // A rock ahead is slipped past.
     const ahead = { x: ship.x + Math.cos(heading) * HOME_LOOK, y: ship.y + Math.sin(heading) * HOME_LOOK };
     if (firstOnLine(ship, ahead, sim.rocks)) {
       const run = this.clearRun(sim, ahead);
       heading = Math.atan2(run.y - ship.y, run.x - ship.x);
+      kind = "slip";
+    } else if (onCourse) return;
+    const off = speed < CRUISE_SPEED * 0.5 ? Infinity : Math.abs(turnBetween(motion, heading));
+    if (off < HOME_OFF && speed < CRUISE_SPEED * 1.3) {
+      // Pointing home by itself, but an order for another way would still turn it off again.
+      if (!burning) this.homeLeg = { kind, heading };
+      return;
     }
-    const speed = Math.hypot(ship.vx, ship.vy);
-    const off = speed < CRUISE_SPEED * 0.5 ? Infinity : Math.abs(turnBetween(Math.atan2(ship.vy, ship.vx), heading));
-    if (off < HOME_OFF && speed < CRUISE_SPEED * 1.3) return;
     if (this.homeClickAt !== null && now - this.homeClickAt < (sim.clickPilot.active ? HOME_SECONDS * 2 : HOME_SECONDS)) return;
     this.homeClickAt = now;
+    this.homeLeg = { kind, heading };
     this.dragAt(sim, Math.cos(heading), Math.sin(heading), CRUISE_SPEED, what);
   }
 

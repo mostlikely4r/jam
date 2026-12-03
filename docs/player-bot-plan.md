@@ -1,6 +1,6 @@
 # Player bot plan: a player that earns, shops and says why
 
-*2026-12-03. Slice 1 (steps 1–5) built and played 2026-12-03; steps 5a and 5b specced from that play; slices 2 and 3 not built. Backlog S-117. It replaces how the bot in `src/bot/` decides
+*2026-12-03. Slice 1 (steps 1–5) built and played 2026-12-03; steps 5a and 5b built 2026-12-03, waiting for the user to try; slices 2 and 3 not built. Backlog S-117. It replaces how the bot in `src/bot/` decides
 (`docs/no-player-runs-plan.md` is the first version).*
 
 ## Why
@@ -249,7 +249,7 @@ again with no stall" check is **not met**:
 
 The numbers below are *guess*, kept with the others at the top of `src/bot/bot.ts`.
 
-#### 5a. Ore that drifts
+#### 5a. Ore that drifts (*built* 2026-12-03)
 
 - **Slow ore** (under 8 units a second, `DRIFTING`): as now.
 - **Drifting ore:** one drag that meets it. The spot is where the ore will be when the ship gets there, and the
@@ -263,7 +263,7 @@ The numbers below are *guess*, kept with the others at the top of `src/bot/bot.t
 - The rules about rocks stay: no order ends on or behind one, and ore lying against one gets the slow move.
 - `sweep` and `grab` both go through `scoop`, so both get this.
 
-#### 5b. Home on one burn
+#### 5b. Home on one burn (*built* 2026-12-03)
 
 - **Aim ahead:** the first drag home points at where the ring will be when the ship arrives at `CRUISE_SPEED`,
   from the station's motion against what carries the ship. `fieldAim` reads the station's motion the same way
@@ -287,6 +287,40 @@ The numbers below are *guess*, kept with the others at the top of `src/bot/bot.t
 - **Try it:** `npm run dev`, open with `?dev`, start a floater and press **J**. Watch loose ore that drifts off: it either
   goes and gets it on one order, or leaves it. Then watch it go home: one burn, a coast, and the corrections only
   once the station is in sight.
+
+**Built 2026-12-03 (5a–5b).** What came out differently:
+
+- **The drag for drifting ore** starts on the ore itself and has exactly the ore's velocity, with no closing speed and
+  no lead: an order's spot moves at the drawn velocity from the click on, so a lead counts twice. Measured, a bare
+  floater, 60 pieces 250 to 700 out, drifting 8 to 45: this took 56, in about 13 s; with any closing speed, 25 to 32;
+  today's click with 4 s of lead, 8.
+- **Why clicks for ore were repeated** (a cause the spec missed): the bot remembered the ore's place in the
+  world, but the field moves, so ore that lay still seemed to have moved. It now compares with the order's own
+  spot, which the world carries along (`oreOrderStands`).
+- **Ore is let go** when it opens faster than 40, or `distance / (60 - opening speed)` is over 20 s.
+- **The lead home** stops where the station starts to carry the ship, from halfway to the field's edge or
+  its `carry.full`: `leadOn` and `passes` in `src/bot/field.ts`. A lead over the whole way overshot and burned
+  more fuel than before. While a drag is still burning, its course is judged by the heading it was given.
+
+**24 paired trips home** (old bot against new, same starts, shipped world, floater, full hold, fuel on, no traffic or
+pirates; fuel is what was burned, so the ring's refuelling doesn't count):
+
+| | Drags | Fuel | Seconds | Trips with a hull hit |
+|---|---|---|---|---|
+| old | 130 | 121 | 1,395 | 8 |
+| new | 79 | 90 | 1,156 | 9 |
+
+One old trip (34 fuel, 390 s) makes up much of that: without it, fuel is 86 against 76. Most of the drags left are
+out of the field and round its rocks, which 5b doesn't change. The hull hits are there too.
+
+**Hour runs** (`npm run bot -- floater 1 <seed> --inputs`, shipped world). Before: seed 1 sold 6 times and was stuck at
+0:42 (nothing bought or earned for 15 minutes), 130 of 170 ore picked up; seed 2 ran the hour, sold 7 times, 133 of
+183 picked up. After: pending, the runs were still going at the commit.
+
+- **Found by tracing the build:** a nudge at ore lying against a rock coasted on up to 700 past it, because its order
+  still counted as standing. It now has its own time (`NUDGE_START`).
+- **Same ore, more than one order:** in 2 × 20 game minutes traced before that last fix, 7 pieces got a second order
+  after the first had ended. A drag that matched ore's drift and stopped 120 short of it was one of them.
 
 #### Not in 5a and 5b
 

@@ -3,7 +3,9 @@
  * parked far out in empty space, so everything runs as it does out of view, for hours of game time.
  * Every game hour, per station: its goods stocks against their targets and its quotes, the miners
  * moved in and out, the traffic it's home to; per lane, what its haulers moved and how many wait
- * idle; and the traders' runs and the lane haulers' waits that hour. Written to docs/parity-log.md
+ * idle; and the traders' runs and the lane haulers' waits that hour. From the flow meter
+ * (`docs/flow-view-plan.md`, step 5): the ore and fuel loop, each actor's credits, and the hole's
+ * balance. Written to docs/parity-log.md
  * (newest first, under the header) and printed. A station starving is measured, never a failure.
  *
  * Background only, never gates done:
@@ -11,6 +13,8 @@
  */
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { actorName, loopInput } from "../flowMeter";
+import { LOOP_ACTORS, runLoop, type Said } from "../loop";
 import { isGood } from "../pricing";
 import { ITEMS } from "../items";
 import type { PartId } from "../parts";
@@ -37,6 +41,31 @@ const say = (line: string) => {
 
 let before = { ...sim.flowCounts };
 const moved = new Map(sim.bases.map((base) => [base.id, { ...base.moved }]));
+
+const meter = sim.meterFlow();
+let accounts = new Map(sim.bases.map((base) => [base.id, base.account.credits]));
+const two = (value: number | null) => (value === null ? "none yet" : value.toFixed(2));
+const said = (value: Said) => (value.value === null ? `can't say (${value.why})` : value.value.toFixed(2));
+
+/** The last hour by the flow meter: the loop, each actor, the hole. */
+function flowed(): void {
+  const input = loopInput(sim, meter);
+  const loop = runLoop(input);
+  say(`       loop, per ore mined: surplus ${said(loop.surplus)}; ${LOOP_ACTORS.map((actor) => `${actor} ${said(loop.shares[actor])}`).join(", ")}`);
+  say(`       burned per ore: fuel ${two(input.perOre.fuel)} (a miner affords ${said(loop.minerFuelLimit)}), ammo boxes ${two(input.perOre.ammo)}, taking ${said(loop.oreToAmmo)} ore`);
+  say(`       round trip to the hole: fuel ${two(input.trip.fuel)}, goods down ${two(input.trip.down)}, back ${two(input.trip.up)}; breaks even at ${said(loop.breakEvenLoad)} down`);
+  for (const line of meter.lines(sim.now)) {
+    // What an account moved by that no move explains: block jobs and locker rent aren't booked.
+    const base = line.actor.kind === "station" || line.actor.kind === "hole" ? sim.bases.find((each) => each.id === line.actor.id) : undefined;
+    const missed = base ? base.account.credits - (accounts.get(base.id) ?? 0) - line.left : 0;
+    say(
+      `       ${actorName(sim, line.actor)}${line.atQuotes ? " (at quotes)" : ""}: in ${Math.round(line.in)}, out ${Math.round(line.out)}, left ${Math.round(line.left)}${Math.abs(missed) >= 1 ? `, not booked ${Math.round(missed)}` : ""}`,
+    );
+  }
+  const hole = meter.holeBalance(sim.now);
+  say(`       hole: out for goods ${Math.round(hole.forGoods)}, in for fuel ${Math.round(hole.forFuel)}, in for other ${Math.round(hole.forOther)}, left ${Math.round(hole.left)}`);
+  accounts = new Map(sim.bases.map((base) => [base.id, base.account.credits]));
+}
 
 /** One hour's lines: the counts since the last, each station, each lane. */
 function hour(): void {
@@ -74,6 +103,7 @@ for (let done = 0; done < hours; done++) {
     sim.events.length = 0;
   }
   hour();
+  flowed();
 }
 const took = ((performance.now() - started) / 1000).toFixed(0);
 

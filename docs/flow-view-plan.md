@@ -1,6 +1,6 @@
 # Flow view plan: see the goods, the money and the loop
 
-*2026-12-03. Not built yet. Backlog S-119, out of the starter system talk (Q-112, S-113). The price
+*2026-12-03. Slice 1 (steps 1 to 5) built 2026-12-03, slice 2 not yet. Backlog S-119, out of the starter system talk (Q-112, S-113). The price
 system itself is not decided here: this is the tool to decide it with.*
 
 ## Why
@@ -67,7 +67,7 @@ This plan needs no edit to one.
 
 ### Slice 1: the loop, the meter, the page
 
-**1. The loop as one pure function.** A new `src/loop.ts`, with no sim in it. It takes a plain object:
+**1. The loop as one pure function.** *(built)* A new `src/loop.ts`, with no sim in it. It takes a plain object:
 
 - for each good: what the hole pays and asks (or null), and what a station pays and asks;
 - the recipes (inputs, yield), as `recipesFor` gives them;
@@ -77,7 +77,7 @@ It answers, per ore mined: the surplus, each actor's share, the load a round tri
 for each good its cost to make, its value at the hole and its best use. Every "can't say" (no hole price,
 nothing carried) is null with a reason, never NaN or a silent 0.
 
-**2. The meter.** A new `src/flowMeter.ts`, held by the sim as `sim.flowMeter`, null unless switched on.
+**2. The meter.** *(built)* A new `src/flowMeter.ts`, held by the sim as `sim.flowMeter`, null unless switched on.
 It isn't saved and draws nothing from the random stream. It books each move as: good, amount, credits, from
 whom, to whom, the station. Moves to book, all in `src/sim.ts`:
 
@@ -93,7 +93,7 @@ It keeps the last game hour in 10-minute buckets, and answers flows per hour by 
 each actor's credits in and out, the hole's credits in and out, and the inputs `src/loop.ts` needs. Actors
 are asked for by what they have (a hole, a factory, a lane), not by station name.
 
-**3. The Flow page.** A new `src/designer/flow.ts`, opened by a **Flow** button in the dev panel's Traffic
+**3. The Flow page.** *(built)* A new `src/designer/flow.ts`, opened by a **Flow** button in the dev panel's Traffic
 group (Tab with `?dev`), closed with Esc, styled like the other dev pages. Opening it switches the meter on,
 and it stays on until the game is reloaded. Until a full bucket is in, it says how long it has measured. It
 shows:
@@ -106,17 +106,35 @@ shows:
   what the hole pays. Red when made at a loss, or when the hole outbids a station short of it.
 - **The hole's balance:** credits out for goods, credits in for fuel.
 
-**4. Tests**, on numbers and a small world the test builds itself, never the shipped files:
+**4. Tests** *(built)*, on numbers and a small world the test builds itself, never the shipped files:
 
 - `src/loop.test.ts`: a loop that works; haulers too empty; ammo that eats the ore; a station paying more than
   the next buyer gives; a part worth less than its ore; no hole price. The shares always add up to the surplus.
 - `src/flowMeter.test.ts`: a miner's sale, a lane trip and a factory run are each booked once, with the right
   credits; the same seed with the meter on and off gives the same world; old buckets drop off.
 
-**5. The report.** `npm run flow` (`src/profile/flow.ts`) switches the meter on and adds the loop line, each
+**5. The report.** *(built)* `npm run flow` (`src/profile/flow.ts`) switches the meter on and adds the loop line, each
 actor's line and the hole's balance to every hour it logs. Background only, never gates done.
 
 **Stop here for the user to try.**
+
+**As built, where it differs or adds:**
+
+- The surplus is per ore mined, as if all the ore ammo leaves went to the hole at the loads measured. Trips are
+  counted for whichever leg needs more of them: the ore down or the miner's fuel up.
+- "Per ore mined" is measured from what miners sell, less what they bought to carry, not at the rock.
+- A round trip counts only when it's whole: from one time at a hole to the next, per hauler.
+- The hour is six full 10-minute buckets and the one under way, so 60 to 70 minutes.
+- A factory has no account: its line is what it made less what it took, at its station's quotes.
+- Also booked, so an account adds up: deposits, blueprints, delivery fees, services, and a defender's costs as
+  its station's. Not booked: block deposits and their pay, locker rent, the pirates' own trades. The report says
+  what an account moved by that the meter missed; in two hours of seed 2 that was nothing.
+- The ladder's best use of a good is among goods only, not modules.
+- The page has the time speed button too, since it covers the dev panel's. The world runs on behind it.
+
+**First numbers** (hour 1, fuel on, seed 2; they agree with **Why**): fuel 0.52 and 0.16 ammo boxes an ore, the
+hole's account up 7,066. A round trip burns 30 fuel for 2.4 goods down and 32 back, and needs 24 down to break
+even. Surplus -39 an ore, nearly all of it the haulers'.
 
 ### Slice 2: what if
 

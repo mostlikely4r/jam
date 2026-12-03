@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-113 · Flow view, steps 1–5: the loop, the meter and the Flow page · build
-- state: queued
-- who: strong
-- backlog: S-119
-- plan: docs/flow-view-plan.md
-- added: 2026-12-03
-
-A dev page that shows goods, prices and who profits, and tests of the ore and fuel loop. Changes no price.
-Stops for the user to try.
-strong: hooks every trade in the sim without changing a seeded run.
-
 ## Q-114 · Flow view, step 6: what-if sliders · build
 - state: queued
 - who: cheap
@@ -198,6 +187,20 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-113 · Flow view, steps 1–5: the loop, the meter and the Flow page · build
+- state: done
+- who: strong
+- backlog: S-119
+- plan: docs/flow-view-plan.md
+- added: 2026-12-03
+- done: 2026-12-03
+
+A dev page that shows goods, prices and who profits, and tests of the ore and fuel loop. Changes no price.
+Stops for the user to try.
+strong: hooks every trade in the sim without changing a seeded run.
+Built 2026-12-03 (strong lane): `src/loop.ts`, `src/flowMeter.ts`, the Flow page and more lines in `npm run flow`.
+The review raised three: one fixed (only whole round trips count), two dismissed. Play item P-59.
 
 ## Q-67 · Small fixes from play: drop, labels, autopilot, home pin, fuel, right click, decimals · build
 - state: done

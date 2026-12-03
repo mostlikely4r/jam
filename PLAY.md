@@ -89,6 +89,16 @@ screen of its own:
 - The ship screen's fuel tanks: these already followed the tank since Q-44. If they still look
   stuck while the screen is open, say so.
 
+## P-59 · Flow view: follow the ore, the fuel and the money
+- from: Q-113
+- plan: docs/flow-view-plan.md
+- added: 2026-12-03
+
+`npm run dev`, open with `?dev`, switch fuel on in the dev panel, then Tab, **Traffic**, **Flow**. The **Time** button
+on the page goes to ×10 and ×30: let a game hour pass with the page open. Expect ore going to stations and
+little of it to the hole, fuel coming out, and haulers red. Pick one good at the top to see it alone; point at a
+"can't say" for why. Judge: can you follow one ore from rock to hole, and see where the loop breaks?
+
 ## Passed
 
 ## P-52 · A round station: its hull, its throats, its room editor

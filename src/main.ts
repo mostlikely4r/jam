@@ -3,6 +3,7 @@ import { Chart } from "./chart";
 import type { Bot } from "./bot/bot";
 import { HullDesigner } from "./designer/hulls";
 import { FaceGallery } from "./designer/faces";
+import { FlowPage } from "./designer/flow";
 import { MindsPage } from "./designer/minds";
 import { Designer } from "./designer/designer";
 import { applyTo, shipMarks, useLayout, type GameLink } from "./designer/link";
@@ -208,6 +209,25 @@ function openMinds(): void {
   pauseOverlay.hidden = true;
   mindsPage.open();
 }
+
+/** Dev only: the Flow page, goods and money on the move (`docs/flow-view-plan.md`). The world runs on behind it. */
+const flowPage = dev
+  ? new FlowPage(sim, {
+      closed: () => keys.clear(),
+      time: () => (pausedNow() ? "Paused" : `Time ×${timeScale}`),
+      faster: () => {
+        if (pausedNow()) setPaused(false);
+        else nextTimeScale();
+      },
+    })
+  : null;
+
+/** Dev: time at ×1, ×10, ×30, round again. The panel's button says which. */
+function nextTimeScale(): void {
+  timeScale = timeScale === 1 ? 10 : timeScale === 10 ? 30 : 1;
+  showTimeScale();
+}
+let showTimeScale = (): void => {};
 
 function openFaces(): void {
   if (!faceGallery) return;
@@ -1908,6 +1928,15 @@ function buildPanel(): void {
       });
       mindRow.append(mind, hurt, journey);
       body.append(mindRow, hurtSaid);
+      // Goods and money on the move (`docs/flow-view-plan.md`, step 3). Opening it starts measuring.
+      const flow = document.createElement("button");
+      flow.textContent = "Flow";
+      flow.addEventListener("click", () => {
+        flow.blur();
+        keys.clear();
+        flowPage?.open();
+      });
+      body.append(flow);
     }
 
     if (group.title === "Pirate and defender") {
@@ -2056,11 +2085,10 @@ function buildPanel(): void {
       });
       // Faster time, for watching factories, haulers and holes at work: ×1, ×10, ×30, round again.
       const fast = document.createElement("button");
-      const showFast = () => (fast.textContent = `Time ×${timeScale}`);
-      showFast();
+      showTimeScale = () => (fast.textContent = `Time ×${timeScale}`);
+      showTimeScale();
       fast.addEventListener("click", () => {
-        timeScale = timeScale === 1 ? 10 : timeScale === 10 ? 30 : 1;
-        showFast();
+        nextTimeScale();
         fast.blur();
       });
       const dockRow = document.createElement("div");
@@ -2207,7 +2235,7 @@ window.addEventListener("keydown", (event) => {
   // Picking a ship comes first.
   if (!startOverlay.hidden) return;
   // The designer has its own keys, and the game holds still behind it.
-  if (designer?.isOpen || hullDesigner?.isOpen || faceGallery?.isOpen || mindsPage?.isOpen) return;
+  if (designer?.isOpen || hullDesigner?.isOpen || faceGallery?.isOpen || mindsPage?.isOpen || flowPage?.isOpen) return;
   if (!botPlay) botSaid = null;
   if (event.code === "KeyJ" && dev && !event.repeat) {
     void toggleBot();
@@ -2648,6 +2676,7 @@ function frame(now: number): void {
   // The sim wakes and sleeps around what the camera shows: the wreck, the pod's ride, the lead.
   sim.setView(renderer.viewArea());
   chart.draw(sim);
+  flowPage?.update(seconds);
 
   hudTimer -= seconds;
   if (dev && hudTimer <= 0) {

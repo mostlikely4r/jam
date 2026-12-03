@@ -219,7 +219,7 @@ again with no stall" check is **not met**:
 | grab, seed 2 | 3 | 0:26 | a wreck put it at -1,769 cr, then out of ammo |
 
 - **Measured:** in seed 1 the first station's ammo stock went from 28 boxes to 0 by 10½ game minutes, and the bot
-  took about one box of that. By 13½ minutes it couldn't repair a hull point for a ship with 56 cr either: a
+  took 7 rounds of that, a third of a box. By 13½ minutes it couldn't repair a hull point for a ship with 56 cr either: a
   2 cr point needs parts A it didn't have. In seed 2 the ammo was gone by 9½ minutes.
 - **Not known:** who takes the ammo (traffic restocks there is my guess), and whether a save that has run for
   hours does the same.

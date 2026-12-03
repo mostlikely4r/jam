@@ -58,17 +58,6 @@ Settle how bot runs happen outside sessions, what they record, and how to read w
 what was seen, what was measured and the open questions. Nothing is decided yet.
 pair: what counts as a gap, and what remedy fits the world, are the user's calls.
 
-## Q-110 · Player bot, step 9: the racer, flown by keys · build
-- state: queued
-- who: strong
-- backlog: S-117
-- plan: docs/player-bot-plan.md
-- added: 2026-12-03
-- after: Q-109
-
-A small flyer on the keys for ships without Click to move.
-strong: flying by hand with missing thrusters is fiddly, and the tests only partly cover it.
-
 ## Q-109 · Player bot, steps 6–8: weighted dice, and each purchase measured · build
 - state: queued
 - who: strong
@@ -80,6 +69,17 @@ strong: flying by hand with missing thrusters is fiddly, and the tests only part
 It rolls for its next upgrade, tilted by what held it back, and compares the trips before and after.
 Stops for the user to read one report.
 strong: judgement on which parts the bot really knows how to use.
+
+## Q-110 · Player bot, step 9: the racer, flown by keys · build
+- state: queued
+- who: strong
+- backlog: S-117
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+- after: Q-109
+
+A small flyer on the keys for ships without Click to move.
+strong: flying by hand with missing thrusters is fiddly, and the tests only partly cover it.
 
 ## Q-104 · Laser, slice 1: the laser by itself · build
 - state: queued

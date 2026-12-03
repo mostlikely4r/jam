@@ -3,22 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-57 · Player bot: it mines, sells in the ring and says what it's doing
-- from: Q-108
-- plan: docs/player-bot-plan.md
-- added: 2026-12-03
-- off: I-1
-
-`npm run dev`, open with `?dev`, start a floater and press **J**. Watch the panel bottom right: it parks by
-a large asteroid, breaks it up, sweeps up the ore, then flies to the station's ring and the ore goes in on
-the beam. Press **J** halfway and fly on yourself. Then press **J** on your own save. In the dev panel (Tab),
-under **Traffic**, **Bot journey** makes it buy its way along the floater's journey. Judge: does it mine
-like a player now, and where does it still look odd? It stops at each ore rather than flying through
-it, because a click further past misses more often than not. On the Minds page, role **Player bot**,
-swap **Player: sweep** for **Player: grab** to see the old order of work. Headless, the home station ran out of
-ammo about 10 minutes into a new game, so expect the bot to go looking for rounds. Judge that too: is it
-what you want a new floater player to meet?
-
 ## P-56 · Drone bay: buying a collector into the bay, Collect: Targeted only, wingman names
 - from: Q-88
 - plan: docs/drone-bay-plan.md
@@ -47,20 +31,6 @@ doesn't, is it the AI or the weapon? For one: the racer tops the table because i
 its row is 18 seconds of the opening rush, not a steady run. And `floaterCopy` never fills on two of
 its four seeds, out of fuel at 47 ore on one small tank. That tells us whether the lab is worth
 leaning on for the laser's numbers.
-
-## P-53 · Everyone docks the new way: lines, berths, traffic through the ring
-- from: Q-79
-- plan: docs/docking-plan.md
-- added: 2026-12-02
-- off: I-2
-
-`npm run dev`, with `?dev` for the dev panel. Sit by your home station for a few minutes. Miners pass
-through the intake and turn back. Others line up off the mouth, go in one by one, and some come out
-of the tube fast while others crawl out of the mouth. A lane hauler clamps to the side and its cargo
-moves along the arms. Fly into the line yourself: you get your place, "In line: 2nd". To get a line
-at once: dev panel (Tab), tick **Pads full**, press **To the mouth**, watch, untick it. Judge: does
-the station feel busy or jammed, do the AI ships look like they know what they're doing, and is the
-berth (beside the mouth now) in a good place? Is 20 × the fee the right purse for paying?
 
 ## P-58 · Small fixes from play: dropping, the arrows at any zoom, the miner, the numbers
 - from: Q-67
@@ -91,6 +61,38 @@ little of it to the hole, fuel coming out, and haulers red. Pick one good at the
 "can't say" for why. Judge: can you follow one ore from rock to hole, and see where the loop breaks?
 
 ## Passed
+
+## P-57 · Player bot: it mines, sells in the ring and says what it's doing
+- from: Q-108
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+- passed: 2026-12-03
+- off: I-1
+
+`npm run dev`, open with `?dev`, start a floater and press **J**. Watch the panel bottom right: it parks by
+a large asteroid, breaks it up, sweeps up the ore, then flies to the station's ring and the ore goes in on
+the beam. Press **J** halfway and fly on yourself. Then press **J** on your own save. In the dev panel (Tab),
+under **Traffic**, **Bot journey** makes it buy its way along the floater's journey. Judge: does it mine
+like a player now, and where does it still look odd? It stops at each ore rather than flying through
+it, because a click further past misses more often than not. On the Minds page, role **Player bot**,
+swap **Player: sweep** for **Player: grab** to see the old order of work. Headless, the home station ran out of
+ammo about 10 minutes into a new game, so expect the bot to go looking for rounds. Judge that too: is it
+what you want a new floater player to meet?
+
+## P-53 · Everyone docks the new way: lines, berths, traffic through the ring
+- from: Q-79
+- plan: docs/docking-plan.md
+- added: 2026-12-02
+- passed: 2026-12-03
+- off: I-2
+
+`npm run dev`, with `?dev` for the dev panel. Sit by your home station for a few minutes. Miners pass
+through the intake and turn back. Others line up off the mouth, go in one by one, and some come out
+of the tube fast while others crawl out of the mouth. A lane hauler clamps to the side and its cargo
+moves along the arms. Fly into the line yourself: you get your place, "In line: 2nd". To get a line
+at once: dev panel (Tab), tick **Pads full**, press **To the mouth**, watch, untick it. Judge: does
+the station feel busy or jammed, do the AI ships look like they know what they're doing, and is the
+berth (beside the mouth now) in a good place? Is 20 × the fee the right purse for paying?
 
 ## P-55 · Pirates come in nose first and swing onto you only in reach
 - from: Q-100

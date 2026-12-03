@@ -136,6 +136,18 @@ strong: rewrites how haulers trade, in view and out, and edits the user's world 
 Board a hauler at a station with your ship, pay a small fare a leg, get off where you like.
 strong: a new ship state across moving, docking, records and the save format.
 
+## Q-111 · Player bot as a standing test of supply, logistics and behaviour · spec
+- state: queued
+- who: pair
+- backlog: S-118
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+- after: Q-112
+
+Settle how bot runs happen outside sessions, what they record, and how to read which gap is which. S-118 has
+what was seen, what was measured and the open questions. Nothing is decided yet.
+pair: what counts as a gap, and what remedy fits the world, are the user's calls.
+
 ## Q-40 · Face cast: first interviews · other
 - state: in progress
 - who: pair
@@ -173,18 +185,6 @@ Little to build: the dev page already puts the open calls side by side. Since th
 scar, Pip's lean), put the picks into `src/voices.json`, and delete the options block. Plain traffic
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
-
-## Q-111 · Player bot as a standing test of supply, logistics and behaviour · spec
-- state: queued
-- who: pair
-- backlog: S-118
-- plan: docs/player-bot-plan.md
-- added: 2026-12-03
-- after: Q-112
-
-Settle how bot runs happen outside sessions, what they record, and how to read which gap is which. S-118 has
-what was seen, what was measured and the open questions. Nothing is decided yet.
-pair: what counts as a gap, and what remedy fits the world, are the user's calls.
 
 ## Q-107 · Why ships run dry with fuel on · other
 - state: queued

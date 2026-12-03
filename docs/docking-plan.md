@@ -1,7 +1,8 @@
 # Docking plan
 
 Written 2026-11-30, after a talk the same day (inbox I-31 → S-100, Q-71). Step 1 is *built* (2026-11-30,
-Q-77), step 3 is *built* (2026-12-01, Q-97), step 2 is *built* (2026-12-02, Q-78), step 4 is *built* (2026-12-02, Q-79).
+Q-77), step 3 is *built* (2026-12-01, Q-97), step 2 is *built* (2026-12-02, Q-78), step 4 is *built* (2026-12-02, Q-79),
+step 5 is *built* (2026-12-03, Q-115).
 
 **Why.** The station's dock is a gray-box square beside the station. Any ship floats into it, the
 dock's drag (`tuning.dockDrag`) slows it, and it counts as docked (`Sim.dockedAt`, the dock part's
@@ -484,7 +485,7 @@ because it changes the loop every trip; the room editor is a designer tool and c
   round, as it did with the box. It takes about a minute, some 30 s longer than the box did in one
   traced arrival, since the berth is a tighter target.
 
-### 5. A place only near the mouth (specced 2026-12-03)
+### 5. A place only near the mouth (specced 2026-12-03; *built* 2026-12-03)
 
 From the user's play of step 4 (P-53): sitting at the ring just to drop ore gives you a pad or a place in
 line. *Decided*: the player only gets a place when closer to the mouth.
@@ -509,6 +510,18 @@ claims.
   the ring as before.
 - **Try it (step 5):** `npm run dev`, with `?dev`. Dev panel (Tab), **To the ring, worn**: drift into the ring and
   drop your ore. No pad number and no "In line" shows. Then **To the mouth**: "Pad 1" shows, or your place in line.
+
+**What changed from the plan in the build:**
+
+- **The rule is a half-plane, as written.** Where the player may claim is everything nearer the mouth than the
+  ring's middle, so on the mouth's own line the claim starts about 209 out (half the 418 between them) rather
+  than at `dockClaimRange` (600). Past the ring, `dockClaimRange` is what counts, as before.
+- **`Sim.inRing`** is the one reading of "in the ring's circle" (within the ring's `size` of its middle): the
+  claim refuses there, and the `claimed` stage gives the place up there. Anything else in `dockStep` (clamped,
+  `beamIn`/`beamOut`, a hand landing, lifting off) never reaches it.
+- **The plain home has no ring**, so its tests had none: `dock.test.ts`'s world now takes settings, and the step's
+  tests turn `stationIntake` on. The traffic they wait on is flown (`trafficRecords: false`) so a racer teleported
+  to the mouth really docks.
 
 ## How we'll know
 

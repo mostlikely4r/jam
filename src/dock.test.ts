@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { homeSim, type Home } from "./home";
+import type { DronePilot } from "./pilot";
 import { roundTrip } from "./save";
-import { onBody, type Sim } from "./sim";
+import { onBody, ringOf, type Ship, type Sim } from "./sim";
 import { DEFAULTS, type Tuning } from "./tuning";
 
-/** The plain home with its station's interior on, and the player's credits set. */
-function world(credits = 100): Sim {
-  const sim = homeSim(1, { ...DEFAULTS, stationInterior: true } as Tuning & Partial<Home>);
+/** The plain home with its station's interior on, and the player's credits set. `ring` adds a service ring. */
+function world(credits = 100, settings: Partial<Tuning & Home> = {}): Sim {
+  const sim = homeSim(1, { ...DEFAULTS, stationInterior: true, ...settings } as Tuning & Partial<Home>);
   sim.ship.credits = credits;
   return sim;
+}
+
+function ring(sim: Sim) {
+  const found = ringOf(sim.station);
+  if (!found) throw new Error("the station has no service ring");
+  return found;
 }
 
 function interior(sim: Sim) {
@@ -34,6 +41,22 @@ function local(sim: Sim): { x: number; y: number } {
   return { x: dx * cos + dy * sin, y: -dx * sin + dy * cos };
 }
 
+/** Puts any ship at a spot in the station's axes, at rest. */
+function putShip(sim: Sim, ship: Ship, local: { x: number; y: number }): void {
+  const at = onBody(sim.station, local);
+  Object.assign(ship, { x: at.x, y: at.y, px: at.x, py: at.y, vx: 0, vy: 0, spin: 0 });
+}
+
+/** A traffic pilot whose only wish is to dock here: it holds still and asks for the dock every tick (`docking.test.ts` does the same). */
+function askToDock(sim: Sim, pilot: DronePilot): void {
+  const bare = pilot as unknown as { update: (sim: Sim) => void; dockAt: (sim: Sim, station: unknown) => boolean; payWhenRich: (sim: Sim) => void };
+  bare.update = () => {
+    Object.assign(pilot.ship.controls, { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: false });
+    bare.payWhenRich(sim);
+    bare.dockAt(sim, sim.station);
+  };
+}
+
 /** A spot out from the mouth, this far along its way out. */
 function offMouth(sim: Sim, distance: number): { x: number; y: number } {
   const { mouth } = interior(sim).spots;
@@ -49,6 +72,7 @@ function runUntil(sim: Sim, seconds: number, test: () => boolean): boolean {
   }
   return false;
 }
+
 
 function run(sim: Sim, seconds: number): void {
   runUntil(sim, seconds, () => false);
@@ -243,5 +267,78 @@ describe("docking inside a station, for the player", () => {
     const at = onBody(after.station, interior(after).approach);
     expect(Math.hypot(after.ship.x - at.x, after.ship.y - at.y)).toBeLessThan(1e-6);
     expect(after.ship.vx).toBe(0);
+  });
+});
+/**
+ * A place only nearer the mouth than the ring (`docs/docking-plan.md`, step 5): sitting in the
+ * service ring to sell ore is no place to dock, for the player alone.
+ */
+describe("a place only nearer the mouth than the ring", () => {
+  /** The small world, quiet, with a service ring on the station. */
+  const RINGED = {
+    stationIntake: true,
+    pirates: 0,
+    defenders: 0,
+    testDrones: 0,
+    haulers: false,
+    trafficRacers: 0,
+    trafficFloaters: 0,
+    trafficRecords: false,
+    rockCount: 0,
+  } as Partial<Tuning & Home>;
+
+  it("claims nothing at rest in the ring, and a place nearer the mouth", () => {
+    const sim = world(100, RINGED);
+    put(sim, ring(sim));
+    sim.step();
+    expect(sim.ship.dock).toBeNull();
+    put(sim, offMouth(sim, 400));
+    sim.step();
+    expect(sim.ship.dock).toMatchObject({ base: sim.bases[0].id, index: 0, stage: "claimed" });
+  });
+
+  it("claims at 400 at a station without a ring, as it did", () => {
+    const sim = world();
+    expect(ringOf(sim.station)).toBeNull();
+    put(sim, offMouth(sim, 400));
+    sim.step();
+    expect(sim.ship.dock).toMatchObject({ stage: "claimed", index: 0 });
+  });
+
+  it("gives its place up flying into the ring, and the ship in line takes the pad", () => {
+    const sim = world(100, { ...RINGED, trafficRacers: 2 });
+    const [first, next] = sim.traffic.map((pilot) => pilot.ship);
+    sim.traffic.forEach((pilot) => askToDock(sim, pilot));
+    put(sim, offMouth(sim, 400));
+    sim.step();
+    expect(sim.ship.dock).toMatchObject({ stage: "claimed", index: 0 });
+    // The one pad left goes to the first one here; the other waits its turn.
+    putShip(sim, first, offMouth(sim, 300));
+    putShip(sim, next, offMouth(sim, 220));
+    expect(runUntil(sim, 5, () => first.dock?.index === 1 && sim.linePlace(next) === 1)).toBe(true);
+    expect(next.dock).toMatchObject({ stage: "claimed", index: -1 });
+    // Into the ring for the ore: the player's place is gone, and the one waiting goes in.
+    put(sim, ring(sim));
+    sim.step();
+    expect(sim.ship.dock).toBeNull();
+    expect(runUntil(sim, 5, () => next.dock?.index === 0)).toBe(true);
+  });
+
+  it("keeps a clamped ship clamped", () => {
+    const sim = world(100, RINGED);
+    sim.devDock();
+    expect(sim.ship.dock?.stage).toBe("clamped");
+    put(sim, ring(sim));
+    sim.step();
+    expect(sim.ship.dock?.stage).toBe("clamped");
+  });
+
+  it("leaves an AI ship bound for the dock claiming beside the ring", () => {
+    const sim = world(100, { ...RINGED, trafficRacers: 1 });
+    const [other] = sim.traffic.map((pilot) => pilot.ship);
+    sim.traffic.forEach((pilot) => askToDock(sim, pilot));
+    putShip(sim, other, ring(sim));
+    expect(runUntil(sim, 5, () => other.dock?.stage === "claimed")).toBe(true);
+    expect(other.dock).toMatchObject({ stage: "claimed", index: 0 });
   });
 });

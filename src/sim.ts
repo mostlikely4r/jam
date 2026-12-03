@@ -8718,6 +8718,13 @@ export class Sim {
       else this.settleOn(ship, base, local, speed, dt);
       return;
     }
+    // The player who claimed near the mouth and then flew into the ring's circle gives the place up,
+    // a pad or a place in line: it only held one there because it was nearer the mouth
+    // (`docs/docking-plan.md`, step 5). Clamped, on the beam or on its way out is untouched.
+    if (player && this.inRing(station, local)) {
+      ship.dock = null;
+      return;
+    }
     if (dock.index < 0) this.takeSpot(ship, base);
     if (dock.index < 0) return;
     if (this.beamsIn(ship) && !this.insideOutline(station, local) && away < tuning.beamCatch && speed < tuning.beamCatchSpeed) {
@@ -8733,6 +8740,12 @@ export class Sim {
     // At the approach, its pilot having had its say and not paid for the beam: in by hand.
     const near = Math.hypot(local.x - way.approach.x, local.y - way.approach.y) < HAND_START;
     if (near && speed < tuning.beamCatchSpeed && this.canDockByHand(ship) && this.clock - (dock.since ?? 0) > 2 * TICK) this.flyByHand(ship, base, false);
+  }
+
+  /** Whether a spot in a station's axes lies in one of its service rings: the circle its intake's field makes. */
+  private inRing(station: Poi, local: Point): boolean {
+    const ring = ringOf(station);
+    return !!ring && Math.hypot(local.x - ring.x, local.y - ring.y) < ring.size;
   }
 
   /** Whether a ship's dock still fits its base: the kind of place is there, and the very one it has too. */
@@ -8778,7 +8791,9 @@ export class Sim {
   /**
    * Getting close claims a place: within `dockClaimRange` of a station's way in, the first free
    * pad (or berth) there, or a place in line for one. The player claims at any station it comes near,
-   * unless it's already leaving (fired out of the tube); an AI ship only where its pilot is docking.
+   * unless it's already leaving (fired out of the tube), and only nearer the way in than the middle
+   * of a service ring (`docs/docking-plan.md`, step 5: sitting in the ring to sell ore is no place
+   * to dock); an AI ship only where its pilot is docking, wherever it likes.
    */
   private claimDock(ship: Ship): void {
     for (const base of this.bases) {
@@ -8789,6 +8804,8 @@ export class Sim {
       const local = this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body);
       const away = Math.hypot(local.x - way.x, local.y - way.y);
       if (away > this.tuning.dockClaimRange) continue;
+      const ring = ship === this.ship && ringOf(base.body);
+      if (ring && Math.hypot(local.x - ring.x, local.y - ring.y) < away) continue;
       const speed = this.toStationAxes(ship.vx, ship.vy, base.body);
       if (ship === this.ship && ((local.x - way.x) * speed.x + (local.y - way.y) * speed.y) / (away || 1) > CLAIM_LEAVING_SPEED) continue;
       ship.dock = { base: base.id, kind, index: -1, stage: "claimed", since: this.clock };

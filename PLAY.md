@@ -32,6 +32,14 @@ its row is 18 seconds of the opening rush, not a steady run. And `floaterCopy` n
 its four seeds, out of fuel at 47 ore on one small tank. That tells us whether the lab is worth
 leaning on for the laser's numbers.
 
+## P-62 · Docking: sitting in the ring is no place any more
+- from: Q-115
+- plan: docs/docking-plan.md
+- added: 2026-12-03
+
+`npm run dev` with `?dev`. Dev panel (Tab), **To the ring, worn**: drift into the ring and drop your
+ore. No pad number and no "In line" shows. Then **To the mouth**: "Pad 1" shows, or your place in line.
+
 ## Passed
 
 ## P-58 · Small fixes from play: dropping, the arrows at any zoom, the miner, the numbers

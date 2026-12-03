@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-115 · Docking, step 5: a place only when you're nearer the mouth than the ring · build
-- state: queued
-- who: cheap
-- backlog: S-100
-- plan: docs/docking-plan.md
-- added: 2026-12-03
-
-From play of P-53 (inbox I-2): sitting in the ring to drop ore also claimed a pad. Player only.
-cheap: one rule in one method, and the tests cover it.
-
 ## Q-45 · Hull pictures sized to the hull · build
 - state: queued
 - who: cheap
@@ -197,6 +187,17 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-115 · Docking, step 5: a place only when you're nearer the mouth than the ring · build
+- state: done
+- who: cheap
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-12-03
+- done: 2026-12-03
+
+From play of P-53 (inbox I-2): sitting in the ring to drop ore also claimed a pad. Player only.
+cheap: one rule in one method, and the tests cover it.
 
 ## Q-116 · Player bot, steps 5a–5b: ore that drifts, and one burn home · build
 - state: done

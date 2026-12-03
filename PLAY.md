@@ -35,19 +35,6 @@ second option, and does the shop's Drones header read right? Also glance for the
 wingman is meant: the shop's **New wingman** cell, the radio's **Your wingman 1**, the tab menu's
 **Wingmen** group, and a hull named **Wingman**.
 
-## P-54 · Mining lab: a table of fits timed to a full hold
-- from: Q-103
-- plan: docs/mining-lab-plan.md
-- added: 2026-12-03
-
-Nothing to fly: read the table. `npm run lab -- 30 2 --only=floater` prints one row per floater fit,
-best ore a minute first, in about a minute; or open `docs/lab-log.md` for the first full run (all
-fits, four seeds). Judge: does the order match how those ships feel when you fly them? Where it
-doesn't, is it the AI or the weapon? For one: the racer tops the table because its hold is 7 ore, so
-its row is 18 seconds of the opening rush, not a steady run. And `floaterCopy` never fills on two of
-its four seeds, out of fuel at 47 ore on one small tank. That tells us whether the lab is worth
-leaning on for the laser's numbers.
-
 ## P-61 · Player bot: it rolls for its upgrades and measures each one
 - from: Q-109
 - plan: docs/player-bot-plan.md
@@ -78,6 +65,20 @@ hull marked for the new game zooms out to fit, the racer and floater keep the fr
 Judge: does the big hull read at that size, or would you rather it filled more and cropped a tip?
 
 ## Passed
+
+## P-54 · Mining lab: a table of fits timed to a full hold
+- from: Q-103
+- plan: docs/mining-lab-plan.md
+- added: 2026-12-03
+- passed: 2026-12-03
+
+Nothing to fly: read the table. `npm run lab -- 30 2 --only=floater` prints one row per floater fit,
+best ore a minute first, in about a minute; or open `docs/lab-log.md` for the first full run (all
+fits, four seeds). Judge: does the order match how those ships feel when you fly them? Where it
+doesn't, is it the AI or the weapon? For one: the racer tops the table because its hold is 7 ore, so
+its row is 18 seconds of the opening rush, not a steady run. And `floaterCopy` never fills on two of
+its four seeds, out of fuel at 47 ore on one small tank. That tells us whether the lab is worth
+leaning on for the laser's numbers.
 
 ## P-58 · Small fixes from play: dropping, the arrows at any zoom, the miner, the numbers
 - from: Q-67

@@ -313,9 +313,21 @@ pirates; fuel is what was burned, so the ring's refuelling doesn't count):
 One old trip (34 fuel, 390 s) makes up much of that: without it, fuel is 86 against 76. Most of the drags left are
 out of the field and round its rocks, which 5b doesn't change. The hull hits are there too.
 
-**Hour runs** (`npm run bot -- floater 1 <seed> --inputs`, shipped world). Before: seed 1 sold 6 times and was stuck at
-0:42 (nothing bought or earned for 15 minutes), 130 of 170 ore picked up; seed 2 ran the hour, sold 7 times, 133 of
-183 picked up. After: pending, the runs were still going at the commit.
+**Hour runs** (`npm run bot -- floater 1 <seed> --inputs`, shipped world, fuel off; one run each, and the bot's world
+differs from run to run once it flies differently, so this is a hint and not proof):
+
+| Run | Ended | Sales | Drags home | Ore picked up / freed | Credits an hour | Hull lost |
+|---|---|---|---|---|---|---|
+| before, seed 1 | 0:42, 15 minutes without earning | 6 | 36 | 130 / 170 | 1,746 | 25 |
+| before, seed 2 | the hour | 7 | 88 | 133 / 183 | 1,885 | 96 |
+| after, seed 1 | 0:48, out of ammo with no money | 9 | 28 | 158 / 202 | 1,915 | 130 |
+| after, seed 2 | 0:38, out of ammo with no money | 9 | 30 | 138 / 184 | 1,855 | 127 |
+
+- **Both after runs were wrecked** (0:41 and 0:33); the new hull cost 1,770 cr they didn't have, and they ended soon after.
+  Seed 2, replayed: a pirate shot it from about 300 away while it sat mining. Seed 1 went the same way by its
+  log (wrecked while shooting a rock), but wasn't replayed. Fleeing is "Not in this build".
+- **In that replay it also hit rocks three times on the way home** (23 hull in all, at 120 to 190 a second).
+  The paired trips above had hull hits about as often before.
 
 - **Found by tracing the build:** a nudge at ore lying against a rock coasted on up to 700 past it, because its order
   still counted as standing. It now has its own time (`NUDGE_START`).

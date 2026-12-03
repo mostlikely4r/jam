@@ -1003,7 +1003,7 @@ From play on 2026-11-30 (inbox I-17 to I-21):
 - Traffic needs friendly fire detection, with a flag in the tab menu to turn it off.
 
 ## S-95 · AI thrusters: one drive module over the fitted thrusters
-- status: building
+- status: built
 - area: Movement and aiming
 - queued: Q-99
 - plan: docs/drive-plan.md

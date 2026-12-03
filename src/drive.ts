@@ -318,14 +318,20 @@ export class Drive {
   /**
    * Applies a needed velocity change, as the fitted thrusters allow. A correction starts once the
    * need passes `tolerance` and runs until it is well inside it. When it starts, it decides how:
-   * without turning, with what already pushes along the change (the nose on `hold` if there's
-   * somewhere to look), or by lining one push up with the change, the kept one unless another is
-   * clearly quicker. Either way each tick fires the mix of thrust and strafe that pushes along the
-   * change best. With nothing to correct it coasts, the nose on `hold` or `coast`.
+   * without turning, with what already pushes along the change, or by lining one push up with the
+   * change, the kept one unless another is clearly quicker. Either way each tick fires the mix of
+   * thrust and strafe that pushes along the change best. With nothing to correct it coasts, the
+   * nose on `hold` or `coast`.
+   *
+   * `hold` is the work's nose (`docs/drive-plan.md`, step 2): a fixed gun aiming, or a tractor cone
+   * on its catch. While there is one the nose is its own and every change is made with whatever
+   * pushes in a useful direction from where it points, strafe and reverse included, turning only
+   * onto the work's own aim.
    *
    * `brake` is the trip profile's way of stopping, when the change is a trip's brake (see
    * `brakeWay`): that push is lined up whatever the correction's first size, since a brake that
-   * starts small grows as the trip comes in, and the speed it flew at was set by that way.
+   * starts small grows as the trip comes in, and the speed it flew at was set by that way. A
+   * brake has no say over the nose while the work holds it.
    */
   steer(
     sim: Sim,
@@ -352,6 +358,17 @@ export class Drive {
       return;
     }
     const numbers = this.numbers(sim);
+    // The work owns the nose: the change is made with the pushes that help where it points, and
+    // the nose turns only onto the work's own aim. Whatever would have turned it away, a trip's
+    // brake included, waits until the work lets go.
+    if (hold !== null) {
+      this.mode = "stay";
+      this.thrusting = false;
+      this.direct = true;
+      this.fire(numbers, needX, needY);
+      this.turnTo(sim, hold);
+      return;
+    }
     if (brake !== null && numbers.push[brake]) this.mode = brake;
     else if (this.mode === null) this.mode = this.choose(numbers, needX, needY, true);
     if (this.mode === "stay") {

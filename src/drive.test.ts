@@ -132,6 +132,10 @@ function flyOrder(sim: Sim, seconds: number) {
   return { ended: !sim.clickPilot.active, seconds: ticks * TICK, main: main / moving, reverse: reverse / moving, tailFirst: tailFirst / moving, flipsPerSecond: flips / (ticks * TICK) };
 }
 
+function wrap(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
 describe("the drive", () => {
   it("a hull with four mains and one reverse flies a long trip nose first and brakes on its mains", () => {
     const sim = open();
@@ -220,6 +224,36 @@ describe("the drive", () => {
     }
     expect(flown).toBeGreaterThan(0);
     expect(Math.abs(flown - predicted) / predicted).toBeLessThan(0.1);
+  });
+
+  it("with the work owning the nose, a change is made around it instead of turning", () => {
+    const sim = open();
+    drawHull(sim, { mains: 1, reverse: true, strafe: true });
+    park(sim, 40000, 40000, 0);
+    const { ship } = sim;
+    const drive = new Drive(ship);
+    // A change of velocity straight astern, with a gun's aim holding the nose at 0.
+    for (let i = 0; i < Math.round(2 / TICK); i++) {
+      drive.steer(sim, -400, 0, 1, 0);
+      sim.step();
+    }
+    expect(Math.abs(wrap(ship.angle))).toBeLessThan(0.1);
+    expect(ship.vx).toBeLessThan(-50);
+  });
+
+  it("with no work for the nose, the drive turns it round to burn its mains", () => {
+    const sim = open();
+    drawHull(sim, { mains: 1, strafe: true });
+    park(sim, 40000, 40000, 0);
+    const { ship } = sim;
+    const drive = new Drive(ship);
+    for (let i = 0; i < Math.round(2 / TICK); i++) {
+      drive.steer(sim, -400, 0, 1, null);
+      sim.step();
+    }
+    // Turned round onto its mains, which push the way the change needs.
+    expect(Math.abs(wrap(ship.angle - Math.PI))).toBeLessThan(0.6);
+    expect(ship.vx).toBeLessThan(-50);
   });
 
   it("with nothing but a main and two turn thrusters, a trip is turn-then-burn and still arrives", () => {

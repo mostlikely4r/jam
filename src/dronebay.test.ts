@@ -140,6 +140,27 @@ describe("the drone bay and its drones", () => {
     expect(sim.ship.dronesOut).toBeFalsy();
   });
 
+  /** The nose the tractor's work claims, or null when the drive owns it. */
+  function tractorNose(pilot: object, sim: Sim): number | null {
+    return (pilot as { flightNose(sim: Sim, heading: { x: number; y: number }): number | null }).flightNose(sim, { x: 1, y: 0 });
+  }
+
+  it("a collector's tractor owns the nose only inside its reach, and the drive has it beyond", async () => {
+    const sim = world();
+    sim.devGiveDroneBay();
+    sim.toggleDrones();
+    await run(sim, 0.2, () => hover(sim.ship));
+    const pilot = sim.bayDrones[0];
+    const { ship } = pilot;
+    const range = sim.tuning.tractorRange;
+    const ore = loose(PLAIN, ship.x + range + 100, ship.y);
+    sim.ores.push(ore);
+    pilot.ore = ore;
+    expect(tractorNose(pilot, sim)).toBeNull();
+    ore.x = ore.px = ship.x + range * 0.5;
+    expect(tractorNose(pilot, sim)).toBeCloseTo(0, 3);
+  });
+
   it("a collector fetches loose ore 400 off and throws it in: the hold fills without the ship's tractor, the drone holds nothing", async () => {
     const sim = world();
     const { ship } = sim;

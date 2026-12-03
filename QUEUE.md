@@ -92,15 +92,6 @@ strong: rewrites how haulers trade, in view and out, and edits the user's world 
 Board a hauler at a station with your ship, pay a small fare a leg, get off where you like.
 strong: a new ship state across moving, docking, records and the save format.
 
-## Q-100 · Drive, step 2: the work owns the nose once in reach · build
-- state: queued
-- who: cheap
-- backlog: S-95
-- plan: docs/drive-plan.md
-- added: 2026-12-02
-- after: Q-99
-
-cheap: well specified, three pilots and the tests the plan names.
 
 ## Q-88 · Drone bay, steps 4–7: sold at home, Collect tweak, hull defaults, wingman · build
 - state: queued
@@ -191,6 +182,17 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-100 · Drive, step 2: the work owns the nose once in reach · build
+- state: done
+- who: cheap
+- backlog: S-95
+- plan: docs/drive-plan.md
+- added: 2026-12-02
+- done: 2026-12-03
+- after: Q-99
+
+cheap: well specified, three pilots and the tests the plan names.
 
 ## Q-103 · Mining lab: ships and weapons timed to a full hold · build
 - state: done

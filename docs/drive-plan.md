@@ -2,7 +2,7 @@
 
 Written 2026-12-02 for Q-66 (backlog S-95). AI pilots fly any hull by the thrusters actually
 fitted to it, through one drive module, instead of arithmetic written for the racer. Step 1 is
-*built* (2026-12-02, Q-99); step 2 is not.
+*built* (2026-12-02, Q-99); step 2 is *built* (2026-12-03, Q-100).
 
 ## Why
 
@@ -114,7 +114,8 @@ else to push with, every correction is turn-then-burn, and the sticky pick is al
      at the commit before this step gives the "before" column.
    - **Stop here for the user to try.** The premises are measured, but whether the result
      *looks* right (a hauler flying nose first, a quiet burn, a flip to brake) is the user's eye.
-2. **The work owns the nose once in reach.**
+2. **The work owns the nose once in reach.** *Built* 2026-12-03 (Q-100); what changed from the plan
+   is under **Step 2 as built**.
    - `FighterPilot`: `look` (its lead on the target) is the work's nose only while the target is
      inside `shotSpeed × shotLife × 0.9` less a margin for the turn. Outside that, the nose is
      the drive's, for the approach or a run. It fires as today, when lined up and in reach.
@@ -213,3 +214,33 @@ gone. Where it differs from the picture above, and why:
   here. If haulers get much faster in view, re-run the parity check and adjust the records then.
 - Programs or tweaks that choose a pilot's drive style (careful, fuel-saving, fast) belong to the
   AI designer work (`docs/` AI designer plans), not this one.
+
+## Step 2 as built
+
+The work's nose is now the nose, not a suggestion (`Drive.steer`). While a pilot passes one, every
+change is made with the pushes that help from where the nose already points, and the nose turns
+only onto the work's own aim; a trip's brake waits until the work lets go. That is the picture's
+*decided* pillar made concrete, and the step's bullets lean on it: without it the fighter's nose
+still swung off its target to line up a push inside the gun's reach. It is the one change here that
+the step did not spell out.
+
+- **The fighter.** `fight` sets the gun's lead as the nose only inside `shotSpeed × shotLife × 0.9`
+  less the ground it closes while coming round (`closing speed × Drive.turnTime` of the angle to
+  the lead). Outside that, `look` is null and the drive has the nose for the approach and the run.
+  The old "look where you're going" fallback is gone, since the drive already flies nose first.
+- **The collector.** Its tractor's nose became the work's (it was the coasting nose), so the cone
+  holds the ore through a correction instead of only between them, and only while the ore is
+  inside `tractorRange`. That needed `sim` in `flightNose`, which now takes it.
+- **Checked, unchanged.** The mining `attack` already passes its aim as the work's nose only
+  inside `FIRING_DISTANCE + 150`, and a turret hull leaves the nose free throughout. A click
+  order's drawn facing already wins whenever it is set. The drone, traffic, turret and collector
+  suites fly all of these; they pass.
+- **Tests.** `src/drive.test.ts`: with a work nose a change astern is made by the reverse without
+  turning, and with none the drive turns round and burns its mains. `src/pilot.test.ts`: a
+  pirate's nose is the drive's beyond the gun's reach and its lead's inside it, where it fires.
+  `src/dronebay.test.ts`: the tractor's nose holds the ore inside `tractorRange` and not beyond.
+
+**Not in this build**
+
+- Out-of-view fighter records (`Sim.recordFighters`) aren't re-measured. The change is in what a
+  fighter does with the nose in view; if fights start running long, look there first.

@@ -29,6 +29,17 @@ at once: dev panel (Tab), tick **Pads full**, press **To the mouth**, watch, unt
 the station feel busy or jammed, do the AI ships look like they know what they're doing, and is the
 berth (beside the mouth now) in a good place? Is 20 × the fee the right purse for paying?
 
+## P-55 · Pirates come in nose first and swing onto you only in reach
+- from: Q-100
+- plan: docs/drive-plan.md
+- added: 2026-12-03
+
+`npm run dev`, open with `?dev`, and pick a fight with a pirate: they hunt the mining field and
+the lanes, and the dev panel's Time ×10 gets you there sooner. Judge: it comes in nose on its
+course, swings its nose onto you only once you're about a shot's reach away, and turns away to run
+on its mains when it breaks off. Its flames should be one burn at a time, not a flicker of four
+thrusters, and it shouldn't sit with its nose pinned on you so hard that it can't brake.
+
 ## Passed
 
 ## P-52 · A round station: its hull, its throats, its room editor

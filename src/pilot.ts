@@ -533,7 +533,7 @@ class ShipPilot {
       heading.x * change - acrossX * across,
       heading.y * change - acrossY * across,
       tolerance,
-      this.flightNose(heading),
+      this.flightNose(sim, heading),
       // Braking, the nose keeps coming round to the brake between burns.
       facing ?? (brake ? this.drive.noseFor(sim, brake, -heading.x, -heading.y) : this.coastNose(sim, vx, vy)),
       brake,
@@ -606,8 +606,12 @@ class ShipPilot {
     return this.ship.model === "floater" ? sim.tuning.clickSpeed : sim.tuning.droneCruiseSpeed;
   }
 
-  /** Where the nose stays throughout a flight, or null if it's free to turn for burns. */
-  protected flightNose(_heading: { x: number; y: number }): number | null {
+  /**
+   * Where the nose holds for the work in hand, or null if the drive owns it. Work is a gun aiming
+   * or a tractor cone on its catch: it keeps the nose only while its target is in its reach, and
+   * the drive flies the approach and the run away (`docs/drive-plan.md`, step 2).
+   */
+  protected flightNose(_sim: Sim, _heading: { x: number; y: number }): number | null {
     return null;
   }
 
@@ -2985,7 +2989,7 @@ export class FighterPilot extends ShipPilot {
   private rock: Rock | null = null;
   private rockAge = 0;
   private ignoredRocks = new WeakSet<object>();
-  /** Where the nose should stay this tick, or null to look where it's going. */
+  /** Where the gun's lead on the target is, while the gun owns the nose; null when the drive has it. */
   private look: number | null = null;
 
   /**
@@ -3293,7 +3297,7 @@ export class FighterPilot extends ShipPilot {
     this.lastSeen = { poi, ...toPoiAxes(poi, x, y) };
   }
 
-  /** Closes to fighting distance with its nose leading the target, and fires when lined up. */
+  /** Closes to fighting distance, and lets the gun own the nose once the target is in its reach. */
   private fight(sim: Sim, target: Ship): void {
     const { ship } = this;
     const { tuning } = sim;
@@ -3303,11 +3307,18 @@ export class FighterPilot extends ShipPilot {
     const distance = Math.hypot(dx, dy) || 1;
     const { vx, vy } = this.relativeVelocity(target);
     const flightTime = distance / tuning.shotSpeed;
-    this.look = Math.atan2(dy - vy * flightTime, dx - vx * flightTime);
+    const lead = Math.atan2(dy - vy * flightTime, dx - vx * flightTime);
+    // The gun owns the nose once the turn onto its lead is done by the time it can fire: inside its
+    // reach, less the ground it closes while coming round. Farther out the nose is the drive's, for
+    // the approach or the run away.
+    const reach = tuning.shotSpeed * tuning.shotLife * 0.9;
+    const closing = Math.max(0, -(dx * vx + dy * vy) / distance);
+    const turn = this.drive.turnTime(sim, Math.abs(wrapAngle(lead - ship.angle)));
+    this.look = distance < reach - (Number.isFinite(turn) ? closing * turn : 0) ? lead : null;
     this.flyTo(sim, target, FIGHT_DISTANCE, 0, target);
     const aimedWithin = Math.atan2(SHIP_RADIUS * 2, distance);
-    const lined = Math.abs(wrapAngle(this.look - ship.angle)) < aimedWithin;
-    ship.controls.fire = lined && distance < tuning.shotSpeed * tuning.shotLife * 0.9;
+    const lined = this.look !== null && Math.abs(wrapAngle(this.look - ship.angle)) < aimedWithin;
+    ship.controls.fire = lined && distance < reach;
   }
 
   /** Goes to where it last saw something, looking that way. */
@@ -3352,9 +3363,9 @@ export class FighterPilot extends ShipPilot {
     this.flyTo(sim, poiSpot(field, this.patrol!.x, this.patrol!.y), 0, PATROL_PASS_SPEED, null);
   }
 
-  /** Always looking at its target, or else where it's going, so it sees what's ahead. */
-  protected override flightNose(heading: { x: number; y: number }): number | null {
-    return this.look ?? Math.atan2(heading.y, heading.x);
+  /** The gun's lead while it has the target in its reach; outside it, the nose is the drive's. */
+  protected override flightNose(_sim: Sim, _heading: { x: number; y: number }): number | null {
+    return this.look;
   }
 }
 
@@ -3629,10 +3640,16 @@ export class CollectorPilot extends ShipPilot {
     this.flyTo(sim, this.stationSpot(owner), 0, 0, null);
   }
 
-  /** The nose faces the ore it's after while it coasts, so the tractor's cone takes it in. */
-  protected override coastNose(_sim: Sim, _vx: number, _vy: number): number | null {
+  /**
+   * The tractor's work owns the nose while the ore is inside the cone's reach, so the ore comes in
+   * taken; farther out the nose is the drive's, for the approach.
+   */
+  protected override flightNose(sim: Sim, _heading: { x: number; y: number }): number | null {
     const { ore, ship } = this;
-    return ore ? Math.atan2(ore.y - ship.y, ore.x - ship.x) : null;
+    if (!ore) return null;
+    const dx = ore.x - ship.x;
+    const dy = ore.y - ship.y;
+    return Math.hypot(dx, dy) <= sim.tuning.tractorRange ? Math.atan2(dy, dx) : null;
   }
 
   /** Where it holds station: beside its owner, to the side of the bay it came from, moving with it. */

@@ -557,6 +557,35 @@ describe("pirate and defender", () => {
     expect(pilot.task).toBe("patrolling");
   }, 30000);
 
+  /** The nose the fighter's gun claims, or null when the drive owns it. */
+  function gunNose(pilot: object, sim: Sim): number | null {
+    return (pilot as { flightNose(sim: Sim, heading: { x: number; y: number }): number | null }).flightNose(sim, { x: 1, y: 0 });
+  }
+
+  it("the gun owns the nose only inside its reach; farther out the drive flies", async () => {
+    const sim = arena({ pirates: 1, defenders: 0 });
+    // Pirates go for cargo, so this is one worth going after.
+    sim.setOre(sim.ship, 5);
+    const pilot = sim.fighters[0];
+    const { ship } = pilot;
+    ship.angle = 0;
+    const reach = DEFAULTS.shotSpeed * DEFAULTS.shotLife * 0.9;
+    // In view, beyond the gun's reach: the nose is the drive's, for the approach.
+    pin(sim.ship, ship.x + reach + 200, ship.y);
+    await run(sim, 1);
+    expect(pilot.task).toBe("attacking");
+    expect(gunNose(pilot, sim)).toBeNull();
+    // Inside its reach the gun has it, on its lead, and it fires.
+    let fired = false;
+    for (let i = 0; i < Math.round(2 / TICK); i++) {
+      pin(sim.ship, ship.x + reach * 0.7, ship.y);
+      sim.step();
+      expect(gunNose(pilot, sim)).toBeCloseTo(0, 2);
+      fired = fired || ship.controls.fire;
+    }
+    expect(fired).toBe(true);
+  }, 30000);
+
   it("a pirate leaves a docked ship alone, and shots can't hurt it there", async () => {
     const sim = arena({ pirates: 1, defenders: 0 });
     const pilot = sim.fighters[0];

@@ -2,6 +2,16 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-45 · Hull pictures sized to the hull · build
+- state: queued
+- who: cheap
+- backlog: S-56
+- added: 2026-11-26
+
+Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the shop's hull icon and
+the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
+cheap: small and visible, with a clear outcome.
+
 ## Q-114 · Flow view, step 6: what-if sliders · build
 - state: queued
 - who: cheap
@@ -106,6 +116,7 @@ A lane becomes a list of stops haulers go round, the trading rule looks at every
 designer, dev chart and shipped lanes follow. Stop after step 3 for the user to try.
 strong: rewrites how haulers trade, in view and out, and edits the user's world file.
 
+
 ## Q-102 · Lane stops and hauler ride, steps 4–6: ride a hauler · build
 - state: queued
 - who: strong
@@ -116,7 +127,6 @@ strong: rewrites how haulers trade, in view and out, and edits the user's world 
 
 Board a hauler at a station with your ship, pay a small fare a leg, get off where you like.
 strong: a new ship state across moving, docking, records and the save format.
-
 
 ## Q-40 · Face cast: first interviews · other
 - state: in progress
@@ -165,16 +175,6 @@ pair: needs the user's picks.
 Four designer fixes; the list is the S-97 text in BACKLOG.md. A test for each where the logic
 allows (scale, snap step, copy, the limit), the rest checked by hand in the designer.
 cheap: clear outcomes, designer only.
-
-## Q-45 · Hull pictures sized to the hull · build
-- state: queued
-- who: cheap
-- backlog: S-56
-- added: 2026-11-26
-
-Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the shop's hull icon and
-the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
-cheap: small and visible, with a clear outcome.
 
 ## Q-107 · Why ships run dry with fuel on · other
 - state: queued

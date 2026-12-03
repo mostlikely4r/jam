@@ -32,9 +32,12 @@ its row is 18 seconds of the opening rush, not a steady run. And `floaterCopy` n
 its four seeds, out of fuel at 47 ore on one small tank. That tells us whether the lab is worth
 leaning on for the laser's numbers.
 
+## Passed
+
 ## P-58 · Small fixes from play: dropping, the arrows at any zoom, the miner, the numbers
 - from: Q-67
 - added: 2026-12-03
+- passed: 2026-12-03
 
 `npm run dev`. Seven small things from your 2026-11-30 play notes (S-96), each too small for a
 screen of its own:
@@ -49,8 +52,6 @@ screen of its own:
 - A station tooltip's **Room** now reads `412.3 free of 500`, not a run of digits.
 - The ship screen's fuel tanks: these already followed the tank since Q-44. If they still look
   stuck while the screen is open, say so.
-
-## Passed
 
 ## P-59 · Flow view: follow the ore, the fuel and the money
 - from: Q-113

@@ -158,7 +158,7 @@ Object.assign(botPanel.style, { left: "auto", right: "12px" });
 document.body.append(botPanel);
 /** What the panel keeps saying once the bot has handed the ship back. */
 let botSaid: string | null = null;
-/** Whether J's bot buys its way along the hull's journey: off, so it only mines, sells and repairs. */
+/** Whether J's bot buys its way along the hull's journey first: off, so the dice pick its upgrades. */
 let botJourney = false;
 const pauseBox = document.querySelector("#pause .box") as HTMLDivElement;
 /** The game's side of the layout: the designer writes through this, and so does the shipped world. */
@@ -263,11 +263,19 @@ function openDesigner(): void {
  * Press again for the ship.
  */
 let botPlay: Bot | null = null;
+/** The seed of its dice: a new one each time, shown in its log. */
+let botSeed = 0;
+
+/** What the bot did and what its purchases came to, in the console once it stops (`docs/player-bot-plan.md`, step 8). */
+function botReport(bot: Bot): void {
+  console.log(bot.log.text({ title: "Bot report", track: sim.ship.model, seed: botSeed, hours: 0, world: "this game" }, false));
+}
 
 async function toggleBot(): Promise<void> {
   botSaid = null;
   if (botPlay) {
     botPlay.release(sim);
+    botReport(botPlay);
     botPlay = null;
     console.log("bot: hands off, the ship is yours");
     return;
@@ -286,7 +294,8 @@ async function toggleBot(): Promise<void> {
   ]);
   const plan = botJourney ? planFor(sim.ship.model) : null;
   // Every input and every snag goes to the console as it happens: that's the log to read.
-  botPlay = new Bot({ plan, log: new BotLog((line) => console.log(line)), live: true });
+  botSeed = Math.floor(Math.random() * 1_000_000);
+  botPlay = new Bot({ plan, log: new BotLog((line) => console.log(line)), live: true, dice: botSeed });
   console.log(`bot: playing the ${sim.ship.model}, ${plan?.name ?? "no journey"}`);
   keys.clear();
 }
@@ -1920,7 +1929,7 @@ function buildPanel(): void {
       mindRow.className = "row";
       const journey = document.createElement("button");
       journey.textContent = `Bot journey: ${botJourney ? "ON" : "OFF"}`;
-      journey.title = "Whether J's bot buys its way along the hull's journey. Read when J starts it.";
+      journey.title = "Whether J's bot buys its way along the hull's journey before it rolls for upgrades. Read when J starts it.";
       journey.addEventListener("click", () => {
         botJourney = !botJourney;
         journey.textContent = `Bot journey: ${botJourney ? "ON" : "OFF"}`;
@@ -2635,6 +2644,7 @@ function frame(now: number): void {
         if (botPlay.end) {
           console.log(`bot: run over, ${botPlay.end}`);
           botSaid = botPlay.status().join("\n");
+          botReport(botPlay);
           botPlay = null;
         }
       }

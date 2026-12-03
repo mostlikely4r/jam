@@ -32,6 +32,16 @@ its row is 18 seconds of the opening rush, not a steady run. And `floaterCopy` n
 its four seeds, out of fuel at 47 ore on one small tank. That tells us whether the lab is worth
 leaning on for the laser's numbers.
 
+## P-61 · Player bot: it rolls for its upgrades and measures each one
+- from: Q-109
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+
+`npm run dev`, open with `?dev`, start a floater with a few hundred credits and press **J**. It flies to a dock to
+look at the shop and logs what it wants, with the odds ("wants cargo bay (57 %); ...; need: room"), saves up, buys
+it and fits it. When it stops, the console has the report. Then read a background report
+(`npm run bot -- floater 3 1 --dice`): do the picks and the flags say anything you didn't know?
+
 ## P-62 · Docking: sitting in the ring is no place any more
 - from: Q-115
 - plan: docs/docking-plan.md

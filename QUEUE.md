@@ -46,18 +46,6 @@ When the build is queued, add it to Q-111's `after:`, since the bot tests come o
 pair: what the world should be is the user's call.
 The first talk (2026-12-03) is in S-113 under "The first design talk". Next: the price system, with the flow view.
 
-## Q-109 · Player bot, steps 6–8: weighted dice, and each purchase measured · build
-- state: queued
-- who: strong
-- backlog: S-117
-- plan: docs/player-bot-plan.md
-- added: 2026-12-03
-- after: Q-108
-
-It rolls for its next upgrade, tilted by what held it back, and compares the trips before and after.
-Stops for the user to read one report.
-strong: judgement on which parts the bot really knows how to use.
-
 ## Q-110 · Player bot, step 9: the racer, flown by keys · build
 - state: queued
 - who: strong
@@ -198,6 +186,19 @@ strong: long runs, and the cause crosses pilots, records, refuelling and supply.
 
 From play of P-53 (inbox I-2): sitting in the ring to drop ore also claimed a pad. Player only.
 cheap: one rule in one method, and the tests cover it.
+
+## Q-109 · Player bot, steps 6–8: weighted dice, and each purchase measured · build
+- state: done
+- who: strong
+- backlog: S-117
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+- after: Q-108
+- done: 2026-12-03
+
+It rolls for its next upgrade, tilted by what held it back, and compares the trips before and after.
+Stops for the user to read one report.
+strong: judgement on which parts the bot really knows how to use.
 
 ## Q-116 · Player bot, steps 5a–5b: ore that drifts, and one burn home · build
 - state: done

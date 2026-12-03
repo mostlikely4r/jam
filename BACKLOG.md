@@ -1352,8 +1352,8 @@ take too long to do much in sessions, so they need a way to run periodically and
 - area: Testing
 
 From a talk on 2026-12-03: the J bot (`?dev`, `npm run bot`) shows how "a player" would do, progression
-included, through player inputs only. It can't sell at a station with a service ring today. Next: a
-working earning loop on the rules engine, weighted dice for upgrades with each purchase measured, then
+included, through player inputs only. It can't sell at a station with a service ring today. Earning loop
+built and played; weighted dice for upgrades with each purchase measured built 2026-12-03 (Q-109). Next:
 the racer. Later: fleeing, trading, towing, hulls, and the bot in the mining lab (S-28).
 
 ## S-107 · Wingman goal fits: shape your wingmen

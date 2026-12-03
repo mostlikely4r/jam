@@ -9,6 +9,7 @@ import { BOT_CALLS, Bot, CRUISE_SPEED, FIRE_CLOSE, PILE_SECONDS, REFUSE_SECONDS,
 import { PLAYER_ACTIONS, PLAYER_TRIGGERS } from "../minds";
 import { leadOn, passes, pickTarget, scoopSpot, wayOut, worthShooting } from "./field";
 import { BotLog, type RunInfo } from "./log";
+import { UPKEEP } from "./shopping";
 import { FLOATER_JOURNEY, type Plan } from "./plan";
 import { frameMountSpot } from "../frameParts";
 
@@ -780,6 +781,23 @@ describe("wanting a shop", () => {
     play(sim, bot, 2);
     expect(bot.mind.job?.action).toBe("goToDock");
   });
+});
+
+describe("shopping on the dice", () => {
+  it("out in space with credits: flies to a dock, rolls there, buys it and fits it", () => {
+    const sim = world({ stationInterior: true, stationIntake: true, stationUnlocks: false });
+    sim.ship.credits = 3000;
+    expect(sim.isDocked()).toBe(false);
+    const bot = new Bot({ plan: null, dice: 3 });
+    playUntil(sim, bot, 900, () => bot.log.purchases.length > 0);
+    const [purchase] = bot.log.purchases;
+    expect(purchase, bot.log.events.map((event) => event.text).join(", ")).toMatchObject({ fitted: true });
+    expect(sim.ship.parts.has(purchase.part)).toBe(true);
+    const at = (start: string) => bot.log.events.findIndex((event) => event.text.startsWith(start));
+    expect(at("wants ")).toBeGreaterThan(-1);
+    expect(at("bought ")).toBeGreaterThan(at("wants "));
+    expect(sim.ship.credits).toBeGreaterThanOrEqual(UPKEEP);
+  }, 60000);
 });
 
 describe("sweeping", () => {

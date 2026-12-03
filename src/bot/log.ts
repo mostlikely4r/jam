@@ -7,6 +7,9 @@
  * give the same log.
  */
 
+import { partOf, type PartId } from "../parts";
+import { effectsOf, effectText, type Purchase, type Trip } from "./shopping";
+
 /** One thing that happened, in words. */
 export interface BotEvent {
   at: number;
@@ -71,6 +74,7 @@ export interface RunInfo {
   title: string;
   track: string;
   seed: number;
+  /** The run's limit in game hours, or 0 for one without: the bot in the running game. */
   hours: number;
   world: string;
 }
@@ -129,6 +133,11 @@ export class BotLog {
   earned: { at: number; total: number }[] = [];
   /** When Auto-mine was first working, on the game's clock, or null if the run never got there. */
   autoMineAt: number | null = null;
+  /** Its trips, from one sale to the next, and what it bought: the report compares the two. */
+  trips: Trip[] = [];
+  purchases: Purchase[] = [];
+  /** Sold at a dock it looked at, and the bot has no use for it. */
+  unmarked = new Set<PartId>();
   end: RunEnd | null = null;
   /** The last few lines, for the panel on screen. */
   last: BotEvent[] = [];
@@ -254,7 +263,7 @@ export class BotLog {
 
   /** The run as text, for reading: `events` off where they were printed as they happened. */
   text(info: RunInfo, events = true): string {
-    const lines = [`${info.title}, seed ${info.seed}, ${info.hours} h limit, ${info.world}`];
+    const lines = [`${info.title}, seed ${info.seed}, ${info.hours > 0 ? `${info.hours} h limit, ` : ""}${info.world}`];
     if (events) for (const event of this.events) lines.push(`${clock(this.since(event.at))}  ${event.text}`);
     const done = this.steps.map((step) => `${step.index + 1} ${step.label} ${clock(this.since(step.at))}`);
     if (done.length > 0) lines.push(`Steps:  ${done.join(" | ")}`);
@@ -292,7 +301,26 @@ export class BotLog {
         .join("; ");
       lines.push(`Setbacks: ${this.wrecks.length} wreck${this.wrecks.length === 1 ? "" : "s"}: ${wrecked}`);
     }
+    lines.push(...this.shoppingText());
     return lines.join("\n");
+  }
+
+  /** What it bought, a row each with the trips before and after, and what it saw no use for. */
+  private shoppingText(): string[] {
+    const lines: string[] = [];
+    if (this.purchases.length > 0) {
+      lines.push(`Purchases, over ${this.trips.length} trips. Flags are hints, not proof: rocks, prices and pirates change between trips,`);
+      lines.push(`and "no effect" may mean the bot uses the part badly.`);
+      for (const effect of effectsOf(this.purchases, this.trips)) lines.push(`  ${effectText(effect)}`);
+    }
+    if (this.unmarked.size > 0) lines.push(`Sold here, the bot has no use for it: ${[...this.unmarked].map((id) => partOf(id).label.toLowerCase()).join(", ")}`);
+    return lines;
+  }
+
+  /** The last purchase's row, for the panel on screen, or null before the first. */
+  lastPurchase(): string | null {
+    const effects = effectsOf(this.purchases, this.trips);
+    return effects.length > 0 ? effectText(effects[effects.length - 1]) : null;
   }
 
   /** The same as one line of flat keys, for comparing runs with a script. */
@@ -337,6 +365,27 @@ export class BotLog {
     flat.ownPicked = this.own.picked;
     flat.breaks = this.breaks.length;
     this.breaks.forEach((each, index) => (flat[`break${index + 1}`] = `${each.what} ${clock(this.since(each.at))}`));
+    flat.trips = this.trips.length;
+    flat.purchases = this.purchases.length;
+    effectsOf(this.purchases, this.trips).forEach(({ purchase, before, after, flag }, index) => {
+      const key = `purchase${index + 1}`;
+      flat[key] = purchase.part;
+      flat[`${key}.replaced`] = purchase.replaced.join(" ");
+      flat[`${key}.at`] = Math.round(this.since(purchase.at));
+      flat[`${key}.price`] = purchase.price;
+      if (purchase.odds !== null) flat[`${key}.odds`] = Number(purchase.odds.toFixed(3));
+      flat[`${key}.fitted`] = purchase.fitted;
+      for (const [side, of] of [["before", before], ["after", after]] as const) {
+        if (!of) continue;
+        flat[`${key}.${side}.trips`] = of.trips;
+        flat[`${key}.${side}.creditsAnHour`] = Math.round(of.creditsAnHour);
+        flat[`${key}.${side}.tripSeconds`] = Math.round(of.tripSeconds);
+        flat[`${key}.${side}.oreLost`] = Number(of.oreLost.toFixed(3));
+        flat[`${key}.${side}.inputsAMinute`] = Number(of.inputsAMinute.toFixed(2));
+      }
+      flat[`${key}.flag`] = flag ?? (before && after ? "" : "too few trips");
+    });
+    flat.unmarked = [...this.unmarked].join(" ");
     return JSON.stringify(flat);
   }
 

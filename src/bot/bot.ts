@@ -14,12 +14,13 @@
 import { computerBudget, fitPrograms, programsUse, works, type Module, type MountId } from "../fitting";
 import { isOreItem } from "../items";
 import { compileRole, mindsFileNow, newMind, PLAYER_ACTIONS, PLAYER_TRIGGERS, SHIPPED_MINDS, think, type CompiledRole, type Mind, type MindsFile, type Vocabulary } from "../minds";
-import { isProgram, partOf, type PartId } from "../parts";
-import { HAND_OVER_REACH, isRock, onBody, ringOf, SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Poi, type Rock, type Sim } from "../sim";
+import { isProgram, partOf, shapeOf, type PartId } from "../parts";
+import { HAND_OVER_REACH, isRock, onBody, ringOf, SHIP_RADIUS, STATION_HALF, TICK, type ItemPlace, type Loose, type Poi, type Rock, type Sim } from "../sim";
 import { bestPile, firstOnLine, leadOn, looseInReach, passes, pickTarget, rightInFront, scoopSpot, turnBetween, wayOut, worthShooting, type Pile } from "./field";
 import { BotLog, clock } from "./log";
 import { currentStep, missingPart, stepName, working, type Plan } from "./plan";
 import { SHIP, STATION } from "../pricing";
+import { botDice, canWork, mountFor, offerAt, pickText, rollFor, SPARE_SHARE, UPKEEP, USE_MARKS, worthFitting, type Pick } from "./shopping";
 
 /** How long it can go with no step done and no credits earned before the run is stuck. */
 export const STUCK_MINUTES = 15;
@@ -97,6 +98,8 @@ const REPEAT_DISTANCE = 150;
 const ARRIVED = 100;
 /** And this long passes, in case the world moves under a standing order. */
 const REPEAT_SECONDS = 90;
+/** Trips before it looks at a shop again that had nothing for it. */
+const LOOK_AGAIN_TRIPS = 5;
 /** How far out it counts a rock as in sight: half a 1920-wide window at the default zoom of 0.8. */
 export const SIGHT = 1200;
 /**
@@ -150,6 +153,9 @@ export const BOT_CALLS = {
     "placeLoose",
     "chooseDocking",
     "launch",
+    // What the dice bought over: the old part to the locker, or sold (`docs/player-bot-plan.md`, step 7).
+    "toLocker",
+    "sellItem",
   ],
   /** The ship's own screens: what a player can see before deciding. */
   reads: [
@@ -186,8 +192,12 @@ export const BOT_CALLS = {
     "dockOpenTo",
     "dockAsking",
     "dockingMode",
+    "sellsHere",
   ],
 } as const;
+
+/** Why it heads home with a hold nothing more fits in: a trip that ended full. */
+const HOLD_FULL = "the hold is full";
 
 /** The two orders of work it can mine in: a strategy of the minds file each. */
 export type Style = "sweep" | "grab";
@@ -202,6 +212,36 @@ export interface BotOptions {
   live?: boolean;
   /** How it mines. Missing: whatever the player role says, `sweep` as shipped. */
   style?: Style;
+  /** The seed of its own dice for upgrades, rolled where it has no journey to follow. Missing: it buys nothing then. */
+  dice?: number;
+}
+
+/** A thing it has paid for and not got working yet, or has just fitted. */
+interface Buying {
+  part: PartId;
+  price: number;
+  odds: number | null;
+  /** What was on the ship when it was bought: these very modules, so a spare of the player's own isn't taken for one. */
+  had: Module[];
+}
+
+/** What it has watched of the trip it's on, for the report and the dice. */
+interface TripTally {
+  credits: number;
+  seconds: number;
+  inputs: number;
+  rounds: number;
+  aiming: number;
+  travel: number;
+  freedAt: number;
+  pickedAt: number;
+  hullAt: number;
+  /** It has had ore aboard since the last sale. */
+  ore: boolean;
+  ended: string;
+  wrecked: boolean;
+  /** It began with ore aboard already, so it says nothing. */
+  partial: boolean;
 }
 
 /** A station it's going to, for its ring or (null) its dock. */
@@ -372,6 +412,24 @@ export class Bot {
   /** The hull and the upkeep the run began with, so the report says what it cost. */
   private hullAt = 0;
   private upkeepAt = 0;
+  /** Its dice, and what they were seeded with: null buys along the journey alone. */
+  private readonly dice: { seed: number; roll: () => number } | null;
+  /** What the dice picked: it saves up for that. */
+  private pick: Pick | null = null;
+  /** What it has bought and is getting fitted. */
+  private buying: Buying | null = null;
+  /** In a dock: whether it has looked at the shop there, and whether it's done shopping this visit. */
+  private shop: { looked: boolean; done: boolean } | null = null;
+  /** Visits in a row the shop couldn't sell the pick, and the credits earned by then: it makes a trip before it asks again. */
+  private misses = 0;
+  private missedAt: number | null = null;
+  /** The trips it had made when a shop had nothing for it. */
+  private nothingAt: number | null = null;
+  /** The trip it's on, and what it had seen at the last tick. */
+  private trip!: TripTally;
+  private tripEarned = 0;
+  private tripInputs = 0;
+  private shots = new WeakSet<object>();
 
   constructor(options: BotOptions) {
     this.plan = options.plan;
@@ -379,6 +437,7 @@ export class Bot {
     this.stuck = (options.stuckMinutes ?? STUCK_MINUTES) * 60;
     this.live = options.live ?? false;
     this.style = options.style ?? null;
+    this.dice = options.dice === undefined ? null : { seed: options.dice, roll: botDice(options.dice) };
   }
 
   /**
@@ -432,6 +491,7 @@ export class Bot {
     this.noteHold(sim);
     this.noteDamage(sim);
     this.noteOwnOre(sim);
+    this.noteTally(sim);
     if (!sim.down) {
       this.noteBack(sim);
       this.track(sim);
@@ -451,6 +511,7 @@ export class Bot {
         this.letGoTurn(sim);
         return;
       }
+      this.noteShop(sim, docked);
     }
     // Each tick turns by hand afresh, or not at all.
     this.letGoTurn(sim);
@@ -480,7 +541,9 @@ export class Bot {
       this.end ? `over: ${this.log.end?.reason ?? this.end}` : job ? `job: ${job.action} (${job.relevance}) [${job.reason}]` : "job: none",
     ];
     const step = this.plan && this.began ? currentStep(this.game.ship, this.plan) : null;
-    lines.push(this.plan && step !== null ? `saving for: ${this.plan.steps[step].label}` : "saving for: nothing");
+    lines.push(this.plan && step !== null ? `saving for: ${this.plan.steps[step].label}` : this.pick ? `saving for: ${partOf(this.pick.part).label.toLowerCase()} (${Math.round(this.pick.odds * 100)} %)` : "saving for: nothing");
+    const bought = this.log.lastPurchase();
+    if (bought) lines.push(`last bought: ${bought}`);
     lines.push(...this.log.last.map((line) => `${clock(this.log.since(line.at))}  ${line.text}`));
     return lines;
   }
@@ -538,7 +601,185 @@ export class Bot {
     this.hullAt = sim.ship.damageTaken;
     this.upkeepAt = sim.ship.upkeep;
     this.where = this.stepText(sim);
+    this.tripEarned = sim.ship.earned;
+    this.trip = this.newTrip(sim);
+    for (const shot of sim.shots) this.shots.add(shot);
     this.log.event(sim.now, `${this.live ? "bot in" : "new game"}, ${sim.ship.model}, ${Math.round(sim.ship.credits)} cr`);
+    if (this.dice) this.log.event(sim.now, `its dice for upgrades: seed ${this.dice.seed}`);
+  }
+
+  // Its trips, for the report and the dice (`./shopping.ts`).
+
+  private newTrip(sim: Sim): TripTally {
+    const { own, damage } = this.log;
+    return {
+      credits: 0,
+      seconds: 0,
+      inputs: 0,
+      rounds: 0,
+      aiming: 0,
+      travel: 0,
+      freedAt: own.freed,
+      pickedAt: own.picked,
+      hullAt: damage.hullLost,
+      ore: false,
+      ended: "",
+      wrecked: false,
+      partial: !this.log.trips.length && sim.oreIn(sim.ship) > 0,
+    };
+  }
+
+  /**
+   * Keeps the trip it's on, from one sale to the next: it ends once the ore it had is off the ship and
+   * paid for. Time in a dock, and the way there to shop, is the shopping's and not the trip's.
+   */
+  private noteTally(sim: Sim): void {
+    const { ship } = sim;
+    const { trip, log } = this;
+    const shopping = !sim.down && (sim.isDocked() || this.mind.job?.action === "goToDock");
+    if (!shopping) {
+      trip.seconds += TICK;
+      trip.inputs += log.inputs.length - this.tripInputs;
+    }
+    this.tripInputs = log.inputs.length;
+    for (const shot of sim.shots) {
+      if (shot.from !== ship || this.shots.has(shot)) continue;
+      this.shots.add(shot);
+      trip.rounds++;
+    }
+    const earned = Math.max(0, ship.earned - this.tripEarned);
+    this.tripEarned = ship.earned;
+    if (this.oreAboard > 0) trip.ore = true;
+    // The last of a sale, landing after the trip was closed, is that trip's.
+    const before = log.trips[log.trips.length - 1];
+    if (earned > 0 && !trip.ore && before) before.credits += earned;
+    else trip.credits += earned;
+    if (!trip.ore || trip.credits <= 0 || this.oreAboard > 0 || sim.onBeam(ship)) return;
+    if (!trip.partial) {
+      const { own, damage } = log;
+      log.trips.push({
+        credits: trip.credits,
+        seconds: trip.seconds,
+        inputs: trip.inputs,
+        freed: own.freed - trip.freedAt,
+        picked: own.picked - trip.pickedAt,
+        rounds: trip.rounds,
+        hullLost: damage.hullLost - trip.hullAt,
+        aiming: trip.aiming,
+        travel: trip.travel,
+        ended: trip.wrecked ? `wrecked, then ${trip.ended || "sold"}` : trip.ended || "sold",
+        full: trip.ended === HOLD_FULL,
+      });
+    }
+    this.trip = this.newTrip(sim);
+  }
+
+  // The dice: what to buy where there's no journey, or it's finished.
+
+  /** Whether the dice have the say: there are some, and no journey step is left. */
+  private dicing(sim: Sim): boolean {
+    return this.dice !== null && (!this.plan || currentStep(sim.ship, this.plan) === null);
+  }
+
+  private fittedModules(sim: Sim): Module[] {
+    return Object.values(sim.ship.fit).flatMap((module) => (module ? [module] : []));
+  }
+
+  /** Each tick out of the beam: notes what it bought once that works, and in a dock looks at the shop once and rolls. */
+  private noteShop(sim: Sim, docked: boolean): void {
+    if (!docked) {
+      this.shop = null;
+      return;
+    }
+    const shop = (this.shop ??= { looked: false, done: false });
+    if (this.buying && working(sim.ship, this.buying.part)) {
+      this.bought(sim, true);
+      shop.looked = false;
+    }
+    const base = sim.baseAt();
+    if (!base || shop.looked || shop.done || this.buying || !this.dicing(sim)) return;
+    shop.looked = true;
+    const { pick } = this;
+    if (pick) {
+      if (sim.sellsHere(sim.ship, pick.part)) {
+        this.misses = 0;
+        this.missedAt = null;
+        return;
+      }
+      this.missed(sim);
+      if (this.pick) return;
+    }
+    const offer = offerAt(sim, sim.ship, base);
+    for (const part of offer.unmarked) this.log.unmarked.add(part);
+    this.pick = rollFor(offer, this.log.trips, this.dice!.roll);
+    this.nothingAt = this.pick ? null : this.log.trips.length;
+    this.log.event(sim.now, this.pick ? pickText(this.pick) : `nothing it could use at ${sim.baseName(base.id)}`);
+  }
+
+  /** A visit where the shop couldn't sell the pick: after two in a row it rolls again. */
+  private missed(sim: Sim): void {
+    if (!this.pick) return;
+    this.misses++;
+    this.missedAt = sim.ship.earned;
+    if (this.shop) this.shop.done = true;
+    this.log.event(sim.now, `no ${partOf(this.pick.part).label.toLowerCase()} to be had here`);
+    if (this.misses < 2) return;
+    this.dropPick();
+    if (this.shop) this.shop.done = false;
+  }
+
+  private dropPick(): void {
+    this.pick = null;
+    this.misses = 0;
+    this.missedAt = null;
+  }
+
+  /** What it bought is working, or won't go on: for the report, and the old part is put away. */
+  private bought(sim: Sim, fitted: boolean): void {
+    const { buying } = this;
+    if (!buying) return;
+    this.buying = null;
+    const on = this.fittedModules(sim);
+    const replaced = fitted ? buying.had.filter((module) => !on.includes(module)) : [];
+    this.log.purchases.push({ part: buying.part, replaced: replaced.map((module) => module.part), price: buying.price, odds: buying.odds, trip: this.log.trips.length, at: sim.now, fitted });
+    if (this.pick?.part === buying.part) this.dropPick();
+    if (buying.odds === null) return;
+    for (const module of replaced) this.putAway(sim, module);
+    if (fitted && partOf(buying.part).kind === "computer") this.loadOwned(sim);
+  }
+
+  /**
+   * An old part the dice replaced: into the locker, or it stays in the bay if it takes little of it, or
+   * else it's sold. It would take ore room for good there.
+   */
+  private putAway(sim: Sim, old: Module): void {
+    const { ship, now } = sim;
+    const label = partOf(old.part).label.toLowerCase();
+    const index = ship.hold.findIndex((item) => item.module === old);
+    // Gone to the locker by itself.
+    if (index < 0) return;
+    if (sim.toLocker(ship, { at: "hold", index })) {
+      this.log.input(now, "store", `${label} in the locker`);
+      return;
+    }
+    let cells = 0;
+    for (const module of Object.values(ship.fit)) {
+      const grid = works(module) ? partOf(module.part).bay : undefined;
+      if (grid) cells += grid.w * grid.h;
+    }
+    const { w, h } = shapeOf(old.part);
+    if (w * h <= cells * SPARE_SHARE) return;
+    if (sim.sellItem(ship, { at: "hold", index })) this.log.input(now, "sell", `${label}, no room to keep it`);
+    else this.snag(sim, old.part, "no room to keep it, and the station won't buy it");
+  }
+
+  /** A new computer: what it owns and can use is loaded, as far as it fits. */
+  private loadOwned(sim: Sim): void {
+    const { ship } = sim;
+    for (const id of ship.software) {
+      if (!USE_MARKS[id] || ship.programs.includes(id)) continue;
+      if (sim.setProgram(ship, id, true)) this.log.input(sim.now, "load", partOf(id).label.toLowerCase());
+    }
   }
 
   // The plan, and how the run ends.
@@ -587,6 +828,8 @@ export class Bot {
 
   private finish(sim: Sim, why: "goal" | "stuck", reason?: string): void {
     const step = this.stepText(sim);
+    // A journey's last buy counts, though the run ends on it.
+    if (this.buying && working(sim.ship, this.buying.part)) this.bought(sim, true);
     this.end = why;
     this.log.end = { why, at: sim.now, step, reason };
     if (reason) this.log.event(sim.now, reason);
@@ -692,6 +935,8 @@ export class Bot {
     const field = sim.miningFieldAt(sim.ship.x, sim.ship.y);
     this.log.event(sim.now, `wrecked in ${sim.fieldName(field.id)}, ${this.oreAboard} ore and ${Math.max(0, Math.round(sim.ship.credits))} cr aboard`);
     this.loss = { at: sim.now, ore: this.oreAboard, cost: 0 };
+    this.trip.wrecked = true;
+    if (this.buying) this.bought(sim, false);
     this.visit = null;
     this.orderAt = null;
     this.outbound = null;
@@ -771,10 +1016,17 @@ export class Bot {
     return !!body && ringOf(body) === null && !this.refused.has(body);
   }
 
-  /** The part the journey wants next, or null. */
+  /** The part the journey wants next, or else what the dice picked, or null. */
   private wanted(sim: Sim): PartId | null {
     const step = this.plan ? currentStep(sim.ship, this.plan) : null;
-    return this.plan && step !== null ? missingPart(sim.ship, this.plan.steps[step]) : null;
+    if (this.plan && step !== null) return missingPart(sim.ship, this.plan.steps[step]);
+    // Bought and not yet working: the workshop has it, or it's to be fitted.
+    return this.dicing(sim) ? (this.buying?.part ?? this.pick?.part ?? null) : null;
+  }
+
+  /** What a part costs it in all: the dice leave the upkeep alone, a journey's step doesn't. */
+  private needsCredits(sim: Sim, price: number): number {
+    return this.dicing(sim) ? price + UPKEEP : price;
   }
 
   /** Whether there's anything to wait for or do in the dock it's in. */
@@ -788,8 +1040,8 @@ export class Bot {
     if (sim.canRepair(ship) || (this.brokenReason(sim) !== null && this.oreAboard === 0 && !sim.onBeam(ship))) return true;
     if (sim.ordersAt(base).length > 0) return true;
     const want = this.wanted(sim);
-    if (!want || this.noSale.has(`${base.id} ${want}`)) return false;
-    return this.ownsLoose(sim, want) || ship.credits >= sim.partPrice(want);
+    if (!want || this.shop?.done || this.noSale.has(`${base.id} ${want}`)) return false;
+    return this.ownsLoose(sim, want) || ship.credits >= this.needsCredits(sim, sim.partPrice(want, base));
   }
 
   /** Whether it owns a part that isn't working: a program not loaded, or a part in the bay or the locker here. */
@@ -829,8 +1081,18 @@ export class Bot {
       if (sim.ship.credits < before) this.lastProgress = now;
       return true;
     }
-    if (want) this.noSale.add(`${base.id} ${want}`);
+    if (want && this.dicing(sim)) this.notSold(sim);
+    else if (want) this.noSale.add(`${base.id} ${want}`);
     return true;
+  }
+
+  /** The dice's pick couldn't be bought or fitted here: done shopping this visit. */
+  private notSold(sim: Sim): void {
+    // Paid for, and it won't go on: the old part stays, and it wants something else.
+    if (this.buying) this.bought(sim, false);
+    // Short of the money isn't the shop's doing: it saves on.
+    else if (this.pick && sim.ship.credits >= this.needsCredits(sim, sim.partPrice(this.pick.part, sim.baseAt()))) this.missed(sim);
+    if (this.shop) this.shop.done = true;
   }
 
   /** Ends the run when a module is broken with nothing left to sell for it. Says whether it did. */
@@ -926,8 +1188,12 @@ export class Bot {
       const inLocker = base ? sim.lockerAt(base).items.findIndex((item) => item.module.part === want) : -1;
       const from = inHold >= 0 ? { at: "hold" as const, index: inHold } : inLocker >= 0 ? { at: "locker" as const, index: inLocker } : null;
       if (from) {
-        if (sim.fitItem(ship, from)) this.log.event(now, `${label} fitted`);
-        else this.snag(sim, want, "the ship wouldn't take it");
+        if (this.fit(sim, want, from)) this.log.event(now, `${label} fitted`);
+        else {
+          this.snag(sim, want, "the ship wouldn't take it");
+          // The dice want something else then; a journey's step stays what it is.
+          if (this.dicing(sim)) return false;
+        }
         return true;
       }
     }
@@ -937,14 +1203,16 @@ export class Bot {
     }
     // Where the game would put it, asked before it's bought: a bay that isn't free swaps out the smallest, or else goes in the hold.
     const where = sim.whereBuyGoes(ship, want);
-    const price = sim.partPrice(want);
+    const price = sim.partPrice(want, base);
     // What it can't pay for, the shop's own line won't sell: mine some more first.
-    if (ship.credits < price) return false;
+    if (ship.credits < this.needsCredits(sim, price)) return false;
     this.log.input(now, "buy", `${label} for ${price} cr`);
+    const buying: Buying = { part: want, price, odds: this.dicing(sim) ? (this.pick?.odds ?? null) : null, had: this.fittedModules(sim) };
     if (!sim.buyPart(ship, want)) {
       this.snag(sim, want, sim.buyRefused ?? "the shop turned it down");
       return false;
     }
+    this.buying = buying;
     if (isProgram(want)) {
       if (working(ship, want)) this.log.event(now, `bought ${label} (${price}), running`);
       else this.snag(sim, want, this.slotsReason(sim, want));
@@ -960,11 +1228,33 @@ export class Bot {
     }
     // It went into the bay or the locker: fit it from there, as a click on Fit does.
     const index = where === "hold" ? ship.hold.length - 1 : base ? sim.lockerAt(base).items.length - 1 : -1;
-    if (index >= 0 && sim.fitItem(ship, where === "hold" ? { at: "hold", index } : { at: "locker", index })) {
+    if (index >= 0 && this.fit(sim, want, where === "hold" ? { at: "hold", index } : { at: "locker", index })) {
       this.log.event(now, `bought ${label} (${price}), fitted`);
     } else {
       this.snag(sim, want, "the ship wouldn't take it");
+      if (this.dicing(sim)) return false;
     }
+    return true;
+  }
+
+  /**
+   * Fits a part from the bay or the locker, over what's there. The dice's bays and tanks go on the
+   * smallest mount, and nothing goes on that would leave the ship unable to work.
+   */
+  private fit(sim: Sim, want: PartId, from: ItemPlace): boolean {
+    const { ship } = sim;
+    if (!this.dicing(sim)) return sim.fitItem(ship, from);
+    const could = canWork(ship);
+    if (!worthFitting(ship, want)) return false;
+    const mount = mountFor(ship, want) ?? undefined;
+    if (!sim.fitItem(ship, from, mount)) {
+      // No room in the bay for the old part: from the locker, it goes there.
+      if (from.at !== "hold" || !sim.toLocker(ship, from)) return false;
+      const base = sim.baseAt();
+      const index = base ? sim.lockerAt(base).items.findIndex((item) => item.module.part === want) : -1;
+      if (index < 0 || !sim.fitItem(ship, { at: "locker", index }, mount)) return false;
+    }
+    if (could && !canWork(ship)) this.snag(sim, want, "fitted, and the ship can't work with it");
     return true;
   }
 
@@ -1152,10 +1442,12 @@ export class Bot {
     this.leaveStop();
     // Getting clear of the station it just left, before the trip out proper is given.
     if (this.clearing) {
+      this.trip.travel += TICK;
       this.outTo(sim, `out to ${sim.fieldName(this.field(sim).id)}`);
       return true;
     }
     if (!this.outbound) return false;
+    this.trip.travel += TICK;
     // A drag towards the field, stopped the moment a rock comes into sight.
     if (this.sighted(sim)) {
       this.log.input(sim.now, "stop", "a rock in sight");
@@ -1568,6 +1860,10 @@ export class Bot {
       this.orderAt = null;
     }
     const aim = Math.atan2(aimY - ship.y, aimX - ship.x);
+    // The hull's own gun shoots where the nose points; a turret turns to the aim on its own.
+    const off = ship.parts.has("turret") ? sim.turretOff(ship, aim - ship.angle) : Math.abs(turnBetween(ship.angle, aim));
+    const aimed = off < (this.firing ? AIM_ANGLE * 3 : AIM_ANGLE);
+    if (!aimed) this.trip.aiming += TICK;
     if (this.autoMines(sim)) {
       // The program fires: the bot picks the rock, once, and its pieces join the picks as it breaks.
       this.trigger(sim, false, "");
@@ -1579,10 +1875,13 @@ export class Bot {
       if (!this.tracks(sim)) this.turnTo(sim, aim);
       return;
     }
+    // Turret tracking turns the turret to what's picked, so without Auto-mine the bot has to pick it too.
+    if (this.tracks(sim) && ship.targets[0] !== rock) {
+      sim.selectTarget(ship, rock);
+      if (ship.targets[0] === rock) this.log.input(now, "pick", "a rock to shoot");
+    }
     this.turnTo(sim, aim);
-    // The hull's own gun shoots where the nose points; a turret turns to the aim on its own.
-    const off = ship.parts.has("turret") ? sim.turretOff(ship, aim - ship.angle) : Math.abs(turnBetween(ship.angle, aim));
-    this.trigger(sim, off < (this.firing ? AIM_ANGLE * 3 : AIM_ANGLE), "at a rock", distance);
+    this.trigger(sim, aimed, "at a rock", distance);
   }
 
   /** Whether a rock is close enough that breaking it is worth a shot. */
@@ -1662,9 +1961,10 @@ export class Bot {
       return true;
     }
     this.sellingOn(sim);
-    this.flyTo(sim, stop, this.takeHome ?? "the hold is full");
+    this.flyTo(sim, stop, this.takeHome ?? HOLD_FULL);
     if (!this.inRing(sim, stop)) {
       this.watch = null;
+      this.trip.travel += TICK;
       return true;
     }
     this.noteTrip(sim);
@@ -1698,6 +1998,7 @@ export class Bot {
     this.flyTo(sim, stop, broken ? `${broken} broken` : dry ? "out of ammo" : fuelLow ? "fuel is low" : "the hull is low");
     if (!this.inRing(sim, stop)) {
       this.watch = null;
+      this.trip.travel += TICK;
       return true;
     }
     if (this.oreAboard > 0) this.sellingOn(sim);
@@ -1739,12 +2040,22 @@ export class Bot {
     const { ship } = sim;
     if (sim.isDocked() || this.oreAboard > 0 || sim.onBeam(ship)) return false;
     const want = this.wanted(sim);
-    if (!want) return false;
+    if (!want && !this.wantsLook(sim)) return false;
+    // It couldn't be had last time: a trip first.
+    if (this.dicing(sim) && this.missedAt !== null && ship.earned <= this.missedAt) return false;
     // The dock it would fly to, which isn't the nearest when that one is closed to it.
     const stop = this.nearestStop(sim, "shop");
     const base = stop ? sim.baseOf(stop.station) : undefined;
-    if (!base || this.noSale.has(`${base.id} ${want}`)) return false;
-    return ship.software.has(want) || ship.credits >= sim.partPrice(want, base);
+    if (!base) return false;
+    if (!want) return true;
+    if (this.noSale.has(`${base.id} ${want}`)) return false;
+    return ship.software.has(want) || ship.credits >= this.needsCredits(sim, sim.partPrice(want, base));
+  }
+
+  /** Nothing picked and some credits over the upkeep: worth a look at a shop, unless the last one had nothing for it. */
+  private wantsLook(sim: Sim): boolean {
+    if (!this.dicing(sim) || sim.ship.credits <= UPKEEP) return false;
+    return this.nothingAt === null || this.log.trips.length >= this.nothingAt + LOOK_AGAIN_TRIPS;
   }
 
   /** To a dock to shop: the dock prompt answered, and no orders while the beam has the ship. */
@@ -1786,6 +2097,7 @@ export class Bot {
     const name = this.nameOf(sim, station);
     if (this.homeSaid === null) {
       this.homeSaid = why;
+      if (this.oreAboard > 0) this.trip.ended = why;
       this.log.event(now, `heading home: ${why}, ${this.oreAboard} ore aboard`);
     }
     const spot = ring ? onBody(station, ring) : sim.dockPoint(false, station, ship);

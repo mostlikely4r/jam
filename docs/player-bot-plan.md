@@ -1,6 +1,6 @@
 # Player bot plan: a player that earns, shops and says why
 
-*2026-12-03. Slice 1 (steps 1–5) built and played 2026-12-03; steps 5a and 5b built 2026-12-03, waiting for the user to try; slices 2 and 3 not built. Backlog S-117. It replaces how the bot in `src/bot/` decides
+*2026-12-03. Slice 1 (steps 1–5) built and played 2026-12-03; steps 5a and 5b built and played 2026-12-03; slice 2 (steps 6–8) built 2026-12-03, waiting for the user to read a report; slice 3 not built. Backlog S-117. It replaces how the bot in `src/bot/` decides
 (`docs/no-player-runs-plan.md` is the first version).*
 
 ## Why
@@ -341,7 +341,7 @@ differs from run to run once it flies differently, so this is a hint and not pro
 
 ### Slice 2: the dice
 
-#### 6. What it could buy (`src/bot/shopping.ts`, new)
+#### 6. What it could buy (`src/bot/shopping.ts`, new) (*built* 2026-12-03)
 
 - **Candidates:** every part and program the dock it's at would sell this ship now (`sim.sellsHere`),
   that it doesn't own, and that has a **use mark**: a small table, part id → how the bot benefits. Hulls,
@@ -356,7 +356,7 @@ differs from run to run once it flies differently, so this is a hint and not pro
 - **A part that needs another** (Turret tracking needs Targeting and a turret) is a candidate only once
   the other is working.
 
-#### 7. The roll
+#### 7. The roll (*built* 2026-12-03)
 
 - **What held it back,** over its last 5 trips (*guess*). Each need that shows makes its parts 4 times as
   likely (*guess*):
@@ -385,7 +385,7 @@ differs from run to run once it flies differently, so this is a hint and not pro
 - **It never ends up unable to work:** no swap may leave it without a working gun, Click to move or a bay.
 - **Upkeep first:** it keeps 100 credits (*guess*) for repairs and fees.
 
-#### 8. Before and after
+#### 8. Before and after (*built* 2026-12-03)
 
 - **A trip** runs from one sale to the next. `BotLog` keeps for each: credits earned, seconds, inputs, ore
   freed and picked up, rounds, hull lost, and how it ended.
@@ -397,6 +397,44 @@ differs from run to run once it flies differently, so this is a hint and not pro
   10 %; `no effect`, 500 credits or more and within 5 % either way; `worse`, down 25 % or more.
 - The report says above the table that flags are hints, and that "no effect" may mean the bot uses the part badly.
 - With J, the panel shows the last purchase's row and the console gets the report when the bot stops.
+
+**Built 2026-12-03 (steps 6–8).** What came out differently, or the plan left open:
+
+- **When it looks at a shop.** It sells in the ring, so it only docks to shop. With nothing picked and over 100 cr it
+  flies to a dock once to look, and rolls there. A shop with nothing for it is looked at again after 5 trips (*guess*).
+- **A shop that can't sell the pick:** it makes a sale before it asks again, so the two visits aren't a minute apart.
+- **A step up only.** A bay or tank has to be bigger than the smallest one it would replace (it goes on that mount), a
+  cone tractor isn't bought over an all-round one, and a computer has to run every marked program that's loaded and
+  have more CPU or RAM. Anything else isn't a part it could use, so it isn't at zero odds: it's no candidate.
+- **The old part** goes to the locker, else stays in the bay if it takes at most a quarter of the cells (*guess*),
+  else it's sold. Only the very module that came off: a spare of the player's own is left alone.
+- **Turret tracking without Auto-mine** left the turret where it was: the bot only picked a rock with Auto-mine on, and
+  stopped aiming once tracking worked. It now picks the rock it shoots. The floater journey had the same gap, for the
+  step between the two.
+- **Not marked:** Auto-mine II (the bot only reads the first), the clamp, drone bay and drone tank, Face target, Auto
+  targeting, Route planner, Retro, Spin stabilizer, Click to turn, Relative lines, meters and Tow control.
+- **A trip leaves out the shopping:** time in a dock and on the way to one doesn't count, or the workshop's wait would
+  make every part look worse. A trip it began with ore aboard isn't counted.
+- **Buying two things in one visit** gives "too few trips" for the first: there are no trips between them. On a save
+  with a lot of credits that's most of the rows.
+- **A part that won't go on** is a row that says "not fitted", and doesn't split the trips.
+- `BOT_CALLS` gained `toLocker`, `sellItem` and `sellsHere`.
+
+**Headless, 2026-12-03** (`npm run bot -- floater 3 <seed> --dice`, shipped world, fuel off; one run each):
+
+- **Seed 1** bought the turret mount (300, odds 9 %), the tractor beam (300, 36 %, need: ore lost) and a cargo bay
+  over the small one (250, 57 %, need: room, 5 of 5 trips full). A wreck at 0:30 cost 1,770 cr, and at 0:36 it was
+  out of ammo with nothing to pay for rounds.
+  - Turret mount: 3745 → 2952 cr/h, ore lost 45 % → 24 %, inputs a minute 87.7 → 71.8.
+  - Tractor beam: 2952 → 2964 cr/h, ore lost 24 % → 19 %, inputs a minute 71.8 → 32.9.
+  - Cargo bay: 2964 → 2495 cr/h, trip 113 s → 163 s.
+  - No flags. Only the inputs a minute moved much, and that is the wear on the player's hand, not the money.
+- **Seed 2** bought a large cargo bay (600) at 0:18, then rolled the reverse thruster (67 %, need: travel, 41 % of its
+  time). Twice the shop had none ("no reverse thruster to be had here", the stock was out), so it rolled again
+  and bought Targeting (250) at 0:45. From 0:20 every trip ended "out of ammo": Station ran short of rounds, as in
+  the slice 1 runs.
+- **What it says:** ammo stock, not the parts, still decides how long a run lasts. A bigger bay made trips longer
+  and earned less an hour: each trip waits longer for a full hold, while the rounds run out the same.
 
 **Stop here for the user to read one report.**
 

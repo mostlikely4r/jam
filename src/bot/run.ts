@@ -2,7 +2,8 @@
  * A no-player run: the bot plays a new game of the shipped world in node, faster than real
  * time, and reports how the session went. The same bot plays in the running game behind `?dev`.
  *
- * Run with: npm run bot -- [track] [game hours] [seed] [--style sweep|grab] [--inputs] [--json]
+ * Run with: npm run bot -- [track] [game hours] [seed] [--style sweep|grab] [--dice] [--inputs] [--json]
+ * --dice leaves the journey out: it rolls for its upgrades, with the run's seed, until the time is up.
  * The track defaults to the floater, the limit to 6 game hours, the seed to 1. What happens is printed
  * as it does (with --inputs, every input too), and once a game hour how fast it runs, so a run that
  * is cut off still shows something. --json prints only the one line at the end.
@@ -29,11 +30,13 @@ const track = (words[0] ?? "floater").toLowerCase();
 const hours = Number(words[1]) || 6;
 const seed = Number(words[2]) || 1;
 
-const plan = track === "floater" ? planFor("floater") : null;
-if (!plan) {
+const dice = args.includes("--dice");
+const journey = track === "floater" ? planFor("floater") : null;
+if (!journey) {
   console.error(`No track called "${track}": the floater is the only one written so far.`);
   process.exit(1);
 }
+const plan = dice ? null : journey;
 
 // A new game of the shipped world, from scratch: no chatter, and the ship the track asks for.
 // Not the warmed start a player's new game gets: that carries the world's dice with it, so
@@ -43,7 +46,7 @@ useLayout(shippedWorld(), linkTo(sim));
 sim.reset(seed);
 
 const log = new BotLog(json ? null : (line) => console.log(line), args.includes("--inputs"));
-const bot = new Bot({ plan, log, style });
+const bot = new Bot({ plan, log, style, dice: seed });
 const began = performance.now();
 const ticks = Math.round((hours * 3600) / TICK);
 for (let i = 0; i < ticks; i++) {
@@ -56,10 +59,10 @@ for (let i = 0; i < ticks; i++) {
   }
 }
 if (!bot.end) {
-  const step = stepName(sim.ship, plan);
+  const step = plan ? stepName(sim.ship, plan) : "no journey";
   log.end = { why: "time", at: sim.now, step };
   log.event(sim.now, `${hours} h up on ${step}`);
 }
 
-const info: RunInfo = { title: plan.name, track, seed, hours, world: style ? `shipped world, ${style}` : "shipped world" };
+const info: RunInfo = { title: plan?.name ?? "Floater on the dice", track, seed, hours, world: style ? `shipped world, ${style}` : "shipped world" };
 console.log(json ? log.json(info) : log.text(info, false));

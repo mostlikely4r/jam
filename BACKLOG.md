@@ -1276,6 +1276,39 @@ what it burned since by task, and when it counted itself low. Sort the ships by 
 fixes, the biggest first. The probe scripts used so far were throwaway and are gone; a kept one
 belongs in `src/profile`, run in the background.
 
+## S-118 · Player bot runs as a standing test: supply, logistics, bot behaviour
+- status: idea
+- area: Testing
+
+The user, 2026-12-03: the bot is a perfect test system. It shows the gaps in logistics, supply and bot
+behaviour; what's missing is a proper read of which is which, and how to remedy each. The base works. Runs
+take too long to do much in sessions, so they need a way to run periodically and to give up their information.
+
+**What the user saw in their own runs**
+- With 20 traffic the main station is cleaned out quickly, and no hauler brings fuel fast enough.
+- With that reverted it goes on longer, but eventually things run out.
+- Sometimes the bot simply doesn't earn enough to come out positive on fuel and ammo.
+
+**What the headless runs measured** (details in `docs/player-bot-plan.md`, under step 5)
+- The home station's ammo went from 28 boxes to 0 in about 10 game minutes, the bot taking 7 rounds of it. Soon
+  after, it had no parts A for repairs. Nobody has traced who takes them.
+- A game hour took about 35 minutes of real time with four runs side by side.
+- Those runs used the committed world: 20 defenders (spawn point `n82`, in the starting field, since `c4f72ed`)
+  and the default first racer and floater. Whether those 20 are the ones the user reverted is to be asked first.
+  If they are, the file still has them and the runs need redoing.
+
+**To settle in the spec**
+- **When it runs:** a scheduled job on this machine, or started by hand and left, on a frozen commit as the other slow
+  checks are (`docs/parity-log.md`). How many seeds and hours, and what fits a night.
+- **What it records:** per station over time, each stock and who took or brought it; the bot's income against what it
+  spends on fuel, ammo and repairs; each stop with its reason.
+- **How to tell the causes apart:** supply (the stock isn't there), logistics (it exists, but haulers don't bring it),
+  prices (it's there, and the bot can't afford it), or behaviour (the bot could have and didn't). Perhaps the same seed
+  with one thing changed: free ammo, no defenders, or a stock that never runs out.
+- **How it comes back:** a short report a session can read cheaply, and changes since the last run.
+- **Whether a long flight counts as stuck:** 15 minutes without earning ended both sweep runs on the way to a station.
+- **Whether Q-109 waits for this:** its before-and-after comparisons would mostly measure shortages.
+
 ## S-117 · Player bot: a player that earns, shops and says why
 - status: building
 - plan: docs/player-bot-plan.md

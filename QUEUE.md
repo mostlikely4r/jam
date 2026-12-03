@@ -2,6 +2,17 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-111 · Player bot as a standing test of supply, logistics and behaviour · spec
+- state: queued
+- who: pair
+- backlog: S-118
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+
+Settle how bot runs happen outside sessions, what they record, and how to read which gap is which. S-118 has
+what was seen, what was measured and the open questions. Nothing is decided yet.
+pair: what counts as a gap, and what remedy fits the world, are the user's calls.
+
 ## Q-109 · Player bot, steps 6–8: weighted dice, and each purchase measured · build
 - state: queued
 - who: strong

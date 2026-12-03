@@ -52,6 +52,7 @@ leaning on for the laser's numbers.
 - from: Q-79
 - plan: docs/docking-plan.md
 - added: 2026-12-02
+- off: I-2
 
 `npm run dev`, with `?dev` for the dev panel. Sit by your home station for a few minutes. Miners pass
 through the intake and turn back. Others line up off the mouth, go in one by one, and some come out

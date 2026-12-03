@@ -14,6 +14,7 @@ import {
   think,
   TRIGGERS,
   useMindsFile,
+  wordsOf,
   type ActionImpl,
   type ActionWord,
   type CompiledRole,
@@ -517,14 +518,28 @@ describe("the minds engine out of view", () => {
 describe("the minds file", () => {
   it("names only words the vocabulary knows, and every role's strategies exist", () => {
     const strategies = new Set(SHIPPED_MINDS.strategies.map((each) => each.id));
-    for (const role of SHIPPED_MINDS.roles) for (const id of role.strategies) expect(strategies).toContain(id);
-    for (const strategy of SHIPPED_MINDS.strategies) {
-      for (const rule of strategy.rules) {
-        expect(TRIGGERS).toHaveProperty(rule.trigger);
-        for (const each of rule.actions) expect(ACTIONS).toHaveProperty(each.action);
+    for (const role of SHIPPED_MINDS.roles) {
+      for (const id of role.strategies) {
+        expect(strategies).toContain(id);
+        expect(SHIPPED_MINDS.strategies.find((each) => each.id === id)!.vocabulary, id).toBe(role.vocabulary);
       }
-      for (const each of strategy.defaults) expect(ACTIONS).toHaveProperty(each.action);
     }
+    for (const strategy of SHIPPED_MINDS.strategies) {
+      const { triggers, actions } = wordsOf(strategy.vocabulary);
+      for (const rule of strategy.rules) {
+        expect(triggers).toHaveProperty(rule.trigger);
+        for (const each of rule.actions) expect(actions).toHaveProperty(each.action);
+      }
+      for (const each of strategy.defaults) expect(actions).toHaveProperty(each.action);
+    }
+  });
+
+  it("keeps a role's and a strategy's vocabulary, and writes none where there is none", () => {
+    const data = {
+      roles: [{ id: "a", name: "A", strategies: ["s"] }, { id: "b", name: "B", vocabulary: "player", strategies: ["t"] }],
+      strategies: [{ id: "s", name: "S", rules: [], defaults: [] }, { id: "t", name: "T", vocabulary: "player", rules: [], defaults: [] }],
+    } as MindsFile;
+    expect(mindsText(data)).toBe(`${JSON.stringify(data, null, 2)}\n`);
   });
 
   it("has a role for every kind of drone pilot", () => {

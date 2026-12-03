@@ -5,13 +5,19 @@
  * nothing but what the game refuses. Its worth is the snags it finds: when it stalls, the game
  * didn't support the path the plan meant.
  *
+ * What to do is decided by the `player` role in `src/minds.json` (`docs/player-bot-plan.md`), from the
+ * triggers and actions of `Bot.MIND` below, so it can be tuned on the Minds page. How it reads a
+ * field is in `./field.ts`.
+ *
  * `step(sim)` is called once per tick, before `sim.step()`, where the game reads its own input.
  */
 import { computerBudget, fitPrograms, programsUse, works, type Module, type MountId } from "../fitting";
 import { isOreItem } from "../items";
+import { compileRole, mindsFileNow, newMind, PLAYER_ACTIONS, PLAYER_TRIGGERS, SHIPPED_MINDS, think, type CompiledRole, type Mind, type MindsFile, type Vocabulary } from "../minds";
 import { isProgram, partOf, type PartId } from "../parts";
-import { HAND_OVER_REACH, isRock, SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Poi, type Rock, type Sim } from "../sim";
-import { BotLog } from "./log";
+import { HAND_OVER_REACH, isRock, onBody, ringOf, SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Poi, type Rock, type Sim } from "../sim";
+import { bestPile, firstOnLine, looseInReach, pickTarget, rightInFront, scoopSpot, turnBetween, wayOut, worthShooting, type Pile } from "./field";
+import { BotLog, clock } from "./log";
 import { currentStep, missingPart, stepName, working, type Plan } from "./plan";
 import { SHIP, STATION } from "../pricing";
 
@@ -36,18 +42,38 @@ const CHASE_SECONDS = 40;
 const ORE_LEAD = 4;
 /** How far off a rock's edge it fires from: near enough that what it frees lands on the ship. */
 export const FIRE_CLOSE = 250;
-/** How near a rock a piece of ore lies for the ship to bump the rock rather than go round it. */
-const ORE_AGAINST = 40;
-/**
- * How far past a piece of ore a slow move at it aims. A click order stops a hull's length and
- * more short of its spot, so this is what keeps the move going through the ore rather than
- * stopping beside it; it is also short enough that the pilot is braking as it arrives. Measured
- * on a piece lying against a rock: 40 to 50 units a second at the rock's edge, under
- * `safeImpactSpeed`, so the bump costs nothing.
- */
-const ORE_EDGE = 150;
-/** How fast a piece has to be drifting before the ship overtakes it rather than going in at it. */
-const ORE_STILL = 30;
+/** How slow a move straight in at ore lying against a rock is: well under `safeImpactSpeed`. */
+const NUDGE_SPEED = 40;
+/** How near the ore that slow move starts. */
+const NUDGE_REACH = 250;
+/** The same pile isn't clicked again sooner than this, and ore this near the last click is the same pile. */
+export const PILE_SECONDS = 3;
+const SAME_PILE = 150;
+/** How far off its edge it parks in front of a rock it goes to. */
+const PARK_OFF = 130;
+/** A rock drifting faster than this is met by a drag that matches its drift. */
+const DRIFTING = 8;
+/** How often it looks over the field for its next target, in seconds. */
+const LOOK_SECONDS = 1;
+/** How long a trip is taken to last, for where the station will be, before it has made one. */
+const USUAL_TRIP = 300;
+/** The furthest round the field it aims for the station's orbit: further is a way through the rocks. */
+const ORBIT_MOST = Math.PI / 3;
+/** How long the entry has to stay shut to be clogged: the last block in needs a moment to clear it. */
+const CLOG_SECONDS = 0.5;
+/** Seconds between two blocks placed, how long it shakes the ship after that, and each way's turn. */
+export const PLACE_SECONDS = 0.5;
+export const SHAKE_SECONDS = 10;
+const SHAKE_TURN = 0.7;
+/** How long a station that isn't taking its ore gets. */
+export const REFUSE_SECONDS = 60;
+/** At a station and nothing changing for this long: it has had what there is. */
+const SERVED_SECONDS = 6;
+/** How far off its way home may point before the next drag, and the least time between two. */
+const HOME_OFF = 0.12;
+const HOME_SECONDS = 3;
+/** How far ahead on its way home it looks for a rock. */
+const HOME_LOOK = 900;
 /** The fastest it fires at, so its own drift doesn't carry the shots wide. */
 const FIRE_SPEED = 60;
 /** The fastest the hull turns by hand, in radians a second. */
@@ -100,7 +126,22 @@ const STATION_GIVE_UP = STATION_CLEAR * 4;
 /** Everything the bot may call on the sim: player inputs, and what it reads to decide. */
 export const BOT_CALLS = {
   /** What a click, a keypress or a shop click does. */
-  inputs: ["orderMove", "orderMoveStraight", "orderTravel", "orderStop", "buyPart", "fitItem", "setProgram", "chooseHull", "selectTarget", "setTweak"],
+  inputs: [
+    "orderMove",
+    "orderMoveStraight",
+    "orderTravel",
+    "orderStop",
+    "buyPart",
+    "fitItem",
+    "setProgram",
+    "chooseHull",
+    "selectTarget",
+    "setTweak",
+    "setCargoTweak",
+    "placeLoose",
+    "chooseDocking",
+    "launch",
+  ],
   /** The ship's own screens: what a player can see before deciding. */
   reads: [
     "isDocked",
@@ -122,16 +163,42 @@ export const BOT_CALLS = {
     "rebuildOffer",
     "shipResponse",
     "canRepair",
+    // Called since the first version, and missing here until a watched bot docked in a test.
+    "price",
+    "hullPrice",
+    "ordersAt",
+    "turretOff",
+    // The bay and the service ring, the meters, and the dock's own prompt (`docs/player-bot-plan.md`).
+    "intakeOpen",
+    "sellsOre",
+    "onBeam",
+    "fuelMax",
+    "outOfAmmo",
+    "dockOpenTo",
+    "dockAsking",
+    "dockingMode",
   ],
 } as const;
 
+/** The two orders of work it can mine in: a strategy of the minds file each. */
+export type Style = "sweep" | "grab";
+
 export interface BotOptions {
-  plan: Plan;
+  /** The journey it buys its way along, or null to mine and sell alone. */
+  plan: Plan | null;
   log?: BotLog;
   /** Game minutes without progress before the run is stuck. Tests shorten it; a run uses STUCK_MINUTES. */
   stuckMinutes?: number;
-  /** Whether it starts a game of its own, or takes the ship from a running one. */
-  fresh?: boolean;
+  /** It took the ship from a running game: a finished journey doesn't end it. */
+  live?: boolean;
+  /** How it mines. Missing: whatever the player role says, `sweep` as shipped. */
+  style?: Style;
+}
+
+/** A station it's going to, for its ring or (null) its dock. */
+interface Stop {
+  station: Poi;
+  ring: { x: number; y: number; size: number } | null;
 }
 
 /** What it did in the dock it's in, so it says so once. */
@@ -179,7 +246,7 @@ function crossesBox(from: { x: number; y: number }, to: { x: number; y: number }
 }
 
 export class Bot {
-  readonly plan: Plan;
+  readonly plan: Plan | null;
   readonly log: BotLog;
   /** Why the run ended, once it has: the goal is reached, or it's stuck. */
   end: "goal" | "stuck" | null = null;
@@ -189,7 +256,8 @@ export class Bot {
   private at = -1;
   private began = false;
   private readonly stuck: number;
-  private readonly fresh: boolean;
+  private readonly live: boolean;
+  private readonly style: Style | null;
   private lastProgress = 0;
   /** The ship's earned credits as last seen, for what counts as progress. */
   private earned = 0;
@@ -213,7 +281,7 @@ export class Bot {
   /** When a click order was last given, so a loop of them can't flood the log. */
   private clickedAt: number | null = null;
   /** The ore it's after, and since when: what drifts away isn't worth chasing for ever. */
-  private chase: { ore: Loose; since: number; from: number } | null = null;
+  private chase: { ore: Loose; since: number } | null = null;
   /** Ore it has given up on. */
   private ignored = new Set<Loose>();
   /**
@@ -236,14 +304,49 @@ export class Bot {
   private firing = false;
   /** Why it last set out for home, so the trip is announced once. */
   private homeSaid: string | null = null;
-  /** The dock it's making for, kept until it's in. */
-  private dock: Poi | null = null;
   /** The field a trip out is flying to, kept until it's stopped or in: one drag a trip. */
   private outbound: Poi | null = null;
   /** The station a trip out is still getting clear of, or null. */
   private clearing: Poi | null = null;
   /** Which way round that station it goes: settled once, so a field dead behind can't flap it. */
   private exitSide = 1;
+  /** What it's doing and why, by the rules (`src/minds.ts`). */
+  readonly mind: Mind = newMind();
+  /** The sim of this tick, for the rules' triggers and actions. */
+  private game!: Sim;
+  /** The player role made ready, and the minds file it came from. */
+  private role: { file: MindsFile; made: CompiledRole } | null = null;
+  /** Nothing more fits, until some ore has left the ship. */
+  private full = false;
+  /** Why it's taking home a hold that isn't full, until some ore has left the ship. */
+  private takeHome: string | null = null;
+  /** Seconds the entry has been shut. */
+  private shut = 0;
+  /** Clearing the entry: when the last block was placed, the ones that won't place, and since when it shakes. */
+  private clearingEntry: { placedAt: number; tried: Set<unknown>; shakeAt: number | null } | null = null;
+  /** The station it's going to or at, and what it has watched there. */
+  private stop: Stop | null = null;
+  private watch: { state: string; since: number; ore: number; oreSince: number } | null = null;
+  /** Stations that wouldn't take its ore, until one does. */
+  private refused = new Set<Poi>();
+  /** The credits it had when a service was done with it: not worth asking again without more. */
+  private servedWith: number | null = null;
+  /** What a station's shop wouldn't sell it: "station part". */
+  private noSale = new Set<string>();
+  /** The rock it set out for, when it last looked for one, the one it's shooting, and whether it's scooping. */
+  private target: Rock | null = null;
+  private lookedAt = -Infinity;
+  private shooting: Rock | null = null;
+  private scooping = false;
+  /** The last click for ore: where the ore was, and when. */
+  private pileClick: { x: number; y: number; at: number } | null = null;
+  /** The way out of the field it took to fly home, settled once: null is straight home. */
+  private outWay: number | null | undefined = undefined;
+  /** When it last clicked or dragged for home. */
+  private homeClickAt: number | null = null;
+  /** When it last left a dock or a ring, and how long its trips take. */
+  private tripAt: number | null = null;
+  private tripSeconds = USUAL_TRIP;
   /** Whether it was in a dock last tick, so arriving is said once. */
   private port = false;
   /** Snags already said, by part and reason: the same refusal at every dock is one finding. */
@@ -260,38 +363,157 @@ export class Bot {
     this.plan = options.plan;
     this.log = options.log ?? new BotLog();
     this.stuck = (options.stuckMinutes ?? STUCK_MINUTES) * 60;
-    this.fresh = options.fresh ?? true;
+    this.live = options.live ?? false;
+    this.style = options.style ?? null;
   }
+
+  /**
+   * The vocabulary in code (`PLAYER_TRIGGERS` and `PLAYER_ACTIONS` in `src/minds.ts`). Nothing in here
+   * runs out of view: it's the player's own ship.
+   */
+  static readonly MIND: Vocabulary<Bot> = {
+    words: { triggers: PLAYER_TRIGGERS, actions: PLAYER_ACTIONS },
+    triggers: {
+      wrecked: (b) => !!b.game.down,
+      workOnPad: (b) => b.hasDockWork(),
+      onPad: (b) => b.game.isDocked(),
+      moduleBroken: (b) => b.brokenReason(b.game) !== null,
+      hullBelow: (b, value) => b.game.ship.hull < value && b.worthAsking(),
+      fuelBelow: (b, value) => b.game.tuning.fuel && b.game.fuelMax(b.game.ship) > 0 && b.game.ship.fuel < (b.game.fuelMax(b.game.ship) * value) / 100 && b.worthAsking(),
+      gunsDry: (b) => b.game.outOfAmmo(b.game.ship) && b.worthAsking(),
+      holdFull: (b) => b.full || b.takeHome !== null,
+      entryClogged: (b) => b.shut >= CLOG_SECONDS && b.game.ship.loose.length > 0,
+      wantsShop: (b) => b.wantsShop(),
+    },
+    actions: {
+      rebuild: { run: (b) => (b.down(b.game), true), done: (b) => !b.game.down },
+      useDock: { isUseful: (b) => b.hasDockWork(), run: (b) => b.useDock() },
+      leaveDock: { run: (b) => b.leaveDock(), done: (b) => !b.game.isDocked() },
+      goToService: { run: (b) => b.service(), done: (b) => b.game.isDocked(), stop: (b) => b.leaveStop() },
+      sell: {
+        isUseful: (b) => b.oreAboard > 0 || b.game.onBeam(b.game.ship),
+        run: (b) => b.sell(),
+        stop: (b) => b.leaveStop(),
+      },
+      clearEntry: {
+        isPossible: (b) => b.game.ship.loose.length > 0,
+        run: (b) => b.clearEntry(),
+        stop: (b) => void b.stopClearing(),
+      },
+      goToDock: { isUseful: (b) => b.wantsShop(), run: (b) => b.goToDock(), stop: (b) => b.leaveStop() },
+      mine: { run: (b) => b.sweep() },
+      mineGrab: { run: (b) => b.grab() },
+    },
+    noAction: (b) => b.trigger(b.game, false, ""),
+    noActionFar: () => {},
+  };
 
   /** One tick of play, before the world moves. */
   step(sim: Sim): void {
     if (this.end) return;
+    this.game = sim;
     if (!this.began) this.begin(sim);
-    this.oreAboard = sim.oreIn(sim.ship);
+    // The wreck itself empties the bay: what was aboard is read before the hold is counted again.
     this.noteWreck(sim);
+    this.noteHold(sim);
     this.noteDamage(sim);
     this.noteOwnOre(sim);
-    if (sim.down) {
-      this.down(sim);
-      return;
+    if (!sim.down) {
+      this.noteBack(sim);
+      this.track(sim);
+      if (this.end) return;
+      if (this.log.autoMineAt === null && this.autoMines(sim)) {
+        this.log.autoMineAt = sim.now;
+        this.log.event(sim.now, "auto-mine working: the trigger is the program's from here");
+      }
+      const docked = sim.isDocked();
+      if (docked && !this.port) this.arrive(sim);
+      this.port = docked;
+      this.noteBreaks(sim, docked);
+      // The beam has the ship: nothing to steer, and any key would take it back.
+      const stage = sim.ship.dock?.stage;
+      if (stage === "beamIn" || stage === "beamOut") {
+        this.trigger(sim, false, "");
+        this.letGoTurn(sim);
+        return;
+      }
     }
-    this.noteBack(sim);
-    this.track(sim);
-    if (this.end) return;
-    if (this.log.autoMineAt === null && this.autoMines(sim)) {
-      this.log.autoMineAt = sim.now;
-      this.log.event(sim.now, "auto-mine working: the trigger is the program's from here");
-    }
-    const docked = sim.isDocked();
-    if (docked && !this.port) this.arrive(sim);
-    this.port = docked;
-    this.noteBreaks(sim, docked);
-    if (docked) this.inDock(sim);
-    else this.inSpace(sim);
+    // Each tick turns by hand afresh, or not at all.
+    this.letGoTurn(sim);
+    think(this.mind, this.playerRole(), Bot.MIND, this);
     if (sim.ship.earned !== this.earned) {
       this.earned = sim.ship.earned;
       this.log.sample(sim.now, this.earned);
     }
+  }
+
+  /** Hands the ship back: no order, no fire, no turn key held. */
+  release(sim: Sim): void {
+    this.trigger(sim, false, "");
+    if (sim.clickPilot.active) sim.orderStop();
+    this.turnPush = 0;
+    Object.assign(sim.controls, { thrust: 0, strafe: 0, turn: 0, fire: false });
+    this.orderAt = null;
+    this.ordered = null;
+    this.outbound = null;
+    this.clearing = null;
+  }
+
+  /** What it's doing, for the panel on screen: the job, what it's after, and the last of its log. */
+  status(): string[] {
+    const { job } = this.mind;
+    const lines = [
+      `BOT  role player  ${this.where}`,
+      this.end ? `over: ${this.log.end?.reason ?? this.end}` : job ? `job: ${job.action} (${job.relevance}) [${job.reason}]` : "job: none",
+    ];
+    const step = this.plan && this.began ? currentStep(this.game.ship, this.plan) : null;
+    lines.push(this.plan && step !== null ? `saving for: ${this.plan.steps[step].label}` : "saving for: nothing");
+    lines.push(...this.log.last.map((line) => `${clock(this.log.since(line.at))}  ${line.text}`));
+    return lines;
+  }
+
+  /**
+   * The player role, made ready from the minds file in play. A draft from before the role existed
+   * falls back to the shipped one. A `style` swaps the mining strategy for its own.
+   */
+  private playerRole(): CompiledRole {
+    const file = mindsFileNow();
+    if (this.role?.file === file) return this.role.made;
+    const source = file.roles.some((role) => role.id === "player") ? file : SHIPPED_MINDS;
+    const data = structuredClone(source);
+    const role = data.roles.find((each) => each.id === "player");
+    if (role && this.style) role.strategies = [...role.strategies.filter((id) => id !== "sweep" && id !== "grab"), this.style];
+    this.role = { file, made: compileRole("player", Bot.MIND.words, data) };
+    return this.role.made;
+  }
+
+  /** The step it's on, or that it's mining without a journey. */
+  private stepText(sim: Sim): string {
+    return this.plan ? stepName(sim.ship, this.plan) : "no journey";
+  }
+
+  /** The ore aboard, and whether the entry lets more in: a full hold stays one until ore has left. */
+  private noteHold(sim: Sim): void {
+    const { ship } = sim;
+    const ore = sim.oreIn(ship);
+    if (ore < this.oreAboard) {
+      this.full = false;
+      this.takeHome = null;
+    }
+    this.oreAboard = ore;
+    if (sim.intakeOpen(ship)) {
+      this.shut = 0;
+      return;
+    }
+    this.shut += TICK;
+    if (this.shut >= CLOG_SECONDS && ship.loose.length === 0 && ore > 0) this.full = true;
+  }
+
+  /** Something to pay a station with, and not just back from one that did nothing for it, unless it can pay more now. */
+  private worthAsking(): boolean {
+    const { credits } = this.game.ship;
+    if (this.oreAboard > 0) return true;
+    return credits >= 1 && (this.servedWith === null || credits > this.servedWith);
   }
 
   private begin(sim: Sim): void {
@@ -302,8 +524,8 @@ export class Bot {
     this.wrecks = sim.ship.wrecks;
     this.hullAt = sim.ship.damageTaken;
     this.upkeepAt = sim.ship.upkeep;
-    this.where = stepName(sim.ship, this.plan);
-    this.log.event(sim.now, `${this.fresh ? "new game" : "bot in"}, ${sim.ship.model}, ${Math.round(sim.ship.credits)} cr`);
+    this.where = this.stepText(sim);
+    this.log.event(sim.now, `${this.live ? "bot in" : "new game"}, ${sim.ship.model}, ${Math.round(sim.ship.credits)} cr`);
   }
 
   // The plan, and how the run ends.
@@ -311,21 +533,24 @@ export class Bot {
   /** Announces the step it's on, and ends the run at the goal or once it has stalled. */
   private track(sim: Sim): void {
     const { now } = sim;
-    const step = currentStep(sim.ship, this.plan);
-    if (step === null) {
+    const step = this.plan ? currentStep(sim.ship, this.plan) : null;
+    if (this.plan && step === null && this.at < this.plan.steps.length) {
       // The last step done counts too, so the report has the time of it.
       for (let done = Math.max(0, this.at); done < this.plan.steps.length; done++) this.log.step(done, this.plan.steps[done].label, now);
       this.at = this.plan.steps.length;
-      this.where = stepName(sim.ship, this.plan);
+      this.where = this.stepText(sim);
       this.log.event(now, `goal reached: all ${this.plan.steps.length} steps`);
-      this.finish(sim, "goal");
-      return;
+      // Playing in the game it goes on mining: only a run ends at its goal.
+      if (!this.live) {
+        this.finish(sim, "goal");
+        return;
+      }
     }
-    if (step !== this.at) {
+    if (this.plan && step !== null && step !== this.at) {
       // Steps only go backwards when a wreck takes something away, which the log says above.
       if (this.at >= 0 && step > this.at) for (let done = this.at; done < step; done++) this.log.step(done, this.plan.steps[done].label, now);
       this.at = step;
-      this.where = stepName(sim.ship, this.plan);
+      this.where = this.stepText(sim);
       this.log.event(now, `step ${step + 1}: ${this.plan.steps[step].label}`);
       this.lastProgress = now;
       this.orderAt = null;
@@ -334,6 +559,8 @@ export class Bot {
       this.earned = sim.ship.earned;
       this.log.sample(now, this.earned);
       this.lastProgress = now;
+      // Sold: the next load starts from here.
+      this.oreBest = this.oreAboard;
     }
     // A hold filling up is the run working, even before anything is sold: mining close to the
     // rock takes longer per load than shooting from across the field, and being slow at it isn't
@@ -346,7 +573,7 @@ export class Bot {
   }
 
   private finish(sim: Sim, why: "goal" | "stuck", reason?: string): void {
-    const step = stepName(sim.ship, this.plan);
+    const step = this.stepText(sim);
     this.end = why;
     this.log.end = { why, at: sim.now, step, reason };
     if (reason) this.log.event(sim.now, reason);
@@ -364,11 +591,7 @@ export class Bot {
         ].join("\n"),
       );
     }
-    this.trigger(sim, false, "");
-    if (sim.clickPilot.active) sim.orderStop();
-    this.orderAt = null;
-    this.outbound = null;
-    this.clearing = null;
+    this.release(sim);
   }
 
   // What broke, and what the hits cost.
@@ -511,35 +734,145 @@ export class Bot {
     this.orderAt = null;
     this.visit = null;
     this.homeSaid = null;
-    this.dock = null;
     this.outbound = null;
     this.clearing = null;
+    this.stop = null;
+    this.watch = null;
+    this.noteTrip(sim);
   }
 
-  private inDock(sim: Sim): void {
+  /** A trip ends at a dock or a ring: how long they take says where the station will be after the next. */
+  private noteTrip(sim: Sim): void {
+    if (this.tripAt === null) return;
+    const took = sim.now - this.tripAt;
+    this.tripAt = null;
+    if (took > 30) this.tripSeconds = this.tripSeconds * 0.5 + took * 0.5;
+  }
+
+  /** Whether the dock it's in buys ore itself: one with a service ring only takes it there. */
+  private dockBuys(sim: Sim): boolean {
+    const body = sim.baseAt()?.body;
+    return !!body && ringOf(body) === null && !this.refused.has(body);
+  }
+
+  /** The part the journey wants next, or null. */
+  private wanted(sim: Sim): PartId | null {
+    const step = this.plan ? currentStep(sim.ship, this.plan) : null;
+    return this.plan && step !== null ? missingPart(sim.ship, this.plan.steps[step]) : null;
+  }
+
+  /** Whether there's anything to wait for or do in the dock it's in. */
+  private hasDockWork(): boolean {
+    const sim = this.game;
+    const { ship } = sim;
     const base = sim.baseAt();
-    if (!base) return;
+    if (!base || !sim.isDocked()) return false;
+    if (this.oreAboard > 0 && this.dockBuys(sim)) return true;
+    // What a dock still repairs, and a module it can't, which ends the run here.
+    if (sim.canRepair(ship) || (this.brokenReason(sim) !== null && this.oreAboard === 0 && !sim.onBeam(ship))) return true;
+    if (sim.ordersAt(base).length > 0) return true;
+    const want = this.wanted(sim);
+    if (!want || this.noSale.has(`${base.id} ${want}`)) return false;
+    return this.ownsLoose(sim, want) || ship.credits >= sim.partPrice(want);
+  }
+
+  /** Whether it owns a part that isn't working: a program not loaded, or a part in the bay or the locker here. */
+  private ownsLoose(sim: Sim, want: PartId): boolean {
+    const base = sim.baseAt();
+    return sim.ship.software.has(want) || sim.ship.hold.some((item) => item.module.part === want) || (!!base && sim.lockerAt(base).items.some((item) => item.module.part === want));
+  }
+
+  /** In the dock: waits for it to buy and repair, then shops. */
+  private useDock(): boolean {
+    const sim = this.game;
+    const base = sim.baseAt();
+    if (!base) return false;
     const { now } = sim;
-    const ore = sim.oreIn(sim.ship);
+    this.trigger(sim, false, "");
+    const ore = this.oreAboard;
     const visit = this.visit ?? (this.visit = { ore, value: this.oreValue(sim), sold: false });
-    // The dock sells the ore aboard by itself, a piece at a time: stay until it's gone.
-    if (ore > 0) return;
-    if (visit.ore > 0 && !visit.sold) {
+    // A dock without a ring sells the ore aboard by itself, a piece at a time: stay until it's gone.
+    if (ore > 0 && this.dockBuys(sim)) {
+      this.sellingOn(sim);
+      if (this.stalled(sim)) this.refuse(sim, base.body);
+      return true;
+    }
+    if (visit.ore > 0 && ore === 0 && !visit.sold) {
       visit.sold = true;
+      this.refused.clear();
       this.log.event(now, `docked at ${sim.baseName(base.id)}, sold ${visit.ore} ore for ${visit.value} cr, ${Math.round(sim.ship.credits)} in hand`);
     }
     // The dock repairs hull first, then worn modules, then destroyed ones: wait for it, so a
     // broken gun doesn't leave the dock with the bot. Then shop.
-    if (sim.canRepair(sim.ship)) return;
+    if (sim.canRepair(sim.ship)) return true;
     // Done, and a module still doesn't work: this dock can't fix it, and nothing out there will.
-    const broken = this.brokenReason(sim);
-    if (broken) {
-      this.finish(sim, "stuck", `stuck: ${broken} broken and the dock can't fix it, ${Math.round(sim.ship.credits)} cr in hand`);
-      return;
+    if (this.cantFix(sim)) return true;
+    const want = this.wanted(sim);
+    const before = sim.ship.credits;
+    if (this.buy(sim)) {
+      if (sim.ship.credits < before) this.lastProgress = now;
+      return true;
     }
-    if (this.buy(sim)) return;
-    // Nothing the journey wants is here or affordable: back out to the rocks.
+    if (want) this.noSale.add(`${base.id} ${want}`);
+    return true;
+  }
+
+  /** Ends the run when a module is broken with nothing left to sell for it. Says whether it did. */
+  private cantFix(sim: Sim): boolean {
+    const broken = this.brokenReason(sim);
+    if (!broken || this.oreAboard > 0 || sim.onBeam(sim.ship)) return false;
+    this.finish(sim, "stuck", `stuck: ${broken} broken and the dock can't fix it, ${Math.round(sim.ship.credits)} cr in hand`);
+    return true;
+  }
+
+  /** Sell ore is off: it turns it on, as the player would in the ship screen. */
+  private sellingOn(sim: Sim): void {
+    if (sim.sellsOre(sim.ship)) return;
+    if (sim.setCargoTweak(sim.ship, "sellOre", "on")) this.log.input(sim.now, "tweak", "Sell ore on");
+  }
+
+  /** Whether no ore has left the ship for a minute at a station. */
+  private stalled(sim: Sim): boolean {
+    const { now } = sim;
+    const watch = (this.watch ??= { state: "", since: now, ore: this.oreAboard, oreSince: now });
+    if (this.oreAboard !== watch.ore || sim.onBeam(sim.ship)) {
+      watch.ore = this.oreAboard;
+      watch.oreSince = now;
+    }
+    return now - watch.oreSince >= REFUSE_SECONDS;
+  }
+
+  /** A station that won't take its ore is left for the next: with none left, it's stuck. */
+  private refuse(sim: Sim, station: Poi): void {
+    this.refused.add(station);
+    this.stop = null;
+    this.watch = null;
+    this.log.event(sim.now, `${this.nameOf(sim, station)} takes no more of its ore`);
+    // Still with ore to sell: on to the next, out of the dock if it's in one.
+    this.takeHome = "ore the last station wouldn't take";
+    if (!this.pickStop(sim, false)) this.finish(sim, "stuck", "stuck: no station takes my ore");
+  }
+
+  private nameOf(sim: Sim, station: Poi): string {
+    return sim.baseName(sim.baseOf(station)?.id ?? "");
+  }
+
+  /** Out of the dock: the launch from a pad or a berth, and from a dock zone the way out by hand. */
+  private leaveDock(): boolean {
+    const sim = this.game;
+    const { ship } = sim;
+    this.visit = null;
+    this.tripAt = sim.now;
+    this.trigger(sim, false, "");
+    // Ore this pad wouldn't sell: to the ring with it.
+    if (this.oreAboard > 0 && this.takeHome === null) this.takeHome = "ore the pad doesn't sell";
+    if (ship.dock?.stage === "clamped") {
+      const base = sim.baseAt();
+      if (sim.launch()) this.log.input(sim.now, "launch", base ? `from ${sim.baseName(base.id)}` : "");
+      return true;
+    }
     this.leave(sim);
+    return true;
   }
 
   /** What the dock pays for the ore aboard: each item's price from a ship to a station. */
@@ -552,9 +885,7 @@ export class Bot {
   /** Buys the next thing the journey needs, if this shop will sell it. Says whether it did anything. */
   private buy(sim: Sim): boolean {
     const { ship, now } = sim;
-    const step = currentStep(ship, this.plan);
-    if (step === null) return false;
-    const want = missingPart(ship, this.plan.steps[step]);
+    const want = this.wanted(sim);
     if (!want) return false;
     const label = partOf(want).label.toLowerCase();
     this.makeRoom(sim, want);
@@ -691,10 +1022,13 @@ export class Bot {
     if (sim.clickPilot.active) return true;
     const cos = Math.cos(station.rotation);
     const sin = Math.sin(station.rotation);
-    // Out of the dock's open side first, as a player backs out, then along the station's own side.
+    // Away from the face it's at first (the dock's open side, the ring's, the tube's), as a player
+    // backs out, then along the station's own side.
     const backing = out < STATION_CLEAR;
-    const ux = backing ? cos : -sin * this.exitSide;
-    const uy = backing ? sin : cos * this.exitSide;
+    const away = Math.abs(here.x) >= Math.abs(here.y) ? { x: Math.sign(here.x) || 1, y: 0 } : { x: 0, y: Math.sign(here.y) };
+    const way = backing ? away : { x: 0, y: this.exitSide };
+    const ux = way.x * cos - way.y * sin;
+    const uy = way.x * sin + way.y * cos;
     const base = sim.baseOf(station);
     const name = base ? sim.baseName(base.id) : "the station";
     this.dragAt(sim, ux, uy, UNDOCK_SPEED, `${what}, ${backing ? `out of ${name}'s dock` : `round ${name}`}`);
@@ -711,10 +1045,17 @@ export class Bot {
     const { ship, now } = sim;
     const spot = { x: ship.x + ux * DRAG_START, y: ship.y + uy * DRAG_START };
     this.log.input(now, "move", `${what} at ${Math.round(spot.x)}, ${Math.round(spot.y)}, drifting ${speed}`);
-    sim.orderMove(spot.x, spot.y, ux * speed - ship.vx, uy * speed - ship.vy);
+    this.drift(sim, spot, ux * speed, uy * speed);
     this.orderAt = now;
     this.clickedAt = now;
     this.ordered = spot;
+  }
+
+  /** A drag to a spot, ending up at a velocity against the surroundings, whatever the drag's own setting draws. */
+  private drift(sim: Sim, spot: { x: number; y: number }, vx: number, vy: number): void {
+    const { ship, tuning } = sim;
+    if (tuning.dragAbsolute) sim.orderMove(spot.x, spot.y, vx, vy);
+    else sim.orderMove(spot.x, spot.y, vx - ship.vx, vy - ship.vy);
   }
 
   /** The station a trip out still has to clear first, or null when none is close enough to be in it. */
@@ -736,18 +1077,38 @@ export class Bot {
     const { ship } = sim;
     const field = this.field(sim);
     if (this.wayOut(sim, field.poi, what)) return;
-    const dx = field.poi.x - ship.x;
-    const dy = field.poi.y - ship.y;
+    const aim = this.fieldAim(sim, field);
+    const dx = aim.x - ship.x;
+    const dy = aim.y - ship.y;
     const out = Math.hypot(dx, dy) || 1;
+    this.tripAt ??= sim.now;
     this.dragAt(sim, dx / out, dy / out, CRUISE_SPEED, what);
     this.outbound = field.poi;
   }
 
-  /** Whether any rock worth breaking is close enough to stop for. */
+  /**
+   * Where a trip out aims: the part of the field the station will be near after a usual trip, so the
+   * way home stays short. Where the station hardly moves round the field, that's the near side.
+   */
+  private fieldAim(sim: Sim, field: { poi: Poi; radius: number }): { x: number; y: number } {
+    const station = sim.nearestDock(sim.ship.x, sim.ship.y);
+    const { poi } = field;
+    const rx = station.x - poi.x;
+    const ry = station.y - poi.y;
+    const out = Math.hypot(rx, ry);
+    if (out < 1) return poi;
+    const vx = (station.x - station.px - (poi.x - poi.px)) / TICK;
+    const vy = (station.y - station.py - (poi.y - poi.py)) / TICK;
+    const round = ((rx * vy - ry * vx) / (out * out)) * this.tripSeconds;
+    const angle = Math.atan2(ry, rx) + Math.max(-ORBIT_MOST, Math.min(ORBIT_MOST, round));
+    return { x: poi.x + Math.cos(angle) * field.radius * 0.8, y: poi.y + Math.sin(angle) * field.radius * 0.8 };
+  }
+
+  /** Whether any rock worth breaking is close enough to stop for: small ones aren't. */
   private sighted(sim: Sim): boolean {
     const { ship } = sim;
     for (const rock of sim.rocks) {
-      if (rock.arriving || rock.hp <= 0) continue;
+      if (rock.arriving || rock.hp <= 0 || rock.tier === 0) continue;
       if (Math.hypot(rock.x - ship.x, rock.y - ship.y) <= SIGHT) return true;
     }
     return false;
@@ -767,86 +1128,47 @@ export class Bot {
 
   // Out in space: rock, ore, and the way home.
 
-  private inSpace(sim: Sim): void {
+  /** The trip out, while there is one: clear of the station, then the drag until a rock is in sight. Says whether it's still on it. */
+  private tripOut(sim: Sim): boolean {
     const { ship } = sim;
     this.visit = null;
-    // A module that doesn't work is the whole trip, the way a full hold is: nothing out here
-    // pays for it, and the dock does.
-    const broken = this.brokenReason(sim);
-    if (broken) {
-      this.home(sim, `${broken} broken`);
-      return;
-    }
-    // `cargoSpace` is the room left, not the hold's size: none left and it's full.
-    if (this.oreAboard > 0 && sim.cargoSpace(ship) < 1) {
-      this.home(sim, "the hold is full");
-      return;
-    }
+    this.leaveStop();
     // Getting clear of the station it just left, before the trip out proper is given.
     if (this.clearing) {
       this.outTo(sim, `out to ${sim.fieldName(this.field(sim).id)}`);
-      return;
+      return true;
     }
-    // The trip out: a drag towards the field, stopped the moment a rock comes into sight.
-    if (this.outbound) {
-      if (this.sighted(sim)) {
-        this.log.input(sim.now, "stop", "a rock in sight");
-        this.stopOut(sim);
-        return;
+    if (!this.outbound) return false;
+    // A drag towards the field, stopped the moment a rock comes into sight.
+    if (this.sighted(sim)) {
+      this.log.input(sim.now, "stop", "a rock in sight");
+      this.stopOut(sim);
+      return true;
+    }
+    const field = this.field(sim);
+    const inside = Math.hypot(field.poi.x - ship.x, field.poi.y - ship.y) < field.radius;
+    // Still out and nothing in sight: the drag is doing the work, so there's nothing to give it.
+    if (!inside) {
+      // Unless the coast has died, short of the rocks: then one more leg.
+      if (!sim.clickPilot.active && Math.hypot(ship.vx, ship.vy) < CRUISE_SPEED * 0.5) {
+        this.outTo(sim, `deeper into ${sim.fieldName(field.id)}`, true);
       }
-      const field = this.field(sim);
-      const inside = Math.hypot(field.poi.x - ship.x, field.poi.y - ship.y) < field.radius;
-      // Still out and nothing in sight: the drag is doing the work, so there's nothing to give it.
-      if (!inside) {
-        // Unless the coast has died, short of the rocks: then one more leg.
-        if (!sim.clickPilot.active && Math.hypot(ship.vx, ship.vy) < CRUISE_SPEED * 0.5) {
-          this.outTo(sim, `deeper into ${sim.fieldName(field.id)}`, true);
-        }
-        return;
-      }
-      // At the field: the beat takes it from here.
-      this.outbound = null;
+      return true;
     }
-    this.noteRocks(sim);
-    // With Auto-mine the program pulls the trigger: while a rock it picked is still in reach, the
-    // hold fills on its own, and there is nothing to do but wait.
-    if (this.autoMines(sim)) {
-      this.trigger(sim, false, "");
-      if (ship.targets.some((target) => isRock(target) && this.inReach(sim, target))) return;
-    }
-    const rock = this.nearestRock(sim);
-    const ore = this.nearestOre(sim);
-    // Ore its own shots freed is the work it set in motion: back for that before it breaks
-    // anything else, however far it has drifted. Any other ore is a grab when it's close.
-    if (ore && ore.from === ship) {
-      this.fetch(sim, ore);
-      return;
-    }
-    // Ore already loose and close is the cheapest thing to carry: take it before breaking more.
-    // Farther out, the rock in reach comes first, since it's the ore it lets go that's wanted.
-    if (ore && (!rock || Math.hypot(ore.x - ship.x, ore.y - ship.y) < GRAB_DISTANCE)) {
-      this.fetch(sim, ore);
-      return;
-    }
-    if (rock && this.inReach(sim, rock)) {
-      this.shoot(sim, rock);
-      return;
-    }
-    if (ore) {
-      this.fetch(sim, ore);
-      return;
-    }
-    if (rock) {
-      this.shoot(sim, rock);
-      return;
-    }
-    // Nothing to work: deeper into the field, or home with what it has.
+    // At the field: the work takes it from here.
+    this.outbound = null;
+    return false;
+  }
+
+  /** Nothing to work: deeper into the field, or home with what it has. */
+  private nothingToWork(sim: Sim): void {
+    const { ship } = sim;
+    this.trigger(sim, false, "");
     if (this.oreAboard > 0) {
-      this.home(sim, "nothing left in reach");
+      this.takeHome ??= "nothing left in reach";
       return;
     }
     const field = this.field(sim);
-    this.trigger(sim, false, "");
     // Outside it and nothing to work: a trip out to the rocks, as from the dock.
     const outside = Math.hypot(field.poi.x - ship.x, field.poi.y - ship.y) - field.radius;
     if (outside > 0) {
@@ -860,6 +1182,187 @@ export class Bot {
     }
     // Sitting in an empty field: nothing to do until rocks drift in.
     if (sim.clickPilot.active) sim.orderStop();
+  }
+
+  // Mining by sweeping: all that's worth breaking there, then the piles (docs/player-bot-plan.md, step 2).
+
+  private sweep(): boolean {
+    const sim = this.game;
+    const { ship, now } = sim;
+    if (this.tripOut(sim)) return true;
+    this.noteRocks(sim);
+    const loose = looseInReach(ship, sim.ores, this.ignored);
+    const room = sim.cargoSpace(ship);
+    const rock = this.rockHere(sim);
+    // It scoops once nothing there is worth shooting, or what lies loose would fill the bay, and
+    // then until the piles are gone. A single piece doesn't stop it shooting.
+    if (loose.length === 0) this.scooping = false;
+    else if (!rock || loose.reduce((sum, ore) => sum + ore.count, 0) >= room) this.scooping = true;
+    if (this.scooping) {
+      const held = this.chase && loose.includes(this.chase.ore) ? { ore: this.chase.ore, count: this.chase.ore.count } : null;
+      const pile = held ?? bestPile(ship, loose);
+      if (pile) this.scoop(sim, pile);
+      return true;
+    }
+    this.chase = null;
+    if (rock) {
+      this.fireAt(sim, rock);
+      return true;
+    }
+    if (this.target && (this.target.hp <= 0 || !sim.rocks.includes(this.target))) this.target = null;
+    if (!this.target && now - this.lookedAt >= LOOK_SECONDS) {
+      this.lookedAt = now;
+      this.target = pickTarget(ship, sim.rocks, room);
+      this.worked.clear();
+      if (this.target) this.worked.add(this.target);
+      else this.nothingToWork(sim);
+    }
+    if (this.target) this.goBeside(sim, this.target);
+    return true;
+  }
+
+  /**
+   * The rock to shoot from where it is: the one it's on while that's worth a shot, or else the one
+   * that takes the least turning. The pieces of what it broke count, and medium and large rocks by
+   * them. A small rock it didn't make only counts right in front.
+   */
+  private rockHere(sim: Sim): Rock | null {
+    const { ship } = sim;
+    const gunReach = this.reach(sim) * 0.8;
+    const busy = this.shooting !== null;
+    const ok = (rock: Rock) => {
+      if (!worthShooting(ship, rock) || Math.hypot(rock.x - ship.x, rock.y - ship.y) > gunReach) return false;
+      // Too fast past it, or at it: an order has to slow the ship down first.
+      if (Math.hypot(rock.vx - ship.vx, rock.vy - ship.vy) > FIRE_SPEED) return false;
+      // The first shot at what it set out for is from close, so what it frees lies near.
+      return busy || this.inReach(sim, rock);
+    };
+    if (this.shooting && sim.rocks.includes(this.shooting) && ok(this.shooting)) return this.shooting;
+    const target = this.target && this.target.hp > 0 && sim.rocks.includes(this.target) ? this.target : null;
+    let best: Rock | null = null;
+    let bestCost = Infinity;
+    for (const rock of sim.rocks) {
+      if (rock.tier === 0 && !this.worked.has(rock) && !rightInFront(ship, rock)) continue;
+      // With a target still to reach, what it passes on the way isn't worked.
+      if (target && rock !== target && !busy && !this.worked.has(rock)) continue;
+      if (!ok(rock)) continue;
+      const cost = Math.abs(turnBetween(ship.angle, Math.atan2(rock.y - ship.y, rock.x - ship.x))) + Math.hypot(rock.x - ship.x, rock.y - ship.y) / 400;
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = rock;
+      }
+    }
+    this.shooting = best;
+    if (best) this.worked.add(best);
+    return best;
+  }
+
+  /** Flies to just in front of a rock, on the side it comes from: a double click, or a drag matching its drift. */
+  private goBeside(sim: Sim, rock: Rock): void {
+    const { ship, now } = sim;
+    this.trigger(sim, false, "");
+    const distance = Math.hypot(rock.x - ship.x, rock.y - ship.y) || 1;
+    const off = Math.min(rock.radius + PARK_OFF, this.reach(sim) * 0.6);
+    const spot = { x: rock.x + ((ship.x - rock.x) / distance) * off, y: rock.y + ((ship.y - rock.y) / distance) * off };
+    const standing = this.beside?.rock === rock && sim.clickPilot.active && Math.hypot(this.beside.at.x - rock.x, this.beside.at.y - rock.y) < REPEAT_DISTANCE;
+    if (standing || (this.clickedAt !== null && now - this.clickedAt < 2)) return;
+    this.beside = { rock, x: spot.x, y: spot.y, at: { x: rock.x, y: rock.y } };
+    const run = this.clearRun(sim, spot, rock);
+    const drifts = run === spot && Math.hypot(rock.vx, rock.vy) > DRIFTING;
+    this.log.input(now, "move", `beside a rock at ${Math.round(run.x)}, ${Math.round(run.y)}${drifts ? ", matching its drift" : ""}`);
+    if (drifts) this.drift(sim, run, rock.vx, rock.vy);
+    else sim.orderMove(run.x, run.y);
+    this.clicked(sim, run);
+  }
+
+  /** Notes an order just given. */
+  private clicked(sim: Sim, spot: { x: number; y: number }): void {
+    this.orderAt = sim.now;
+    this.clickedAt = sim.now;
+    this.freshAt = sim.now;
+    this.ordered = { x: spot.x, y: spot.y };
+  }
+
+  /**
+   * One pass through a pile: a click on the line through the ore that never lands on or behind a
+   * rock, or a slow move straight in where it lies against one. What can't be reached that way, or
+   * keeps getting away, is left. The same pile isn't clicked again within `PILE_SECONDS`.
+   */
+  private scoop(sim: Sim, pile: Pile): void {
+    const { ship, now } = sim;
+    const { ore } = pile;
+    this.trigger(sim, false, "");
+    this.shooting = null;
+    const away = Math.hypot(ore.x - ship.x, ore.y - ship.y);
+    this.aimAt(sim, ore.x, ore.y);
+    if (this.chase?.ore !== ore) {
+      if (this.ignored.size > 100) this.ignored = new Set([...this.ignored].filter((each) => sim.ores.includes(each)));
+      this.chase = { ore, since: now };
+    } else if (now - this.chase.since > CHASE_SECONDS) {
+      this.ignored.add(ore);
+      this.chase = null;
+      return;
+    }
+    const last = this.pileClick;
+    const moved = last === null ? Infinity : Math.hypot(last.x - ore.x, last.y - ore.y);
+    if (last && now - last.at < (moved < SAME_PILE ? PILE_SECONDS : 1)) return;
+    // A standing order through where the ore still is has the work in hand.
+    if (moved < 60 && sim.clickPilot.active && sim.clickPilot.task === "flying") return;
+    const lead = Math.min(ORE_LEAD, away / Math.max(40, Math.hypot(ship.vx, ship.vy)));
+    const at = { x: ore.x + ore.vx * lead, y: ore.y + ore.vy * lead };
+    const spot = scoopSpot(ship, at, sim.rocks);
+    this.pileClick = { x: ore.x, y: ore.y, at: now };
+    if (!spot) {
+      // A rock is in front of it: past that first, if there's a clear way.
+      const run = this.clearRun(sim, at);
+      if (firstOnLine(ship, run, sim.rocks) || sim.rocks.some((rock) => Math.hypot(rock.x - run.x, rock.y - run.y) < rock.radius + SHIP_RADIUS)) {
+        this.ignored.add(ore);
+        this.chase = null;
+        return;
+      }
+      this.log.input(now, "move", `round a rock to some ore at ${Math.round(run.x)}, ${Math.round(run.y)}`);
+      sim.orderMove(run.x, run.y);
+      this.clicked(sim, run);
+      return;
+    }
+    if (spot.slow && away < NUDGE_REACH) {
+      // A drag that starts just off the ship and stops for nothing: it may touch the rock.
+      const ux = (at.x - ship.x) / (away || 1);
+      const uy = (at.y - ship.y) / (away || 1);
+      const start = Math.min(DRAG_START, away / 2);
+      const from = { x: ship.x + ux * start, y: ship.y + uy * start };
+      this.log.input(now, "move", `through a piece of ore at ${Math.round(from.x)}, ${Math.round(from.y)}, slowly`);
+      this.drift(sim, from, ux * NUDGE_SPEED, uy * NUDGE_SPEED);
+      this.clicked(sim, from);
+      return;
+    }
+    this.log.input(now, "move", `through a piece of ore at ${Math.round(spot.x)}, ${Math.round(spot.y)}`);
+    sim.orderMove(spot.x, spot.y);
+    this.clicked(sim, spot);
+  }
+
+  // Mining by grabbing: each piece of its own ore before the next shot, with the same clicks.
+
+  private grab(): boolean {
+    const sim = this.game;
+    const { ship } = sim;
+    if (this.tripOut(sim)) return true;
+    this.noteRocks(sim);
+    // With Auto-mine the program pulls the trigger: while a rock it picked is still in reach, the
+    // hold fills on its own, and there is nothing to do but wait.
+    if (this.autoMines(sim)) {
+      this.trigger(sim, false, "");
+      if (ship.targets.some((target) => isRock(target) && this.inReach(sim, target))) return true;
+    }
+    const rock = this.nearestRock(sim);
+    const ore = this.nearestOre(sim);
+    // Ore its own shots freed is the work it set in motion: back for that before it breaks
+    // anything else, however far it has drifted. Any other ore is a grab when it's close.
+    const close = ore && (ore.from === ship || !rock || Math.hypot(ore.x - ship.x, ore.y - ship.y) < GRAB_DISTANCE);
+    if (ore && (close || !rock || !this.inReach(sim, rock))) this.scoop(sim, { ore, count: ore.count });
+    else if (rock) this.shoot(sim, rock);
+    else this.nothingToWork(sim);
+    return true;
   }
 
   /** The field it works: the one whose edge is nearest the ship, as a player drifting in would pick. */
@@ -971,71 +1474,10 @@ export class Bot {
     if (this.known.size > 2000) this.known = new Set(sim.rocks);
   }
 
-  /**
-   * Collects a piece of ore: a slow move at it, so the hull takes it by touching it. Where a rock
-   * holds the ore against itself, the ship goes in and may touch the rock rather than round it.
-   */
-  private fetch(sim: Sim, ore: Loose): void {
-    const { ship, now } = sim;
-    this.trigger(sim, false, "");
-    // A piece that keeps getting away is left to drift: a floater can't catch what it can't reach.
-    const away = Math.hypot(ore.x - ship.x, ore.y - ship.y);
-    if (this.chase?.ore !== ore) {
-      if (this.ignored.size > 100) this.ignored = new Set([...this.ignored].filter((each) => sim.ores.includes(each)));
-      this.chase = { ore, since: now, from: away };
-    } else if (now - this.chase.since > CHASE_SECONDS && away > this.chase.from * 0.9) {
-      this.ignored.add(ore);
-      this.chase = null;
-      return;
-    }
-    // Where it will be when the ship gets there: what the hull sweeps through is taken.
-    const leadX = ore.x + ore.vx * ORE_LEAD;
-    const leadY = ore.y + ore.vy * ORE_LEAD;
-    this.aimAt(sim, leadX, leadY);
-    const dx = leadX - ship.x;
-    const dy = leadY - ship.y;
-    const out = Math.hypot(dx, dy) || 1;
-    // A piece lying still, which is how one against a rock sits, is gone at just past its edge:
-    // the move ends slowly, and may touch the rock it lies on, which the way round leaves out.
-    // A drifting piece is overtaken the way it always was, well past where it will be.
-    const still = Math.hypot(ore.vx, ore.vy) < ORE_STILL;
-    const past = still ? ORE_EDGE : 250;
-    this.head(sim, { x: leadX + (dx / out) * past, y: leadY + (dy / out) * past }, "through a piece of ore", {
-      chase: true,
-      exclude: still ? this.againstRock(sim, ore) : null,
-    });
-  }
-
-  /**
-   * The rock a piece of ore lies against: the nearest one whose edge is within a bump of it. The
-   * way round the rocks leaves that one out, since the ore is on the far side of it.
-   */
-  private againstRock(sim: Sim, ore: Loose): Rock | null {
-    let best: Rock | null = null;
-    let bestGap = ORE_AGAINST;
-    for (const rock of sim.rocks) {
-      if (rock.hp <= 0) continue;
-      const gap = Math.hypot(rock.x - ore.x, rock.y - ore.y) - rock.radius;
-      if (gap < bestGap) {
-        bestGap = gap;
-        best = rock;
-      }
-    }
-    return best;
-  }
-
   /** Breaks the rock it's beside: parks it close, then turns the hull on it by hand and fires. */
   private shoot(sim: Sim, rock: Rock): void {
-    const { ship, now } = sim;
+    const { ship } = sim;
     const distance = Math.hypot(rock.x - ship.x, rock.y - ship.y);
-    // Where the rock will be when a shot gets there, less the way the ship carries its own shots.
-    // Only from a near standstill: a ship still coming in would swing the aim about by its own
-    // drift, and a facing that moves that fast never settles.
-    const flight = distance / sim.tuning.shotSpeed;
-    const still = Math.hypot(ship.vx, ship.vy) < FIRE_SPEED;
-    const aimX = rock.x + (rock.vx - (still ? ship.vx : 0)) * flight;
-    const aimY = rock.y + (rock.vy - (still ? ship.vy : 0)) * flight;
-    this.aimAt(sim, aimX, aimY);
     // Close enough to fire from: near the rock, so what it frees lands within the ship's own
     // reach, with the nose on it and the drift small. A click order that has arrived settles on
     // its spot for a long while, tumbling as it trims the last of its speed, so a player clicks
@@ -1064,31 +1506,38 @@ export class Bot {
       this.head(sim, this.beside, "beside a rock", { chase: moving });
       return;
     }
+    this.fireAt(sim, rock);
+  }
+
+  /** Turns on a rock by hand and fires, whatever order still stands cancelled: it doesn't stop first. */
+  private fireAt(sim: Sim, rock: Rock): void {
+    const { ship, now } = sim;
+    const distance = Math.hypot(rock.x - ship.x, rock.y - ship.y);
+    // Where the rock will be when a shot gets there, less the way the ship carries its own shots.
+    const flight = distance / sim.tuning.shotSpeed;
+    const aimX = rock.x + (rock.vx - ship.vx) * flight;
+    const aimY = rock.y + (rock.vy - ship.vy) * flight;
+    this.aimAt(sim, aimX, aimY);
     if (sim.clickPilot.active) {
       this.log.input(now, "stop", "close enough to shoot");
       sim.orderStop();
       this.orderAt = null;
     }
+    const aim = Math.atan2(aimY - ship.y, aimX - ship.x);
     if (this.autoMines(sim)) {
       // The program fires: the bot picks the rock, once, and its pieces join the picks as it breaks.
+      this.trigger(sim, false, "");
       if (!ship.targets.includes(rock)) {
         sim.selectTarget(ship, rock);
         this.log.input(now, "pick", "a rock to mine");
       }
       // A turret that tracks needs no hull turned under it; the hull's own gun does.
-      if (!this.tracks(sim)) this.turnTo(sim, Math.atan2(rock.y - ship.y, rock.x - ship.x));
+      if (!this.tracks(sim)) this.turnTo(sim, aim);
       return;
     }
-    this.turnTo(sim, Math.atan2(rock.y - ship.y, rock.x - ship.x));
-    if (!ship.parts.has("turret")) {
-      // The hull's own gun shoots where the nose points, so the nose has to point at it.
-      const off = Math.abs(Math.atan2(Math.sin(Math.atan2(aimY - ship.y, aimX - ship.x) - ship.angle), Math.cos(Math.atan2(aimY - ship.y, aimX - ship.x) - ship.angle)));
-      this.trigger(sim, off < (this.firing ? AIM_ANGLE * 3 : AIM_ANGLE), "at a rock", distance);
-      return;
-    }
-    // A turret turns to the aim on its own, so it may fire while the ship is still coming in.
-    const want = Math.atan2(aimY - ship.y, aimX - ship.x) - ship.angle;
-    const off = sim.turretOff(ship, want);
+    this.turnTo(sim, aim);
+    // The hull's own gun shoots where the nose points; a turret turns to the aim on its own.
+    const off = ship.parts.has("turret") ? sim.turretOff(ship, aim - ship.angle) : Math.abs(turnBetween(ship.angle, aim));
     this.trigger(sim, off < (this.firing ? AIM_ANGLE * 3 : AIM_ANGLE), "at a rock", distance);
   }
 
@@ -1111,44 +1560,278 @@ export class Bot {
     return tuning.shotSpeed * tuning.shotLife * (sim.ship.parts.has("turret") ? tuning.turretRange : 1);
   }
 
-  /** Home to sell, by the autopilot's course once it has one and a click order before. */
-  private home(sim: Sim, why: string): void {
-    const { now } = sim;
-    this.outbound = null;
-    this.clearing = null;
-    // One dock, picked and kept: two of them either side of the ship would have it turning
-    // for a new one every few seconds, and never arriving at either.
-    const nearest = sim.nearestDock(sim.ship.x, sim.ship.y);
-    const held = this.dock;
-    const away = held ? Math.hypot(sim.dockPoint(false, held).x - sim.ship.x, sim.dockPoint(false, held).y - sim.ship.y) : Infinity;
-    const there = Math.hypot(sim.dockPoint(false, nearest).x - sim.ship.x, sim.dockPoint(false, nearest).y - sim.ship.y);
-    const dock = held && away < there * 1.5 ? held : nearest;
-    this.dock = dock;
-    const name = sim.baseName(sim.baseOf(dock)?.id ?? "");
-    this.trigger(sim, false, "");
-    if (!this.homeSaid || this.homeSaid !== why) {
-      this.homeSaid = why;
-      this.log.event(now, `heading home: ${why}, ${this.oreAboard} ore aboard`);
+  // Stations: the ring to sell and be served in, the dock to shop at.
+
+  /**
+   * The nearest station for an errand that hasn't turned it down, kept until it's done there. To shop,
+   * its dock; otherwise its service ring, or its dock where it has none and the dock is open to it.
+   */
+  private pickStop(sim: Sim, shop: boolean): Stop | null {
+    if (this.stop && (this.stop.ring === null || !shop)) return this.stop;
+    this.stop = this.nearestStop(sim, shop);
+    return this.stop;
+  }
+
+  /** The nearest station open to it for an errand, whatever it's on its way to. */
+  private nearestStop(sim: Sim, shop: boolean): Stop | null {
+    const { ship } = sim;
+    let best: Stop | null = null;
+    let bestDistance = Infinity;
+    for (const base of sim.bases) {
+      const station = base.body;
+      if (!shop && this.refused.has(station)) continue;
+      const ring = shop ? null : ringOf(station);
+      if (!ring && !sim.dockOpenTo(station, ship)) continue;
+      const distance = Math.hypot(station.x - ship.x, station.y - ship.y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = { station, ring };
+      }
     }
-    if (!sim.ship.parts.has("autopilot")) {
-      // A click on the berth, as a player gives with a right click, on a line picked to miss
-      // the rocks in the way. The berth rides with the station, so the spot keeps up with the
-      // dock as it goes round and the ship comes to rest in the box.
-      this.head(sim, sim.dockPoint(false, dock), `home to ${name}`);
-      return;
+    return best;
+  }
+
+  private leaveStop(): void {
+    this.stop = null;
+    this.watch = null;
+    this.homeSaid = null;
+    this.outWay = undefined;
+  }
+
+  /** Whether it's in its stop's ring, slow enough to be served. */
+  private inRing(sim: Sim, stop: Stop): boolean {
+    if (!stop.ring) return false;
+    const at = onBody(stop.station, stop.ring);
+    const { ship } = sim;
+    return Math.hypot(ship.x - at.x, ship.y - at.y) <= stop.ring.size && Math.hypot(ship.vx, ship.vy) < sim.tuning.intakeSpeed;
+  }
+
+  /** To a station's ring with its ore, and there until it's gone and paid for. */
+  private sell(): boolean {
+    const sim = this.game;
+    const stop = this.pickStop(sim, false);
+    if (!stop) {
+      this.finish(sim, "stuck", "stuck: no station takes my ore");
+      return true;
     }
-    // A course chases the place as it moves: given once, and again if it has lost it.
-    if (sim.clickPilot.target() !== null && this.orderAt !== null && now - this.orderAt < REPEAT_SECONDS) return;
-    this.log.input(now, "course", `home to ${name}`);
-    sim.orderTravel(dock);
-    this.orderAt = now;
-    this.ordered = sim.dockPoint(false, dock);
+    this.sellingOn(sim);
+    this.flyTo(sim, stop, this.takeHome ?? "the hold is full");
+    if (!this.inRing(sim, stop)) {
+      this.watch = null;
+      return true;
+    }
+    this.noteTrip(sim);
+    const visit = (this.visit ??= { ore: this.oreAboard, value: this.oreValue(sim), sold: false });
+    if (this.oreAboard < visit.ore) this.refused.clear();
+    // The last of it is on the beam: said here, since the job ends as it lands.
+    if (this.oreAboard === 0 && !visit.sold) {
+      visit.sold = true;
+      this.log.event(sim.now, `in ${this.nameOf(sim, stop.station)}'s ring, sold ${visit.ore} ore for ${visit.value} cr`);
+    }
+    if (this.oreAboard > 0 && this.stalled(sim)) this.refuse(sim, stop.station);
+    return true;
+  }
+
+  /** To a station's ring (or dock) to be repaired, refuelled and rearmed, and there until nothing more happens. */
+  private service(): boolean {
+    const sim = this.game;
+    const { ship, now } = sim;
+    const stop = this.pickStop(sim, false);
+    if (!stop) {
+      this.finish(sim, "stuck", "stuck: no station to be served at");
+      return true;
+    }
+    const broken = this.brokenReason(sim);
+    const job = this.mind.job?.reason;
+    this.flyTo(sim, stop, broken ? `${broken} broken` : job === "gunsDry" ? "out of ammo" : job === "fuelBelow" ? "fuel is low" : "the hull is low");
+    if (!this.inRing(sim, stop)) {
+      this.watch = null;
+      return true;
+    }
+    if (this.oreAboard > 0) this.sellingOn(sim);
+    // Hull, modules, fuel, rounds and ore: while any of it still changes, it's being served.
+    let wear = 0;
+    for (const module of Object.values(ship.fit)) wear += module?.wear ?? 0;
+    const state = [ship.hull, wear, ship.fuel, ship.hold.length, ship.loose.length, sim.outOfAmmo(ship)].join(" ");
+    const watch = (this.watch ??= { state, since: now, ore: this.oreAboard, oreSince: now });
+    if (watch.state !== state || sim.onBeam(ship) || sim.canRepair(ship)) {
+      watch.state = state;
+      watch.since = now;
+    }
+    if (now - watch.since < SERVED_SECONDS) return true;
+    if (broken) {
+      // It can't pay without its ore, and this station won't take that.
+      if (!this.cantFix(sim)) this.refuse(sim, stop.station);
+      return true;
+    }
+    this.servedWith = ship.credits;
+    this.log.event(now, `served in ${this.nameOf(sim, stop.station)}'s ring, ${Math.round(ship.credits)} cr in hand`);
+    this.leaveStop();
+    // Ore it wouldn't take goes on to the next station, by `sell`.
+    if (this.oreAboard > 0) this.refuse(sim, stop.station);
+    // Done: the rules look for the next job at once.
+    return false;
+  }
+
+  /** An empty hold, nothing on the beam, and the credits for what the journey wants next at the nearest dock. */
+  private wantsShop(): boolean {
+    const sim = this.game;
+    const { ship } = sim;
+    if (sim.isDocked() || this.oreAboard > 0 || sim.onBeam(ship)) return false;
+    const want = this.wanted(sim);
+    if (!want) return false;
+    // The dock it would fly to, which isn't the nearest when that one is closed to it.
+    const stop = this.nearestStop(sim, true);
+    const base = stop ? sim.baseOf(stop.station) : undefined;
+    if (!base || this.noSale.has(`${base.id} ${want}`)) return false;
+    return ship.software.has(want) || ship.credits >= sim.partPrice(want, base);
+  }
+
+  /** To a dock to shop: the dock prompt answered, and no orders while the beam has the ship. */
+  private goToDock(): boolean {
+    const sim = this.game;
+    const stop = this.pickStop(sim, true);
+    if (!stop) return false;
+    this.flyTo(sim, stop, "to shop");
+    return true;
+  }
+
+  /** The station's prompt: beamed in. Docking on By hand goes to Auto, since it doesn't fly in by hand. */
+  private answerDock(sim: Sim): void {
+    const { ship, now } = sim;
+    if (sim.dockAsking()) {
+      sim.chooseDocking("auto");
+      this.log.input(now, "dock", "beamed in");
+    } else if (sim.dockingMode() === "hand" && sim.setCargoTweak(ship, "docking", "auto")) {
+      this.log.input(now, "tweak", "Docking on Auto");
+    }
   }
 
   /**
-   * A click order to a spot, as a player gives with a right click. While one is flying it's left
-   * alone: the click pilot stops where it was told, and the next one comes from there.
+   * The way to a station the user flies: out of the field by its clearest side when the straight way
+   * runs into rocks, a drag towards the station, and once it's in view a click on the ring (or the
+   * dock). With the autopilot, a course does the long part. A click there goes round the station.
    */
+  private flyTo(sim: Sim, stop: Stop, why: string): void {
+    const { ship, now } = sim;
+    const { station, ring } = stop;
+    this.trigger(sim, false, "");
+    this.outbound = null;
+    this.clearing = null;
+    const name = this.nameOf(sim, station);
+    if (this.homeSaid === null) {
+      this.homeSaid = why;
+      this.log.event(now, `heading home: ${why}, ${this.oreAboard} ore aboard`);
+    }
+    const spot = ring ? onBody(station, ring) : sim.dockPoint(false, station, ship);
+    if (!ring) this.answerDock(sim);
+    const distance = Math.hypot(spot.x - ship.x, spot.y - ship.y);
+    if (distance > SIGHT) {
+      if (ship.parts.has("autopilot")) {
+        // A course chases the place as it moves: given once, and again if it has lost it.
+        if (sim.clickPilot.isCourse && this.orderAt !== null && now - this.orderAt < REPEAT_SECONDS) return;
+        this.log.input(now, "course", `home to ${name}`);
+        sim.orderTravel(station);
+        this.clicked(sim, spot);
+        return;
+      }
+      this.dragHome(sim, spot, name);
+      return;
+    }
+    // In the ring and slow: it stays, and is clicked back in only when it has drifted to the edge.
+    if (ring && !sim.clickPilot.active && distance < ring.size * 0.6 && Math.hypot(ship.vx, ship.vy) < sim.tuning.intakeSpeed * 0.5) return;
+    // The station turns and moves: the click is given again once its spot has left the last one.
+    const going = sim.clickPilot.spot;
+    const stale =
+      !sim.clickPilot.active || sim.clickPilot.isCourse || sim.clickPilot.drifting || !going || Math.hypot(going.x - spot.x, going.y - spot.y) > (ring ? ring.size / 2 : 60);
+    if (!stale || (this.homeClickAt !== null && now - this.homeClickAt < HOME_SECONDS)) return;
+    this.homeClickAt = now;
+    const run = this.clearRun(sim, spot);
+    this.log.input(now, "move", `home to ${name} at ${Math.round(run.x)}, ${Math.round(run.y)}`);
+    sim.orderMove(run.x, run.y);
+    this.clicked(sim, run);
+  }
+
+  /** The long part of the way home, by drags: the next one when it points off, slows, or a rock comes up ahead. */
+  private dragHome(sim: Sim, spot: { x: number; y: number }, name: string): void {
+    const { ship, now } = sim;
+    const field = this.field(sim);
+    const inside = Math.hypot(ship.x - field.poi.x, ship.y - field.poi.y) < field.radius;
+    if (!inside) this.outWay = null;
+    else if (this.outWay === undefined) this.outWay = wayOut(ship, field, sim.rocks, spot);
+    const out = this.outWay ?? null;
+    let heading = out ?? Math.atan2(spot.y - ship.y, spot.x - ship.x);
+    const what = out === null ? `home to ${name}` : `home to ${name}, out of ${sim.fieldName(field.id)} first`;
+    // A rock ahead is slipped past.
+    const ahead = { x: ship.x + Math.cos(heading) * HOME_LOOK, y: ship.y + Math.sin(heading) * HOME_LOOK };
+    if (firstOnLine(ship, ahead, sim.rocks)) {
+      const run = this.clearRun(sim, ahead);
+      heading = Math.atan2(run.y - ship.y, run.x - ship.x);
+    }
+    const speed = Math.hypot(ship.vx, ship.vy);
+    const off = speed < CRUISE_SPEED * 0.5 ? Infinity : Math.abs(turnBetween(Math.atan2(ship.vy, ship.vx), heading));
+    if (off < HOME_OFF && speed < CRUISE_SPEED * 1.3) return;
+    if (this.homeClickAt !== null && now - this.homeClickAt < (sim.clickPilot.active ? HOME_SECONDS * 2 : HOME_SECONDS)) return;
+    this.homeClickAt = now;
+    this.dragAt(sim, Math.cos(heading), Math.sin(heading), CRUISE_SPEED, what);
+  }
+
+  // The bay: what's loose is packed, and what won't pack is shaken free.
+
+  /** Places a block at a time as a left click on the ship does, then shakes the ship. Still shut after that: the hold is full. */
+  private clearEntry(): boolean {
+    const sim = this.game;
+    const { ship, now } = sim;
+    this.trigger(sim, false, "");
+    let work = this.clearingEntry;
+    if (!work) {
+      work = this.clearingEntry = { placedAt: -Infinity, tried: new Set(), shakeAt: null };
+      this.log.event(now, `the entry is clogged, ${ship.loose.length} loose`);
+      // Two clicks on the ship: the order off, then the coast braked, so it doesn't drift into a rock.
+      if (sim.clickPilot.active) sim.orderStop();
+      sim.orderStop();
+    }
+    if (ship.loose.length === 0 || (work.shakeAt !== null && sim.intakeOpen(ship))) return this.stopClearing();
+    if (now - work.placedAt >= PLACE_SECONDS) {
+      const tried = work.tried;
+      const index = ship.loose.findIndex((block) => !tried.has(block));
+      if (index >= 0) {
+        work.placedAt = now;
+        const block = ship.loose[index];
+        this.log.input(now, "place", "a loose block");
+        if (!sim.placeLoose(ship, index)) tried.add(block);
+        return true;
+      }
+      // Each has had its go. Open again: good enough, the last few tumble.
+      if (sim.intakeOpen(ship)) return this.stopClearing();
+      if (work.shakeAt === null) {
+        work.shakeAt = now;
+        this.log.input(now, "shake", "the ship, to free the entry");
+      }
+    }
+    if (work.shakeAt === null) return true;
+    if (now - work.shakeAt >= SHAKE_SECONDS) {
+      this.full = this.oreAboard > 0;
+      return this.stopClearing();
+    }
+    if (sim.clickPilot.active) sim.orderStop();
+    ship.controls.turn = Math.floor((now - work.shakeAt) / SHAKE_TURN) % 2 === 0 ? 1 : -1;
+    return true;
+  }
+
+  /** Done packing. Answers false, so the rules look for the next job at once. */
+  private stopClearing(): false {
+    this.clearingEntry = null;
+    this.letGoTurn(this.game);
+    this.shut = 0;
+    return false;
+  }
+
+  /** Lets go of the turn keys, unless an order is flying the ship. */
+  private letGoTurn(sim: Sim): void {
+    if (!sim.clickPilot.flying) sim.ship.controls.turn = 0;
+  }
+
   /**
    * A click order to a spot, as a player gives with a right click. While one is flying it's left
    * alone: the click pilot stops where it was told, and the next one comes from there. `exclude`

@@ -3,9 +3,11 @@ import { canLoad, hullMax, refresh } from "../fitting";
 import { homeSim, type Home } from "../home";
 import { partOf, type PartId } from "../parts";
 import { ClickPilot } from "../pilot";
-import { SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Rock, type Ship, type Sim } from "../sim";
+import { onBody, ringOf, SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Rock, type Ship, type Sim } from "../sim";
 import { DEFAULTS, type Tuning } from "../tuning";
-import { BOT_CALLS, Bot, CRUISE_SPEED, FIRE_CLOSE, SHIP_CLEARANCE, SIGHT, UNDOCK_SPEED } from "./bot";
+import { BOT_CALLS, Bot, CRUISE_SPEED, FIRE_CLOSE, PILE_SECONDS, REFUSE_SECONDS, SHIP_CLEARANCE, SIGHT, UNDOCK_SPEED } from "./bot";
+import { PLAYER_ACTIONS, PLAYER_TRIGGERS } from "../minds";
+import { pickTarget, scoopSpot, wayOut, worthShooting } from "./field";
 import { BotLog, type RunInfo } from "./log";
 import { FLOATER_JOURNEY, type Plan } from "./plan";
 import { frameMountSpot } from "../frameParts";
@@ -532,14 +534,14 @@ describe("mining close and clean", () => {
     expect(far, "no shot from beyond the close range").toBe(0);
   }, 30000);
 
-  it("goes back for ore its own shot freed before it breaks another rock", () => {
+  it("grabbing, goes back for ore its own shot freed before it breaks another rock", () => {
     const sim = cleared();
     // A rock it could break straight away, and a piece its own gun freed 600 out: a trip, but its own.
     const rock = sim.makeRock(2, sim.ship.x + 250, sim.ship.y, 0, 0);
     rock.hp = 4000;
     sim.rocks.push(rock);
     sim.ores.push(oreAt(sim.ship.x - 600, sim.ship.y, sim.ship));
-    const bot = new Bot({ plan: FLOATER_JOURNEY, log: new BotLog() });
+    const bot = new Bot({ plan: FLOATER_JOURNEY, log: new BotLog(), style: "grab" });
     play(sim, bot, 6);
     const said = bot.log.inputs.map((input) => `${input.kind} ${input.detail}`);
     expect(said.some((line) => line.startsWith("move through a piece of ore"))).toBe(true);
@@ -633,4 +635,303 @@ describe("mining close and clean", () => {
     expect(speedAtTake!).toBeLessThan(sim.tuning.safeImpactSpeed);
     expect(sim.ship.damageTaken).toBe(0);
   }, 30000);
+});
+
+/** A station with its service ring and pads, and nothing to mine: the world the bot used to fail in. */
+function ringed(extra: Partial<Tuning> & Partial<Home> = {}): Sim {
+  return world({ stationInterior: true, stationIntake: true, rockCount: 0, ...extra });
+}
+
+/** Puts the ship at rest at a spot in the station's own axes. */
+function putAt(sim: Sim, x: number, y: number): void {
+  const at = onBody(sim.station, { x, y });
+  Object.assign(sim.ship, { x: at.x, y: at.y, px: at.x, py: at.y, vx: 0, vy: 0, spin: 0 });
+}
+
+/** Plays until the test holds or the seconds run out, through watched hands; says whether it held. */
+function playUntil(sim: Sim, bot: Bot, seconds: number, test: () => boolean): boolean {
+  const hands = watched(sim);
+  for (let i = 0; i < Math.round(seconds / TICK); i++) {
+    playTick(sim, bot, hands);
+    sim.events.length = 0;
+    if (test()) return true;
+    if (bot.end) return test();
+  }
+  return false;
+}
+
+describe("selling in the service ring", () => {
+  it("sells its hold in the ring and gets paid", () => {
+    const sim = ringed();
+    const ring = ringOf(sim.station)!;
+    putAt(sim, ring.x + 900, 300);
+    sim.setOre(sim.ship, 100);
+    const aboard = sim.oreIn(sim.ship);
+    expect(aboard).toBeGreaterThan(0);
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 240, () => sim.oreIn(sim.ship) === 0 && !sim.onBeam(sim.ship))).toBe(true);
+    expect(sim.ship.credits).toBeGreaterThan(0);
+    expect(bot.end).toBeNull();
+    expect(bot.log.events.some((event) => event.text.includes("ring, sold"))).toBe(true);
+  }, 30000);
+
+  it("clamped on a pad with ore, it launches and sells in the ring", () => {
+    const sim = ringed();
+    sim.dockInside(sim.ship, sim.bases[0]);
+    sim.setOre(sim.ship, 4);
+    expect(sim.isDocked()).toBe(true);
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 300, () => sim.oreIn(sim.ship) === 0 && !sim.onBeam(sim.ship))).toBe(true);
+    expect(bot.log.inputs.some((input) => input.kind === "launch")).toBe(true);
+    expect(sim.ship.earned).toBeGreaterThan(0);
+  }, 30000);
+
+  it("turns Sell ore on when it's off, and says so", () => {
+    const sim = ringed();
+    const ring = ringOf(sim.station)!;
+    putAt(sim, ring.x, ring.y);
+    sim.setOre(sim.ship, 100);
+    sim.setCargoTweak(sim.ship, "sellOre", "off");
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 60, () => sim.oreIn(sim.ship) === 0)).toBe(true);
+    expect(bot.log.inputs.some((input) => input.kind === "tweak" && input.detail === "Sell ore on")).toBe(true);
+  }, 30000);
+
+  it("leaves a ring that takes nothing, and with no other station is stuck, saying why", () => {
+    const sim = ringed();
+    const ring = ringOf(sim.station)!;
+    putAt(sim, ring.x, ring.y);
+    sim.setOre(sim.ship, 100);
+    const bot = new Bot({ plan: null });
+    // A station with no room for any ore.
+    sim.storageFree = () => 0;
+    expect(playUntil(sim, bot, REFUSE_SECONDS + 60, () => bot.end !== null)).toBe(true);
+    expect(bot.end).toBe("stuck");
+    expect(bot.log.end?.reason).toBe("stuck: no station takes my ore");
+  }, 30000);
+
+  it("goes to the dock to shop, and answers the prompt on Ask", () => {
+    const sim = ringed();
+    const ring = ringOf(sim.station)!;
+    putAt(sim, ring.x + 500, 200);
+    sim.ship.credits = 1000;
+    sim.devHandDock = true;
+    expect(sim.dockingMode()).toBe("ask");
+    const plan: Plan = { name: "A part", steps: [{ label: "bay", parts: ["bay"] }] };
+    const bot = new Bot({ plan });
+    expect(playUntil(sim, bot, 240, () => sim.isDocked())).toBe(true);
+    expect(bot.log.inputs.some((input) => input.kind === "dock" && input.detail === "beamed in")).toBe(true);
+    expect(playUntil(sim, bot, 600, () => bot.end === "goal")).toBe(true);
+  }, 60000);
+});
+
+describe("the player role", () => {
+  it("the player's words match the bot's code, and none of them runs out of view", () => {
+    expect(Object.keys(Bot.MIND.triggers).sort()).toEqual(Object.keys(PLAYER_TRIGGERS).sort());
+    expect(Object.keys(Bot.MIND.actions).sort()).toEqual(Object.keys(PLAYER_ACTIONS).sort());
+    for (const [id, word] of Object.entries(PLAYER_ACTIONS)) expect(word.inViewOnly && !Bot.MIND.actions[id].far, id).toBe(true);
+  });
+});
+
+describe("wanting a shop", () => {
+  it("stays out with the money in hand while no dock is open to it, and goes once one is", () => {
+    const sim = ringed();
+    const ring = ringOf(sim.station)!;
+    putAt(sim, ring.x + 900, 300);
+    sim.ship.credits = 1000;
+    const open = sim.dockOpenTo.bind(sim);
+    sim.dockOpenTo = () => false;
+    const bot = new Bot({ plan: { name: "A part", steps: [{ label: "bay", parts: ["bay"] }] } });
+    play(sim, bot, 2);
+    expect(bot.mind.job?.action).not.toBe("goToDock");
+    sim.dockOpenTo = open;
+    play(sim, bot, 2);
+    expect(bot.mind.job?.action).toBe("goToDock");
+  });
+});
+
+describe("sweeping", () => {
+  /** The ship at rest in the field, the rocks out, the station too far to matter. */
+  function cleared(): Sim {
+    const sim = world();
+    sim.rocks.length = 0;
+    const field = sim.miningFieldAt(sim.ship.x, sim.ship.y);
+    Object.assign(sim.ship, { x: field.poi.x - field.radius * 0.4, y: field.poi.y, vx: 0, vy: 0, spin: 0, angle: 0 });
+    sim.ship.px = sim.ship.x;
+    sim.ship.py = sim.ship.y;
+    return sim;
+  }
+  function rockAt(sim: Sim, tier: number, dx: number, dy: number, hp = 4000): Rock {
+    const rock = sim.makeRock(tier, sim.ship.x + dx, sim.ship.y + dy, 0, 0);
+    rock.hp = hp;
+    sim.rocks.push(rock);
+    return rock;
+  }
+
+  it("shoots the rock in reach and its pieces before it fetches a lone ore, then scoops", () => {
+    const sim = cleared();
+    const rock = rockAt(sim, 1, 250, 0, 8);
+    let pieces = 0;
+    sim.ores.push(oreAt(sim.ship.x - 400, sim.ship.y, sim.ship));
+    const bot = new Bot({ plan: null });
+    const clicked = () => bot.log.inputs.some((input) => input.detail.startsWith("through a piece of ore"));
+    const near = () => sim.rocks.filter((each) => worthShooting(sim.ship, each)).length;
+    const went = playUntil(sim, bot, 90, () => {
+      if (!sim.rocks.includes(rock)) pieces = Math.max(pieces, near());
+      return clicked();
+    });
+    expect(went).toBe(true);
+    // The rock was broken and its pieces dealt with before the first click for ore.
+    expect(sim.rocks.includes(rock)).toBe(false);
+    expect(pieces).toBeGreaterThan(0);
+    const loose = sim.ores.reduce((sum, ore) => sum + ore.count, 0);
+    expect(near() === 0 || loose >= sim.cargoSpace(sim.ship)).toBe(true);
+    const aboard = sim.ship.loose.length + sim.ship.hold.length;
+    expect(playUntil(sim, bot, 120, () => sim.ship.loose.length + sim.ship.hold.length > aboard)).toBe(true);
+  }, 30000);
+
+  it("stops shooting a rock once what lies loose would fill the bay", () => {
+    const sim = cleared();
+    const rock = rockAt(sim, 2, 280, 0);
+    const bot = new Bot({ plan: null });
+    const room = sim.cargoSpace(sim.ship);
+    expect(playUntil(sim, bot, 180, () => bot.log.inputs.some((input) => input.detail.startsWith("through a piece of ore")))).toBe(true);
+    expect(sim.rocks.includes(rock)).toBe(true);
+    expect(sim.ores.reduce((sum, ore) => sum + ore.count, 0)).toBeGreaterThanOrEqual(room);
+  }, 30000);
+
+  it("ignores a small rock off to the side, and takes one right in front", () => {
+    const sim = cleared();
+    const ship = sim.ship;
+    const side = sim.makeRock(0, ship.x, ship.y + 250, 0, 0);
+    expect(pickTarget(ship, [side], 8)).toBeNull();
+    const front = sim.makeRock(0, ship.x + 250, ship.y, 0, 0);
+    expect(pickTarget(ship, [side, front], 8)).toBe(front);
+    const large = sim.makeRock(2, ship.x - 700, ship.y, 0, 0);
+    expect(pickTarget(ship, [side, front, large], 8)).toBe(large);
+  });
+
+  it("picks a medium rock with a nearly full bay, and a still one over one that drifts off", () => {
+    const sim = cleared();
+    const ship = sim.ship;
+    const large = sim.makeRock(2, ship.x + 400, ship.y, 0, 0);
+    const medium = sim.makeRock(1, ship.x, ship.y + 900, 0, 0);
+    expect(pickTarget(ship, [large, medium], 8)).toBe(large);
+    expect(pickTarget(ship, [large, medium], 2)).toBe(medium);
+    const drifting = sim.makeRock(2, ship.x + 400, ship.y, 60, 0);
+    const still = sim.makeRock(2, ship.x - 600, ship.y, 0, 0);
+    expect(pickTarget(ship, [drifting, still], 8)).toBe(still);
+  });
+
+  it("never clicks on or behind a rock for ore, whichever side of it the ore lies", () => {
+    const sim = cleared();
+    const ship = sim.ship;
+    const rock = sim.makeRock(2, ship.x + 400, ship.y, 0, 0);
+    for (let side = 0; side < 12; side++) {
+      const angle = (side / 12) * Math.PI * 2;
+      for (const gap of [5, 30, 80]) {
+        const ore = { x: rock.x + Math.cos(angle) * (rock.radius + gap), y: rock.y + Math.sin(angle) * (rock.radius + gap) };
+        const spot = scoopSpot(ship, ore, [rock]);
+        if (!spot) continue;
+        // Not on it, and the line there doesn't cross it: so not behind it either.
+        const length = Math.hypot(spot.x - ship.x, spot.y - ship.y) || 1;
+        const along = Math.max(0, Math.min(length, ((rock.x - ship.x) * (spot.x - ship.x) + (rock.y - ship.y) * (spot.y - ship.y)) / length));
+        const nearest = Math.hypot(ship.x + ((spot.x - ship.x) / length) * along - rock.x, ship.y + ((spot.y - ship.y) / length) * along - rock.y);
+        expect(nearest, `side ${side}, gap ${gap}`).toBeGreaterThan(rock.radius);
+      }
+    }
+    // Ore straight behind it has no such click.
+    expect(scoopSpot(ship, { x: rock.x + 200, y: rock.y }, [rock])).toBeNull();
+  });
+
+  it("doesn't click the same pile twice within the seconds it gives one", () => {
+    const sim = cleared();
+    for (let i = 0; i < 4; i++) sim.ores.push(oreAt(sim.ship.x + 500 + i * 20, sim.ship.y + i * 15, sim.ship));
+    const bot = new Bot({ plan: null });
+    playUntil(sim, bot, 30, () => false);
+    const clicks = bot.log.inputs.filter((input) => input.kind === "move" && input.detail.includes("ore"));
+    expect(clicks.length).toBeGreaterThan(0);
+    for (let i = 1; i < clicks.length; i++) expect(clicks[i].at - clicks[i - 1].at).toBeGreaterThanOrEqual(PILE_SECONDS - TICK);
+    expect(sim.oreIn(sim.ship)).toBeGreaterThan(0);
+  }, 30000);
+
+  it("from deep in a field leaves by the clear side, and straight home when that is clear", () => {
+    const sim = cleared();
+    const ship = { x: 0, y: 0 };
+    const field = { poi: { x: 0, y: 0 }, radius: 3000 };
+    const home = { x: 8000, y: 0 };
+    expect(wayOut(ship, field, [], home)).toBeNull();
+    const wall = Array.from({ length: 10 }, (_, i) => sim.makeRock(2, 500 + i * 200, 0, 0, 0));
+    const out = wayOut(ship, field, wall, home);
+    expect(out).not.toBeNull();
+    expect(Math.abs(out!)).toBeGreaterThan(0.1);
+    // Outside the field there's nothing to get out of.
+    expect(wayOut({ x: 4000, y: 0 }, field, wall, home)).toBeNull();
+  });
+
+  it("a full ship deep in the field is out of it before it turns for the station", () => {
+    const sim = cleared();
+    const field = sim.miningFieldAt(sim.ship.x, sim.ship.y);
+    const { ship, station } = sim;
+    const away = Math.hypot(station.x - ship.x, station.y - ship.y);
+    const ux = (station.x - ship.x) / away;
+    const uy = (station.y - ship.y) / away;
+    // A thick belt of rocks on the straight way home.
+    for (let out = 400; out < 2400; out += 250) sim.rocks.push(sim.makeRock(2, ship.x + ux * out, ship.y + uy * out, 0, 0));
+    sim.setOre(ship, 100);
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 5, () => bot.log.inputs.some((input) => input.detail.includes("out of") && input.detail.includes("first")))).toBe(true);
+    expect(playUntil(sim, bot, 180, () => Math.hypot(ship.x - field.poi.x, ship.y - field.poi.y) > field.radius)).toBe(true);
+    expect(sim.ship.damageTaken).toBe(0);
+  }, 60000);
+});
+
+describe("the hold", () => {
+  it("clears a clogged entry, which isn't a full hold", () => {
+    const sim = world();
+    // Some of the bay taken already: loose blocks then have nowhere to tumble clear to.
+    sim.setOre(sim.ship, 5);
+    let guard = 0;
+    while (sim.intakeOpen(sim.ship) && guard++ < 40) sim.devScoopLoose(sim.ship, 1);
+    const packed = sim.ship.hold.length;
+    expect(sim.intakeOpen(sim.ship)).toBe(false);
+    expect(sim.ship.loose.length).toBeGreaterThan(0);
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 30, () => sim.ship.hold.length > packed)).toBe(true);
+    expect(bot.log.inputs.some((input) => input.kind === "place")).toBe(true);
+    expect(bot.log.events.some((event) => event.text.startsWith("the entry is clogged"))).toBe(true);
+    // Clogged isn't full: nothing is said about going home before the blocks have had their go.
+    expect(bot.log.events.some((event) => event.text.startsWith("heading home"))).toBe(false);
+  }, 30000);
+
+  it("goes home with a hold nothing more fits in", () => {
+    const sim = world();
+    sim.setOre(sim.ship, 100);
+    expect(sim.intakeOpen(sim.ship)).toBe(false);
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 5, () => bot.log.events.some((event) => event.text.startsWith("heading home: the hold is full")))).toBe(true);
+  });
+});
+
+describe("handing the ship back", () => {
+  it("leaves no order, fire or turn behind", () => {
+    const sim = world();
+    const bot = new Bot({ plan: null, live: true });
+    for (const seconds of [3, 20, 40]) {
+      play(sim, bot, seconds);
+      bot.release(sim);
+      expect(sim.clickPilot.active).toBe(false);
+      expect(sim.controls).toMatchObject({ thrust: 0, strafe: 0, turn: 0, fire: false });
+    }
+  }, 30000);
+
+  it("plays on past a finished journey in the game", () => {
+    const sim = world();
+    const plan: Plan = { name: "Nothing", steps: [{ label: "click to move", parts: ["clickMove"] }] };
+    const bot = new Bot({ plan, live: true });
+    play(sim, bot, 2);
+    expect(bot.end).toBeNull();
+    expect(bot.log.events.filter((event) => event.text.startsWith("goal reached"))).toHaveLength(1);
+    expect(bot.status().join("\n")).toContain("job:");
+  });
 });

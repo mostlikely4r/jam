@@ -3,6 +3,19 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-57 · Player bot: it mines, sells in the ring and says what it's doing
+- from: Q-108
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+
+`npm run dev`, open with `?dev`, start a floater and press **J**. Watch the panel bottom right: it parks by
+a large asteroid, breaks it up, sweeps up the ore, then flies to the station's ring and the ore goes in on
+the beam. Press **J** halfway and fly on yourself. Then press **J** on your own save. In the dev panel (Tab),
+under **Traffic**, **Bot journey** makes it buy its way along the floater's journey. Judge: does it mine
+like a player now, and where does it still look odd? It stops at each ore rather than flying through
+it, because a click further past misses more often than not. On the Minds page, role **Player bot**,
+swap **Player: sweep** for **Player: grab** to see the old order of work.
+
 ## P-56 · Drone bay: buying a collector into the bay, Collect: Targeted only, wingman names
 - from: Q-88
 - plan: docs/drone-bay-plan.md

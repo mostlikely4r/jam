@@ -31,9 +31,14 @@ export interface Rule {
   actions: RuleAction[];
 }
 
+/** Whose words a role or a strategy is written in: traffic's, or the player bot's (`docs/player-bot-plan.md`). */
+export type VocabularyId = "traffic" | "player";
+
 export interface Strategy {
   id: string;
   name: string;
+  /** Missing: traffic's. */
+  vocabulary?: "player";
   rules: Rule[];
   /** Tried at their relevance (0 unless given) when nothing better starts. */
   defaults: RuleAction[];
@@ -42,6 +47,8 @@ export interface Strategy {
 export interface Role {
   id: string;
   name: string;
+  /** Missing: traffic's. */
+  vocabulary?: "player";
   strategies: string[];
 }
 
@@ -118,6 +125,40 @@ export const ACTIONS: Record<string, ActionWord> = {
   trade: { text: "Picks a field, then buys where its news says a trade beats its mining. Fails when no trade pays" },
   mine: { text: "Mines the field it picked, and turns for home once there's nothing left to mine" },
 };
+
+/**
+ * The player bot's vocabulary (`docs/player-bot-plan.md`): what `Bot.MIND` in `src/bot/bot.ts` tests
+ * and does with a player's own inputs. Dev only, and every action is in view only.
+ */
+export const PLAYER_TRIGGERS: Record<string, TriggerWord> = {
+  wrecked: { text: "Riding the pod, or choosing a hull at the yard" },
+  workOnPad: { text: "Docked with something to do there: ore the dock takes, a repair, an order being built, or something to buy" },
+  onPad: { text: "Docked" },
+  moduleBroken: { text: "A fitted module doesn't work" },
+  hullBelow: { text: "Its hull is below the number, and it has credits or ore to pay with", value: { label: "hull below", default: 30, min: 0, max: 1000, step: 1 } },
+  fuelBelow: { text: "Its tanks are below this share of full (only with fuel switched on)", value: { label: "% of full", default: 30, min: 0, max: 100, step: 1 } },
+  gunsDry: { text: "Its guns are all out of ammo" },
+  holdFull: { text: "Nothing more fits after clearing the entry, or it has turned for home with what it has. Until some ore has left the ship" },
+  entryClogged: { text: "Nothing can get in through the entry, and something is loose in the bay" },
+  wantsShop: { text: "An empty hold, nothing of its own on the beam, and the credits for what it wants to buy" },
+};
+
+export const PLAYER_ACTIONS: Record<string, ActionWord> = {
+  rebuild: { text: "Waits out the pod, then picks a hull: as it was if it can pay, else a bare one", inViewOnly: true },
+  useDock: { text: "Waits for the dock to buy and repair, then shops", inViewOnly: true },
+  leaveDock: { text: "Out of the dock: the launch from a pad or berth, the way out by hand from a dock zone", inViewOnly: true },
+  goToService: { text: "Flies to a station's service ring (or a dock, without one) and stays until it's repaired, refuelled and rearmed", inViewOnly: true },
+  sell: { text: "Flies to a station's service ring (or a dock, without one) and stays until its ore is sold and paid for", inViewOnly: true },
+  clearEntry: { text: "Places the loose blocks one at a time, then shakes the ship to free the entry", inViewOnly: true },
+  goToDock: { text: "Flies to a dock to shop", inViewOnly: true },
+  mine: { text: "Mines by sweeping: breaks all that's worth breaking there, then scoops the piles", inViewOnly: true },
+  mineGrab: { text: "Mines by grabbing: each piece of its own ore before the next shot", inViewOnly: true },
+};
+
+/** A vocabulary's words, for the Minds page and for compiling a role. */
+export function wordsOf(id: VocabularyId | undefined): { triggers: Record<string, TriggerWord>; actions: Record<string, ActionWord> } {
+  return id === "player" ? { triggers: PLAYER_TRIGGERS, actions: PLAYER_ACTIONS } : { triggers: TRIGGERS, actions: ACTIONS };
+}
 
 /** One line of a mind's log is kept for each of this many. */
 export const LOG_LINES = 20;
@@ -218,11 +259,14 @@ function cleanFile(data: unknown): MindsFile {
     (Array.isArray(list) ? list : [])
       .filter((each) => each && typeof each.action === "string")
       .map((each) => ({ action: each.action, relevance: number(each.relevance) ?? 0 }));
+  // Only the player bot's is written down, so a file of traffic's alone comes out as it was.
+  const vocabulary = (value: unknown) => (value === "player" ? { vocabulary: "player" as const } : {});
   const strategies = (Array.isArray(raw.strategies) ? raw.strategies : [])
     .filter((each) => each && typeof each.id === "string")
     .map((each) => ({
       id: each.id,
       name: text(each.name, each.id),
+      ...vocabulary(each.vocabulary),
       rules: (Array.isArray(each.rules) ? each.rules : [])
         .filter((rule) => rule && typeof rule.trigger === "string")
         .map((rule) => {
@@ -236,6 +280,7 @@ function cleanFile(data: unknown): MindsFile {
     .map((each) => ({
       id: each.id,
       name: text(each.name, each.id),
+      ...vocabulary(each.vocabulary),
       strategies: (Array.isArray(each.strategies) ? each.strategies : []).filter((id) => typeof id === "string"),
     }));
   return { roles, strategies };

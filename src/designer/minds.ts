@@ -1,4 +1,4 @@
-import { ACTIONS, mindsFileNow, mindsText, rolesUsing, SHIPPED_MINDS, TRIGGERS, useMindsFile, type MindsFile, type Rule, type RuleAction, type Strategy } from "../minds";
+import { mindsFileNow, mindsText, rolesUsing, SHIPPED_MINDS, useMindsFile, wordsOf, type MindsFile, type Rule, type RuleAction, type Strategy } from "../minds";
 
 /**
  * Dev only: the Minds page (`docs/ai-designer-plan.md`, step 2), where traffic's rules are
@@ -190,7 +190,8 @@ export class MindsPage {
         button("✕", () => editRole((list) => list.splice(index, 1))),
       ]),
     );
-    const unused = data.strategies.filter((each) => !used.includes(each.id));
+    // A role runs on one vocabulary: only strategies written in it.
+    const unused = data.strategies.filter((each) => !used.includes(each.id) && each.vocabulary === role?.vocabulary);
     const add = picker(
       [["", "add a strategy…"], ...unused.map((each): [string, string] => [each.id, each.name])],
       "",
@@ -217,7 +218,12 @@ export class MindsPage {
     ]);
   }
 
-  /** A new strategy, empty or a copy of one, with an id no other has. */
+  /** The triggers and actions the picked strategy may use. */
+  private words(): ReturnType<typeof wordsOf> {
+    return wordsOf(mindsFileNow().strategies.find((each) => each.id === this.strategy)?.vocabulary);
+  }
+
+  /** A new strategy, empty or a copy of one, with an id no other has. An empty one is in the picked role's vocabulary. */
   private newStrategy(from: string | null): void {
     const data = this.file();
     const source = data.strategies.find((each) => each.id === from);
@@ -225,7 +231,8 @@ export class MindsPage {
     let id = base;
     for (let n = 2; data.strategies.some((each) => each.id === id); n++) id = `${base}${n}`;
     const name = source ? `${source.name} copy` : "New strategy";
-    data.strategies.push(source ? { ...structuredClone(source), id, name } : { id, name, rules: [], defaults: [] });
+    const vocabulary = data.roles.find((role) => role.id === this.role)?.vocabulary;
+    data.strategies.push(source ? { ...structuredClone(source), id, name } : { id, name, ...(vocabulary ? { vocabulary } : {}), rules: [], defaults: [] });
     this.strategy = id;
     this.commit(data);
   }
@@ -258,7 +265,7 @@ export class MindsPage {
       el("div", { className: "line" }, [el("span", { text: "Name" }), name, el("span", { className: "says", text: `id ${strategy.id}` })]),
       ...rules,
       button("Add a rule", () =>
-        this.editStrategy((target) => target.rules.push({ trigger: Object.keys(TRIGGERS)[0], actions: [{ action: Object.keys(ACTIONS)[0], relevance: 10 }] })),
+        this.editStrategy((target) => target.rules.push({ trigger: Object.keys(this.words().triggers)[0], actions: [{ action: Object.keys(this.words().actions)[0], relevance: 10 }] })),
       ),
       el("h3", { text: "Default actions" }),
       el("p", { className: "says", text: "Tried when nothing better starts, at their own relevance." }),
@@ -269,9 +276,10 @@ export class MindsPage {
 
   private rule(rule: Rule, index: number): HTMLElement {
     const edit = (change: (target: Rule) => void) => this.editStrategy((strategy) => change(strategy.rules[index]));
-    const word = TRIGGERS[rule.trigger];
+    const { triggers, actions: known } = this.words();
+    const word = triggers[rule.trigger];
     const trigger = picker(
-      [...(word ? [] : [[rule.trigger, `${rule.trigger} (unknown)`] as [string, string]]), ...Object.keys(TRIGGERS).map((id): [string, string] => [id, id])],
+      [...(word ? [] : [[rule.trigger, `${rule.trigger} (unknown)`] as [string, string]]), ...Object.keys(triggers).map((id): [string, string] => [id, id])],
       rule.trigger,
       (id) =>
         edit((target) => {
@@ -295,15 +303,16 @@ export class MindsPage {
       line,
       el("p", { className: "says", text: word?.text ?? "Not a trigger the game knows: skipped." }),
       ...actions,
-      el("div", { className: "act" }, [button("Add an action", () => edit((target) => target.actions.push({ action: Object.keys(ACTIONS)[0], relevance: 10 })))]),
+      el("div", { className: "act" }, [button("Add an action", () => edit((target) => target.actions.push({ action: Object.keys(known)[0], relevance: 10 })))]),
     ]);
   }
 
   /** An action and its relevance, with what it does, its prerequisites and alternatives (read-only). */
   private actionRow(each: RuleAction, edit: (change: (target: RuleAction) => void) => void, remove: () => void): HTMLElement {
-    const word = ACTIONS[each.action];
+    const known = this.words().actions;
+    const word = known[each.action];
     const action = picker(
-      [...(word ? [] : [[each.action, `${each.action} (unknown)`] as [string, string]]), ...Object.keys(ACTIONS).map((id): [string, string] => [id, id])],
+      [...(word ? [] : [[each.action, `${each.action} (unknown)`] as [string, string]]), ...Object.keys(known).map((id): [string, string] => [id, id])],
       each.action,
       (id) => edit((target) => (target.action = id)),
     );

@@ -107,6 +107,9 @@ function median(values: number[]): number {
   return sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
 }
 
+/** How many lines the panel on screen shows. */
+const LAST_LINES = 8;
+
 export class BotLog {
   /** When the run began, on the game's clock. Every time in here is measured from it. */
   start = 0;
@@ -127,11 +130,21 @@ export class BotLog {
   /** When Auto-mine was first working, on the game's clock, or null if the run never got there. */
   autoMineAt: number | null = null;
   end: RunEnd | null = null;
+  /** The last few lines, for the panel on screen. */
+  last: BotEvent[] = [];
   /** Where each line goes as it happens, for watching a run: the headless one keeps quiet. */
   private print: ((line: string) => void) | null;
 
-  constructor(print: ((line: string) => void) | null = null) {
+  constructor(
+    print: ((line: string) => void) | null = null,
+    private readonly printInputs = true,
+  ) {
     this.print = print;
+  }
+
+  private keep(at: number, text: string): void {
+    this.last.push({ at, text });
+    if (this.last.length > LAST_LINES) this.last.shift();
   }
 
   /** The run's own zero. */
@@ -147,12 +160,14 @@ export class BotLog {
 
   event(at: number, text: string): void {
     this.events.push({ at, text });
+    this.keep(at, text);
     this.say(at, text);
   }
 
   input(at: number, kind: string, detail: string): void {
     this.inputs.push({ at, kind, detail });
-    this.say(at, `> ${kind}: ${detail}`);
+    this.keep(at, `> ${kind}: ${detail}`);
+    if (this.printInputs) this.say(at, `> ${kind}: ${detail}`);
   }
 
   step(index: number, label: string, at: number): void {
@@ -237,10 +252,10 @@ export class BotLog {
     return Math.max(last, lastInput);
   }
 
-  /** The run as text, for reading. */
-  text(info: RunInfo): string {
+  /** The run as text, for reading: `events` off where they were printed as they happened. */
+  text(info: RunInfo, events = true): string {
     const lines = [`${info.title}, seed ${info.seed}, ${info.hours} h limit, ${info.world}`];
-    for (const event of this.events) lines.push(`${clock(this.since(event.at))}  ${event.text}`);
+    if (events) for (const event of this.events) lines.push(`${clock(this.since(event.at))}  ${event.text}`);
     const done = this.steps.map((step) => `${step.index + 1} ${step.label} ${clock(this.since(step.at))}`);
     if (done.length > 0) lines.push(`Steps:  ${done.join(" | ")}`);
     if (this.snags.length > 0) {

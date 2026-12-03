@@ -149,6 +149,15 @@ function mindLogText(): string {
     ...log,
   ].join("\n");
 }
+/** Dev only: what the bot is doing and why, while it plays, and why it stopped until the next key (`docs/player-bot-plan.md`, step 5). */
+const botPanel = mindLog.cloneNode() as HTMLPreElement;
+botPanel.id = "botpanel";
+Object.assign(botPanel.style, { left: "auto", right: "12px" });
+document.body.append(botPanel);
+/** What the panel keeps saying once the bot has handed the ship back. */
+let botSaid: string | null = null;
+/** Whether J's bot buys its way along the hull's journey: off, so it only mines, sells and repairs. */
+let botJourney = false;
 const pauseBox = document.querySelector("#pause .box") as HTMLDivElement;
 /** The game's side of the layout: the designer writes through this, and so does the shipped world. */
 const gameLink: GameLink = {
@@ -228,15 +237,24 @@ function openDesigner(): void {
 }
 
 /**
- * Dev only: the no-player bot at the controls, playing the journey for this ship. The same bot
- * `npm run bot` runs headless, so what it does here is what a run reports. Press again for the ship.
+ * Dev only: the player bot at the controls, on any save, and along the hull's journey where that's
+ * switched on. The same bot `npm run bot` runs headless, so what it does here is what a run reports.
+ * Press again for the ship.
  */
 let botPlay: Bot | null = null;
 
 async function toggleBot(): Promise<void> {
+  botSaid = null;
   if (botPlay) {
+    botPlay.release(sim);
     botPlay = null;
     console.log("bot: hands off, the ship is yours");
+    return;
+  }
+  // It flies by click orders, as a player does: without the program it leaves the ship alone.
+  if (!sim.down && !sim.ship.parts.has("clickMove")) {
+    botSaid = "the bot can't fly this ship without Click to move yet";
+    console.log(`bot: ${botSaid}`);
     return;
   }
   // Loaded only when it's asked for, so the bot and its log never reach the shipped game.
@@ -245,14 +263,10 @@ async function toggleBot(): Promise<void> {
     import("./bot/log"),
     import("./bot/plan"),
   ]);
-  const plan = planFor(sim.ship.model);
-  if (!plan) {
-    console.log(`bot: no journey written for the ${sim.ship.model} yet`);
-    return;
-  }
+  const plan = botJourney ? planFor(sim.ship.model) : null;
   // Every input and every snag goes to the console as it happens: that's the log to read.
-  botPlay = new Bot({ plan, log: new BotLog((line) => console.log(line)), fresh: false });
-  console.log(`bot: playing the ${sim.ship.model}, ${plan.name}`);
+  botPlay = new Bot({ plan, log: new BotLog((line) => console.log(line)), live: true });
+  console.log(`bot: playing the ${sim.ship.model}, ${plan?.name ?? "no journey"}`);
   keys.clear();
 }
 /** The system chart, for whoever has the starmap part. It lives over the game, which keeps running. */
@@ -1883,7 +1897,15 @@ function buildPanel(): void {
       });
       const mindRow = document.createElement("div");
       mindRow.className = "row";
-      mindRow.append(mind, hurt);
+      const journey = document.createElement("button");
+      journey.textContent = `Bot journey: ${botJourney ? "ON" : "OFF"}`;
+      journey.title = "Whether J's bot buys its way along the hull's journey. Read when J starts it.";
+      journey.addEventListener("click", () => {
+        botJourney = !botJourney;
+        journey.textContent = `Bot journey: ${botJourney ? "ON" : "OFF"}`;
+        journey.blur();
+      });
+      mindRow.append(mind, hurt, journey);
       body.append(mindRow, hurtSaid);
     }
 
@@ -2185,6 +2207,7 @@ window.addEventListener("keydown", (event) => {
   if (!startOverlay.hidden) return;
   // The designer has its own keys, and the game holds still behind it.
   if (designer?.isOpen || hullDesigner?.isOpen || faceGallery?.isOpen || mindsPage?.isOpen) return;
+  if (!botPlay) botSaid = null;
   if (event.code === "KeyJ" && dev && !event.repeat) {
     void toggleBot();
     return;
@@ -2552,6 +2575,8 @@ function frame(now: number): void {
   const paused = pausedNow();
   mindLog.hidden = !mindLogOn;
   if (mindLogOn) mindLog.textContent = mindLogText();
+  botPanel.hidden = !botPlay && botSaid === null;
+  if (!botPanel.hidden) botPanel.textContent = botPlay ? botPlay.status().join("\n") : botSaid;
   const seconds = Math.min(MAX_FRAME_SECONDS, (now - lastTime) / 1000);
   lastTime = now;
   if (seconds > 0) fps += (1 / seconds - fps) * 0.05;
@@ -2572,6 +2597,7 @@ function frame(now: number): void {
         botPlay.step(sim);
         if (botPlay.end) {
           console.log(`bot: run over, ${botPlay.end}`);
+          botSaid = botPlay.status().join("\n");
           botPlay = null;
         }
       }

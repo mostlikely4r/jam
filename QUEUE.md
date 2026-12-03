@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-108 · Player bot, steps 1–5: mining like a player, and the earning loop · build
-- state: in progress
-- who: strong
-- backlog: S-117
-- plan: docs/player-bot-plan.md
-- added: 2026-12-03
-
-The J bot decides by a role in the minds file, sells in the service ring, clears a clogged entry and says
-what it's doing on screen. Stops for the user to try.
-strong: rewires how the bot decides, and adds to the user's minds file.
-
 ## Q-109 · Player bot, steps 6–8: weighted dice, and each purchase measured · build
 - state: queued
 - who: strong
@@ -172,6 +161,20 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-108 · Player bot, steps 1–5: mining like a player, and the earning loop · build
+- state: done
+- who: strong
+- backlog: S-117
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+- done: 2026-12-03
+
+The J bot decides by a role in the minds file, sells in the service ring, clears a clogged entry and says
+what it's doing on screen. Stops for the user to try.
+strong: rewires how the bot decides, and adds to the user's minds file.
+Built 2026-12-03 (strong lane). `sweep` and `grab` are two strategies on the Minds page. The review found
+nothing. Play item P-57.
 
 ## Q-88 · Drone bay, steps 4–7: sold at home, Collect tweak, hull defaults, wingman · build
 - state: done

@@ -67,6 +67,19 @@
         "mine",
         "docking"
       ]
+    },
+    {
+      "id": "player",
+      "name": "Player bot",
+      "vocabulary": "player",
+      "strategies": [
+        "playerWreck",
+        "playerDock",
+        "playerService",
+        "playerSell",
+        "playerShop",
+        "sweep"
+      ]
     }
   ],
   "strategies": [
@@ -350,6 +363,162 @@
         }
       ],
       "defaults": []
+    },
+    {
+      "id": "playerWreck",
+      "name": "Player: wreck",
+      "vocabulary": "player",
+      "rules": [
+        {
+          "trigger": "wrecked",
+          "actions": [
+            {
+              "action": "rebuild",
+              "relevance": 100
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "playerDock",
+      "name": "Player: dock",
+      "vocabulary": "player",
+      "rules": [
+        {
+          "trigger": "workOnPad",
+          "actions": [
+            {
+              "action": "useDock",
+              "relevance": 80
+            }
+          ]
+        },
+        {
+          "trigger": "onPad",
+          "actions": [
+            {
+              "action": "leaveDock",
+              "relevance": 70
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "playerService",
+      "name": "Player: service",
+      "vocabulary": "player",
+      "rules": [
+        {
+          "trigger": "moduleBroken",
+          "actions": [
+            {
+              "action": "goToService",
+              "relevance": 60
+            }
+          ]
+        },
+        {
+          "trigger": "hullBelow",
+          "value": 30,
+          "actions": [
+            {
+              "action": "goToService",
+              "relevance": 60
+            }
+          ]
+        },
+        {
+          "trigger": "fuelBelow",
+          "value": 30,
+          "actions": [
+            {
+              "action": "goToService",
+              "relevance": 60
+            }
+          ]
+        },
+        {
+          "trigger": "gunsDry",
+          "actions": [
+            {
+              "action": "goToService",
+              "relevance": 60
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "playerSell",
+      "name": "Player: sell",
+      "vocabulary": "player",
+      "rules": [
+        {
+          "trigger": "holdFull",
+          "actions": [
+            {
+              "action": "sell",
+              "relevance": 50
+            }
+          ]
+        },
+        {
+          "trigger": "entryClogged",
+          "actions": [
+            {
+              "action": "clearEntry",
+              "relevance": 45
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "playerShop",
+      "name": "Player: shop",
+      "vocabulary": "player",
+      "rules": [
+        {
+          "trigger": "wantsShop",
+          "actions": [
+            {
+              "action": "goToDock",
+              "relevance": 40
+            }
+          ]
+        }
+      ],
+      "defaults": []
+    },
+    {
+      "id": "sweep",
+      "name": "Player: sweep",
+      "vocabulary": "player",
+      "rules": [],
+      "defaults": [
+        {
+          "action": "mine",
+          "relevance": 0
+        }
+      ]
+    },
+    {
+      "id": "grab",
+      "name": "Player: grab",
+      "vocabulary": "player",
+      "rules": [],
+      "defaults": [
+        {
+          "action": "mineGrab",
+          "relevance": 0
+        }
+      ]
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Player bot plan: a player that earns, shops and says why
 
-*2026-12-03. Not built yet. Backlog S-117. It replaces how the bot in `src/bot/` decides
+*2026-12-03. Slice 1 (steps 1–5) built 2026-12-03, waiting for the user to try; slices 2 and 3 not built. Backlog S-117. It replaces how the bot in `src/bot/` decides
 (`docs/no-player-runs-plan.md` is the first version).*
 
 ## Why
@@ -190,6 +190,21 @@ sweeping really pays better.
   the racer comes with no programs, and is slice 3.
 - **`src/bot/run.ts`:** print events as they happen (inputs only with `--inputs`), and say once a game hour
   how fast it runs.
+
+**Built 2026-12-03 (steps 1–5).** What came out differently:
+
+- **Click orders, measured:** a bare floater, 40 clicks each, at ore 250 to 700 out. A click up to 20 past the
+  ore took it every time, in about 28 s. From 90 past on, the ship passes at speed and some 40 wide of the
+  line: 16 of 40 at 120, in about 16 s. So a click lands 20 past, and `scoop` is a stop at the ore rather
+  than a fast pass.
+- **The Sell ore and Docking tweaks** are set with `setCargoTweak`; `setTweak` only does programs.
+- **The trigger for work on a pad** is called `workOnPad`.
+- **`BOT_CALLS`** also gained `price`, `hullPrice`, `ordersAt` and `turretOff`: the old bot called them, but no
+  test had watched it dock.
+- **A click on a ring** already goes round the station by itself (`ClickPilot`), so the only spot the bot adds is
+  past a rock.
+- **The trip out** allows for the station's orbit by at most 60° round the field: further is a way through the rocks.
+- **Headless the journey is always on.** `--dice` comes with slice 2.
 
 **Stop here for the user to try.**
 

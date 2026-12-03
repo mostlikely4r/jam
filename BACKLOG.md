@@ -1277,7 +1277,7 @@ fixes, the biggest first. The probe scripts used so far were throwaway and are g
 belongs in `src/profile`, run in the background.
 
 ## S-117 · Player bot: a player that earns, shops and says why
-- status: specced
+- status: building
 - plan: docs/player-bot-plan.md
 - area: Testing
 

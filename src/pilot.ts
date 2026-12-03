@@ -2240,6 +2240,19 @@ export class DronePilot extends ShipPilot {
     return Math.hypot(ore.x - sim.ship.x, ore.y - sim.ship.y) < sim.tuning.trafficOreGap;
   }
 
+  /**
+   * Traffic leaves ore another traffic ship's shot broke loose to that ship, while it's near enough
+   * to see it and still mining. Once it heads home, goes off or gives up on the piece, anyone may
+   * take it. The player's drones take it as they take any.
+   */
+  private leavesForTraffic(sim: Sim, ore: Ore): boolean {
+    const { from } = ore;
+    if (this.ship.owner || !from || from === this.ship || from.hull <= 0) return false;
+    if (Math.hypot(ore.x - from.x, ore.y - from.y) >= ORE_SIGHT) return false;
+    const miner = sim.trafficPilotOf(from);
+    return miner !== null && !miner.isHauling && !miner.ignored.has(ore);
+  }
+
   private chooseTargets(sim: Sim, field: MiningField): void {
     const { ship } = this;
     this.targetAge += TICK;
@@ -2252,7 +2265,7 @@ export class DronePilot extends ShipPilot {
       this.rock = null;
       this.retarget = 0;
     }
-    if (this.ore && (!sim.ores.includes(this.ore) || this.leavesForPlayer(sim, this.ore))) {
+    if (this.ore && (!sim.ores.includes(this.ore) || this.leavesForPlayer(sim, this.ore) || this.leavesForTraffic(sim, this.ore))) {
       this.ore = null;
       this.retarget = 0;
     }
@@ -2271,7 +2284,7 @@ export class DronePilot extends ShipPilot {
     for (const ore of sim.ores) {
       if (this.ignored.has(ore) || this.leavesForPlayer(sim, ore)) continue;
       const distance = Math.hypot(ore.x - ship.x, ore.y - ship.y);
-      if (distance < best) {
+      if (distance < best && !this.leavesForTraffic(sim, ore)) {
         best = distance;
         this.ore = ore;
       }

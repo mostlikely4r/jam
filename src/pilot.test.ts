@@ -1455,6 +1455,31 @@ describe("pirate and defender", () => {
       }
     });
 
+    it("traffic leaves ore another miner broke loose to it, while that one is near and mining", async () => {
+      const cases = [
+        { name: "its miner near", at: 500, hauling: false, taken: false },
+        { name: "its miner gone off", at: 3000, hauling: false, taken: true },
+        { name: "its miner heading home", at: 500, hauling: true, taken: true },
+      ];
+      for (const test of cases) {
+        const sim = arena({ trafficRacers: 2 });
+        const [taker, miner] = sim.traffic;
+        const ore = { ...looseOre(sim, taker.ship.x + 300, taker.ship.y), from: miner.ship };
+        sim.ores.push(ore);
+        const hold = () => {
+          pin(sim.ship, ore.x, ore.y + 3000);
+          pin(miner.ship, ore.x, ore.y + test.at);
+          if (test.hauling) miner.startHauling();
+        };
+        hold();
+        await run(sim, 15, () => {
+          hold();
+          return false;
+        });
+        expect(!sim.ores.includes(ore), test.name).toBe(test.taken);
+      }
+    });
+
     it("no thanks for ore picked up right next to the player, or ore nobody shot", async () => {
       const sim = arena({ trafficRacers: 1 });
       const { ship } = sim.traffic[0];

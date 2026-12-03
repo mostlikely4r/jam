@@ -61,17 +61,6 @@ strong: judgement on which parts the bot really knows how to use.
 A small flyer on the keys for ships without Click to move.
 strong: flying by hand with missing thrusters is fiddly, and the tests only partly cover it.
 
-## Q-105 · Laser, slice 2: red crystals and wandering traffic · build
-- state: queued
-- who: strong
-- backlog: S-114
-- plan: docs/laser-plan.md
-- added: 2026-12-02
-- after: Q-104
-
-Measure departures, weight wandering by distance, the crystal, its field and glow, and drops out of view.
-strong: changes trip records, traffic's field choice and the user's world file.
-
 ## Q-104 · Laser, slice 1: the laser by itself · build
 - state: queued
 - who: strong
@@ -82,6 +71,17 @@ strong: changes trip records, traffic's field choice and the user's world file.
 
 A gun's numbers in one place, the beam, and AI pilots that know its reach. Stops for the user to play.
 strong: rewires the firing code every gun and pilot shares.
+
+## Q-105 · Laser, slice 2: red crystals and wandering traffic · build
+- state: queued
+- who: strong
+- backlog: S-114
+- plan: docs/laser-plan.md
+- added: 2026-12-02
+- after: Q-104
+
+Measure departures, weight wandering by distance, the crystal, its field and glow, and drops out of view.
+strong: changes trip records, traffic's field choice and the user's world file.
 
 ## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
 - state: queued

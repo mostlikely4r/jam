@@ -7,6 +7,7 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - from: Q-108
 - plan: docs/player-bot-plan.md
 - added: 2026-12-03
+- off: I-1
 
 `npm run dev`, open with `?dev`, start a floater and press **J**. Watch the panel bottom right: it parks by
 a large asteroid, breaks it up, sweeps up the ore, then flies to the station's ring and the ore goes in on

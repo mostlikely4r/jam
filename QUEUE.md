@@ -2,6 +2,27 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-115 · Docking, step 5: a place only when you're nearer the mouth than the ring · build
+- state: queued
+- who: cheap
+- backlog: S-100
+- plan: docs/docking-plan.md
+- added: 2026-12-03
+
+From play of P-53 (inbox I-2): sitting in the ring to drop ore also claimed a pad. Player only.
+cheap: one rule in one method, and the tests cover it.
+
+## Q-116 · Player bot, steps 5a–5b: ore that drifts, and one burn home · build
+- state: queued
+- who: strong
+- backlog: S-117
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+
+From play of P-57 (inbox I-1): it chases where ore was, and corrects its course home all the way. Before
+Q-109, whose dice measure trips.
+strong: flying judged by measured trips, which the tests only partly cover.
+
 ## Q-45 · Hull pictures sized to the hull · build
 - state: queued
 - who: cheap

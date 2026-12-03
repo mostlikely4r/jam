@@ -484,6 +484,32 @@ because it changes the loop every trip; the room editor is a designer tool and c
   round, as it did with the box. It takes about a minute, some 30 s longer than the box did in one
   traced arrival, since the berth is a tighter target.
 
+### 5. A place only near the mouth (specced 2026-12-03)
+
+From the user's play of step 4 (P-53): sitting at the ring just to drop ore gives you a pad or a place in
+line. *Decided*: the player only gets a place when closer to the mouth.
+
+**Measured 2026-12-03**, shipped world: at every station with a ring and a mouth, the ring's middle is 418 from
+the mouth (386 from the berth's way in) and its near edge about 300. `dockClaimRange` is 600, so the whole ring
+claims.
+
+- **The rule** (mine, for "closer to the mouth"): in `Sim.claimDock`, the player claims at a station with a
+  ring (`ringOf`) only where it's nearer to the way in (`dockWay`) than to the ring's middle. `dockClaimRange`
+  and `CLAIM_LEAVING_SPEED` still hold on top. A station without a ring is as now.
+- **On the way past** (mine): the player who claimed near the mouth and then flies into the ring's circle loses
+  the place, whether it was a pad or the line. Only a plain claim: `dock.stage` is `"claimed"`, with no `hand`
+  and no `out`. Clamped, on the beam or lifting off is untouched. Between the two, a claim is kept to
+  `dockLoseRange`, as now, so it doesn't flicker on the line between mouth and ring.
+- **AI ships are unchanged:** they claim only where their pilot asks for the dock (`Ship.dockFor`).
+- **The player bot** flies as the player. `goToDock` clicks the mouth's approach point, 458 from the ring, so it
+  still gets its pad there.
+- **Tests** (`src/dock.test.ts`, on its small world, with a ring on the station): at rest in the ring, no claim;
+  nearer the mouth, a claim; claimed and then into the ring, the claim is gone and the next in line gets the pad;
+  clamped stays clamped; without a ring, claimed at 400 as today; an AI ship bound for the dock claims beside
+  the ring as before.
+- **Try it (step 5):** `npm run dev`, with `?dev`. Dev panel (Tab), **To the ring, worn**: drift into the ring and
+  drop your ore. No pad number and no "In line" shows. Then **To the mouth**: "Pad 1" shows, or your place in line.
+
 ## How we'll know
 
 - `npm test` and `npm run build` pass after each step, with the tests named in each step.

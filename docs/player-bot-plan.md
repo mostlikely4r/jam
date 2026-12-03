@@ -1,6 +1,6 @@
 # Player bot plan: a player that earns, shops and says why
 
-*2026-12-03. Slice 1 (steps 1–5) built 2026-12-03, waiting for the user to try; slices 2 and 3 not built. Backlog S-117. It replaces how the bot in `src/bot/` decides
+*2026-12-03. Slice 1 (steps 1–5) built and played 2026-12-03; steps 5a and 5b specced from that play; slices 2 and 3 not built. Backlog S-117. It replaces how the bot in `src/bot/` decides
 (`docs/no-player-runs-plan.md` is the first version).*
 
 ## Why
@@ -227,6 +227,71 @@ again with no stall" check is **not met**:
   earlier version of the fixes. A flight of over 15 minutes also counts as stuck, by the plan's own rule.
 
 **Stop here for the user to try.**
+
+### Slice 1, after play (specced 2026-12-03)
+
+**The user's play of slice 1 (P-57), 2026-12-03:**
+
+- A few times ore flew slowly off, and the bot flew to where it had been a few seconds before, or gave a drag and
+  cancelled it too soon. The user burns towards such ore by hand, or lets it float away if it's too much trouble.
+- Going back to the station takes a lot of fuel. In open space it often corrects its course, because the station
+  moves. *Decided*: burn once, and adjust when in sight or closer.
+- Many drags to avoid asteroids, "which is cool when it works". The user turns sideways and burns by hand there.
+
+**Read in the source, as the likely causes:**
+
+- `scoop` leads ore by at most `ORE_LEAD` (4 s), and its click ends at rest on a spot that stays put, while a click
+  at ore took about 28 s when measured (above). It may give a new order for the same ore every `PILE_SECONDS`
+  (3 s), which replaces a drag still being flown.
+- `dragHome` points at where the ring is now, and drags again once the ship's motion is 0.12 rad off it.
+- **Measured 2026-12-03**, shipped world, floater start: the first station moves about 54 units a second against its
+  field's middle, and the bot cruises at 170.
+
+The numbers below are *guess*, kept with the others at the top of `src/bot/bot.ts`.
+
+#### 5a. Ore that drifts
+
+- **Slow ore** (under 8 units a second, `DRIFTING`): as now.
+- **Drifting ore:** one drag that meets it. The spot is where the ore will be when the ship gets there, and the
+  drawn velocity is the ore's own plus a slow closing speed (`NUDGE_SPEED`) along the line to it, through `drift`.
+  Work out the meeting time from the distance and the ship's speed, not a fixed 4 s, and measure it as the
+  click orders were.
+- **The drag is left alone** until it's flown, or the ore is gone, or its path has changed by more than
+  `SAME_PILE` (it was hit, or a tractor has it). `PILE_SECONDS` alone never replaces it.
+- **Let go:** ore that can't be met within 20 s, or that drifts off faster than 40, is ignored from the start,
+  as the user lets it float away. `CHASE_SECONDS` stays as the backstop.
+- The rules about rocks stay: no order ends on or behind one, and ore lying against one gets the slow move.
+- `sweep` and `grab` both go through `scoop`, so both get this.
+
+#### 5b. Home on one burn
+
+- **Aim ahead:** the first drag home points at where the ring will be when the ship arrives at `CRUISE_SPEED`,
+  from the station's motion against what carries the ship. `fieldAim` reads the station's motion the same way
+  (`x - px`); a player sees it on screen.
+- **Then coast.** Beyond `SIGHT` (1200) there's no new drag, except when:
+  - a rock is ahead (the slip past it stays as it is),
+  - it has just left the field or slipped past a rock, and has to head for home again,
+  - the coast has died (under half of `CRUISE_SPEED`, as now), or
+  - on its present course it would pass the ring by more than `SIGHT`, so it would never see it.
+- **Within `SIGHT`:** the double click on the ring, as now, and again only as its spot moves off, as now.
+- With the autopilot, the course stays as it is.
+
+#### Checks
+
+- **`src/bot/bot.test.ts`**, on small worlds: ore drifting at 20 is picked up with one order; a drag for ore isn't
+  replaced while it's flown; ore drifting off at 60 is left; with a station that moves across its way, the bot
+  comes home with one drag before `SIGHT` and sells; a rock on the way still gets a slip past it.
+- **Headless, in the background:** `npm run bot -- floater 1 1 --inputs > <log>`, seeds 1 and 2, before and after. Compare
+  moves given per trip home, ore picked up and credits an hour, and write them here. Where fuel is on, also the
+  fuel used per trip home. The runs end early on ammo (the table above), so compare trips, not hours.
+- **Try it:** `npm run dev`, open with `?dev`, start a floater and press **J**. Watch loose ore that drifts off: it either
+  goes and gets it on one order, or leaves it. Then watch it go home: one burn, a coast, and the corrections only
+  once the station is in sight.
+
+#### Not in 5a and 5b
+
+- **Dodging by hand** (nose sideways and a burn on the keys): slice 3's `hands.ts` brings flying by keys. The drags
+  round rocks stay until then.
 
 ### Slice 2: the dice
 

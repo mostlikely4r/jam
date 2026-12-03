@@ -1,0 +1,275 @@
+# Player bot plan: a player that earns, shops and says why
+
+*2026-12-03. Not built yet. Backlog S-117. It replaces how the bot in `src/bot/` decides
+(`docs/no-player-runs-plan.md` is the first version).*
+
+## Why
+
+The bot plays the player's own ship: with J in the game (`?dev`), and headless with `npm run bot`. It
+was written before the docking rework, and it no longer works in the shipped game. The user's main
+purpose for it is to see how "a player" would do, with progression as part of that (*decided*). They
+will also let it fly their own save sometimes, as a live tester (*decided*).
+
+Where the premises come from:
+
+- **Measured 2026-12-03**, shipped world, floater, seed 1:
+  - Placed near Station with 4 ore and forced to go home, it was beamed to a pad and sat clamped for
+    about 5 game minutes with the ore unsold. `Sim.intakeOnly` keeps ore aboard on a pad where the
+    station has a service ring, and the bot doesn't know the ring. Station, n83:0, Planet base and
+    Ringside have one; the Moon port has none, and `Sim.dockKind` is null there.
+  - In a normal run it went home as "full" with 1 ore. For the player, `Sim.cargoSpace` is 0 only while
+    nothing can get in through an entry, and otherwise at least 1.
+  - The headless run managed about 2 game seconds a real second, with another session busy on the
+    machine. `npm run bot` prints only at the end, so a run that is cut off shows nothing.
+  - All 27 tests in `src/bot/bot.test.ts` passed throughout.
+- **Read in the source:** the facts about mounts, programs and the shop below.
+- **Guesses:** that weighted dice find combinations worth knowing about, that before/after trips show a
+  part's effect, and every number marked *guess*. So slice 1 is the earning loop alone and slice 2 is
+  the dice, each with a stop for the user.
+
+## The picture
+
+Items marked *decided* are the user's calls. The rest is my proposal, open to veto.
+
+**A player's hands**
+
+- **Player inputs only** (*decided*): orders, keys, fire, the ship screen, the dock prompt and the shop.
+  It may read what a player can see. `BOT_CALLS` and its test keep the surface pinned; each new call is
+  added there on purpose.
+- **It starts from any save**, mid-flight or docked, with whatever is in the hold.
+
+**A brain like traffic's** (mine)
+
+- **A role in `src/minds.json`,** run by `think` in `src/minds.ts`, with its own triggers and actions.
+  It can be tuned on the Minds page, and its choices read as a Mind log.
+
+**Live use** (mine)
+
+- **It says what it's doing on screen:** role, job, the trigger behind it, what it's saving for, and
+  the last lines of its log.
+- **J gives the ship back at any moment:** orders stopped, trigger released, no turn key held.
+- **Stuck** (15 game minutes without earning, buying or more ore aboard): it says why on screen and
+  hands back the ship. Headless, the run ends.
+- **No end in live use:** a finished journey doesn't stop it. Headless, `--journey` runs end at the goal,
+  as today; other runs end at the time limit.
+
+**Progression**
+
+- **It spends credits on upgrades on any save, journey or not** (*decided*). A toggle may come later
+  (*decided*).
+- **Weighted dice over everything it could buy and use**, thrusters included (mine; the user asked for
+  some randomness that is logged, and for surprising combinations to be tried and flagged). What held it
+  back tilts the odds. Nothing it can use drops to zero.
+- **It may replace working parts** (*decided*), Gun 1 for Gun 2, say. It keeps the old part when there
+  is room to store it. It doesn't change hull in this build.
+- **A journey comes first where one is switched on;** the dice take over when it's finished or the hull
+  has none. On for `npm run bot -- floater` unless `--dice` is given; off for J, with a switch in the dev
+  panel.
+- **Every purchase is measured** by the trips before and after, and surprises are flagged. A flag is a
+  hint, not proof: rocks, prices and pirates change between trips.
+
+## The build
+
+### Slice 1: the earning loop
+
+#### 1. The player's vocabulary
+
+- **`src/minds.ts`:** add `PLAYER_TRIGGERS` and `PLAYER_ACTIONS` beside `TRIGGERS` and `ACTIONS`, and an
+  optional `vocabulary: "player"` on a role and on a strategy (missing: traffic's). `cleanFile` and
+  `mindsText` must keep it, and a file without it must come out byte for byte as before.
+- **`src/minds.json`:** append one role, `player`, and its strategies. Touch nothing already there: it is
+  the user's file. Check `git status` first, and if it holds changes that aren't yours, ask.
+- **`src/designer/minds.ts`:** list the triggers and actions of the vocabulary the strategy being edited
+  belongs to, and only offer a role strategies of its own vocabulary.
+- **`src/bot/bot.ts`:** `Bot` gets a `mind: Mind` and `static readonly MIND: Vocabulary<Bot>`. `step(sim)`
+  keeps its bookkeeping (wrecks, damage, own ore, breaks, progress), then calls `think`. Today's methods
+  become the actions: `inSpace` and its helpers (`nearestRock`, `fetch`, `shoot`, `head`, `clearRun`)
+  behind `mine`, and `home` behind `sell` and `goToDock`. Keep their rules on clicks a second, firing
+  distance and reach. Every action is in view only.
+
+Starting rules (relevance is *guess*, and the user's to tune):
+
+| Trigger | Action | Relevance |
+|---|---|---|
+| `wrecked` (pod, or choosing a hull) | `rebuild` (today's `down`) | 100 |
+| `onPad` with work to do there | `useDock`: repair, wait for an order, shop | 80 |
+| `onPad` | `leaveDock` | 70 |
+| `moduleBroken`, `hullBelow` [30] | `goToService` | 60 |
+| `fuelBelow` [30 % of `fuelMax`, only with `tuning.fuel` on], `gunsDry` | `goToService` | 60 |
+| `holdFull` | `sell` | 50 |
+| `entryClogged` | `clearEntry` | 45 |
+| `wantsShop` | `goToDock` | 40 |
+| default | `mine` | 0 |
+
+`wantsShop`: an empty hold, nothing of its own still on the beam, and enough credits for what it wants.
+In slice 1 the only thing it wants is the journey's next step, when a journey is on.
+
+#### 2. The hold: clogged or full
+
+- `entryClogged`: `!sim.intakeOpen(ship)` and at least one loose block.
+- `clearEntry` does what a left click on your own ship does (`src/main.ts`, the `placeLoose` call): one
+  block at most every half second (*guess*), then looks again. A block that won't place is left, and
+  it shakes instead: short turns each way for up to 10 seconds (*guess*).
+- `holdFull`: the entry is still closed after `clearEntry` has done all it can, or closed with nothing
+  loose. It then stays true until some ore has left the ship, so it doesn't flap on the way home.
+- Never use `cargoSpace(ship) < 1` as "full".
+
+#### 3. Selling, service and docks
+
+- **`sell` and `goToService`** fly to a service ring: `ringOf(body)` gives its place in the station's
+  axes, `onBody` the world's. A click order to its middle, again as the station moves, arriving under
+  `tuning.intakeSpeed` (80). Wait in the ring while ore still leaves, and then until `sim.onBeam(ship)`
+  is false. For service, also wait while `sim.canRepair(ship)` is true or fuel or rounds are still going up.
+- **Which station:** the nearest with a working ring, kept until it's done there. A station with no ring
+  is used only when its dock is open to the player (`dockOpenTo`), as today: the pad or zone sells.
+- **The station won't take the ore** (nothing leaves for 60 seconds): the next nearest ring, once each.
+  None left is stuck, with the reason "no station takes my ore".
+- **The Sell ore tweak is off:** it turns it on with `setTweak` and logs it, since the player would too.
+- **`goToDock`:** a click on `sim.dockPoint(false, station, ship)`. With the Docking tweak on Ask, it
+  answers with `sim.chooseDocking("auto")`; with By hand, it sets Auto and logs that. It gives no orders
+  while the beam has the ship.
+- **`leaveDock`:** `sim.launch()` from a pad or berth; from a dock zone, the way out it has today
+  (`wayOut`). If it's on a pad with ore the pad won't sell, it leaves and goes to the ring.
+- **A module the dock can't fix** stays a stall with its reason, as today.
+- `BOT_CALLS` grows by the calls above and no others.
+
+#### 4. On screen, and headless
+
+- **`src/main.ts`:** while the bot plays, a panel like the Mind log's shows what "Live use" lists. J off
+  calls a new `Bot.release(sim)` that stops orders, fire and turning. On a stall the panel keeps the
+  reason until the next J or key press.
+- **`toggleBot` no longer needs a journey.** It needs Click to move working (`parts.has("clickMove")`).
+  Without it, it says "the bot can't fly this ship without Click to move yet" and leaves the ship alone:
+  the racer comes with no programs, and is slice 3.
+- **`src/bot/run.ts`:** print events as they happen (inputs only with `--inputs`), and say once a game hour
+  how fast it runs.
+
+**Stop here for the user to try.**
+
+### Slice 2: the dice
+
+#### 5. What it could buy (`src/bot/shopping.ts`, new)
+
+- **Candidates:** every part and program the dock it's at would sell this ship now (`sim.sellsHere`),
+  that it doesn't own, and that has a **use mark**: a small table, part id → how the bot benefits. Hulls,
+  packages and wingmen are out.
+- **Use marks start with** what its loop already exercises: the guns, the turret, the tractors, the bays,
+  the reverse and strafe thrusters and the other thrusters the shop sells, the computers, Targeting,
+  Turret tracking, Auto-mine and the autopilot (with the chart), and tanks while `tuning.fuel` is on.
+  Check each against the code before marking it: the click pilot has to fly by that thruster, say.
+- **Unmarked parts are listed in the report** ("sold here, the bot has no use for it"), so a gap shows.
+- **A program that won't fit the computer** (`fitPrograms` drops something) is not a candidate, but is
+  counted as a need for a better computer. A program it bought is loaded. It never unloads Click to move.
+- **A part that needs another** (Turret tracking needs Targeting and a turret) is a candidate only once
+  the other is working.
+
+#### 6. The roll
+
+- **What held it back,** over its last 5 trips (*guess*). Each need that shows makes its parts 4 times as
+  likely (*guess*):
+
+  | Need | Shows when | Tilts |
+  |---|---|---|
+  | Room | at least 3 trips ended with a full hold | bays |
+  | Ore lost | it picked up under 70 % of the ore its shots freed | tractors |
+  | Aiming | over 25 % of a trip goes on turning in range without firing | turret, Turret tracking |
+  | Travel | over 40 % of a trip goes on flying to and from the field | thrusters, autopilot |
+  | Computer | a marked program wouldn't fit | computers |
+
+- **Every candidate starts at weight 1.** One that costs more than an hour of its recent earnings gets a
+  quarter. Never zero.
+- **It rolls once, then saves up for that.** It rolls again when it has bought it, or when two visits in a
+  row find the shop can't sell it.
+- **Its own seeded dice,** never `sim.random`, which would change the world it plays in. Headless: from the
+  run's seed. With J: a new seed each time, shown in the log.
+- **Logged each time:** the pick, its odds, the three likeliest, and the needs that tilted it.
+  "wants reverse thruster (12 %); bay 40 %, tractor 18 %, turret 9 %; need: room, 4 of 5 trips full".
+- **Buying and swapping:** `buyPart` puts the player's gear on a free mount, or else into the bay or
+  locker, and never swaps it on (a bigger bay is the exception). So it then fits it with `fitItem`, waiting
+  in the dock for a workshop order first. The old part stays in the bay or locker if there's room,
+  else it's sold with `sellItem`. If the new part can't be fitted, the old one stays on, and the refusal
+  is a snag. A part left in the bay takes ore room, so prefer the locker.
+- **It never ends up unable to work:** no swap may leave it without a working gun, Click to move or a bay.
+- **Upkeep first:** it keeps 100 credits (*guess*) for repairs and fees.
+
+#### 7. Before and after
+
+- **A trip** runs from one sale to the next. `BotLog` keeps for each: credits earned, seconds, inputs, ore
+  freed and picked up, rounds, hull lost, and how it ended.
+- **A purchase's effect** compares the trips since the purchase before it with the trips until the next
+  one, at most 5 on each side. Under 3 on either side is "too few trips".
+- **Report** (text and `--json`), a row per purchase: what, what it replaced, price, odds, then credits an
+  hour, trip time, ore lost and inputs a minute, before → after.
+- **Flags** (thresholds *guess*): `surprise`, credits an hour up 25 % or more from a pick with odds under
+  10 %; `no effect`, 500 credits or more and within 5 % either way; `worse`, down 25 % or more.
+- The report says above the table that flags are hints, and that "no effect" may mean the bot uses the part badly.
+- With J, the panel shows the last purchase's row and the console gets the report when the bot stops.
+
+**Stop here for the user to read one report.**
+
+### Slice 3: a ship flown by keys
+
+#### 8. The racer
+
+- Where Click to move isn't working, the bot flies with the keys: it sets `sim.controls` (thrust, strafe,
+  turn) itself, from a small flyer in `src/bot/hands.ts` that takes a spot and an arrival speed. It does
+  without any thruster the ship doesn't have: with no reverse thruster, it turns round to brake.
+- The actions ask `hands.ts` to go somewhere and don't know which way it flies.
+- Don't run `ClickPilot` without its program: a player couldn't.
+- `toggleBot`'s refusal goes, and `npm run bot -- racer` works, on the dice.
+
+## How we'll know
+
+**Checks**
+
+- `npm test` and `npm run build`. `scripts/boundaries.mjs` gets the new `src/bot` modules in its pattern.
+- **`src/bot/bot.test.ts`:** the old tests that still describe the loop stay. New ones, on small worlds the
+  test builds:
+  - A station **with a service ring** and pads: it sells its hold in the ring and gets paid. This is the
+    test that was missing.
+  - Starting clamped on a pad with ore, it launches and sells in the ring.
+  - A clogged entry gets cleared, and isn't "full"; a really full bay is.
+  - The dock prompt is answered; a ring that takes nothing sends it on, then stalls with the reason.
+  - J off (`release`) leaves no order, fire or turn behind.
+  - `BOT_CALLS` still pins the surface, and the same seed still plays the same run.
+- **`src/minds.test.ts`:** the player's words match `Bot.MIND`; the file round-trips with and without
+  `vocabulary`; every action and trigger in the player role is known.
+- **`src/bot/shopping.test.ts`:** needs tilt the odds, nothing usable is at zero, the seed repeats the
+  rolls, the world's dice are untouched, a swap keeps or sells the old part and never leaves the ship
+  without a gun, and the three flags on made-up trips.
+- **Headless, in the background:** `npm run bot -- floater 1 1 > <log>`. Slice 1 is right when it sells in the
+  ring again and again with no stall. A one-hour run took about half an hour of real time when measured.
+
+**Try it**
+
+- **Slice 1:** `npm run dev`, open with `?dev`, start a floater and press J. Watch the panel: it mines, then
+  flies to the station's ring and the ore goes in on the beam. Press J halfway and fly on yourself. Then
+  press J on your own save.
+- **Slice 2:** press J on a floater with a few hundred credits and watch it pick something, with the odds.
+  Then read a background report: do the picks and the flags say anything you didn't know?
+- **Slice 3:** press J in a new racer, with no Click to move, and watch it mine and sell.
+
+Each slice adds its **Try it** to `PLAY.md`.
+
+## Needs first
+
+All built, checked 2026-12-03: the service ring (Q-97), everyone docking the new way (Q-79), loose blocks
+(Q-73), the rules engine and Minds page (Q-75, Q-76), computers with CPU and RAM (Q-80). The laser
+(Q-104 to Q-106) changes the gun code but isn't needed: whichever is built second reads the gun's
+reach the way the other left it.
+
+## Not in this build
+
+- Fleeing, fighting, trading, towing, landing and wingmen: later rules and actions.
+- Choosing a field or a buyer by price: it uses the nearest.
+- Buying a hull or a package.
+- A switch to stop it spending on your save (the user: maybe later).
+- The player bot in the mining lab, to confirm a flag on the same rocks.
+- Faster headless runs.
+
+## Not doing
+
+- **Reusing traffic's pilot** for the player's ship: it flies past the player's controls, so a stall would
+  say nothing about playing by hand.
+- **Traffic's buy lists** (`TRAFFIC_BUY_ORDER`): short, racer and floater only, and without programs.
+- **Learning from results:** the dice don't change by what paid off. The user reads the report.

@@ -2,6 +2,40 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-108 · Player bot, steps 1–4: the earning loop · build
+- state: queued
+- who: strong
+- backlog: S-117
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+
+The J bot decides by a role in the minds file, sells in the service ring, clears a clogged entry and says
+what it's doing on screen. Stops for the user to try.
+strong: rewires how the bot decides, and adds to the user's minds file.
+
+## Q-109 · Player bot, steps 5–7: weighted dice, and each purchase measured · build
+- state: queued
+- who: strong
+- backlog: S-117
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+- after: Q-108
+
+It rolls for its next upgrade, tilted by what held it back, and compares the trips before and after.
+Stops for the user to read one report.
+strong: judgement on which parts the bot really knows how to use.
+
+## Q-110 · Player bot, step 8: the racer, flown by keys · build
+- state: queued
+- who: strong
+- backlog: S-117
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+- after: Q-109
+
+A small flyer on the keys for ships without Click to move.
+strong: flying by hand with missing thrusters is fiddly, and the tests only partly cover it.
+
 ## Q-104 · Laser, slice 1: the laser by itself · build
 - state: queued
 - who: strong

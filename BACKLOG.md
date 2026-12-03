@@ -1275,6 +1275,16 @@ what it burned since by task, and when it counted itself low. Sort the ships by 
 fixes, the biggest first. The probe scripts used so far were throwaway and are gone; a kept one
 belongs in `src/profile`, run in the background.
 
+## S-117 · Player bot: a player that earns, shops and says why
+- status: specced
+- plan: docs/player-bot-plan.md
+- area: Testing
+
+From a talk on 2026-12-03: the J bot (`?dev`, `npm run bot`) shows how "a player" would do, progression
+included, through player inputs only. It can't sell at a station with a service ring today. Next: a
+working earning loop on the rules engine, weighted dice for upgrades with each purchase measured, then
+the racer. Later: fleeing, trading, towing, hulls, and the bot in the mining lab (S-28).
+
 ## S-107 · Wingman goal fits: shape your wingmen
 - status: built
 - area: Ships and gear

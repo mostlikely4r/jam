@@ -1221,6 +1221,19 @@ To bring to the design session (Q-112):
 - **Where the laser goes:** its slice 2 puts a crystal field near Planet II and slice 3 an unlock at Planet base. Does Q-105
   wait for this system? Slice 1 (Q-104) doesn't touch the world.
 
+**The first design talk** (Q-112, 2026-12-03). Numbers and where they come from are in `docs/flow-view-plan.md`.
+- *Decided:* the 20 extra miners are gone. See the flow before changing prices: the flow view (S-119).
+- *Decided:* the hole gives fuel, and other things only if really needed. It takes excess ore, parts, ammo and
+  modules, and others pay more than it does, so goods go to them first.
+- *Not stuck on* today's prices, recipes or who makes what (the user).
+- *Proposal:* a station never pays more for an ingredient than the product brings in, never sells below cost and
+  only spends money it has. *Open:* whether a station may refuse your ore.
+- *Proposal, on hold:* part A from 5 ore into 4, ammo from 1 part into 4 boxes. In throwaway runs of three game
+  hours it cut the stations' debt from about 18,600 to 7,400; the Moon stations still ran dry.
+- *Seen in the code:* a station's lost defender is only replaced while a lost miner is waiting too
+  (`Sim.spendBaseParts`). Every station with a shop gets 1 racer, 1 floater and 1 defender, one global setting;
+  *proposal:* a number per station.
+
 ## S-114 · Red crystals and the laser
 - status: specced
 - plan: docs/laser-plan.md
@@ -1351,6 +1364,14 @@ the racer. Later: fleeing, trading, towing, hulls, and the bot in the mining lab
 From a talk on 2026-11-30 (S-13's drone upgrades): each wingman gets a goal fit, copied from your
 own ship (hull, modules, programs), set at a dock and taken at its next dock; it buys toward it with
 your money and sells what it replaces; its job follows its parts (clamp + Tow control = tow ship).
+
+## S-119 · Flow view: goods, money and the ore and fuel loop in the game
+- status: specced
+- plan: docs/flow-view-plan.md
+- area: World
+
+A dev page with a live diagram of goods and prices, each actor's profit, and a loop test used by the page and the
+tests. The user, 2026-12-03: see the flow, and test prices on it to see where the logic breaks. From S-113.
 
 ## S-110 · Free-shape stations
 - status: built

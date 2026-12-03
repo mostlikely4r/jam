@@ -2,16 +2,40 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-113 · Flow view, steps 1–5: the loop, the meter and the Flow page · build
+- state: queued
+- who: strong
+- backlog: S-119
+- plan: docs/flow-view-plan.md
+- added: 2026-12-03
+
+A dev page that shows goods, prices and who profits, and tests of the ore and fuel loop. Changes no price.
+Stops for the user to try.
+strong: hooks every trade in the sim without changing a seeded run.
+
+## Q-114 · Flow view, step 6: what-if sliders · build
+- state: queued
+- who: cheap
+- backlog: S-119
+- plan: docs/flow-view-plan.md
+- added: 2026-12-03
+- after: Q-113
+
+Sliders on the Flow page that rerun the loop test on tried numbers.
+cheap: one panel over a function that is already tested.
+
 ## Q-112 · The starter system: bring the shipped world in line with its scope · spec
-- state: in progress
+- state: queued
 - who: pair
 - backlog: S-113
 - added: 2026-12-03
+- after: Q-113
 
 Design the next version of the current system together: iterate on the shipped world rather than start a new
 AI-designed one. S-113 has the scope the laser was meant to build on, and under "The system first" what to bring.
 When the build is queued, add it to Q-111's `after:`, since the bot tests come once the system is there.
 pair: what the world should be is the user's call.
+The first talk (2026-12-03) is in S-113 under "The first design talk". Next: the price system, with the flow view.
 
 ## Q-111 · Player bot as a standing test of supply, logistics and behaviour · spec
 - state: queued

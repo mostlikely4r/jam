@@ -1211,10 +1211,10 @@ Iterate on it rather than have the AI designer make a new one like Quill, bring 
 above that the laser builds on, and once it is there run the bot tests (S-118) and see if things break.
 
 To bring to the design session (Q-112):
-- **Spawn point `n82`** puts 20 defenders in the starting field, in `src/designer/world.json` since `c4f72ed`. The
-  user had started over from the default layout and saw no big spawn in a new game, but the spawn point is still
-  in the file. Nobody has checked why it didn't show. Take it out, or decide what it is for.
-- **The shortages:** what ran out in the user's runs and the bot's is in S-118. Those bot runs had the 20 defenders,
+- **Spawn point `n82`** (done 2026-12-03, the user's call): taken out of `src/designer/world.json`. It made 20
+  miners homed at the first station, not defenders: its template's id is "Defneders" but its name is "Traffic" and
+  its role `cargo`, which ignores the faction. That is why no big defender spawn showed.
+- **The shortages:** what ran out in the user's runs and the bot's is in S-118. Those bot runs had the 20 extra miners,
   so it isn't known how much of it is theirs.
 - **Quill's lessons** (`docs/ai-systems/log.md`): a far shop with the items that change how you play made the want; a place
   nobody can find doesn't exist for the player; stations mustn't starve; the trip felt long and empty.
@@ -1317,7 +1317,7 @@ take too long to do much in sessions, so they need a way to run periodically and
 - The home station's ammo went from 28 boxes to 0 in about 10 game minutes, the bot taking 7 rounds of it. Soon
   after, it had no parts A for repairs. Nobody has traced who takes them.
 - A game hour took about 35 minutes of real time with four runs side by side.
-- Those runs used the committed world: 20 defenders (spawn point `n82`, in the starting field, since `c4f72ed`)
+- Those runs used the committed world: 20 extra miners (spawn point `n82`, in the starting field since `c4f72ed`, now out)
   and the default first racer and floater. The user confirmed the same day that the spawn point was never deleted.
   The runs are to be redone once the system is fixed (Q-112), so read these numbers as a first look.
 

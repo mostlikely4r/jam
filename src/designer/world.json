@@ -275,38 +275,7 @@
                         "orbitPeriod": 928,
                         "orbitPhase": 180,
                         "spinPeriod": 0,
-                        "children": [
-                          {
-                            "id": "n82",
-                            "name": "Spawn point",
-                            "kind": "spawn point",
-                            "radius": 3000,
-                            "surface": "none",
-                            "pull": 0,
-                            "pullFull": 0,
-                            "pullAccel": 0,
-                            "atmosphere": 0,
-                            "burnSpeed": 0,
-                            "rocks": 0,
-                            "rockDrift": 0,
-                            "rockInflow": 0,
-                            "carryFull": 0,
-                            "carryNone": 0,
-                            "spawns": [],
-                            "template": "Defneders",
-                            "ships": 20,
-                            "faction": "defender",
-                            "homeLocked": true,
-                            "count": 1,
-                            "angleVariance": 0,
-                            "orbitVariance": 0,
-                            "orbitRadius": 4,
-                            "orbitPeriod": 714,
-                            "orbitPhase": 0,
-                            "spinPeriod": 0,
-                            "children": []
-                          }
-                        ]
+                        "children": []
                       },
                       {
                         "id": "n84",

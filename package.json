@@ -13,6 +13,7 @@
     "economy": "vite-node src/economy/run.ts",
     "profile": "vite-node src/profile/run.ts",
     "census": "vite-node src/profile/census.ts",
+    "lab": "vite-node src/profile/lab-run.ts",
     "parity": "vite-node src/profile/parity.ts",
     "long": "vite-node src/profile/long.ts",
     "news": "vite-node src/profile/news.ts",

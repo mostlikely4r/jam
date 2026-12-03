@@ -215,7 +215,7 @@ Raised 2026-11-05, left as my call: the station unlocks what its shop can sell a
 Merged into S-25 2026-11-26.
 
 ## S-28 · Mining lab: ships and weapons measured until the hold is full
-- status: specced
+- status: built
 - plan: docs/mining-lab-plan.md
 - area: Testing
 

@@ -3,6 +3,19 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-54 · Mining lab: a table of fits timed to a full hold
+- from: Q-103
+- plan: docs/mining-lab-plan.md
+- added: 2026-12-03
+
+Nothing to fly: read the table. `npm run lab -- 30 2 --only=floater` prints one row per floater fit,
+best ore a minute first, in about a minute; or open `docs/lab-log.md` for the first full run (all
+fits, four seeds). Judge: does the order match how those ships feel when you fly them? Where it
+doesn't, is it the AI or the weapon? For one: the racer tops the table because its hold is 7 ore, so
+its row is 18 seconds of the opening rush, not a steady run. And `floaterCopy` never fills on two of
+its four seeds, out of fuel at 47 ore on one small tank. That tells us whether the lab is worth
+leaning on for the laser's numbers.
+
 ## P-53 · Everyone docks the new way: lines, berths, traffic through the ring
 - from: Q-79
 - plan: docs/docking-plan.md

@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-103 · Mining lab: ships and weapons timed to a full hold · build
-- state: queued
-- who: cheap
-- backlog: S-28
-- plan: docs/mining-lab-plan.md
-- added: 2026-12-02
-
-One ship, its fit and asteroids, flown by the traffic AI: a background script and a table per fit.
-Stops for the user to read the first table.
-cheap: well specified, a script beside the other probes, no game code.
-
 ## Q-104 · Laser, slice 1: the laser by itself · build
 - state: queued
 - who: strong
@@ -168,6 +157,26 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-103 · Mining lab: ships and weapons timed to a full hold · build
+- state: done
+- who: cheap
+- backlog: S-28
+- plan: docs/mining-lab-plan.md
+- added: 2026-12-02
+- done: 2026-12-03
+
+One ship, its fit and asteroids, flown by the traffic AI: a background script and a table per fit.
+Stops for the user to read the first table.
+cheap: well specified, a script beside the other probes, no game code.
+Built 2026-12-03 (cheap lane): `npm run lab` (`vite-node src/profile/lab-run.ts [minutes=30] [seeds=4]
+[--only=<text>]`) flies each fit of `FITS` from empty to a full hold and prints one row a fit, best
+o re a minute first; it appends the table to `docs/lab-log.md` with the date and commit. The first
+full run is there: 20 fits, 4 seeds, 80 runs in 182 s. The racer and floater hold 7 (their own small
+bay) so they fill in under a minute; the user's `floaterCopy` holds 47 on one small tank and 5 of its
+8 runs ended low on fuel. No run came near the 30-minute limit. To try: P-54. `src/profile/lab.test.ts`
+holds the rules (same fit and seed, same run twice; a short limit ends as time; a part with no mount
+is named; every fit of a seed meets the same rocks).
 
 ## Q-79 · Docking, step 4: everyone docks the new way · build
 - state: done

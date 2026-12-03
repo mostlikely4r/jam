@@ -1,6 +1,6 @@
 # Mining lab plan
 
-*2026-12-02. Not built yet. Backlog S-28.*
+*2026-12-02. Built 2026-12-03 (Q-103, cheap lane). Backlog S-28.*
 
 ## Why
 
@@ -114,6 +114,27 @@ A dash where there is nothing to divide by.
 `docs/lab-log.md` with the date and commit, as `src/profile/drive.ts` does, and how long it took.
 
 **Stop here for the user to try.**
+
+## Built (2026-12-03, Q-103)
+
+As planned: `src/profile/lab.ts` (the run), `src/profile/lab-run.ts` (the fits and the table),
+`src/profile/lab.test.ts` (five rules, 1.4 s), `npm run lab`, and `docs/lab-log.md`, made by the first
+run. No game code changed. The first full run (30 min at most, seeds 1..4, 80 runs) took 182 s.
+
+What the build settled or found:
+
+- **The hull's own fit is the base,** as `addTraffic` makes it. Neither the racer nor the floater comes
+  with a tractor, so "no tractor" is that mount left empty; `floaterCopy` keeps its `tractorAll` (and
+  its turrets with Gun 2 in them) as it comes.
+- **A gun in every turret is one call a turret.** `devSet` puts a gun on the next turret without one,
+  so a fit can name `everyGun` and the run calls it until the count stops growing.
+- **The holds are small:** the hulls' own bay gives 7 ore to the racer and the floater, so those runs
+  fill in 18–50 s and their ore a minute rests on the opening rush. `floaterCopy`'s is 47.
+- **The floaterCopy fits end low on fuel** (2 and 3 low fuel of 4): 47 ore to fill on its one small
+  tank. That is the runs saying why they stopped, not a fault to tune away here.
+- **No run came near 30 minutes:** the longest (the floaterCopy with a gun in every turret, filled in
+  one seed) was 3.5 min, so the time limit is a guard, not a cost.
+- **Rounds per ore** spreads the guns as they are meant to: Gun 2 1.6–2.4, Gun 1 3.4–5.6.
 
 ## How we'll know
 

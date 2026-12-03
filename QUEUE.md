@@ -2,7 +2,7 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-108 · Player bot, steps 1–4: the earning loop · build
+## Q-108 · Player bot, steps 1–5: mining like a player, and the earning loop · build
 - state: queued
 - who: strong
 - backlog: S-117
@@ -13,7 +13,7 @@ The J bot decides by a role in the minds file, sells in the service ring, clears
 what it's doing on screen. Stops for the user to try.
 strong: rewires how the bot decides, and adds to the user's minds file.
 
-## Q-109 · Player bot, steps 5–7: weighted dice, and each purchase measured · build
+## Q-109 · Player bot, steps 6–8: weighted dice, and each purchase measured · build
 - state: queued
 - who: strong
 - backlog: S-117
@@ -25,7 +25,7 @@ It rolls for its next upgrade, tilted by what held it back, and compares the tri
 Stops for the user to read one report.
 strong: judgement on which parts the bot really knows how to use.
 
-## Q-110 · Player bot, step 8: the racer, flown by keys · build
+## Q-110 · Player bot, step 9: the racer, flown by keys · build
 - state: queued
 - who: strong
 - backlog: S-117

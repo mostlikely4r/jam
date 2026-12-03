@@ -22,6 +22,13 @@ Where the premises come from:
   - The headless run managed about 2 game seconds a real second, with another session busy on the
     machine. `npm run bot` prints only at the end, so a run that is cut off shows nothing.
   - All 27 tests in `src/bot/bot.test.ts` passed throughout.
+- **The user's own play, told 2026-12-03:** how they mine and go home in a floater (step 2). The same day
+  they called the bot's clicks odd: it shoots a near asteroid, fetches 1 ore, repeats, and clicks behind
+  asteroids to reach the ore.
+- **Where that came from, read in the history:** "own ore before the next shot" is `docs/bot-mining-plan.md`'s
+  wording of a complaint that ore was left behind; the clicks behind rocks are `fetch` aiming 150 or 250
+  past the ore, and `clearRun` slipping round a rock. In a logged run of about 9 game minutes it gave 198 moves
+  for ore and 247 for rocks, against 16 bursts of fire.
 - **Read in the source:** the facts about mounts, programs and the shop below.
 - **Guesses:** that weighted dice find combinations worth knowing about, that before/after trips show a
   part's effect, and every number marked *guess*. So slice 1 is the earning loop alone and slice 2 is
@@ -83,9 +90,8 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   belongs to, and only offer a role strategies of its own vocabulary.
 - **`src/bot/bot.ts`:** `Bot` gets a `mind: Mind` and `static readonly MIND: Vocabulary<Bot>`. `step(sim)`
   keeps its bookkeeping (wrecks, damage, own ore, breaks, progress), then calls `think`. Today's methods
-  become the actions: `inSpace` and its helpers (`nearestRock`, `fetch`, `shoot`, `head`, `clearRun`)
-  behind `mine`, and `home` behind `sell` and `goToDock`. Keep their rules on clicks a second, firing
-  distance and reach. Every action is in view only.
+  become the actions, with `home` behind `sell` and `goToDock`. How it mines and flies out and home is new: step 2.
+  Every action is in view only.
 
 Starting rules (relevance is *guess*, and the user's to tune):
 
@@ -104,7 +110,48 @@ Starting rules (relevance is *guess*, and the user's to tune):
 `wantsShop`: an empty hold, nothing of its own still on the beam, and enough credits for what it wants.
 In slice 1 the only thing it wants is the journey's next step, when a journey is on.
 
-#### 2. The hold: clogged or full
+#### 2. Mining like a player
+
+It follows what the user does by hand. The numbers are *guess*, kept together at the top of the file.
+
+**Picking a target**
+- The nearest large asteroid or cluster that doesn't move much: score size and the rocks close by it,
+  less distance and drift.
+- A medium one when the bay is nearly full (a large one's ore wouldn't fit).
+- Small ones are ignored, unless one is right in front and near.
+
+**Going there**
+- One double click (`orderMove` with no drift) close in front of it, on the side the ship comes from.
+- Nothing slow nearby: a drag that matches the target's drift.
+- Once the braking burn is done, or while it ends, it turns by hand and starts shooting. It doesn't stop
+  first, and drifting on into the asteroid gently (under `safeImpactSpeed`) is fine: it picks up ore.
+
+**Shooting, then scooping**
+- It keeps shooting the rock and its pieces while any is in reach and not flying away too fast. A single
+  loose ore doesn't stop it.
+- It goes to scoop when nothing there is worth shooting, or the ore lying loose would fill the bay.
+- It scoops piles, not pieces: one pass through the most ore, then the next. What drifts off fast is left.
+- **Clicks for ore:** the line goes through the ore, and the click never lands on or behind a rock. A click
+  order may stop short of its spot, so measure that first. Where ore lies against a rock, a slow move
+  straight in that may touch it. At most one order every 3 seconds for the same pile.
+- It packs when the entry clogs (step 3), then picks its next target.
+
+**Home**
+- Bay full: straight to the station when the way out is clear. Deep in the field, out of the field first,
+  by the clearest side, and then to the station.
+- A drag towards the station, and once it's in view (`SIGHT`) a double click on the drop spot, the service
+  ring. If the way there would hit the station or a rock, first a spot outside that gives a straight path.
+
+**Out again**
+- It allows for the station's orbit: it aims for the part of the field the station will be near after a
+  usual trip, so the way home stays short. On a map where the station hardly moves this comes to nothing.
+
+**Two orders of work, to compare** (mine). The above is the strategy `sweep`, the default. The old order, each
+piece of ore before the next shot, stays as `grab`, with the same new clicks. `npm run bot -- floater 1 1
+--style grab` runs it. The user doesn't want a bot that only plays like them, and this measures whether
+sweeping really pays better.
+
+#### 3. The hold: clogged or full
 
 - `entryClogged`: `!sim.intakeOpen(ship)` and at least one loose block.
 - `clearEntry` does what a left click on your own ship does (`src/main.ts`, the `placeLoose` call): one
@@ -114,7 +161,7 @@ In slice 1 the only thing it wants is the journey's next step, when a journey is
   loose. It then stays true until some ore has left the ship, so it doesn't flap on the way home.
 - Never use `cargoSpace(ship) < 1` as "full".
 
-#### 3. Selling, service and docks
+#### 4. Selling, service and docks
 
 - **`sell` and `goToService`** fly to a service ring: `ringOf(body)` gives its place in the station's
   axes, `onBody` the world's. A click order to its middle, again as the station moves, arriving under
@@ -133,7 +180,7 @@ In slice 1 the only thing it wants is the journey's next step, when a journey is
 - **A module the dock can't fix** stays a stall with its reason, as today.
 - `BOT_CALLS` grows by the calls above and no others.
 
-#### 4. On screen, and headless
+#### 5. On screen, and headless
 
 - **`src/main.ts`:** while the bot plays, a panel like the Mind log's shows what "Live use" lists. J off
   calls a new `Bot.release(sim)` that stops orders, fire and turning. On a stall the panel keeps the
@@ -148,7 +195,7 @@ In slice 1 the only thing it wants is the journey's next step, when a journey is
 
 ### Slice 2: the dice
 
-#### 5. What it could buy (`src/bot/shopping.ts`, new)
+#### 6. What it could buy (`src/bot/shopping.ts`, new)
 
 - **Candidates:** every part and program the dock it's at would sell this ship now (`sim.sellsHere`),
   that it doesn't own, and that has a **use mark**: a small table, part id → how the bot benefits. Hulls,
@@ -163,7 +210,7 @@ In slice 1 the only thing it wants is the journey's next step, when a journey is
 - **A part that needs another** (Turret tracking needs Targeting and a turret) is a candidate only once
   the other is working.
 
-#### 6. The roll
+#### 7. The roll
 
 - **What held it back,** over its last 5 trips (*guess*). Each need that shows makes its parts 4 times as
   likely (*guess*):
@@ -192,7 +239,7 @@ In slice 1 the only thing it wants is the journey's next step, when a journey is
 - **It never ends up unable to work:** no swap may leave it without a working gun, Click to move or a bay.
 - **Upkeep first:** it keeps 100 credits (*guess*) for repairs and fees.
 
-#### 7. Before and after
+#### 8. Before and after
 
 - **A trip** runs from one sale to the next. `BotLog` keeps for each: credits earned, seconds, inputs, ore
   freed and picked up, rounds, hull lost, and how it ended.
@@ -209,7 +256,7 @@ In slice 1 the only thing it wants is the journey's next step, when a journey is
 
 ### Slice 3: a ship flown by keys
 
-#### 8. The racer
+#### 9. The racer
 
 - Where Click to move isn't working, the bot flies with the keys: it sets `sim.controls` (thrust, strafe,
   turn) itself, from a small flyer in `src/bot/hands.ts` that takes a spot and an arrival speed. It does
@@ -223,11 +270,16 @@ In slice 1 the only thing it wants is the journey's next step, when a journey is
 **Checks**
 
 - `npm test` and `npm run build`. `scripts/boundaries.mjs` gets the new `src/bot` modules in its pattern.
-- **`src/bot/bot.test.ts`:** the old tests that still describe the loop stay. New ones, on small worlds the
+- **`src/bot/bot.test.ts`:** the old tests that still describe the loop stay; those that pin the old mining
+  rules change with step 2. New ones, on small worlds the
   test builds:
   - A station **with a service ring** and pads: it sells its hold in the ring and gets paid. This is the
     test that was missing.
   - Starting clamped on a pad with ore, it launches and sells in the ring.
+  - It shoots a broken rock's pieces before it fetches a lone ore, then scoops the pile; a small rock off to
+    the side is ignored; a nearly full bay picks a medium rock.
+  - No order for ore ends on or behind a rock, and the same pile isn't clicked twice within 3 seconds.
+  - From deep in a field it leaves the field before it heads for the station.
   - A clogged entry gets cleared, and isn't "full"; a really full bay is.
   - The dock prompt is answered; a ring that takes nothing sends it on, then stalls with the reason.
   - J off (`release`) leaves no order, fire or turn behind.
@@ -238,12 +290,13 @@ In slice 1 the only thing it wants is the journey's next step, when a journey is
   rolls, the world's dice are untouched, a swap keeps or sells the old part and never leaves the ship
   without a gun, and the three flags on made-up trips.
 - **Headless, in the background:** `npm run bot -- floater 1 1 > <log>`. Slice 1 is right when it sells in the
-  ring again and again with no stall. A one-hour run took about half an hour of real time when measured.
+  ring again and again with no stall. Run both styles on seeds 1 and 2, and log credits an hour, moves
+  a burst of fire and ore picked up. A one-hour run took about half an hour of real time when measured.
 
 **Try it**
 
-- **Slice 1:** `npm run dev`, open with `?dev`, start a floater and press J. Watch the panel: it mines, then
-  flies to the station's ring and the ore goes in on the beam. Press J halfway and fly on yourself. Then
+- **Slice 1:** `npm run dev`, open with `?dev`, start a floater and press J. Watch the panel: it parks by a large
+  asteroid, breaks it up, sweeps up the ore, then flies to the station's ring and the ore goes in on the beam. Press J halfway and fly on yourself. Then
   press J on your own save.
 - **Slice 2:** press J on a floater with a few hundred credits and watch it pick something, with the odds.
   Then read a background report: do the picks and the flags say anything you didn't know?
@@ -261,6 +314,8 @@ reach the way the other left it.
 ## Not in this build
 
 - Fleeing, fighting, trading, towing, landing and wingmen: later rules and actions.
+- **Traffic's mining.** It also takes each ore within 800 before its next shot, and goes for the nearest rock
+  whatever its size (`DronePilot.chooseTargets`). Looked at once the two styles have been compared.
 - Choosing a field or a buyer by price: it uses the nearest.
 - Buying a hull or a package.
 - A switch to stop it spending on your save (the user: maybe later).

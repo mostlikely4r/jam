@@ -1197,6 +1197,21 @@ base), S-87 (going broke), S-82 (ore types) and S-83 (power).
   *Proposal:* a wanderer who comes home with crystals knows where they came from, so you can buy the
   spot or follow them.
 
+**The system first** (the user, 2026-12-03, after the player bot runs): fix the current system, as the first step.
+Iterate on it rather than have the AI designer make a new one like Quill, bring it more in line with the scope
+above that the laser builds on, and once it is there run the bot tests (S-118) and see if things break.
+
+To bring to the design session (Q-112):
+- **Spawn point `n82`** puts 20 defenders in the starting field, in `src/designer/world.json` since `c4f72ed`. The
+  user had started over from the default layout and saw no big spawn in a new game, but the spawn point is still
+  in the file. Nobody has checked why it didn't show. Take it out, or decide what it is for.
+- **The shortages:** what ran out in the user's runs and the bot's is in S-118. Those bot runs had the 20 defenders,
+  so it isn't known how much of it is theirs.
+- **Quill's lessons** (`docs/ai-systems/log.md`): a far shop with the items that change how you play made the want; a place
+  nobody can find doesn't exist for the player; stations mustn't starve; the trip felt long and empty.
+- **Where the laser goes:** its slice 2 puts a crystal field near Planet II and slice 3 an unlock at Planet base. Does Q-105
+  wait for this system? Slice 1 (Q-104) doesn't touch the world.
+
 ## S-114 · Red crystals and the laser
 - status: specced
 - plan: docs/laser-plan.md
@@ -1294,8 +1309,8 @@ take too long to do much in sessions, so they need a way to run periodically and
   after, it had no parts A for repairs. Nobody has traced who takes them.
 - A game hour took about 35 minutes of real time with four runs side by side.
 - Those runs used the committed world: 20 defenders (spawn point `n82`, in the starting field, since `c4f72ed`)
-  and the default first racer and floater. Whether those 20 are the ones the user reverted is to be asked first.
-  If they are, the file still has them and the runs need redoing.
+  and the default first racer and floater. The user confirmed the same day that the spawn point was never deleted.
+  The runs are to be redone once the system is fixed (Q-112), so read these numbers as a first look.
 
 **To settle in the spec**
 - **When it runs:** a scheduled job on this machine, or started by hand and left, on a frozen commit as the other slow

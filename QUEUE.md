@@ -2,12 +2,24 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-112 · The starter system: bring the shipped world in line with its scope · spec
+- state: queued
+- who: pair
+- backlog: S-113
+- added: 2026-12-03
+
+Design the next version of the current system together: iterate on the shipped world rather than start a new
+AI-designed one. S-113 has the scope the laser was meant to build on, and under "The system first" what to bring.
+When the build is queued, add it to Q-111's `after:`, since the bot tests come once the system is there.
+pair: what the world should be is the user's call.
+
 ## Q-111 · Player bot as a standing test of supply, logistics and behaviour · spec
 - state: queued
 - who: pair
 - backlog: S-118
 - plan: docs/player-bot-plan.md
 - added: 2026-12-03
+- after: Q-112
 
 Settle how bot runs happen outside sessions, what they record, and how to read which gap is which. S-118 has
 what was seen, what was measured and the open questions. Nothing is decided yet.

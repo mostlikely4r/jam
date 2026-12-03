@@ -174,7 +174,7 @@ The J bot decides by a role in the minds file, sells in the service ring, clears
 what it's doing on screen. Stops for the user to try.
 strong: rewires how the bot decides, and adds to the user's minds file.
 Built 2026-12-03 (strong lane). `sweep` and `grab` are two strategies on the Minds page. The review found
-nothing. Play item P-57.
+nothing. Headless, every run still ends on ammo or money, not on the bot's hands: see the plan. Play item P-57.
 
 ## Q-88 · Drone bay, steps 4–7: sold at home, Collect tweak, hull defaults, wingman · build
 - state: done

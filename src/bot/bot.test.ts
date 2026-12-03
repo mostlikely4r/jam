@@ -673,6 +673,8 @@ describe("selling in the service ring", () => {
     expect(sim.ship.credits).toBeGreaterThan(0);
     expect(bot.end).toBeNull();
     expect(bot.log.events.some((event) => event.text.includes("ring, sold"))).toBe(true);
+    // Loose blocks are worth what placed ones are.
+    expect(bot.log.events.some((event) => event.text.includes("for 0 cr"))).toBe(false);
   }, 30000);
 
   it("clamped on a pad with ore, it launches and sells in the ring", () => {
@@ -708,6 +710,36 @@ describe("selling in the service ring", () => {
     expect(playUntil(sim, bot, REFUSE_SECONDS + 60, () => bot.end !== null)).toBe(true);
     expect(bot.end).toBe("stuck");
     expect(bot.log.end?.reason).toBe("stuck: no station takes my ore");
+  }, 30000);
+
+  it("out of ammo, goes on from a ring with no rounds, and stops with the reason when none has any", () => {
+    const sim = ringed();
+    const ring = ringOf(sim.station)!;
+    putAt(sim, ring.x, ring.y);
+    sim.ship.credits = 100;
+    sim.devDrainAmmo(sim.ship, 0);
+    expect(sim.outOfAmmo(sim.ship)).toBe(true);
+    for (const base of sim.bases) for (const id of sim.consumedBy(sim.ship)) base.stock.delete(id);
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 120, () => bot.end !== null)).toBe(true);
+    expect(bot.log.events.some((event) => event.text.startsWith("heading home: out of ammo"))).toBe(true);
+    expect(bot.log.events.some((event) => event.text.includes("has no rounds"))).toBe(true);
+    expect(bot.log.end?.reason).toBe("stuck: out of ammo, and no station has rounds");
+    expect(bot.log.events.some((event) => event.text.includes("nothing earned for"))).toBe(false);
+    // An empty gun is never fired at anything.
+    expect(bot.log.inputs.some((input) => input.kind === "fire")).toBe(false);
+  }, 30000);
+
+  it("out of ammo, is rearmed in a ring that has rounds", () => {
+    const sim = ringed();
+    const ring = ringOf(sim.station)!;
+    putAt(sim, ring.x, ring.y);
+    sim.ship.credits = 100;
+    sim.devDrainAmmo(sim.ship, 0);
+    for (const id of sim.consumedBy(sim.ship)) sim.bases[0].stock.set(id, 10);
+    const bot = new Bot({ plan: null });
+    expect(playUntil(sim, bot, 60, () => !sim.outOfAmmo(sim.ship))).toBe(true);
+    expect(bot.end).toBeNull();
   }, 30000);
 
   it("goes to the dock to shop, and answers the prompt on Ask", () => {
@@ -788,6 +820,9 @@ describe("sweeping", () => {
     expect(near() === 0 || loose >= sim.cargoSpace(sim.ship)).toBe(true);
     const aboard = sim.ship.loose.length + sim.ship.hold.length;
     expect(playUntil(sim, bot, 120, () => sim.ship.loose.length + sim.ship.hold.length > aboard)).toBe(true);
+    // What it took of its own is counted, a piece at a time.
+    play(sim, bot, 2 * TICK);
+    expect(bot.log.own.picked).toBeGreaterThan(0);
   }, 30000);
 
   it("stops shooting a rock once what lies loose would fill the bay", () => {
@@ -842,6 +877,32 @@ describe("sweeping", () => {
     }
     // Ore straight behind it has no such click.
     expect(scoopSpot(ship, { x: rock.x + 200, y: rock.y }, [rock])).toBeNull();
+  });
+
+  it("grabbing, clicks no more than once in two seconds for a rock that drifts", () => {
+    const sim = cleared();
+    const rock = sim.makeRock(2, sim.ship.x + 900, sim.ship.y, 0, 30);
+    sim.rocks.push(rock);
+    const bot = new Bot({ plan: null, style: "grab" });
+    playUntil(sim, bot, 25, () => false);
+    const clicks = bot.log.inputs.filter((input) => input.detail.startsWith("beside a rock"));
+    expect(clicks.length).toBeGreaterThan(0);
+    for (let i = 1; i < clicks.length; i++) expect(clicks[i].at - clicks[i - 1].at).toBeGreaterThanOrEqual(2 - TICK);
+  });
+
+  it("outside the field with some ore and no rock in sight, it goes on to the field and not home", () => {
+    const sim = cleared();
+    const field = sim.miningFieldAt(sim.ship.x, sim.ship.y);
+    Object.assign(sim.ship, { x: field.poi.x - field.radius - 900, y: field.poi.y });
+    sim.ship.px = sim.ship.x;
+    sim.setOre(sim.ship, 2);
+    for (const style of ["sweep", "grab"] as const) {
+      const bot = new Bot({ plan: null, style });
+      play(sim, bot, 2);
+      expect(bot.mind.job?.action, style).toBe(style === "sweep" ? "mine" : "mineGrab");
+      expect(bot.log.events.some((event) => event.text.startsWith("heading home")), style).toBe(false);
+      bot.release(sim);
+    }
   });
 
   it("doesn't click the same pile twice within the seconds it gives one", () => {

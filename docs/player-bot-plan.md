@@ -205,6 +205,26 @@ sweeping really pays better.
   past a rock.
 - **The trip out** allows for the station's orbit by at most 60° round the field: further is a way through the rocks.
 - **Headless the journey is always on.** `--dice` comes with slice 2.
+- **No rounds, or no repair, at a station:** it goes on to the next one, each tried once until one serves it. None
+  left, or nothing to pay with, is stuck with that reason. The plan had no rule for it.
+
+**Headless, 2026-12-03** (shipped world, floater, `npm run bot -- floater 1 <seed> --style <style>`). The "again and
+again with no stall" check is **not met**:
+
+| Run | Sales | Ended at | Why |
+|---|---|---|---|
+| sweep, seed 1 | 4 | 0:39 | no rounds at either Station, 15 minutes into the flight to Planet base |
+| sweep, seed 2 | 4 | 0:40 | the same |
+| grab, seed 1 | 0 | 0:12 | out of ammo, 0 cr |
+| grab, seed 2 | 3 | 0:26 | a wreck put it at -1,769 cr, then out of ammo |
+
+- **Measured:** in seed 1 the first station's ammo stock went from 28 boxes to 0 by 10½ game minutes, and the bot
+  took about one box of that. By 13½ minutes it couldn't repair a hull point for a ship with 56 cr either: a
+  2 cr point needs parts A it didn't have. In seed 2 the ammo was gone by 9½ minutes.
+- **Not known:** who takes the ammo (traffic restocks there is my guess), and whether a save that has run for
+  hours does the same.
+- **The two styles can't be compared yet:** ammo ends every run first, and one grab run earned 794 cr an hour on an
+  earlier version of the fixes. A flight of over 15 minutes also counts as stuck, by the plan's own rule.
 
 **Stop here for the user to try.**
 

@@ -14,7 +14,9 @@ the beam. Press **J** halfway and fly on yourself. Then press **J** on your own 
 under **Traffic**, **Bot journey** makes it buy its way along the floater's journey. Judge: does it mine
 like a player now, and where does it still look odd? It stops at each ore rather than flying through
 it, because a click further past misses more often than not. On the Minds page, role **Player bot**,
-swap **Player: sweep** for **Player: grab** to see the old order of work.
+swap **Player: sweep** for **Player: grab** to see the old order of work. Headless, the home station ran out of
+ammo about 10 minutes into a new game, so expect the bot to go looking for rounds. Judge that too: is it
+what you want a new floater player to meet?
 
 ## P-56 · Drone bay: buying a collector into the bay, Collect: Targeted only, wingman names
 - from: Q-88

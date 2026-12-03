@@ -41,7 +41,7 @@ import type { CloudEffectKind } from "../clouds";
 import { hullName, playerHulls } from "../fitting";
 import { colorOf } from "../shipArt";
 import { clampEccentricity, orbitEllipse, phaseToward } from "../kepler";
-import { BLUEPRINT_TIME, hullBlueprintId, hullOfBlueprintId, ITEMS, moduleItems } from "../items";
+import { BLUEPRINT_TIME, hullBlueprintId, hullOfBlueprintId, ITEMS, saleItems } from "../items";
 import { linkSummary, linkedNodes, stationsFor, useLayout, type GameLink, type ShipMarkKind } from "./link";
 import { shippedWorld } from "./shipped";
 import { layoutKey } from "../save";
@@ -939,12 +939,12 @@ Layouts: ${layouts.join(", ")}`, "");
         ]),
         ...this.group("Interior", this.interiorRows(node)),
         ...this.group("Blueprints", [
-          this.text("Unlocked: the modules it has from the start, and sells. A module in no station's list is sold nowhere."),
+          this.text("Unlocked: the modules and drones it has from the start, and sells. One in no station's list is sold nowhere."),
           this.moduleList(`unlocked:${node.id}`, settings.unlocked, (id, on) => {
             settings.unlocked = on ? withPick(settings.unlocked, id as PartId) : withoutPick(settings.unlocked, id as PartId);
             save();
           }),
-          this.text("Wanted: the modules it buys the blueprint for when it can afford them, and what a player may pay toward."),
+          this.text("Wanted: the modules and drones it buys the blueprint for when it can afford them, and what a player may pay toward."),
           this.moduleList(`wanted:${node.id}`, settings.wanted.filter((id) => hullOfBlueprintId(id) === null && !isProgram(id as PartId)), (id, on) => {
             settings.wanted = on ? withPick(settings.wanted, id as PartId) : withoutPick(settings.wanted, id as PartId);
             save();
@@ -1201,7 +1201,7 @@ Layouts: ${layouts.join(", ")}`, "");
   private moduleList(key: string, picked: readonly string[], pick: (id: string, on: boolean) => void): HTMLElement {
     return multiSelect({
       key,
-      options: moduleItems().map((item) => ({ id: item.id, label: item.name })),
+      options: saleItems().map((item) => ({ id: item.id, label: item.name })),
       picked: () => picked,
       pick,
       changed: () => this.changed(),

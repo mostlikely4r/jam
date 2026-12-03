@@ -751,7 +751,7 @@ function readItems(raw: unknown): { item: string; n: number }[] {
 /** A station's module lists read from a file: the module items there are. */
 function isModuleList(raw: unknown): PartId[] {
   if (!Array.isArray(raw)) return [];
-  const ids = raw.filter((id): id is string => typeof id === "string" && itemDef(id)?.type === "module");
+  const ids = raw.filter((id): id is string => typeof id === "string" && (itemDef(id)?.type === "module" || itemDef(id)?.type === "drone"));
   return [...new Set(ids)] as PartId[];
 }
 
@@ -761,7 +761,7 @@ function isWantedList(raw: unknown): WantedId[] {
   const hulls = shipModels().map(hullBlueprintId) as string[];
   const programs = allPrograms() as string[];
   const ids = raw.filter(
-    (id): id is string => typeof id === "string" && (itemDef(id)?.type === "module" || programs.includes(id) || (hullOfBlueprintId(id) !== null && hulls.includes(id))),
+    (id): id is string => typeof id === "string" && (itemDef(id)?.type === "module" || itemDef(id)?.type === "drone" || programs.includes(id) || (hullOfBlueprintId(id) !== null && hulls.includes(id))),
   );
   return [...new Set(ids)] as WantedId[];
 }

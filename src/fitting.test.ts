@@ -40,7 +40,7 @@ function buyAndFit(sim: Sim, id: PartId): boolean {
   const { ship } = sim;
   const goes = sim.whereBuyGoes(ship, id);
   if (!buyNow(sim, ship, id)) return false;
-  if (goes === "mount" || goes === "swap") return true;
+  if (goes === "mount" || goes === "swap" || goes === "bay") return true;
   const index = goes === "hold" ? ship.hold.length - 1 : sim.lockerAt(sim.baseAt()!).items.length - 1;
   return sim.fitItem(ship, { at: goes!, index });
 }

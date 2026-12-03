@@ -1,7 +1,7 @@
 import { isProgram, partOf, PARTS, SHIP_MODELS, type Part, type PartIcon, type PartId, type ShipModel, type ThrusterRole } from "./parts";
 import shipFile from "./hulls.json";
 import { hasGlyph } from "./glyphs";
-import { itemDef, useHulls } from "./items";
+import { droneHull, itemDef, useHulls } from "./items";
 import { programDef, type ProgramTweak, type TweakPicks } from "./programs";
 import type { Placed } from "./grid";
 import { TEMPLATES, useTemplates, type Template } from "./templates";
@@ -44,9 +44,9 @@ export interface Mount {
   /** What a bare hull comes from the yard with on this mount. Must be a part that fits it. */
   default?: PartId;
   /**
-   * What that default part comes holding, on the mount it holds things on: a turret's gun, later
-   * a drone bay's drones. One field for every part that holds something, and only what fits
-   * counts, the way a default that doesn't fit is ignored.
+   * What that default part comes holding, on the mount it holds things on: a turret's gun, or the
+   * drones a drone bay comes with. One field for every part that holds something, and only what
+   * fits counts, the way a default that doesn't fit is ignored.
    */
   defaultInside?: PartId[];
   /** A decal mount: shows a random decal part that fits it, for looks only. Nothing real goes on it. */
@@ -82,7 +82,7 @@ export const HULL_USE_NAMES: Record<HullUse, string> = {
   traffic: "Traffic",
   defender: "Defender",
   pirate: "Pirate",
-  drone: "Drone",
+  drone: "Wingman",
   hauler: "Lane hauler",
   station: "Station",
   pirateBase: "Pirate base",
@@ -455,7 +455,7 @@ function readMount(raw: Partial<Mount>, index: number): Mount {
   };
   if (raw.role && THRUSTER_ROLES.includes(raw.role)) mount.role = raw.role;
   if (typeof raw.default === "string" && PARTS.some((part) => part.id === raw.default)) mount.default = raw.default;
-  const inside = strings(raw.defaultInside).filter((id): id is PartId => PARTS.some((part) => part.id === id));
+  const inside = strings(raw.defaultInside).filter((id): id is PartId => PARTS.some((part) => part.id === id) || isDrone(id as PartId));
   if (inside.length > 0) mount.defaultInside = inside;
   if (typeof raw.alpha === "number" && Number.isFinite(raw.alpha) && raw.alpha < 1) mount.alpha = Math.max(0, raw.alpha);
   if (typeof raw.order === "number" && Number.isFinite(raw.order) && raw.order !== 0) mount.order = raw.order;
@@ -1301,25 +1301,45 @@ export function thrustOf(ship: Fitting & { model: ShipModel }): Thrust {
 /**
  * What every hull of a model comes with from the yard: each mount's default part, and what that
  * part comes holding on its own mount (a turret's gun), where each still fits. Set per mount in
- * the hull designer.
+ * the hull designer. A drone bay's drones aren't here: they ride in the bay (`hullDefaultDrones`).
  */
 export function hullDefaults(model: ShipModel): Partial<Record<MountId, PartId>> {
   const defaults: Partial<Record<MountId, PartId>> = {};
   for (const mount of hullMounts(model)) {
     if (mount.default && mountTakes(mount, mount.default)) defaults[mount.id] = mount.default;
     const inside = defaultInsideOf(mount);
-    if (inside) defaults[inside.mount.id] = inside.part;
+    if (inside && !isDrone(inside.part)) defaults[inside.mount.id] = inside.part;
   }
   return defaults;
 }
 
 /**
- * A new ship of a hull: its default parts, its computer's default programs, and a decal on each
- * decal mount, picked with `random` (0 up to 1).
+ * The drones a bare hull's drone bays come with, full: each bay mount's `defaultInside` drones, up
+ * to what the bay carries. Set per mount in the hull designer, beside the bay it comes with.
+ */
+export function hullDefaultDrones(model: ShipModel): Partial<Record<MountId, PartId[]>> {
+  const drones: Partial<Record<MountId, PartId[]>> = {};
+  for (const mount of hullMounts(model)) {
+    if (!mount.default || partOf(mount.default).kind !== "droneBay" || !mountTakes(mount, mount.default)) continue;
+    const capacity = partOf(mount.default).drones ?? 0;
+    const inside = (mount.defaultInside ?? []).filter((part) => isDrone(part)).slice(0, capacity);
+    if (inside.length > 0) drones[mount.id] = inside;
+  }
+  return drones;
+}
+
+/**
+ * A new ship of a hull: its default parts, the drones its drone bays come with, its computer's
+ * default programs, and a decal on each decal mount, picked with `random` (0 up to 1).
  */
 export function newFitting(model: ShipModel, random: () => number = Math.random): Fitting {
   const fitting: Fitting = { fit: {}, software: new Set(), programs: [], parts: new Set(), hold: [], oreBlocks: [], decals: {}, tweaks: {} };
   for (const [mount, part] of Object.entries(hullDefaults(model)) as [MountId, PartId][]) fitting.fit[mount] = { part, wear: 0 };
+  for (const [mount, aboard] of Object.entries(hullDefaultDrones(model)) as [MountId, PartId[]][]) {
+    const module = fitting.fit[mount];
+    if (!module) continue;
+    module.drones = aboard.map((item) => ({ item, wear: 0, fuel: droneTankCapacity(item) }));
+  }
   refresh(fitting);
   for (const id of hullInfo(model).programs) {
     fitting.software.add(id);
@@ -1364,34 +1384,59 @@ function turretGunMount(base: Mount): Mount {
 }
 
 /**
- * The mount a default part holds things on: a turret's own gun mount. Null for a part that holds
- * nothing, for a mount with no default, and for a default that doesn't fit.
+ * The mount a default part holds things on: a turret's own gun mount, or for a drone bay the bay
+ * itself, since its drones ride in it. Null for a part that holds nothing, for a mount with no
+ * default, and for a default that doesn't fit.
  */
 export function insideMountOf(mount: Mount): Mount | null {
   if (!mount.default || !mountTakes(mount, mount.default)) return null;
-  if (partOf(mount.default).kind === "turret") return turretGunMount(mount);
+  const kind = partOf(mount.default).kind;
+  if (kind === "turret") return turretGunMount(mount);
+  if (kind === "droneBay") return mount;
   return null;
 }
 
+/** Whether a part is a drone: a small frame that rides in a drone bay (`docs/drone-bay-plan.md`). */
+export function isDrone(part: PartId): boolean {
+  return itemDef(part)?.type === "drone";
+}
+
 /**
- * What a bare hull's default part comes holding, where it fits: a turret's gun. A drone bay's
- * drones come with the drone bay plan.
+ * What a bare hull's default part comes holding, where it fits: a turret's gun, or a drone bay's
+ * first drone. One field for every part that holds something, so the designer edits them alike.
  */
 export function defaultInsideOf(mount: Mount): { mount: Mount; part: PartId } | null {
   const inside = insideMountOf(mount);
   const part = mount.defaultInside?.[0];
-  return inside && part && mountTakes(inside, part) ? { mount: inside, part } : null;
+  if (!inside || !part) return null;
+  if (isDrone(part)) return partOf(mount.default!).kind === "droneBay" ? { mount: inside, part } : null;
+  return mountTakes(inside, part) ? { mount: inside, part } : null;
 }
 
 /**
  * After a mount's default part changes: what the new default can't hold is dropped, so a turret's
- * gun doesn't linger beside a gun that holds nothing. The designer runs this on every pick.
+ * gun doesn't linger beside a gun that holds nothing, nor a drone beside a bay that holds none.
+ * The designer runs this on every pick.
  */
 export function pruneDefaultInside(mount: Mount): void {
   const held = insideMountOf(mount);
-  const kept = (mount.defaultInside ?? []).filter((part) => held !== null && mountTakes(held, part));
+  const bay = mount.default !== undefined && partOf(mount.default).kind === "droneBay";
+  const capacity = bay ? (partOf(mount.default!).drones ?? 0) : Infinity;
+  const kept = (mount.defaultInside ?? [])
+    .filter((part) => held !== null && (bay ? isDrone(part) : mountTakes(held, part)))
+    .slice(0, capacity);
   if (kept.length > 0) mount.defaultInside = kept;
   else delete mount.defaultInside;
+}
+
+/**
+ * What a drone item's own tanks hold, full: its hull's default tanks. Zero for anything that isn't
+ * a drone with a hull here.
+ */
+export function droneTankCapacity(item: PartId): number {
+  const model = droneHull(item);
+  if (!model || !shipModels().includes(model)) return 0;
+  return Object.values(hullDefaults(model)).reduce<number>((sum, part) => sum + (part ? (partOf(part).tank ?? 0) : 0), 0);
 }
 
 /** The mounts a ship has now: its hull's, plus a gun mount for every turret that's on. */

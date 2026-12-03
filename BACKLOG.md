@@ -1120,8 +1120,9 @@ lane haulers fly down and up under the real pull; the player can land anywhere o
 interactions); a too-fast touch is a knock by speed; ground gets friction. Later bodies become more.
 
 ## S-105 · Drone bay: drones as gear that launch from your ship
-- status: building
+- status: built
 - area: Ships and gear
+- queued: Q-87, Q-88
 - plan: docs/drone-bay-plan.md
 
 From a talk on 2026-11-30: drones that are gear like guns, launched from a drone bay module, using

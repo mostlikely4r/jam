@@ -35,12 +35,14 @@ export interface FactoryData {
 
 /**
  * Where a module made to order goes when it's done: what the buy planned for it. A bay that
- * replaces a smaller one (`S-44`) names the mount it swaps out.
+ * replaces a smaller one (`S-44`) names the mount it swaps out, and a drone names the bay it
+ * goes into (`docs/drone-bay-plan.md`).
  */
 export type OrderPlan =
   | { where: "mount"; mounts: MountId[] }
   | { where: "hold" | "locker"; spots: Placed[] }
-  | { where: "swap"; mount: MountId };
+  | { where: "swap"; mount: MountId }
+  | { where: "bay"; mount: MountId };
 
 /**
  * What a job made to order is for: a module bought by the player, paid for and its inputs

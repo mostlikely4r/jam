@@ -258,7 +258,7 @@ export class Chatter {
     if (ship.faction === "defender") name = "Defender";
     else if (ship.faction === "pirate") name = "Unknown";
     else if (regular) name = REGULAR_NAMES[regular] ?? "Traffic";
-    else if (drone >= 0) name = ship.owner ? `Your drone ${drone + 1}` : `Drone ${drone + 1}`;
+    else if (drone >= 0) name = ship.owner ? `Your wingman ${drone + 1}` : `Wingman ${drone + 1}`;
     else name = TRAFFIC_NAMES[this.nextName++ % TRAFFIC_NAMES.length];
     this.names.set(ship, name);
     return name;

@@ -830,6 +830,21 @@
       },
       "tweaks": [
         {
+          "id": "collect",
+          "name": "Collect",
+          "options": [
+            {
+              "id": "any",
+              "name": "Any loose ore"
+            },
+            {
+              "id": "targeted",
+              "name": "Targeted only"
+            }
+          ],
+          "default": "any"
+        },
+        {
           "id": "reserve",
           "name": "Fuel reserve",
           "options": [

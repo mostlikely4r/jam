@@ -176,7 +176,9 @@
                               "racerMain",
                               "floaterMain",
                               "turnThrusters",
-                              "basicComputer"
+                              "basicComputer",
+                              "droneBay",
+                              "collector"
                             ],
                             "wanted": [
                               "reverse",
@@ -198,7 +200,9 @@
                               "racerMain",
                               "floaterMain",
                               "turnThrusters",
-                              "basicComputer"
+                              "basicComputer",
+                              "droneBay",
+                              "collector"
                             ],
                             "items": [
                               {

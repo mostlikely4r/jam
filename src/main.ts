@@ -18,7 +18,7 @@ import { blocksToGo, isBuilt } from "./construction";
 import { type DragStart, ORDER_RING, Renderer } from "./render";
 import { newsLines } from "./newsBoard";
 import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
-import { fullCharges, hullBlueprintId, ITEMS, itemDef, itemsOf } from "./items";
+import { droneIds, fullCharges, hullBlueprintId, ITEMS, itemDef, itemsOf } from "./items";
 import { PACKAGES, PROGRAM_PARTS } from "./programs";
 import { MINDS } from "./minds";
 import { canLoad, devNoLimit, hullMax, setDevNoLimit, shortOf, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
@@ -141,7 +141,7 @@ document.body.append(mindLog);
 /** The Mind log's text for the main target, or what to do to get one. */
 function mindLogText(): string {
   const pilot = sim.devTargetPilot();
-  if (!pilot) return "MIND LOG\nTarget a traffic ship or drone (left click).";
+  if (!pilot) return "MIND LOG\nTarget a traffic ship or wingman (left click).";
   const { job, log } = pilot.mind;
   return [
     `MIND LOG  ${pilot.role}  ${pilot.task}`,
@@ -1173,7 +1173,9 @@ function updateShop(): void {
           ? hullCells()
           : category === "Ammo"
             ? ammoCells()
-            : forSale.filter((part) => partCategory(part) === category).flatMap((part) => {
+            : category === "Drones"
+              ? droneCells()
+              : forSale.filter((part) => partCategory(part) === category).flatMap((part) => {
             const line = partLine(part);
             return line ? [shopCell(line, () => tradePart(part), line.tag === "buy" ? part.id : undefined, part.id)] : [];
           });
@@ -1312,6 +1314,35 @@ function ammoCells(): HTMLButtonElement[] {
   });
 }
 
+/**
+ * The Drones category (`docs/drone-bay-plan.md`, step 4): the items that ride in a drone bay, sold
+ * at the stations whose lists hold them. One with a bay to go in is stowed there; otherwise it's
+ * cargo like any item.
+ */
+function droneCells(): HTMLButtonElement[] {
+  const { ship } = sim;
+  const base = sim.shopBase();
+  return droneIds().flatMap((id) => {
+    // Only where the station sells it, as a module's cell is: nowhere else has anything to do with it.
+    if (!sim.unlocked(id)) return [];
+    const part = partOf(id);
+    const price = sim.partPrice(id, sim.baseAt());
+    const where = sim.whereBuyGoes(ship, id);
+    if (!where) {
+      return [shopCell({ tag: "no room", label: part.label, icon: part.icon, text: `${price} credits\n${part.description}\nNo room on your ship or in your locker here`, enabled: false }, () => {})];
+    }
+    const detail = [`${price} credits`, part.description];
+    const stocked = Math.floor(sim.stockOf(base, id));
+    if (stocked > 0) detail.push(`${stocked} in the store`);
+    if (where === "bay") detail.push("Goes into your drone bay");
+    const text = detail.join("\n");
+    return [shopCell(saleLine(price, part.label, text, id, part.icon), () => {
+      sim.buyPart(ship, id);
+      if (!panel.hidden) buildPanel();
+    })];
+  });
+}
+
 /** A hull drawn small, nose up, with its own gear: what its cell in the shop shows. */
 function hullArt(model: ShipModel): HTMLElement {
   const box = document.createElement("span");
@@ -1435,12 +1466,12 @@ function stationCells(): HTMLButtonElement[] {
   const { ship } = sim;
   const full = sim.drones.length >= tuning.droneLimit;
   const droneLine: ShopLine = full
-    ? { tag: "at limit", label: "New drone", icon: blueprintIcon("drone"), text: `You're at your drone limit (${tuning.droneLimit})`, enabled: false }
+    ? { tag: "at limit", label: "New wingman", icon: blueprintIcon("drone"), text: `You're at your wingman limit (${tuning.droneLimit})`, enabled: false }
     : !sim.unlocked("drone")
-      ? lockedLine("drone", "New drone", blueprintIcon("drone"))
+      ? lockedLine("drone", "New wingman", blueprintIcon("drone"))
       : saleLine(
           tuning.dronePrice,
-          "New drone",
+          "New wingman",
           `${tuning.dronePrice} credits\nEarns for you (${sim.drones.length}/${tuning.droneLimit})`,
           null,
           blueprintIcon("drone"),
@@ -1647,6 +1678,7 @@ function replacedBy(part: Part): string {
   if (isProgram(part.id)) return "";
   const goes = sim.whereBuyGoes(sim.ship, part.id);
   if (goes === "mount") return "";
+  if (goes === "bay") return "Goes into your drone bay";
   if (goes === "hold") return "Goes in your bay";
   if (goes === "locker") return "Goes in your locker here";
   if (goes === "swap") {
@@ -2621,7 +2653,7 @@ function frame(now: number): void {
         const { ship } = drone;
         const hull = Math.round((ship.hull / hullMax(ship.model)) * 100);
         return [
-          `${ship.owner ? "YOURS " : ""}Drone ${index + 1} ${drone.task} ${sim.oreIn(ship)}/${cargoText(ship)}  Hull ${hull}%  ${ship.owner ? `Earned ${ship.earned}` : `Credits ${ship.credits}`}  Trips ${ship.trips}  Wrecks ${ship.wrecks}  Upkeep ${ship.upkeep}`,
+          `${ship.owner ? "YOURS " : ""}Wingman ${index + 1} ${drone.task} ${sim.oreIn(ship)}/${cargoText(ship)}  Hull ${hull}%  ${ship.owner ? `Earned ${ship.earned}` : `Credits ${ship.credits}`}  Trips ${ship.trips}  Wrecks ${ship.wrecks}  Upkeep ${ship.upkeep}`,
           `  Parts ${partList(ship)}  Weight ${sim.shipWeight(ship).toFixed(2)}`,
         ];
       }),

@@ -14,6 +14,7 @@ export const SHOP_CATEGORIES = [
   "Tractors",
   "Computers",
   "Cargo bays",
+  "Drones",
   "Fuel tanks",
   "Cockpits",
   "Programs",

@@ -3,6 +3,22 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-56 · Drone bay: buying a collector into the bay, Collect: Targeted only, wingman names
+- from: Q-88
+- plan: docs/drone-bay-plan.md
+- added: 2026-12-03
+
+`npm run dev` with `?dev`, dock at the home station and open the shop. The **Drones** header sits
+between Cargo bays and Fuel tanks with a Collector cell: fit a drone bay (dev panel: **Give drone
+bay**) and buy a collector with room in the bay — it goes aboard, full; sell the bay or fill it and
+the collector goes in your cargo grid like any item. Buy the bay itself under Cargo bays. Then right
+click the bay in the ship screen (I) for **Collect**: pick **Targeted only**, target a piece of loose
+ore (left click it) and press **V**. The drones should go for that piece alone and hold station with
+nothing targeted; **Any loose ore** goes back to the nearest. Judge: is Targeted only worth the
+second option, and does the shop's Drones header read right? Also glance for the word "drone" where a
+wingman is meant: the shop's **New wingman** cell, the radio's **Your wingman 1**, the tab menu's
+**Wingmen** group, and a hull named **Wingman**.
+
 ## P-54 · Mining lab: a table of fits timed to a full hold
 - from: Q-103
 - plan: docs/mining-lab-plan.md

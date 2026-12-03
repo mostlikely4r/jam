@@ -250,13 +250,17 @@ group.
 
 ### Slice 2: the shop, the hull's defaults, the Collect tweak, the names
 
-**4. Sold at home.** Both items are in the home station's stock and recipes, as modules are today.
+**4. Sold at home.** *built*
+
+Both items are in the home station's stock and recipes, as modules are today.
 Buying a collector with a bay that has room puts it in the bay. Otherwise it goes into the cargo
 grid like any item.
 
-**5. The Collect tweak.** Any / Targeted only, read by `CollectorPilot`.
+**5. The Collect tweak.** *built*
 
-**6. Hull defaults.**
+Any / Targeted only, read by `CollectorPilot`.
+
+**6. Hull defaults.** *built*
 
 - Drones in `Mount.defaultInside` and the **Comes with** editor for a drone bay in the hull
   designer (the field and the turret's case come from `docs/designer-defaults-plan.md`).
@@ -264,7 +268,42 @@ grid like any item.
   pod's bare-hull choice).
 - The designer's Save writes it into `src/hulls.json`.
 
-**7. Wingman.** The player-facing renames under **Names**.
+**7. Wingman.** *built*
+
+The player-facing renames under **Names**.
+
+**What changed from the plan in slice 2** (built 2026-12-03):
+
+- The shop has a **Drones** header of its own, between Cargo bays and Fuel tanks
+  (`SHOP_CATEGORIES` in `src/shop.ts`), with a cell per drone item the station lists. It wasn't
+  said where the collector shows; the bay's own cell stays under Cargo bays.
+- A station's shop lists (`unlocked`, `wanted`) now hold drone items as well as modules:
+  `src/designer/world.ts` keeps them and the designer's Blueprints lists offer them
+  (`saleItems()`). The plain home's station sells the lot, drones included (`src/home.ts`).
+- `saleRecipe` (`src/sim.ts`) is the recipe of a drone as well as a module's, so a station spends
+  its parts on one and a stop with a workshop builds it to order. A buy into a bay is a `BuyPlan`
+  and an `OrderPlan` of its own (`{ where: "bay" }`), so an order handed over later is stowed.
+- A drone needs no blueprint at all: `unlocked` answers from the station's own list and `canOrder`
+  refuses one, so no station funds a drone's blueprint or carries one.
+- Drones on order for a bay reserve its room (`dronesOnOrder`), and one that finds the bay full when
+  it's handed over goes where a buy would put it now, rather than nowhere.
+- `hullDefaultDrones(model)` is what fills a bay's drones, beside `hullDefaults` for the parts
+  (a drone id never comes back from `hullDefaults`: it isn't on a mount). `newFitting` fills them,
+  so every ship born with a hull gets them, and `planHull` does the same for a hull bought or
+  switched to. The tank figure moved to `droneTankCapacity` in `src/fitting.ts`.
+- `insideMountOf` answers a drone bay's own mount, so the designer's one **Comes with** field
+  edits either a turret's gun or, under the label "Comes with drones", a drone bay's drones.
+- The `drone` hull's own name in `src/hulls.json` is now **Wingman**, since the shop's Wingmen list
+  shows the hull each one flies.
+- Also renamed for a player: the tab menu's group and its sliders, the HUD's wingman pointers, and
+  the dev readout's line. The bay drones keep the word "drone" everywhere.
+
+**Try it:** `npm run dev` with `?dev`, dock at the home station and open the shop. The **Drones**
+header has a Collector cell: with a drone bay fitted and room in it, buying one puts it in the bay;
+otherwise it goes in your cargo grid. Right click the bay in the ship screen (I) for **Collect**:
+try **Targeted only**, target a piece of loose ore and press **V**; the drones go for that piece
+only, and hold station when you've picked none. A new game in the floater should say **wingman**
+wherever it used to say drone for the ships that earn for you.
 
 ## How we'll know
 

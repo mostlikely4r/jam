@@ -4,7 +4,7 @@
  * layout instead; this is the same kind of thing made in code, as specs, so the game runs the
  * one path either way and nothing about this home is special once it's in.
  */
-import { moduleIds } from "./items";
+import { droneIds, moduleIds } from "./items";
 import { Sim, type FieldSpec, type PirateBaseSpec, type StationSpec } from "./sim";
 import { override } from "./frameParts";
 import { DEFAULTS, type Tuning } from "./tuning";
@@ -162,7 +162,8 @@ export function homeStation(home: Home = HOME): StationSpec {
     field: FIRST_FIELD,
     parts: {
       // It starts with ammo boxes in store, as every station of the shipped world does (`docs/ammo-plan.md`).
-      shop: override("shop", { unlocked: moduleIds().filter((id) => id !== "tractorAll"), items: [{ item: "ammo", n: 30 }] }),
+      // It sells the lot, drones too: the bay and the collectors that ride in it (`docs/drone-bay-plan.md`).
+      shop: override("shop", { unlocked: [...moduleIds().filter((id) => id !== "tractorAll"), ...droneIds()], items: [{ item: "ammo", n: 30 }] }),
       projects: override("projects"),
       radio: override("radio"),
       ...(home.stationInterior ? {} : { interior: null, haulerBerth: null, dock: override("dock", { shape: "ring", size: 150 }) }),

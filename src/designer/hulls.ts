@@ -1136,16 +1136,22 @@ export class HullDesigner {
       ),
     );
 
-    // What that default part comes holding: a turret's gun, in this build.
+    // What that default part comes holding: a turret's gun, or a drone bay's drones. A drone bay
+    // holds them in itself, so what fits is the drones there are (`docs/drone-bay-plan.md`, step 6).
+    const droneBay = mount.default !== undefined && partOf(mount.default).kind === "droneBay";
     const inside = insideMountOf(mount);
-    const insideParts = inside ? FITTED.filter((part) => mountTakes(inside, part.id)) : [];
+    const insideParts: [string, string][] = droneBay
+      ? ITEMS.filter((item) => item.type === "drone").map((item): [string, string] => [item.id, item.name])
+      : inside
+        ? FITTED.filter((part) => mountTakes(inside, part.id)).map((part): [string, string] => [part.id, part.label])
+        : [];
     const holds =
       insideParts.length === 0
         ? null
         : this.labelled(
-            "Comes with",
+            droneBay ? "Comes with drones" : "Comes with",
             this.dropdown(
-              [["", "nothing"], ...insideParts.map((part): [string, string] => [part.id, part.label])],
+              [["", "nothing"], ...insideParts],
               defaultInsideOf(mount)?.part ?? "",
               (value) => {
                 if (value) mount.defaultInside = [value as PartId];

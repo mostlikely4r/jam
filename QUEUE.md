@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-108 · Player bot, steps 1–5: mining like a player, and the earning loop · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: S-117
 - plan: docs/player-bot-plan.md
@@ -93,16 +93,6 @@ Board a hauler at a station with your ship, pay a small fare a leg, get off wher
 strong: a new ship state across moving, docking, records and the save format.
 
 
-## Q-88 · Drone bay, steps 4–7: sold at home, Collect tweak, hull defaults, wingman · build
-- state: queued
-- who: cheap
-- backlog: S-105
-- plan: docs/drone-bay-plan.md
-- added: 2026-11-30
-- after: Q-87
-
-cheap: data, one designer field, one tweak and text renames; the plan names the tests.
-
 ## Q-40 · Face cast: first interviews · other
 - state: in progress
 - who: pair
@@ -182,6 +172,23 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-88 · Drone bay, steps 4–7: sold at home, Collect tweak, hull defaults, wingman · build
+- state: done
+- who: cheap
+- backlog: S-105
+- plan: docs/drone-bay-plan.md
+- added: 2026-11-30
+- after: Q-87
+- done: 2026-12-03
+
+cheap: data, one designer field, one tweak and text renames; the plan names the tests.
+Built 2026-12-03 (cheap lane): the shop has a Drones header, and a collector bought there goes into
+a drone bay with room (full) or the cargo grid like any item; a station’s shop lists hold drone
+items, and the plain home sells the lot. Collect is Any loose ore / Targeted only, on the bay. A
+hull’s bay can come with drones in it (the hull designer’s "Comes with drones"), full, for a new
+ship, an AI ship, a hull switch and a bare hull. "Drone" for today’s bought ships is now "wingman"
+everywhere a player reads it, the hull’s own name included. To try: P-56.
 
 ## Q-100 · Drive, step 2: the work owns the nose once in reach · build
 - state: done

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fullTanks, hullInfo, hullMax, hullMounts, shipModels, tankCapacity } from "./fitting";
+import { droneTankCapacity, fullTanks, hullDefaults, hullDefaultDrones, hullInfo, hullMax, hullMounts, hullName, mountTakes, newFitting, refresh, shipFileNow, shipModels, tankCapacity, useShipFile, HULL_USE_NAMES } from "./fitting";
 import { homeSim } from "./home";
-import { droneHull, ITEMS } from "./items";
-import type { PartId } from "./parts";
+import { DRONE_TWEAKS, droneHull, ITEMS } from "./items";
+import { partOf, type PartId } from "./parts";
+import { tweakOf } from "./programs";
 import { roundTrip } from "./save";
 import { type Loose, type Ship, type Shot, type Sim, TICK } from "./sim";
-import { breathe, breatheNow } from "./testing";
-import { DEFAULTS } from "./tuning";
+import { breathe, breatheNow, buyNow } from "./testing";
+import { DEFAULTS, GROUPS } from "./tuning";
 
 afterEach(breathe);
 
@@ -458,5 +459,150 @@ describe("saving with drones", () => {
     roundTrip(sim, loaded);
     expect(loaded.bayDrones).toHaveLength(0);
     expect(loaded.droneBays(loaded.ship)).toHaveLength(0);
+  });
+});
+
+describe("selling the bay and its drones at home", () => {
+  /** A player with money in the home dock, the station stocked with what it is to sell. */
+  function shopper(...items: PartId[]): Sim {
+    const sim = world({ stationStartParts: 100000, stationUnlocks: false });
+    sim.devDock();
+    sim.ship.credits = 100000;
+    for (const id of items) sim.shopBase().stock.set(id, 4);
+    return sim;
+  }
+
+  /** The racer's, or any hull's, drone bay mount. */
+  function bayMount(model = "racer"): string {
+    return hullMounts(model).find((each) => mountTakes(each, "droneBay"))!.id;
+  }
+
+  it("the home station lists the bay and the collector as things it sells", () => {
+    const sim = shopper();
+    expect(sim.unlocked("droneBay" as PartId)).toBe(true);
+    expect(sim.unlocked(droneItem())).toBe(true);
+  });
+
+  it("a drone is sold only where a station's own list has it, and no station funds a blueprint for one", () => {
+    const sim = shopper();
+    const id = droneItem();
+    const base = sim.shopBase();
+    // Listed here: sold here, whatever the blueprint switch says.
+    expect(sim.unlocked(id)).toBe(true);
+    // Not in its list any more: not sold, and nothing to fund: a drone needs no blueprint.
+    base.blueprints.delete(id);
+    expect(sim.unlocked(id)).toBe(false);
+    expect(sim.fundBlueprint(sim.ship, id)).toBe(false);
+    base.wanted.add(id);
+    expect(sim.fundBlueprint(sim.ship, id)).toBe(false);
+  });
+
+  it("a collector bought with a bay to go in is stowed there, full; with the bay full it's cargo", () => {
+    const id = droneItem();
+    const sim = shopper(id);
+    const { ship } = sim;
+    // No bay yet: it goes into the cargo grid like any item.
+    expect(sim.whereBuyGoes(ship, id)).toBe("hold");
+    expect(buyNow(sim, ship, id)).toBe(true);
+    expect(ship.hold.filter((spot) => spot.module.part === id)).toHaveLength(1);
+    // A bay with room takes the next ones aboard, full, up to what it carries.
+    const mount = bayMount();
+    ship.fit[mount] = { part: "droneBay", wear: 0 };
+    refresh(ship);
+    expect(sim.whereBuyGoes(ship, id)).toBe("bay");
+    const capacity = sim.droneBays(ship)[0].capacity;
+    for (let n = 0; n < capacity; n++) {
+      expect(buyNow(sim, ship, id)).toBe(true);
+      const aboard = ship.fit[mount]!.drones!;
+      expect(aboard).toHaveLength(n + 1);
+      expect(aboard[n].fuel).toBe(sim.droneTankOf(id));
+    }
+    // Full: what's left is cargo again.
+    expect(sim.whereBuyGoes(ship, id)).toBe("hold");
+    // The one bought before the bay was fitted stayed in the hold.
+    expect(ship.hold.filter((spot) => spot.module.part === id)).toHaveLength(1);
+  });
+});
+
+describe("a hull's drone bays come with drones", () => {
+  it("fills a bay's default drones, full, wherever a ship gets its default fit", () => {
+    const id = droneItem();
+    // The hull the player isn't in, so the hull switch has somewhere to go.
+    const sim = world();
+    const model = sim.ship.model === "floater" ? "racer" : "floater";
+    const was = shipFileNow();
+    try {
+      const mount = hullMounts(model).find((each) => mountTakes(each, "droneBay"))!;
+      mount.default = "droneBay";
+      mount.defaultInside = [id, id];
+      const wants = Math.min(2, partOf("droneBay").drones ?? 0);
+      expect(hullDefaultDrones(model)[mount.id]).toHaveLength(wants);
+      // A new ship of the hull: `newFitting`, which a bare hull, a new game and every AI ship use.
+      const aboard = newFitting(model).fit[mount.id]!.drones!;
+      expect(aboard).toHaveLength(wants);
+      for (const entry of aboard) {
+        expect(entry.item).toBe(id);
+        expect(entry.fuel).toBe(droneTankCapacity(id));
+      }
+      // The drones ride in the bay, not on a mount of their own.
+      expect(Object.values(hullDefaults(model))).not.toContain(id);
+      // The designer's Save writes them: the file read back keeps them on the mount.
+      useShipFile(shipFileNow());
+      const kept = hullMounts(model).find((each) => each.id === mount.id)!;
+      expect(kept.default).toBe("droneBay");
+      expect(kept.defaultInside).toEqual([id, id]);
+      expect(hullDefaultDrones(model)[mount.id]).toHaveLength(wants);
+      // And a ship changing hull gets them: the hull switch plans its own fit.
+      const plan = sim.planHull(sim.ship, model, true);
+      expect("refused" in plan).toBe(false);
+      if (!("refused" in plan)) expect(plan.fit[mount.id]!.drones).toHaveLength(wants);
+    } finally {
+      useShipFile(was);
+    }
+  });
+});
+
+describe("the Collect tweak", () => {
+  it("is Any loose ore or Targeted only, read by the collector", () => {
+    const tweak = tweakOf(DRONE_TWEAKS, "collect");
+    expect(tweak?.options.map((option) => option.id)).toEqual(["any", "targeted"]);
+    expect(tweak?.default).toBe("any");
+  });
+
+  it("Targeted only takes only targeted ore, and none picked leaves the drones holding station", async () => {
+    const sim = world({ fuel: true });
+    const { ship } = sim;
+    sim.devGiveDroneBay();
+    sim.toggleDrones();
+    await run(sim, TICK, () => hover(ship));
+    const pilot = sim.bayDrones[0];
+    expect(pilot).toBeDefined();
+    const near = loose(PLAIN, ship.x + 300, ship.y);
+    const far = loose(PLAIN, ship.x + 500, ship.y);
+    sim.ores.push(near, far);
+    expect(sim.setDroneTweak(ship, "collect", "targeted")).toBe(true);
+    expect(sim.collectorMayTake(pilot, near)).toBe(false);
+    expect(sim.collectorPick(pilot)).toBeNull();
+    ship.targets = [far];
+    expect(sim.collectorMayTake(pilot, far)).toBe(true);
+    expect(sim.collectorPick(pilot)).toBe(far);
+    // Back to any: the nearest loose ore will do.
+    expect(sim.setDroneTweak(ship, "collect", "any")).toBe(true);
+    expect(sim.collectorPick(pilot)).toBe(near);
+  });
+});
+
+describe("the names", () => {
+  it("nothing a player reads calls a wingman a drone", () => {
+    expect(HULL_USE_NAMES.drone).toBe("Wingman");
+    expect(hullName("drone")).toBe("Wingman");
+    expect(GROUPS.map((group) => group.title)).not.toContain("Drones");
+    expect(GROUPS.some((group) => group.title === "Wingmen")).toBe(true);
+    const sim = world({ stationStartParts: 100000 });
+    sim.devDock();
+    sim.ship.credits = 100000;
+    const wingman = sim.buyDrone(sim.ship);
+    expect(wingman).not.toBeNull();
+    expect(sim.chatter.nameOf(sim, wingman!.ship)).toBe("Your wingman 1");
   });
 });

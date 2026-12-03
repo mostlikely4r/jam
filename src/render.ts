@@ -2011,7 +2011,7 @@ export class Renderer {
         this.drawPointer(
           reading,
           owned ? "#8fc8ff" : "#f2c572",
-          owned ? `your drone ${i + 1}` : `drone ${i + 1}`,
+          owned ? `your wingman ${i + 1}` : `wingman ${i + 1}`,
           0.28,
           meters,
           width,

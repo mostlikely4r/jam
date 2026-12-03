@@ -1,8 +1,8 @@
 import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
-import { blueprintItemId, CARGO_TWEAKS, DRONE_TWEAKS, droneHull, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { droneHull, DRONE_TWEAKS, blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerBudget, fitPrograms, facing, hullEdge, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, type DroneAboard } from "./fitting";
+import { computerBudget, fitPrograms, facing, hullEdge, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullDefaultDrones, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, droneTankCapacity, isDrone, type DroneAboard } from "./fitting";
 import { ClickPilot, CollectorPilot, DRONE_THROW_REACH, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
@@ -446,12 +446,14 @@ export type BuyInto = { at: "mount"; mount: MountId } | { at: "hold"; spot: Spot
 
 /**
  * What a buy would do: the mounts it takes, the spots it fills in the bay or locker, the smaller
- * bay it swaps out (and where that one goes: the locker, or the new bay), or why not.
+ * bay it swaps out (and where that one goes: the locker, or the new bay), the drone bay a drone
+ * goes into, or why not.
  */
 type BuyPlan =
   | { where: "mount"; mounts: MountId[] }
   | { where: "hold" | "locker"; spots: Placed[] }
   | { where: "swap"; mount: MountId; oldTo: "locker" | "hold" }
+  | { where: "bay"; mount: MountId }
   | { refused: string };
 
 /** A bay bought over a smaller one: the mount it takes, and where the bay it replaces goes. */
@@ -4069,6 +4071,8 @@ export class Sim {
     if (isProject(id)) return false;
     // Modules, programs and drones are the shop's: a station without a shop part sells none.
     if (!hasPart(base.body, "shop")) return false;
+    // A drone needs no blueprint (`docs/drone-bay-plan.md`): a station sells the ones its own list has.
+    if (itemDef(id)?.type === "drone") return base.blueprints.has(id) || base.blueprintsOrdered.has(id);
     if (this.itemBlueprint(id)) return this.holdsBlueprint(base, id);
     if (base.blueprints.has(id)) return true;
     // The drone needs its blueprint once the shop needs them paid for.
@@ -4165,6 +4169,8 @@ export class Sim {
     if (id === "stationGuards" && !hasPart(base.body, "battery")) return false;
     if (id === "depositGuards" && !partOn(resolveParts(DEPOSIT_FRAME), "battery")) return false;
     if (this.unlocked(id, base) || base.blueprintsOrdered.has(id)) return false;
+    // A drone needs no blueprint (`docs/drone-bay-plan.md`): a station sells it where its list has it.
+    if (itemDef(id)?.type === "drone") return false;
     if (this.itemBlueprint(id) && !base.wanted.has(id as WantedId)) return false;
     // A hull the hull file no longer flies can't be funded, nor one for AI ships only.
     const hull = hullOfBlueprintId(id);
@@ -5683,6 +5689,8 @@ export class Sim {
    */
   canBuy(ship: Ship, id: PartId): boolean {
     if (isProgram(id)) return !ship.software.has(id);
+    // A drone isn't fitted anywhere: it needs a drone bay with room, or else room in the bay as cargo.
+    if (isDrone(id)) return "where" in this.planBuy(ship, id);
     const mounts = mountsFor(ship, id);
     if (mounts.length === 0) return false;
     if (partOf(id).builtIn) return mounts.some((mount) => !ship.fit[mount] || ship.fit[mount]!.wear >= 1);
@@ -5723,9 +5731,10 @@ export class Sim {
     return this.hasStockFor(this.partPrice(id, base), base);
   }
 
-  /** The recipe a station runs to make a module when it sells one that isn't in its store as a whole: the module's own. */
+  /** The recipe a station runs to make a module or a drone when it sells one that isn't in its store as a whole: its own. */
   private saleRecipe(id: PartId): AppliedRecipe | undefined {
-    return itemDef(id)?.type === "module" ? recipeFor(id) : undefined;
+    const type = itemDef(id)?.type;
+    return type === "module" || type === "drone" ? recipeFor(id) : undefined;
   }
 
   /**
@@ -5888,13 +5897,15 @@ export class Sim {
     let plan: Exclude<BuyPlan, { refused: string }> | null = null;
     const here = this.baseAt(ship) === base && this.atShop(ship);
     if (here) {
-      const first: BuyInto =
+      const first: BuyInto | null =
         order.plan.where === "mount"
           ? { at: "mount", mount: order.plan.mounts[0] }
           : order.plan.where === "swap"
             ? { at: "swap", mount: order.plan.mount }
-            : { at: order.plan.where, spot: spotOf(order.plan.spots[0]) };
-      const again = this.planBuy(ship, id, first);
+            : order.plan.where === "bay"
+              ? null
+              : { at: order.plan.where, spot: spotOf(order.plan.spots[0]) };
+      const again = first ? this.planBuy(ship, id, first) : this.planBuy(ship, id);
       const anywhere = "where" in again ? again : this.planBuy(ship, id);
       if ("where" in anywhere) plan = anywhere;
     }
@@ -5930,6 +5941,13 @@ export class Sim {
         const spot = plan.oldTo === "locker" ? null : this.holdSpotFor(ship, old);
         if (spot) ship.hold.push(spot);
         else if (!base || !this.putInLocker(base, old)) this.setAdrift(ship, old, 25);
+      }
+    } else if (plan.where === "bay") {
+      // A drone bought into a bay comes full, as the dev button's do. One that finds no room by the
+      // time it's handed over (an order placed while the bay had room) goes where a buy would put it now.
+      if (!this.stowDrone(ship, plan.mount, { item: id, wear: 0, fuel: this.droneTankOf(id) })) {
+        const again = this.planBuy(ship, id);
+        if ("where" in again && again.where !== "bay") this.placeBought(ship, id, again, base);
       }
     } else if (plan.where === "hold") ship.hold.push(...plan.spots);
     else if (base) this.lockerAt(base).items.push(...plan.spots);
@@ -5993,6 +6011,24 @@ export class Sim {
   }
 
   /**
+   * The drones on order at a workshop for one of a ship's drone bays: their places are taken
+   * already, so a second buy plans round them, the way `reserved` holds a mount or a bay spot.
+   */
+  private dronesOnOrder(ship: Ship, mount: MountId): number {
+    if (ship !== this.ship) return 0;
+    let count = 0;
+    for (const base of this.bases) {
+      for (const factory of base.factories) {
+        for (const job of orderJobs(factory)) {
+          const order = job.order!;
+          if (order.kind === "module" && order.plan.where === "bay" && order.plan.mount === mount && isDrone(order.part)) count += order.count;
+        }
+      }
+    }
+    return count;
+  }
+
+  /**
    * Where the player's modules on order will go: the mounts, bay spots and locker spots they hold
    * until they're handed over, so a second buy plans round the first.
    */
@@ -6005,6 +6041,7 @@ export class Sim {
           if (order.kind !== "module") continue;
           if (order.plan.where === "mount") for (const mount of order.plan.mounts) out.mounts.add(mount);
           else if (order.plan.where === "swap") out.mounts.add(order.plan.mount);
+          else if (order.plan.where === "bay") continue;
           else if (order.plan.where === "hold") out.hold.push(...order.plan.spots);
           else out.lockers.set(base.id, [...(out.lockers.get(base.id) ?? []), ...order.plan.spots]);
         }
@@ -6316,6 +6353,13 @@ export class Sim {
     const wrong = "That spot won't take it";
     const none = "No room on the ship or in your locker here";
     const held = ship === this.ship ? this.reserved() : { mounts: new Set<MountId>(), hold: [], lockers: new Map<string, Placed[]>() };
+    // A drone goes into a drone bay with room for it; with none, it's cargo like any item
+    // (`docs/drone-bay-plan.md`, step 4). Dropped somewhere by hand, it goes where it's dropped.
+    if (!into && isDrone(id)) {
+      // Room left after what's already on order for a bay: a second buy plans round the first.
+      const bay = this.droneBays(ship).find((each) => this.droneRoom(ship, each.mount.id) - this.dronesOnOrder(ship, each.mount.id) > 0);
+      if (bay) return { where: "bay", mount: bay.mount.id };
+    }
     if (!into || into.at === "mount") {
       const free = mounts.length > 0 && mounts.every((mount) => !ship.fit[mount] && !held.mounts.has(mount));
       if (into && !(mounts.includes(into.mount) && free)) return { refused: wrong };
@@ -6406,8 +6450,8 @@ export class Sim {
     return placed;
   }
 
-  /** Where a part the player buys would go now, without an `into`: "mount", "swap" (a bigger bay replaces a smaller one), "hold", "locker", or null for nowhere. */
-  whereBuyGoes(ship: Ship, id: PartId): "mount" | "swap" | "hold" | "locker" | null {
+  /** Where a part the player buys would go now, without an `into`: "mount", "swap" (a bigger bay replaces a smaller one), "bay" (a drone into a drone bay), "hold", "locker", or null for nowhere. */
+  whereBuyGoes(ship: Ship, id: PartId): "mount" | "swap" | "bay" | "hold" | "locker" | null {
     if (isProgram(id)) return null;
     const plan = this.planBuy(ship, id);
     return "where" in plan ? plan.where : null;
@@ -6459,6 +6503,11 @@ export class Sim {
     const own = hullDefaults(ship.model);
     const fit: Partial<Record<MountId, Module>> = {};
     for (const [mount, part] of Object.entries(hullDefaults(model)) as [MountId, PartId][]) fit[mount] = { part, wear: 0 };
+    // A new hull whose bays come with drones (`docs/drone-bay-plan.md`, step 6) gets them, full.
+    for (const [mount, aboard] of Object.entries(hullDefaultDrones(model)) as [MountId, PartId[]][]) {
+      const module = fit[mount];
+      if (module) module.drones = aboard.map((item) => ({ item, wear: 0, fuel: droneTankCapacity(item) }));
+    }
     const oldMounts = mountsOf(ship);
     const newMounts = hullMounts(model);
     const traded: PartId[] = [];
@@ -10256,9 +10305,7 @@ export class Sim {
 
   /** What a drone item's own tanks hold, full: its hull's default tanks. */
   droneTankOf(item: PartId): number {
-    const model = droneHull(item);
-    if (!model || !shipModels().includes(model)) return 0;
-    return Object.values(hullDefaults(model)).reduce<number>((sum, part) => sum + (part ? (partOf(part).tank ?? 0) : 0), 0);
+    return droneTankCapacity(item);
   }
 
   /**
@@ -10343,6 +10390,8 @@ export class Sim {
     const owner = pilot.ship.owner;
     if (!owner || !isOreItem(ore.item) || (ore.caughtBy && ore.caughtBy !== pilot.ship) || this.freshThrow(ore)) return false;
     if (Math.hypot(ore.x - owner.x, ore.y - owner.y) > this.tuning.droneWorkRadius) return false;
+    // The bay's Collect tweak: targeted ore only, and with none picked the drones hold station.
+    if (pickOf(owner.tweaks, DRONE_TWEAKS, "collect") === "targeted" && !owner.targets.includes(ore)) return false;
     if (this.bayDrones.some((other) => other !== pilot && other.ore === ore)) return false;
     if (!(roomy ?? this.cargoSpace(owner) > 0)) return false;
     return roomy !== undefined || this.ores.includes(ore);

@@ -520,7 +520,20 @@ export function moduleItems(): ItemDef[] {
   return itemsOf("module");
 }
 
+/**
+ * What a station's shop lists hold (`docs/drone-bay-plan.md`, step 4): the modules it fits out a
+ * ship with, and the drones that ride in a drone bay.
+ */
+export function saleItems(): ItemDef[] {
+  return [...itemsOf("module"), ...itemsOf("drone")];
+}
+
 /** The ids of every module: what a station's blueprint lists hold. */
 export function moduleIds(): PartId[] {
   return itemsOf("module").map((item) => item.id as PartId);
+}
+
+/** The ids of every drone: the items a drone bay's mount carries, and what a shop sells them as. */
+export function droneIds(): PartId[] {
+  return itemsOf("drone").map((item) => item.id as PartId);
 }

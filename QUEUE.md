@@ -2,15 +2,18 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-68 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale · build
+## Q-117 · Parts as data: a new part, and a copy of one · spec
 - state: queued
-- who: cheap
+- who: pair
 - backlog: S-97
-- added: 2026-11-30
+- added: 2026-12-03
 
-Four designer fixes; the list is the S-97 text in BACKLOG.md. A test for each where the logic
-allows (scale, snap step, copy, the limit), the rest checked by hand in the designer.
-cheap: clear outcomes, designer only.
+The fourth item of S-97, split off Q-68 on 2026-12-03 because it isn't a designer fix: the set of
+parts is still code (`PARTS` in `src/parts.ts`), and only their stats and drawn art come from the
+ship file. A new, larger fuel tank means a part as data: a list the designer adds to and copies
+from, mounts naming parts the file holds, and the sim reading them by id. Decisions, not mechanics:
+which fields are a part's own, what a copy is called, what a save holding an edited part does.
+pair: what a part is, and what may be copied, are the user's calls.
 
 ## Q-114 · Flow view, step 6: what-if sliders · build
 - state: queued
@@ -165,6 +168,24 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-68 · Hull designer: scale slider, snap by grid level, bigger part scale · build
+- state: done
+- who: cheap
+- backlog: S-97
+- added: 2026-11-30
+- done: 2026-12-03
+
+Three designer fixes; the fourth (a new part, and copying one) is Q-117, a spec of its own.
+Built 2026-12-03 (cheap lane): the viewbar has a **Scale** slider that holds how many radii the view
+is across (`heldAcross`), so drawing further out no longer shrinks the ship under you; unset, the
+view fits the drawing and **Fit (0)** goes back to that. The blueprint grid gains a finer level as
+you zoom in, and the Shift snap follows it: a mount or a shape point lands on a line, a quarter of a
+radius on a hull at its usual zoom and finer the further in you go. Everything that isn't the snap
+steps as it did. A part's size clamps at 20 instead of 4, and one notch of `+`/`−` or Ctrl+wheel
+grows with the part. The rules are in `src/designer/blueprint.ts` with
+`src/designer/blueprint.test.ts` (11 tests: the slider's mapping, the grid's levels, the size clamp
+and the notch). To try: P-64.
 
 ## Q-45 · Hull pictures sized to the hull · build
 - state: done

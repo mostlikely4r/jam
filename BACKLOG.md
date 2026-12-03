@@ -1063,7 +1063,7 @@ tenth after the point, two where one would read as nothing. The ship screen's fu
 followed the tank: Q-44 had put it in the screen's rebuild key the day before.
 
 ## S-97 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale
-- status: idea
+- status: building
 - area: Ships and gear
 
 From play on 2026-11-30 (inbox I-26, I-27, I-32, I-33):
@@ -1072,6 +1072,9 @@ From play on 2026-11-30 (inbox I-26, I-27, I-32, I-33):
 - Snapping changes with the grid: when the grid goes to a different level, the snap step follows.
 - Adding a new part, or copying an existing one (like a new, larger fuel tank), isn't possible yet.
 - 4 should not be the largest scale for parts.
+
+The first, second and fourth are built (Q-68, 2026-12-03). The third isn't a designer fix: a part's
+set is code, so it is Q-117, a spec of parts as data.
 
 ## S-98 · Collision fits the hull's outline
 - status: built

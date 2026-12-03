@@ -3,6 +3,22 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-64 · Hull designer: hold the ship's scale, snap to the grid, bigger parts
+- from: Q-68
+- added: 2026-12-03
+
+`npm run dev` with `?dev`, then open the hull designer (H). The viewbar has a new **Scale** slider:
+drag it and the ship's size stays where you put it while you drag a shape further out (left alone,
+the view keeps fitting the drawing as before; **Fit (0)** goes back to that). The Shift snap now
+follows the blueprint grid, which gains a finer level as you zoom in: hold Shift and drag a mount
+and it lands on a grid line (a quarter of a radius on a hull, a whole one on the hauler), then zoom
+in and watch the lines come closer and the snap with them. A part's size goes past 4: pick the
+hauler's rotate thruster (size 4) and press `+` a few times, or Ctrl+wheel.
+
+Judge: does holding the scale stop the shrinking-while-you-draw, and is snapping to the grid the
+step you wanted, or too coarse on the hauler until you zoom in? Is a quarter of a radius right for a
+hull, or would you rather its lines were a twentieth?
+
 ## P-56 · Drone bay: buying a collector into the bay, Collect: Targeted only, wingman names
 - from: Q-88
 - plan: docs/drone-bay-plan.md

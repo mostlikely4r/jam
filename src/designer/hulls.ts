@@ -103,6 +103,7 @@ import { drawFrame } from "../stationArt";
 import { SpinMemory, type ArtState } from "../artState";
 import { multiSelect, withoutPick, withPick } from "./multiselect";
 import { blinkOf, blinkStart, defaultShade, dragHandle, driveFields, driveOf, fadeStart, hitShape, insidePolygon, previewState, restFor, shapeGrips, spinOf, type BlinkFields, type DriveChoice, type ShapeHandle } from "./shapes";
+import { acrossOfSlider, clampMountScale, gridStep, SCALE_SLIDER_STEPS, scaleStep, sliderOfAcross } from "./blueprint";
 import { UndoStack } from "./undo";
 import { shippedWorld } from "./shipped";
 import { stationSettings, walk } from "./world";
@@ -231,6 +232,7 @@ const STYLE = `
 #hulls .viewbar button.on { border-color: #8fb4ff; }
 #hulls .viewbar .state { margin-top: 6px; font-size: 11px; color: #9aa6ba; display: flex; align-items: center; gap: 4px; }
 #hulls .viewbar .state input { width: 90px; margin: 0; }
+#hulls .viewbar .state .readout { font-size: 10px; color: #6a7486; min-width: 26px; }
 `;
 
 const round = (value: number, step: number) => Math.round(value / step) * step;
@@ -340,6 +342,19 @@ export class HullDesigner {
   /** How far the user zoomed in, and how far they pushed the ship off the middle. View state, never saved. */
   private viewZoom = 1;
   private pan = { x: 0, y: 0 };
+  /**
+   * The ship's scale the user set on the viewbar's slider, as radii across the view; null fits the
+   * drawing, so drawing further out shrinks it. Set once, the view holds still while they draw.
+   * View state, never saved.
+   */
+  private heldAcross: number | null = null;
+  /**
+   * The blueprint grid's step in radii where the view is now: what Shift snaps to, following the
+   * grid, which goes finer as the user zooms in. Set where the canvas is drawn.
+   */
+  private snapStep = 1 / 4;
+  private scaleSlider: HTMLInputElement | null = null;
+  private scaleReadout: HTMLSpanElement | null = null;
   /** The layers the user hid on the blueprint: view state too, kept across rebuilds. */
   private readonly hidden = new Set<Layer>();
   /** Draws every light at rest, for placing one without it flashing under the cursor. View state too. */
@@ -458,7 +473,7 @@ export class HullDesigner {
       mount.x = clean(mount.x);
       mount.y = clean(mount.y);
       mount.angle = clean(wrapDegrees(mount.angle));
-      mount.scale = clean(Math.max(0.2, Math.min(4, mount.scale)));
+      mount.scale = clampMountScale(mount.scale);
     }
     this.writeDrafts();
     // A change that redraws without rebuilding — a drag, a held wheel, a slider — comes in a burst:
@@ -544,10 +559,16 @@ export class HullDesigner {
 
   /** The zoom that fits what's drawn, at this canvas size: the whole ship, or a part on its own. */
   private fitZoom(width: number, height: number): number {
-    // A part on its own is a twelfth of a hull's size, so its view fits about half a radius. A
-    // frame for a station is many radii across, so the view zooms out to all of it and its mounts.
-    const across = this.alone() ? 0.6 : Math.max(4.2, this.reach() * 2.1);
-    return Math.max(this.alone() ? 4 : 0.05, Math.min(width, height) / (R * across));
+    return Math.max(this.alone() ? 4 : 0.05, Math.min(width, height) / (R * (this.heldAcross ?? this.autoAcross())));
+  }
+
+  /**
+   * How many radii the view holds across when it fits the drawing: a part on its own is a twelfth
+   * of a hull's size, so its view fits about half a radius. A frame for a station is many radii
+   * across, so the view zooms out to all of it and its mounts.
+   */
+  private autoAcross(): number {
+    return this.alone() ? 0.6 : Math.max(4.2, this.reach() * 2.1);
   }
 
   /** How far the shown hull reaches from its middle, in radii: its outline and its mounts. */
@@ -556,10 +577,11 @@ export class HullDesigner {
     return hullArtReach(model);
   }
 
-  /** Back to the whole ship in view: the fit button, or key 0. */
+  /** Back to the whole ship in view: the fit button, or key 0. The scale goes back to following the drawing. */
   private fitView(): void {
     this.viewZoom = 1;
     this.pan = { x: 0, y: 0 };
+    this.heldAcross = null;
     this.refreshViewbar();
   }
 
@@ -598,8 +620,29 @@ export class HullDesigner {
     }
     const fit = this.button("Fit (0)", () => this.fitView());
     fit.dataset.fit = "1";
-    fit.title = "Back to the whole ship in view";
+    fit.title = "Back to the whole ship in view, its scale following the drawing";
     this.viewbar.append(fit);
+    // The scale: the view's own width in radii, so drawing further out doesn't shrink it under the
+    // user. Unset, it follows the drawing and the readout says so.
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = String(SCALE_SLIDER_STEPS);
+    slider.step = "1";
+    slider.dataset.scale = "1";
+    slider.title = "The ship's scale: drag left for a bigger ship, right for a smaller one. Fit (0) goes back to following the drawing.";
+    slider.addEventListener("input", () => {
+      this.heldAcross = acrossOfSlider(Number(slider.value));
+      this.refreshScale();
+    });
+    const readout = document.createElement("span");
+    readout.className = "readout";
+    const scaleRow = document.createElement("label");
+    scaleRow.className = "state scale";
+    scaleRow.append("Scale", slider, readout);
+    this.scaleSlider = slider;
+    this.scaleReadout = readout;
+    this.viewbar.append(scaleRow);
     const still = this.button("", () => {
       this.still = !this.still;
       this.refreshViewbar();
@@ -656,6 +699,23 @@ export class HullDesigner {
     return state;
   }
 
+  /** The scale slider as the view has it: the width in radii it holds, and how far that is from fitting. */
+  private refreshScale(): void {
+    const across = this.heldAcross;
+    if (this.scaleSlider) {
+      // Unset, the slider sits where the drawing's own fit is, so taking hold of it doesn't jump.
+      const showing = across ?? this.autoAcross();
+      if (document.activeElement !== this.scaleSlider) this.scaleSlider.value = String(sliderOfAcross(showing));
+    }
+    if (this.scaleReadout) {
+      this.scaleReadout.textContent = across === null ? "fit" : `×${this.tidyNumber(this.autoAcross() / across)}`;
+    }
+  }
+
+  private tidyNumber(value: number): string {
+    return String(Math.round(value * 10) / 10);
+  }
+
   private refreshViewbar(): void {
     for (const button of this.viewbar.querySelectorAll("button")) {
       // The fit button, Still and the State row aren't layers: they say their own state below.
@@ -676,6 +736,7 @@ export class HullDesigner {
       still.textContent = `${this.still ? "\u25c9" : "\u25cb"} Still`;
       still.className = this.still ? "on" : "";
     }
+    this.refreshScale();
   }
 
   // ---------- side panel ----------
@@ -2699,6 +2760,8 @@ export class HullDesigner {
       if (this.does) this.does.textContent = this.describe(mount);
     }
     if (this.statusLine) this.statusLine.textContent = this.status;
+    // Drawing further out changes what fitting the view comes to, so the scale's readout follows.
+    this.refreshScale();
   }
 
   private select(id: MountId): void {
@@ -2890,10 +2953,11 @@ export class HullDesigner {
     const keys = document.createElement("div");
     keys.className = "keys";
     keys.textContent = [
-      "Drag a mount: move it (Shift snaps to 0.05)",
+      "Drag a mount: move it (Shift lands it on the grid's lines)",
       "Drag the knob, or wheel: turn it (Shift: 1°, else 15°)",
-      "Ctrl + wheel, or + and −: size",
+      "Ctrl + wheel, or + and −: size, a bigger notch on a bigger part",
       "Nothing selected: the wheel zooms toward the pointer, 0 fits it back",
+      "The scale slider holds the ship's size while you draw; Fit (0) follows the drawing again",
       "Ctrl-Z: undo    Ctrl-Shift-Z or Ctrl-Y: redo",
       "Arrows: nudge (Shift: finer)    Q / E: turn",
       "Tab: next mount    Delete: remove it    Esc: nothing selected, then close",
@@ -3505,7 +3569,7 @@ export class HullDesigner {
         const shape = this.pickedShape();
         if (shape) {
           const [x, y] = this.fromScreen(sx, sy);
-          Object.assign(shape, dragHandle(shape, this.drag.handle, [clean(x), clean(y)], event.shiftKey ? 0.05 : 0));
+          Object.assign(shape, dragHandle(shape, this.drag.handle, [clean(x), clean(y)], event.shiftKey ? this.snapStep : 0));
         }
         this.drag.moved = true;
         this.changed(false);
@@ -3515,7 +3579,7 @@ export class HullDesigner {
       if (this.drag.kind === "point" || this.drag.kind === "centre") {
         const shape = this.pickedShape();
         const [x, y] = this.fromScreen(sx, sy);
-        const step = event.shiftKey ? 0.05 : 0;
+        const step = event.shiftKey ? this.snapStep : 0;
         if (this.drag.kind === "point") {
           const points = this.pickedPoints();
           if (!points) return;
@@ -3532,7 +3596,8 @@ export class HullDesigner {
       if (!mount) return;
       if (this.drag.kind === "move") {
         const [x, y] = this.fromScreen(sx, sy);
-        const step = event.shiftKey ? 0.05 : 0.01;
+        // Shift lands it on the grid's lines; without, as fine as it ever was.
+        const step = event.shiftKey ? this.snapStep : 0.01;
         mount.x = round(x, step);
         mount.y = round(y, step);
       } else {
@@ -3605,7 +3670,9 @@ export class HullDesigner {
         }
         const mount = this.mount()!;
         const way = event.deltaY > 0 ? 1 : -1;
-        if (event.ctrlKey) mount.scale = round(mount.scale - way * 0.1, 0.1);
+        // The same notch + and − take, so the wheel and the keys land on the same sizes; `changed`
+        // rounds it to the file's three places and holds it between the two ends.
+        if (event.ctrlKey) mount.scale -= way * scaleStep(mount.scale);
         else mount.angle += way * (event.shiftKey ? 1 : 15);
         this.changed(false);
       },
@@ -3671,11 +3738,11 @@ export class HullDesigner {
           break;
         case "Equal":
         case "NumpadAdd":
-          mount.scale += 0.1;
+          mount.scale += scaleStep(mount.scale);
           break;
         case "Minus":
         case "NumpadSubtract":
-          mount.scale -= 0.1;
+          mount.scale -= scaleStep(mount.scale);
           break;
         case "Delete":
           event.preventDefault();
@@ -3724,17 +3791,20 @@ export class HullDesigner {
     ctx.fillStyle = "#0a1a2e";
     ctx.fillRect(0, 0, width, height);
 
-    // Blueprint grid: a line every quarter radius, stronger every radius. A part drawn on its own
-    // gets a finer one, a twentieth of a radius, since it is drawn that much larger.
-    // A frame for a station reaches many radii, so its grid is a line a radius and reaches all of it.
-    const big = !this.alone() && this.reach() > 4;
-    const grid = this.alone() ? 1 / 20 : big ? 1 : 1 / 4;
-    const lines = big ? Math.ceil(this.reach() * 1.2 / 4) * 4 : 8;
+    // Blueprint grid: a line every step, stronger every fourth. The step is the level this kind of
+    // drawing starts at (a part alone on a twentieth, a hull on a quarter, a frame many radii
+    // across on a whole one) halved while the user zooms in, so the snap that follows it stays a
+    // step the eye can see.
+    const base = this.alone() ? 1 / 20 : this.reach() > 4 ? 1 : 1 / 4;
+    this.snapStep = gridStep(base, R * this.zoom);
+    // The lines the view needs: as far as its own middle is from the canvas's furthest corner.
+    const far = Math.max(this.cx, width - this.cx, this.cy, height - this.cy);
+    const lines = Math.ceil(far / (R * this.zoom * this.snapStep)) + 1;
     for (let i = -lines; i <= lines; i++) {
       ctx.strokeStyle = i % 4 === 0 ? "rgba(120,170,230,0.28)" : "rgba(120,170,230,0.1)";
       ctx.lineWidth = 1;
-      const [x] = this.toScreen(i * grid, 0);
-      const [, y] = this.toScreen(0, i * grid);
+      const [x] = this.toScreen(i * this.snapStep, 0);
+      const [, y] = this.toScreen(0, i * this.snapStep);
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, height);

@@ -27,6 +27,7 @@ import { type ShipModel } from "./parts";
 import { blueprintIcon, iconEl } from "./icons";
 import { canSupplyLine, partCategory, shopCellState, SHOP_CATEGORIES, type ShopBadge } from "./shop";
 import { setTip } from "./tooltip";
+import { shown } from "./shown";
 import { Inventory } from "./inventory";
 import { costText, ProgramScreen, shortText } from "./programScreen";
 import { dragging, makeDraggable, rotateDrag } from "./drag";
@@ -977,7 +978,7 @@ function loadLine(deposit: Deposit): ShopLine {
 
 function updateDepositShop(deposit: Deposit): void {
   const { ship } = sim;
-  const title = `Field deposit - your credits ${Math.floor(ship.credits)} - holds ${sim.oreCount(deposit.ore)} ore, ${sim.depositRoom(deposit)} of ${tuning.depositCapacity} room free`;
+  const title = `Field deposit - your credits ${Math.floor(ship.credits)} - holds ${sim.oreCount(deposit.ore)} ore, ${shown(sim.depositRoom(deposit))} of ${tuning.depositCapacity} room free`;
   if (shopHeading.textContent !== title) shopHeading.textContent = title;
   const state = `deposit ${sim.oreIn(ship)} ${sim.cargoSpace(ship)} ${ship.credits} ${sim.oreCount(deposit.ore)} ${tuning.depositPays} ${tuning.depositSells} ${tuning.depositCapacity}`;
   if (state === shopState) return;
@@ -2470,7 +2471,15 @@ window.addEventListener("mouseup", (event) => {
   if (dragged) sim.orderMove(spot.x, spot.y, dx / tuning.dragSeconds, dy / tuning.dragSeconds);
   else sim.orderTranslate(spot.x, spot.y);
 });
-canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+/**
+ * Right click is the game's, anywhere on the screen: wherever a handler of the game's own doesn't
+ * use it, it does nothing at all rather than open the browser's menu (`S-96`). A field the
+ * designer types into is the one place the browser's own menu is still the useful one.
+ */
+document.addEventListener("contextmenu", (event) => {
+  if ((event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]")) return;
+  event.preventDefault();
+});
 /** Where the mouse is on screen, so the turret keeps aiming there as the view moves. */
 let mouse: { x: number; y: number } | null = null;
 window.addEventListener("mousemove", (event) => {

@@ -10,6 +10,7 @@ import { dragging, makeDraggable, setDragHandlers, type DragAt, type DragPayload
 import type { BuyInto, ItemPlace, Sim, Spot } from "./sim";
 import { blockSize, type LooseBlock } from "./looseBay";
 import { shipNumbers } from "./shipNumbers";
+import { shown } from "./shown";
 
 /** One grid cell on screen, in pixels. */
 const CELL = 24;
@@ -605,7 +606,7 @@ export class Inventory {
     const grid = sim.lockerGrid(locker);
     column.append(this.heading(`Locker at ${sim.baseName(base.id)}`), this.gridView("locker", grid, locker.items.map((item, index): [Placed, number] => [item, index])));
     const free = Math.max(0, sim.storageFree(base));
-    column.append(this.note(`The station has ${free} cells of storage free.`));
+    column.append(this.note(`The station has ${shown(free)} cells of storage free.`));
     if (free >= sim.tuning.lockerWidth) {
       column.append(
         this.button(`Buy a row: ${sim.tuning.lockerRowPrice} credits`, () => {

@@ -71,6 +71,24 @@ course, swings its nose onto you only once you're about a shot's reach away, and
 on its mains when it breaks off. Its flames should be one burn at a time, not a flicker of four
 thrusters, and it shouldn't sit with its nose pinned on you so hard that it can't brake.
 
+## P-58 · Small fixes from play: dropping, the arrows at any zoom, the miner, the numbers
+- from: Q-67
+- added: 2026-12-03
+
+`npm run dev`. Seven small things from your 2026-11-30 play notes (S-96), each too small for a
+screen of its own:
+
+- Drop something from the hold in flight (I, the item, **Drop**): it drifts off behind you instead
+  of coming straight back in.
+- Zoom in and out with the wheel: the home and field arrows keep their reach, so zooming in no
+  longer pulls them away. Pin a station as home at its dock: the nearest-field arrow stays up.
+- Right click anywhere but a designer text field: no browser menu, ever.
+- Watch a drone or a traffic miner shoot a rock with a piece of ore behind it: it breaks that rock
+  up first rather than fly through it. The dev arrows say which it's doing (`?dev`).
+- A station tooltip's **Room** now reads `412.3 free of 500`, not a run of digits.
+- The ship screen's fuel tanks: these already followed the tank since Q-44. If they still look
+  stuck while the screen is open, say so.
+
 ## Passed
 
 ## P-52 · A round station: its hull, its throats, its room editor

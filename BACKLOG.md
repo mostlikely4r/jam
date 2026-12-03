@@ -1033,8 +1033,9 @@ the strongest push at the need, and the brake choice from distance and closing s
 every pilot. Specced as Q-66 in the designer lane.
 
 ## S-96 · Small fixes from play: drop, labels, autopilot, home pin, fuel, right click, decimals
-- status: idea
+- status: built
 - area: Ships and gear
+- built: 2026-12-03 (Q-67)
 
 From play on 2026-11-30 (inbox I-23, I-24, I-34, I-35, I-36, I-38, I-39):
 - Dropping an item picks it up again right away.
@@ -1049,6 +1050,14 @@ From play on 2026-11-30 (inbox I-23, I-24, I-34, I-35, I-36, I-38, I-39):
   game stuff.
 - Floating numbers shown to the player (like the station 'room' in the tooltip) get one digit after
   the point, two at most where really needed.
+
+Built 2026-12-03 (Q-67). A dropped item is put past the ship's scoop reach and left alone for two
+seconds. The tutorial arrows' reach is measured at the default zoom, so zooming in doesn't take one
+away; the home slot has a manual bit of its own, so pinning home keeps the nearest-field arrow.
+The miner shoots up the rock between it and the ore it wants rather than fly through it. Right
+click is taken by the document, but for a designer text field. Numbers go through `shown()`: a
+tenth after the point, two where one would read as nothing. The ship screen's fuel tanks already
+followed the tank: Q-44 had put it in the screen's rebuild key the day before.
 
 ## S-97 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale
 - status: idea

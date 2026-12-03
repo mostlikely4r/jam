@@ -72,20 +72,24 @@ describe("the two indicators", () => {
 
   it("starts on the tutorial pair: the nearest field and the nearest station", async () => {
     const sim = indicatorSim();
-    expect(sim.pointersManual).toBe(false);
+    expect([sim.destinationManual, sim.homeManual]).toEqual([false, false]);
     expect(sim.pointers(400, 300).map((each) => [each.slot, each.label])).toEqual([
       ["destination", "field"],
       ["home", "home"],
     ]);
   });
 
-  it("loses the tutorial pair with the first manual set, both slots at once", async () => {
+  it("keeps the nearest-field arrow when a home is pinned, and drops only the home slot's", async () => {
     const sim = indicatorSim();
     sim.toggleHome(sim.bases[0].id);
-    expect(sim.pointersManual).toBe(true);
-    // The field the tutorial pair pointed at is gone, and home is the base it was told to be.
-    expect(showing(sim)).toEqual(["home"]);
-    expect(sim.pointers(400, 300)[0].slot).toBe("home");
+    expect([sim.destinationManual, sim.homeManual]).toEqual([false, true]);
+    // A player who pins a home at the dock still wants to know where the rocks are (`S-96`).
+    expect(showing(sim)).toEqual(["field", "home"]);
+    expect(sim.pointers(400, 300).map((each) => each.slot)).toEqual(["destination", "home"]);
+    // And aiming the destination by hand takes the tutorial field away, the home arrow staying.
+    sim.setDestination({ point: { x: 9000, y: 0 } });
+    expect([sim.destinationManual, sim.homeManual]).toEqual([true, true]);
+    expect(showing(sim)).toEqual(["space", "home"]);
   });
 
   it("toggles each slot on its own, and a cleared slot has no arrow", async () => {
@@ -116,18 +120,20 @@ describe("the two indicators", () => {
 
   it("names what each arrow points at, for its tooltip, and has no name for a spot in space", async () => {
     const sim = indicatorSim();
-    const named = (): string[] => sim.pointers(400, 300).map((each) => `${each.label}: ${each.name}`);
+    const named = (slot: "destination" | "home"): string[] =>
+      sim.pointers(400, 300).filter((each) => each.slot === slot).map((each) => `${each.label}: ${each.name}`);
     // The tutorial pair, with the names of what they happened to pick.
-    expect(named()).toEqual(["field: Field", "home: Station"]);
+    expect(named("destination")).toEqual(["field: Field"]);
+    expect(named("home")).toEqual(["home: Station"]);
     sim.setDestination({ deposit: sim.deposits[0] });
-    expect(named()).toEqual(["deposit: Deposit"]);
+    expect(named("destination")).toEqual(["deposit: Deposit"]);
     sim.setDestination({ body: sim.bodies[0] });
-    expect(named()).toEqual(["planet: Test planet"]);
+    expect(named("destination")).toEqual(["planet: Test planet"]);
     sim.setDestination({ point: { x: 9000, y: 0 } });
-    expect(named()).toEqual(["space: null"]);
+    expect(named("destination")).toEqual(["space: null"]);
     // A pinned home names its base, whatever the base is called.
     sim.toggleHome(sim.bases[0].id);
-    expect(named()).toEqual(["space: null", "home: Station"]);
+    expect(named("home")).toEqual(["home: Station"]);
   });
 
   it("follows a handle round its orbit, and leaves a point where it was put", async () => {
@@ -161,9 +167,10 @@ describe("the two indicators", () => {
       sim.ship.x = sim.ship.px = x;
       sim.ship.y = sim.ship.py = y;
     };
+    // The destination slot on its own: home is the tutorial pair's here, and follows the ship.
     const labels = (target: Target): string[] => {
       sim.setDestination(target);
-      return showing(sim);
+      return sim.pointers(400, 300).filter((each) => each.slot === "destination").map((each) => each.label);
     };
     const at = bodyAt(body, sim.now);
     goTo(at.x, at.y);
@@ -178,7 +185,7 @@ describe("the two indicators", () => {
     expect(labels({ point: { x: 9000, y: 0 } })).toEqual([]);
     // Out of sight again, the same thing gets its arrow back.
     goTo(-50000, -50000);
-    expect(showing(sim)).toEqual(["space"]);
+    expect(labels({ point: { x: 9000, y: 0 } })).toEqual(["space"]);
   });
 
   it("lets a manual arrow reach further than the tutorial pair's two screens", async () => {
@@ -190,6 +197,20 @@ describe("the two indicators", () => {
     // A destination has no such limit: a long trip is when the arrow is wanted.
     sim.setDestination({ point: { x: 0, y: -60000 } });
     expect(showing(sim)).toEqual(["space"]);
+  });
+
+  it("keeps the tutorial pair's two screens the same at any zoom", async () => {
+    const sim = indicatorSim();
+    // The view as the renderer hands it in: an 800 by 600 screen, in world units at each zoom.
+    const at = (zoom: number): string[] => {
+      sim.tuning.zoom = zoom;
+      return sim.pointers(400 / zoom, 300 / zoom).map((each) => each.label);
+    };
+    expect(at(DEFAULTS.zoom)).toEqual(["field", "home"]);
+    // Zoomed right in, the station is all the further off for it, and its arrow is still there.
+    expect(at(2)).toEqual(["field", "home"]);
+    // Zoomed out, the field itself is on screen, so only the station is worth an arrow.
+    expect(at(0.35)).toEqual(["home"]);
   });
 });
 

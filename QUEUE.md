@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-112 · The starter system: bring the shipped world in line with its scope · spec
-- state: queued
+- state: in progress
 - who: pair
 - backlog: S-113
 - added: 2026-12-03
@@ -143,16 +143,6 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
-## Q-67 · Small fixes from play: drop, labels, autopilot, home pin, fuel, right click, decimals · build
-- state: queued
-- who: cheap
-- backlog: S-96
-- added: 2026-11-30
-
-Seven independent fixes; the list is the S-96 text in BACKLOG.md. A test for each where the logic
-allows; the right-click and label fixes may be checked by hand in the dev server instead.
-cheap: small bugs with clear outcomes.
-
 ## Q-68 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale · build
 - state: queued
 - who: cheap
@@ -184,6 +174,27 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-67 · Small fixes from play: drop, labels, autopilot, home pin, fuel, right click, decimals · build
+- state: done
+- who: cheap
+- backlog: S-96
+- added: 2026-11-30
+- done: 2026-12-03
+
+Seven independent fixes; the list is the S-96 text in BACKLOG.md.
+Built 2026-12-03 (cheap lane). A dropped item lands past the ship's scoop reach and is left alone
+for two seconds, so it no longer comes straight back in. The tutorial arrows keep their two
+screens at any zoom, so zooming in no longer takes them away, and home has its own manual bit, so
+pinning one at the dock leaves the nearest-field arrow up (`Sim.destinationManual` and
+`homeManual` replace `pointersManual`; an old save reads as both). The miner shoots up the rock
+that stands between it and the ore it wants, instead of flying through it. Right click never
+opens the browser menu anywhere but a designer text field. Floats the player reads go through
+`shown()`: a tenth after the point, two where a tenth would read as nothing. The fuel tanks on
+the ship screen were already live: Q-44 (2026-12-01) put `ship.fuel` in the screen's rebuild key.
+The review raised two, both dismissed: `pullOre` already skips a spurned piece for the player, and the
+old single flag meant both slots were manual together, so reading it as both is faithful.
+Play item P-58.
 
 ## Q-108 · Player bot, steps 1–5: mining like a player, and the earning loop · build
 - state: done

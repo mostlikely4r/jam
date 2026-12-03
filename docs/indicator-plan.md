@@ -222,3 +222,16 @@ the turret, passed into `draw` and withheld while the pause menu or the chart co
 `Pointer` gained `name`, the full name of what it points at (null for a spot in space, which has
 none, so nothing hovers off it), and `Sim.placeName` took over the chart's own `placeLabel` so
 the chart, the arrows and the news board use one set of names.
+
+### Each slot has its own bit (owner's call, 2026-11-30, built 2026-12-03 with Q-67)
+
+The "one flag, not two" call above was revised in play (`S-96`, `I-36`): "Pin as home clears the
+nearest-field indicator; it should keep it (setting a destination on the map may still clear it)."
+So `Sim.pointersManual` is now `Sim.destinationManual` and `Sim.homeManual`, one a slot: aiming
+one by hand takes that slot's tutorial arrow away for good and leaves the other's where it was.
+A save from before the split read `pointersManual` as both, so an old game keeps the pair it lost.
+
+The same note took away a zoom-shaped bug the plan didn't know about: the tutorial pair's reach
+was two screens *of the current zoom*, so zooming in (`zoom` 0.35 to 2) pulled a nearby arrow
+out from under the player. It is now two screens at the default zoom (`DEFAULTS.zoom`), whatever
+the view is zoomed to.

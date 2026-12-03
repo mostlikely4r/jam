@@ -21,6 +21,7 @@ import { enteringBlock, entryPose, FEEL, looseCells, snapSpot, stepBay, type Loo
 import { cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect } from "./clouds";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
 import { buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
+import { shown } from "./shown";
 
 export const TICK = 1 / 120;
 /** Seconds a ship sits slow over its own pad before it clamps (`docs/docking-plan.md`). */
@@ -109,6 +110,10 @@ const DRONE_FUEL_MARGIN = 0.25;
 const NOTE_SECONDS = 2.5;
 const ORE_RADIUS = 5;
 const PICKUP_MARGIN = 10;
+/** How far off a ship an item it drops lands: past the ship's own scoop reach, so it's let go of. */
+const DROP_OFFSET = SHIP_RADIUS + ORE_RADIUS + PICKUP_MARGIN + 10;
+/** Seconds a dropped item drifts before a ship's tractor may take it back (`S-96`). */
+const DROP_SPURNED = 2;
 const TIER_RADIUS = [18, 34, 60];
 const ORE_KINDS = 3;
 export const STATION_HALF = 150;
@@ -1889,10 +1894,15 @@ export class Sim {
   /** The ship most recently hit by a shot, if that was recent. */
   distress: { ship: Ship; age: number } | null = null;
   /**
-   * Whether the player has set an indicator by hand. One bit for both slots: the first set takes
-   * the tutorial pair away for good, and clearing a slot later doesn't bring it back.
+   * Whether the player has aimed the destination by hand: the first set takes the tutorial
+   * destination away for good, and clearing it later doesn't bring the nearest field back.
    */
-  pointersManual = false;
+  destinationManual = false;
+  /**
+   * Whether the player has aimed home by hand, the same way and for as long. Its own bit, so that
+   * pinning a home at the dock leaves the nearest-field arrow where it is (`S-96`).
+   */
+  homeManual = false;
   /** Seconds since the world began, for things that fade. */
   private clock = 0;
   /** How long the world ran before the player joined (see `warmUp`). */
@@ -2035,7 +2045,8 @@ export class Sim {
       // Only what differs from the defaults, so a default changed since reaches an old save.
       tweaks: changedTuning(this.tuning),
       controls: this.controls,
-      pointersManual: this.pointersManual,
+      destinationManual: this.destinationManual,
+      homeManual: this.homeManual,
       ship: this.ship,
       drones: this.drones.map(pilot),
       traffic: this.traffic.map(pilot),
@@ -2201,11 +2212,13 @@ export class Sim {
     this.regulars = data.regulars ?? null;
     for (const battery of data.batteries as Battery[]) for (const guard of battery.guns) fill(guard.gun);
     const plain = [
-      "pointersManual", "deposits", "batteries", "pirateOre",
+      "destinationManual", "homeManual", "deposits", "batteries", "pirateOre",
       "pirateCredits", "pirateCap", "blackMarket", "blackMarketTimer", "distress", "clock", "rocks",
       "shots", "ores", "loot", "down", "stats", "randomState", "lookState", "seed", "fuelStocked",
     ] as const;
     for (const key of plain) if (key in data) Object.assign(this, { [key]: data[key] });
+    // A save from before each slot had its own bit (`S-96`) aimed both by hand, or neither.
+    if (data.pointersManual) this.destinationManual = this.homeManual = true;
     // A save from before construction was generic keeps its projects' parts, funding and blocks.
     for (const project of [...this.deposits, ...this.batteries]) this.takeOldProject(project);
     // A deposit's parts are its frame's, as the hull file has them now, not as they were saved.
@@ -2308,8 +2321,9 @@ export class Sim {
     this.lookState = { a: (seed ^ 0x5bd1e995) >>> 0 };
     this.chatter = new Chatter(seed);
     this.regulars = null;
-    // A new game starts on the tutorial pair.
-    this.pointersManual = false;
+    // A new game starts on the tutorial pair: the nearest field, and the nearest dock.
+    this.destinationManual = false;
+    this.homeManual = false;
     this.rocks = [];
     this.blocks = [];
     this.sleeping = new Map();
@@ -7095,13 +7109,15 @@ export class Sim {
 
   /**
    * An item set loose beside a ship, drifting off at about this speed: ore with the ore, where
-   * any ship's tractor reaches it, and anything else with the loot, for flying through.
+   * any ship's tractor reaches it, and anything else with the loot, for flying through. One thrown
+   * out by hand is put past the ship's scoop reach and left be a moment (`spurned`), so it doesn't
+   * come straight back in.
    */
   private setAdrift(ship: Ship, item: Module, speed: number): void {
     const dir = this.random() * Math.PI * 2;
     const kick = speed * (0.5 + this.random() * 0.5);
-    const x = ship.x + Math.cos(dir) * SHIP_RADIUS;
-    const y = ship.y + Math.sin(dir) * SHIP_RADIUS;
+    const x = ship.x + Math.cos(dir) * DROP_OFFSET;
+    const y = ship.y + Math.sin(dir) * DROP_OFFSET;
     const loose: Loose = {
       x,
       y,
@@ -7113,6 +7129,7 @@ export class Sim {
       wear: item.wear,
       count: 1,
       kind: Math.floor(this.random() * ORE_KINDS),
+      spurned: DROP_SPURNED,
     };
     if (isOreItem(item.part)) this.ores.push(loose);
     else this.loot.push(loose);
@@ -8085,27 +8102,29 @@ export class Sim {
   }
 
   /**
-   * At most two arrows, for what the player has pointed at. Before any manual set they are the
-   * nearest field and the nearest station, worked out afresh so they move with the ship. After
-   * it they are the pins, and a slot that's been cleared has no arrow at all. Nothing already on
-   * screen is pointed at, and a destination in front hides a home pinned to the same place.
+   * At most two arrows, for what the player has pointed at. Before a slot is aimed by hand it is
+   * the tutorial pair: the nearest field and the nearest dock, worked out afresh so they move with
+   * the ship. Aiming one slot by hand leaves the other where it was, and a slot that's been
+   * cleared has no arrow at all. Nothing already on screen is pointed at, and a destination in
+   * front hides a home pinned to the same place.
    */
   pointers(viewHalfWidth: number, viewHalfHeight: number): Pointer[] {
     const { ship } = this;
     const pointers: Pointer[] = [];
     // Only the big places anyone knows about, and only once they're close. Manual arrows aren't
-    // held to that: a destination twenty minutes out is exactly when the arrow is wanted.
-    const limit = this.pointersManual ? Infinity : viewHalfWidth * 2 * POINTER_SCREENS;
-    const add = (slot: Pointer["slot"], target: Target, label: string): void => {
+    // held to that: a destination twenty minutes out is exactly when the arrow is wanted. The
+    // reach is two screens at the default zoom, so zooming in doesn't take a tutorial arrow away.
+    const reach = (viewHalfWidth * this.tuning.zoom / DEFAULTS.zoom) * 2 * POINTER_SCREENS;
+    const add = (slot: Pointer["slot"], target: Target, label: string, manual: boolean): void => {
       const reading = this.readTarget(target, viewHalfWidth, viewHalfHeight);
-      if (!reading || reading.distance <= 0 || reading.distance >= limit) return;
+      if (!reading || reading.distance <= 0 || (reading.distance >= reach && !manual)) return;
       pointers.push({ slot, label, name: this.nameOf(target), reading });
     };
     // The nearest field and station, so there's always somewhere to mine and to sell.
-    const destination: Target | null = this.pointersManual ? ship.destination : { poi: this.miningFieldAt(ship.x, ship.y).poi };
-    const home: Target | null = this.pointersManual ? this.homeTarget() : { poi: this.nearestDock(ship.x, ship.y) };
-    if (destination) add("destination", destination, this.kindOf(destination));
-    if (home && !sameTarget(home, destination)) add("home", home, "home");
+    const destination: Target | null = this.destinationManual ? ship.destination : { poi: this.miningFieldAt(ship.x, ship.y).poi };
+    const home: Target | null = this.homeManual ? this.homeTarget() : { poi: this.nearestDock(ship.x, ship.y) };
+    if (destination) add("destination", destination, this.kindOf(destination), this.destinationManual);
+    if (home && !sameTarget(home, destination)) add("home", home, "home", this.homeManual);
     return pointers;
   }
 
@@ -8154,7 +8173,7 @@ export class Sim {
       `Credits: ${base.account.credits.toLocaleString("en-US")}`,
       `Hauler: ${hauler}`,
       hold,
-      `Room: ${this.storageFree(base)} free of ${this.storageOf(base)}`,
+      `Room: ${shown(this.storageFree(base))} free of ${shown(this.storageOf(base))}`,
     ];
     // A whole rock in its refinery: what's left of it, what each ore pays, and whether there's room.
     if (base.refining) {
@@ -8180,12 +8199,12 @@ export class Sim {
   }
 
   /**
-   * Points the destination at something, or at nothing. Either way the tutorial pair is gone:
-   * the player aims these now.
+   * Points the destination at something, or at nothing. Either way the tutorial destination is
+   * gone: the player aims that slot now.
    */
   setDestination(target: Target | null): void {
     this.ship.destination = target;
-    this.pointersManual = true;
+    this.destinationManual = true;
   }
 
   /** Points the destination at a target, or clears it when it already holds it. */
@@ -8193,10 +8212,10 @@ export class Sim {
     this.setDestination(this.holdsDestination(target) ? null : target);
   }
 
-  /** Pins a base as home, or clears it when it's already home. Either way the tutorial pair is gone. */
+  /** Pins a base as home, or clears it when it's already home. Either way the home slot is the player's now. */
   toggleHome(baseId: string): void {
     this.ship.home = this.ship.home === baseId ? null : baseId;
-    this.pointersManual = true;
+    this.homeManual = true;
   }
 
   /** Direction to another ship, how far until it comes into view, and how fast that's closing. */

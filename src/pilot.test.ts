@@ -4,7 +4,7 @@ import { APPROACH, BOUGHT, familiarity, HEADING_BACK, MEETING_WINDOW, OUTBOUND, 
 import { PARTS, partOf, type PartId } from "./parts";
 import { blueprintItemId, moduleIds } from "./items";
 import { DEFAULTS } from "./tuning";
-import { MAX_HULL, SHIP_RADIUS, STATION_HALF, Sim, TICK } from "./sim";
+import { MAX_HULL, PLAIN_ORE, SHIP_RADIUS, STATION_HALF, Sim, TICK, type Loose } from "./sim";
 import { ClickPilot } from "./pilot";
 import { partOf as partInfo } from "./parts";
 import { frameMountSpot } from "./frameParts";
@@ -142,6 +142,32 @@ describe("drone", () => {
     expect(dockedWhenRebuilt).toBe(true);
     expect(sim.ship.wrecks).toBe(0);
   });
+
+  it("shoots up the rock in the way of a piece of ore, instead of flying through it", async () => {
+    const sim = homeSim(1, { ...SOLO, rockCount: 0, rockInflow: 0 });
+    const pilot = sim.drones[0];
+    const { ship } = pilot;
+    // Out in the field, clear of the station's pad, with no rock of the world's to pick from.
+    ship.x = ship.px = 1000;
+    ship.y = ship.py = -1500;
+    ship.vx = ship.vy = 0;
+    sim.rocks.length = 0;
+    sim.ores.length = 0;
+    // Long enough for it to look around again: it retargets twice a second.
+    await run(sim, 0.7);
+    const rock = sim.makeRock(2, ship.x + 200, ship.y, 0, 0);
+    sim.rocks.push(rock);
+    const piece: Loose = { x: ship.x + 400, y: ship.y, px: ship.x + 400, py: ship.y, vx: 0, vy: 0, kind: 0, item: PLAIN_ORE, wear: 0, count: 1 };
+    sim.ores.push(piece);
+    await run(sim, 0.7);
+    // The ore it wants is behind the rock it's firing at: that rock goes first.
+    expect(pilot.task).not.toBe("gathering");
+    // Out from behind it, the same piece is worth the trip.
+    piece.x = piece.px = ship.x - 300;
+    piece.y = piece.py = ship.y;
+    await run(sim, 0.7);
+    expect(pilot.task).toBe("gathering");
+  }, 30000);
 
   it("delivers what it has when the field runs out, then waits", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0 });

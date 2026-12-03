@@ -221,6 +221,22 @@ function pathLength(path: Vec[]): number {
   return length;
 }
 
+/**
+ * Whether a rock is between a ship and a spot it means to fly to: its centre is ahead of the ship
+ * and short of the spot, and its face is on the line. Loose ore often sits inside the rock it was
+ * broken from, which this counts too (`S-96`).
+ */
+function rockInTheWay(ship: { x: number; y: number }, rock: Rock, to: { x: number; y: number }): boolean {
+  const dx = to.x - ship.x;
+  const dy = to.y - ship.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return false;
+  const along = ((rock.x - ship.x) * dx + (rock.y - ship.y) * dy) / length;
+  if (along <= 0 || along >= length) return false;
+  const across = Math.abs((rock.x - ship.x) * dy - (rock.y - ship.y) * dx) / length;
+  return across < rock.radius + SHIP_RADIUS;
+}
+
 /** Seconds between checks of what a trip home would cost: a route is dear to plan, and the answer moves slowly. */
 const FUEL_CHECK_SECONDS = 2;
 /** How far short of a ship out of fuel a rescuer stops: well inside the transfer's reach. */
@@ -2207,12 +2223,14 @@ export class DronePilot extends ShipPilot {
     this.backToRocks = false;
     this.chooseTargets(sim, field);
 
-    if (this.ore) {
+    if (this.ore && !(this.rock && rockInTheWay(ship, this.rock, this.ore))) {
       this.task = "gathering";
       this.flyTo(sim, this.ore, 0, PASS_THROUGH_ORE_SPEED, this.ore);
       return;
     }
     if (this.rock) {
+      // Its own rock, with the ore it wants behind it or inside it: it shoots that rock up
+      // completely first, rather than fly at the ore through it.
       this.task = this.attack(sim, this.rock);
       return;
     }

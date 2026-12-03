@@ -505,7 +505,7 @@ describe("items as counted things", () => {
     expect(sim.lockerAt(sim.baseAt()!).items).toEqual([]);
   });
 
-  it("a dropped module drifts, and flying through it picks it up", () => {
+  it("a dropped module drifts, and flying through it picks it up once it's been let go", () => {
     const sim = docked("racer");
     const { ship } = sim;
     buyNow(sim, ship, "gun2");
@@ -514,11 +514,18 @@ describe("items as counted things", () => {
     expect(sim.dropItem(ship, 0)).toBe(true);
     expect(sim.loot.length).toBe(1);
     const loot = sim.loot[0];
+    // It lands past the ship's own reach, and the tractor leaves it be for a moment (`S-96`).
+    expect(Math.hypot(loot.x - ship.x, loot.y - ship.y)).toBeGreaterThan(SHIP_RADIUS + 10);
+    expect(loot.spurned).toBeGreaterThan(0);
     loot.x = loot.px = ship.x + 5;
     loot.y = loot.py = ship.y;
     loot.vx = ship.vx;
     loot.vy = ship.vy;
     sim.step();
+    expect(sim.loot.length).toBe(1);
+    // Once the wait is out, touching the ship takes it as it takes anything.
+    loot.spurned = 0.01;
+    for (let i = 0; i < Math.round(0.1 / TICK); i++) sim.step();
     expect(sim.loot.length).toBe(0);
     // It comes in loose, as everything the player scoops does (`docs/cargo-bays-plan.md`, step 2).
     expect(ship.loose.map((block) => block.module.part)).toEqual(["gun2"]);

@@ -12,6 +12,16 @@ Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the sh
 the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
 cheap: small and visible, with a clear outcome.
 
+## Q-68 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale · build
+- state: queued
+- who: cheap
+- backlog: S-97
+- added: 2026-11-30
+
+Four designer fixes; the list is the S-97 text in BACKLOG.md. A test for each where the logic
+allows (scale, snap step, copy, the limit), the rest checked by hand in the designer.
+cheap: clear outcomes, designer only.
+
 ## Q-114 · Flow view, step 6: what-if sliders · build
 - state: queued
 - who: cheap
@@ -104,6 +114,7 @@ strong: changes trip records, traffic's field choice and the user's world file.
 Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
 cheap: well specified, and the tests cover it.
 
+
 ## Q-101 · Lane stops and hauler ride, steps 1–3: lanes as lists of stops · build
 - state: queued
 - who: strong
@@ -115,7 +126,6 @@ cheap: well specified, and the tests cover it.
 A lane becomes a list of stops haulers go round, the trading rule looks at every stop ahead, and the
 designer, dev chart and shipped lanes follow. Stop after step 3 for the user to try.
 strong: rewrites how haulers trade, in view and out, and edits the user's world file.
-
 
 ## Q-102 · Lane stops and hauler ride, steps 4–6: ride a hauler · build
 - state: queued
@@ -165,16 +175,6 @@ Little to build: the dev page already puts the open calls side by side. Since th
 scar, Pip's lean), put the picks into `src/voices.json`, and delete the options block. Plain traffic
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
-
-## Q-68 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale · build
-- state: queued
-- who: cheap
-- backlog: S-97
-- added: 2026-11-30
-
-Four designer fixes; the list is the S-97 text in BACKLOG.md. A test for each where the logic
-allows (scale, snap step, copy, the limit), the rest checked by hand in the designer.
-cheap: clear outcomes, designer only.
 
 ## Q-107 · Why ships run dry with fuel on · other
 - state: queued

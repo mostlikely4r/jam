@@ -698,6 +698,35 @@ export function drawTurret(ctx: CanvasRenderingContext2D, art: TurretArt): void 
   ctx.restore();
 }
 
+/**
+ * The radii across a racer-sized hull's picture: what the ship screen's blueprint, the shop's hull
+ * cell and the start menu's cards were drawn at, and the least room any hull's picture gives it.
+ */
+const PICTURE_SPAN = 3.2;
+/** The margin a picture keeps round a hull's outline and mounts. */
+const PICTURE_MARGIN = 1.25;
+
+/**
+ * How far a hull reaches in its picture, in radii: the furthest point of its outline, or one of its
+ * mounts, from its middle. A hull with no outline and no mounts reaches one.
+ */
+export function hullArtReach(model: ShipModel): number {
+  let reach = 1;
+  for (const [x, y] of hullEdge(model)) reach = Math.max(reach, Math.hypot(x, y));
+  for (const mount of hullMounts(model)) reach = Math.max(reach, Math.hypot(mount.x, mount.y));
+  return reach;
+}
+
+/**
+ * The world units across a hull's picture: its own outline and mounts, with a margin round them,
+ * and never less than the racer-sized box these pictures were drawn in. A hull that reaches past
+ * that box is drawn to this instead of spilling out of its picture; one that fits keeps the size
+ * the pictures have always given it.
+ */
+export function hullPictureSpan(model: ShipModel): number {
+  return Math.max(PICTURE_SPAN, hullArtReach(model) * 2 * PICTURE_MARGIN) * R;
+}
+
 /** The bare hull: plates and edge. Decals, such as the cockpit, go on top (`drawDecals`). */
 export function drawHull(ctx: CanvasRenderingContext2D, model: ShipModel, hull: Color): void {
   // The outline is the body: what the hull is filled with, and what everything else clips to.

@@ -527,7 +527,7 @@ hull is worth its frame plus its parts; ore keeps full price by a standing contr
 deposit and black market deals become contracts. Closes the hull-swap money loop.
 
 ## S-56 · Hull pictures sized to the hull
-- status: idea
+- status: built
 - area: Inventory
 - from: the user trying hull buying, 2026-11-25
 
@@ -535,7 +535,10 @@ Bigger hulls don't fit their pictures: the ship screen's blueprint, the shop's h
 start menu cards draw every hull at a scale made for a racer-sized ship. Scale each picture to the
 hull's own outline (and its mounts). Maybe part of a later inventory rework.
 
-Queued as Q-45 (2026-11-26).
+Queued as Q-45, built 2026-12-03 (cheap lane): `hullArtReach` and `hullPictureSpan` in
+`src/shipArt.ts` measure a hull by its own outline and mounts, and the three pictures size to that.
+A hull inside the old racer-sized box keeps the size it had, so the pictures look as they did for
+the racer; a bigger one is drawn smaller and shows whole.
 
 ## S-57 · Hull designer: ellipse and arc shapes, and a default decal
 - status: built

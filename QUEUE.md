@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-45 · Hull pictures sized to the hull · build
-- state: queued
-- who: cheap
-- backlog: S-56
-- added: 2026-11-26
-
-Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the shop's hull icon and
-the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
-cheap: small and visible, with a clear outcome.
-
 ## Q-68 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale · build
 - state: queued
 - who: cheap
@@ -175,6 +165,22 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-45 · Hull pictures sized to the hull · build
+- state: done
+- who: cheap
+- backlog: S-56
+- added: 2026-11-26
+- done: 2026-12-03
+
+Bigger hulls don't fit their pictures. Scale the ship screen's blueprint, the shop's hull icon and
+the start menu cards to each hull's own outline (and its mounts) instead of a racer-sized scale.
+Built 2026-12-03 (cheap lane): `hullArtReach`/`hullPictureSpan` in `src/shipArt.ts` measure a hull by
+its own outline and mounts, and the blueprint (`src/inventory.ts`), the shop's hull cell
+(`src/main.ts`) and the start menu card (`src/demo.ts`) size to that. A hull inside the racer-sized
+box these pictures were drawn in keeps its size (the racer is unchanged, the floater 9% smaller); a
+bigger one is drawn to fit, so the user's `floaterCopy` and the hauler show whole instead of cropped.
+The designer's own fit reads the same reach now. To try: P-63.
 
 ## Q-115 · Docking, step 5: a place only when you're nearer the mouth than the ring · build
 - state: done

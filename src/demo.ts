@@ -4,9 +4,13 @@ import { Renderer } from "./render";
 import { type Rock, type Sim, TICK } from "./sim";
 import { DEFAULTS, type Tuning } from "./tuning";
 import type { ShipModel } from "./parts";
+import { hullPictureSpan } from "./shipArt";
 
 /** A demo starts over after this long, so it keeps showing the ship at work in the field. */
 const DEMO_SECONDS = 60;
+/** The zoom the cards were made with, and how much of a card's height a hull's picture may take. */
+const CARD_ZOOM = 1.2;
+const CARD_SHARE = 0.45;
 /** Seconds the cursor takes to glide somewhere, and to draw a drag. */
 const GLIDE_SECONDS = 0.8;
 const DRAW_SECONDS = 0.7;
@@ -90,7 +94,7 @@ export class ShipDemo {
       chatter: false,
       showPoiZones: false,
       showTraffic: false,
-      zoom: 1.2,
+      zoom: CARD_ZOOM,
       dragAbsolute: true,
     };
     this.sim = homeSim(this.seed++, { ...tuning, stationInterior: true } as Tuning & Partial<Home>);
@@ -112,10 +116,25 @@ export class ShipDemo {
     }
   }
 
+  /**
+   * The zoom that fits this hull's picture in the card, never in past the framing the cards were
+   * made with: a hull bigger than the box the cards were drawn for shows whole, a smaller one as
+   * it always has.
+   */
+  private cardFit(): number {
+    const height = this.canvas.clientHeight;
+    if (height <= 0) return CARD_ZOOM;
+    return (height * CARD_SHARE) / hullPictureSpan(this.model);
+  }
+
   update(seconds: number): void {
     this.age += seconds;
     if (this.age > DEMO_SECONDS) this.reset();
     const { sim } = this;
+    // A hull the card is too small for draws smaller, so the whole ship shows; a racer-sized one
+    // keeps the framing the cards were made with. Measured now, since a card has no size until
+    // it's on the page.
+    sim.tuning.zoom = Math.min(CARD_ZOOM, this.cardFit());
     if (!this.pilot) this.moveCursor(seconds);
     this.accumulator += seconds;
     while (this.accumulator >= TICK) {

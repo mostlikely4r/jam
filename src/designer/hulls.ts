@@ -38,7 +38,6 @@ import {
   HULL_EDGE,
   HULL_INFO,
   HULL_MOUNTS,
-  hullEdge,
   isFrame,
   HULL_SHAPES,
   HULL_USE_NAMES,
@@ -99,7 +98,7 @@ import type { GlyphId } from "../glyphs";
 import { EVERY_GLYPH, glyphIcon, iconEl } from "../icons";
 import { DEFAULTS } from "../tuning";
 import { HULL_BLUEPRINT_SHARE, worth } from "../pricing";
-import { bayBoxes, drawBay, drawDecal, drawDecals, drawHull, drawPartArt, drawTanks, drawTurret, GLASS_HEX, METAL_HEX, RIM_HEX, setArtMount, setArtState, setArtTime, SHADE_HEX, tankBoxes } from "../shipArt";
+import { bayBoxes, drawBay, drawDecal, drawDecals, drawHull, drawPartArt, drawTanks, drawTurret, GLASS_HEX, hullArtReach, METAL_HEX, RIM_HEX, setArtMount, setArtState, setArtTime, SHADE_HEX, tankBoxes } from "../shipArt";
 import { drawFrame } from "../stationArt";
 import { SpinMemory, type ArtState } from "../artState";
 import { multiSelect, withoutPick, withPick } from "./multiselect";
@@ -554,8 +553,7 @@ export class HullDesigner {
   /** How far the shown hull reaches from its middle, in radii: its outline and its mounts. */
   private reach(): number {
     const model = this.page === "parts" && this.showOn !== null ? this.showOn : this.model;
-    const points = [...hullEdge(model), ...(HULL_MOUNTS[model] ?? []).map((mount): [number, number] => [mount.x, mount.y])];
-    return Math.max(1, ...points.map(([x, y]) => Math.hypot(x, y)));
+    return hullArtReach(model);
   }
 
   /** Back to the whole ship in view: the fit button, or key 0. */

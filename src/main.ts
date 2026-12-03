@@ -23,7 +23,7 @@ import { droneIds, fullCharges, hullBlueprintId, ITEMS, itemDef, itemsOf } from 
 import { PACKAGES, PROGRAM_PARTS } from "./programs";
 import { MINDS } from "./minds";
 import { canLoad, devNoLimit, hullMax, setDevNoLimit, shortOf, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
-import { drawVectorShip } from "./shipArt";
+import { drawVectorShip, hullPictureSpan } from "./shipArt";
 import { type ShipModel } from "./parts";
 import { blueprintIcon, iconEl } from "./icons";
 import { canSupplyLine, partCategory, shopCellState, SHOP_CATEGORIES, type ShopBadge } from "./shop";
@@ -1400,8 +1400,10 @@ function hullArt(model: ShipModel): HTMLElement {
   if (ctx) {
     ctx.translate(26, 26);
     ctx.rotate(-Math.PI / 2);
-    // A hull's outline is about a ship's radius of 12 units out from its middle, a bit more at the tips.
-    ctx.scale(52 / (12 * 3.2), 52 / (12 * 3.2));
+    // The cell's room comes from the hull's own outline and mounts, so a bigger hull draws smaller
+    // rather than spilling out of the cell.
+    const unit = 52 / hullPictureSpan(model);
+    ctx.scale(unit, unit);
     drawVectorShip(ctx, { model, ...newFitting(model, () => 0) }, [111, 122, 140]);
   }
   box.append(canvas);

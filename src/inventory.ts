@@ -5,7 +5,7 @@ import { pickOf, tweaksOf, type ProgramTweak } from "./programs";
 import { CARGO_TWEAKS, DRONE_TWEAKS, droneHull, fullCharges, hasCharges, itemDef } from "./items";
 import { partIcon } from "./icons";
 import { setTip } from "./tooltip";
-import { drawVectorShip } from "./shipArt";
+import { drawVectorShip, hullPictureSpan } from "./shipArt";
 import { dragging, makeDraggable, setDragHandlers, type DragAt, type DragPayload } from "./drag";
 import type { BuyInto, ItemPlace, Sim, Spot } from "./sim";
 import { blockSize, type LooseBlock } from "./looseBay";
@@ -16,7 +16,7 @@ import { shown } from "./shown";
 const CELL = 24;
 /** The blueprint's size on screen, in pixels. */
 const PRINT = 240;
-/** The ship art's unit: a ship radius in its own world units. */
+/** The ship art's unit: a ship radius in its own world units, for the mounts' port anchors. */
 const ART_R = 12;
 /** How far apart port labels are kept, in pixels. */
 const PORT_GAP = 26;
@@ -294,7 +294,9 @@ export class Inventory {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = PRINT;
     const ctx = canvas.getContext("2d");
-    const scale = PRINT / (ART_R * 3.2);
+    // The picture's room comes from the hull's own outline and mounts, so a bigger hull draws
+    // smaller rather than spilling out of the blueprint.
+    const scale = PRINT / hullPictureSpan(ship.model);
     if (ctx) {
       // Nose up.
       ctx.translate(PRINT / 2, PRINT / 2);

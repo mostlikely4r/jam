@@ -1235,3 +1235,64 @@ describe("the end of a run", () => {
     expect(sim.clickPilot.active).toBe(false);
   }, 30000);
 });
+
+describe("stalls (docs/bot-runs-plan.md, step 1)", () => {
+  /** In the ring with empty guns, some credits, and no rounds at any station. */
+  function dryInRing(): Sim {
+    const sim = ringed();
+    const ring = ringOf(sim.station)!;
+    putAt(sim, ring.x, ring.y);
+    sim.ship.credits = 100;
+    sim.devDrainAmmo(sim.ship, 0);
+    for (const base of sim.bases) for (const id of sim.consumedBy(sim.ship)) base.stock.delete(id);
+    return sim;
+  }
+
+  it("with no rounds anywhere, it stalls instead of ending, and goes on once rounds arrive", () => {
+    const sim = dryInRing();
+    const bot = new Bot({ plan: null, stalls: true });
+    expect(playUntil(sim, bot, 120, () => bot.log.stalls.length > 0)).toBe(true);
+    expect(bot.end).toBeNull();
+    const stall = bot.log.stalls[0];
+    expect(stall.why).toBe("out of ammo, and no station has rounds");
+    expect(stall.doing).toContain("guns empty");
+    expect(stall.until).toBeNull();
+    // It waits and asks again: the same reason stays one stall.
+    play(sim, bot, 180);
+    expect(bot.end).toBeNull();
+    expect(bot.log.stalls).toHaveLength(1);
+    // Rounds come in: it's rearmed on a later try, and sells what it has, which is progress.
+    for (const id of sim.consumedBy(sim.ship)) sim.bases[0].stock.set(id, 10);
+    expect(playUntil(sim, bot, 240, () => !sim.outOfAmmo(sim.ship))).toBe(true);
+    sim.setOre(sim.ship, 4);
+    expect(playUntil(sim, bot, 300, () => stall.until !== null)).toBe(true);
+    expect(stall.until! - stall.at).toBeGreaterThan(180);
+    expect(bot.log.text(INFO)).toMatch(/Stalls: .*out of ammo, and no station has rounds/);
+    expect(JSON.parse(bot.log.json(INFO))["stall1.why"]).toBe("out of ammo, and no station has rounds");
+  }, 60000);
+
+  it("15 minutes without progress is a stall with stalls on, and the end without them", () => {
+    const on = new Bot({ plan: FLOATER_JOURNEY, log: new BotLog(), stuckMinutes: 0.5, stalls: true });
+    play(world({ rockCount: 0 }), on, 120);
+    expect(on.end).toBeNull();
+    expect(on.log.stalls).toHaveLength(1);
+    expect(on.log.stalls[0].why).toBe("nothing bought and nothing earned for 1 game minutes");
+    const off = new Bot({ plan: FLOATER_JOURNEY, log: new BotLog(), stuckMinutes: 0.5 });
+    play(world({ rockCount: 0 }), off, 120);
+    expect(off.end).toBe("stuck");
+    expect(off.log.stalls).toHaveLength(0);
+  }, 30000);
+
+  it("with no rounds, nothing to sell and too few credits for a box anywhere, it ends broke", () => {
+    const sim = ringed();
+    const ring = ringOf(sim.station)!;
+    putAt(sim, ring.x, ring.y);
+    sim.devDrainAmmo(sim.ship, 0);
+    sim.ship.credits = 0;
+    const bot = new Bot({ plan: null, stalls: true });
+    expect(playUntil(sim, bot, 120, () => bot.end !== null)).toBe(true);
+    expect(bot.end).toBe("broke");
+    expect(bot.log.end?.why).toBe("broke");
+    expect(bot.log.end?.reason).toMatch(/^broke: no rounds, the cheapest box \d+ cr, nothing aboard to sell, 0 cr in hand$/);
+  }, 30000);
+});

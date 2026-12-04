@@ -9,14 +9,11 @@
  * the seed to 1. What happens is printed as it does (with --inputs, every input too), and once a game
  * hour how fast it runs, so a run that is cut off still shows something. --json prints only the one line at the end.
  */
-import { useLayout } from "../designer/link";
-import { shippedWorld } from "../designer/shipped";
-import { linkTo } from "../profile/world";
-import { Sim, TICK } from "../sim";
-import { DEFAULTS } from "../tuning";
+import { TICK } from "../sim";
 import { Bot, type Style } from "./bot";
+import { botGame, botPlan, botTitle, isTrack } from "./game";
 import { BotLog, type RunInfo } from "./log";
-import { planFor, stepName } from "./plan";
+import { stepName } from "./plan";
 
 const args = process.argv.slice(2);
 const json = args.includes("--json");
@@ -31,20 +28,12 @@ const track = (words[0] ?? "floater").toLowerCase();
 const hours = Number(words[1]) || 6;
 const seed = Number(words[2]) || 1;
 
-// The racer has no journey written: it plays on the dice, flown by the keys until it has Click to move.
-if (track !== "floater" && track !== "racer") {
+if (!isTrack(track)) {
   console.error(`No track called "${track}": the floater and the racer are the ones there are.`);
   process.exit(1);
 }
-const dice = args.includes("--dice") || track === "racer";
-const plan = dice ? null : planFor("floater");
-
-// A new game of the shipped world, from scratch: no chatter, and the ship the track asks for.
-// Not the warmed start a player's new game gets: that carries the world's dice with it, so
-// every seed would play the same game. Worth settling when runs want a warmed world on purpose.
-const sim = new Sim(seed, { ...DEFAULTS, chatter: false, floaterStart: track === "floater" });
-useLayout(shippedWorld(), linkTo(sim));
-sim.reset(seed);
+const plan = botPlan(track, args.includes("--dice"));
+const sim = botGame(track, seed);
 
 const log = new BotLog(json ? null : (line) => console.log(line), args.includes("--inputs"));
 const bot = new Bot({ plan, log, style, dice: seed });
@@ -65,5 +54,5 @@ if (!bot.end) {
   log.event(sim.now, `${hours} h up on ${step}`);
 }
 
-const info: RunInfo = { title: plan?.name ?? `${track[0].toUpperCase()}${track.slice(1)} on the dice`, track, seed, hours, world: style ? `shipped world, ${style}` : "shipped world" };
+const info: RunInfo = { title: botTitle(track, plan), track, seed, hours, world: style ? `shipped world, ${style}` : "shipped world" };
 console.log(json ? log.json(info) : log.text(info, false));

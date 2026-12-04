@@ -98,6 +98,12 @@ export class FlowMeter {
   /** The round trip each hauler is on, from its last time at a hole. One not seen at a hole yet isn't on one. */
   private underWay = new WeakMap<object, Trip>();
 
+  /**
+   * Hears each move as it's booked, after any `attempt` it was part of is done: the bot runs' recorder
+   * reads the player's books from it (`docs/bot-runs-plan.md`, step 2). Null while nobody listens.
+   */
+  listen: ((at: number, move: Move) => void) | null = null;
+
   /** @param start The world's clock when it was switched on. */
   constructor(readonly start: number) {}
 
@@ -131,6 +137,7 @@ export class FlowMeter {
       trying.push({ at, move });
       return;
     }
+    this.listen?.(at, move);
     const { flows } = this.bucket(at);
     const key = `${move.good}|${actorKey(move.from)}|${actorKey(move.to)}|${move.station}|${move.own ?? false}`;
     const flow = flows.get(key);

@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-68 · Bot runs: start one by hand, stop it, read the report
+- from: Q-123
+- plan: docs/bot-runs-plan.md
+- added: 2026-12-04
+
+Double-click `bot-runs-quick.bat`. The window names the commit and four seeds and prints a line per seed as each game
+hour passes. After a few minutes, press Ctrl+C: open the newest folder in `runs/bot/` and read `report.md`, which says
+each seed was stopped and how far it got, and the top of `docs/parity-log.md` has the same summary. Then start
+`bot-runs-long.bat` and leave it. The first start makes the copy at `../space-game-botruns` and runs `npm ci` there.
+
 ## P-67 · Starter system: prices from the hole, and stations that pay only what they hold
 - from: Q-118
 - plan: docs/starter-system-plan.md

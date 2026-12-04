@@ -1212,6 +1212,13 @@ export interface Base {
 }
 
 /**
+ * Who changed a station's stock, for the stock watch: a ship (the player, traffic, a lane hauler's),
+ * an account that paid (a ship's or a station's own), a word for the station's own work ("factory",
+ * "refinery", "blocks", "construction", "start"), or null where it isn't known.
+ */
+export type StockWho = Ship | { credits: number } | string | null;
+
+/**
  * A whole rock a station's refinery is working through, once the catch has brought it in. It
  * pays out one ore at a time, to whoever let the rock go.
  */
@@ -1966,6 +1973,14 @@ export class Sim {
    * asks: the Flow page and the flow report switch it on. Not saved, and nothing in the world reads it.
    */
   flowMeter: FlowMeter | null = null;
+  /**
+   * Hears each change to a station's stock or ore store, and who made it (`docs/bot-runs-plan.md`,
+   * step 2), or null while nobody listens: the bot runs' recorder switches it on. Not saved, and
+   * nothing in the world reads it, so a world with it on runs as one without.
+   */
+  stockWatch: ((base: Base, id: PartId, by: number, who: StockWho) => void) | null = null;
+  /** Stock changes inside a change that may still be undone (`attempt`), innermost last: told once it's done. */
+  private stockHeld: [Base, PartId, number, StockWho][][] = [];
 
   /** Every field, from the layout, in its order. Rocks only: no station, deposit or traffic of their own. */
   extraFields: ExtraField[] = [];
@@ -2413,7 +2428,7 @@ export class Sim {
   }
 
   /** A ship as the flow meter names it: by its lane, its owner or its side. */
-  private actorOf(ship: Ship): Actor {
+  actorOf(ship: Ship): Actor {
     if (ship === this.ship) return { kind: "player" };
     if (ship.owner) return this.actorOf(ship.owner);
     if (ship.faction === "defender") return { kind: "defender" };
@@ -3502,10 +3517,25 @@ export class Sim {
   }
 
   /** Adds to (or takes from) a count in a map of counts, dropping the entry at zero. */
-  private addTo(counts: Map<PartId, number>, id: PartId, by: number): void {
+  private addTo(counts: Map<PartId, number>, id: PartId, by: number, who: StockWho = null): void {
+    if (this.stockWatch) this.watchStock(counts, id, by, who);
     const next = (counts.get(id) ?? 0) + by;
     if (next > 0) counts.set(id, next);
     else counts.delete(id);
+  }
+
+  /** Tells the stock watch of a change to a count, when the count is a station's stock or ore store. */
+  private watchStock(counts: Map<PartId, number>, id: PartId, by: number, who: StockWho): void {
+    if (by === 0) return;
+    const base = this.bases.find((each) => each.stock === counts || each.ore === counts);
+    if (base) this.noteStock(base, id, by, who);
+  }
+
+  /** Tells the stock watch of a change to a station's stock, or holds it while an `attempt` may still undo it. */
+  private noteStock(base: Base, id: PartId, by: number, who: StockWho): void {
+    const held = this.stockHeld.at(-1);
+    if (held) held.push([base, id, by, who]);
+    else this.stockWatch?.(base, id, by, who);
   }
 
   /** Counts an item made or lost in the world's ledger (`itemFlow`). */
@@ -3588,7 +3618,7 @@ export class Sim {
       if (this.makesFuel(base)) continue;
       const room = Math.floor((this.storageFree(base) + 1e-9) / Math.max(volumeOf(FUEL), 1e-9));
       const add = Math.min(Math.ceil(this.tuning.fuelStationTarget - this.stockOf(base, FUEL)), room);
-      if (add > 0) this.addTo(base.stock, FUEL, add);
+      if (add > 0) this.addTo(base.stock, FUEL, add, "start");
     }
   }
 
@@ -4103,7 +4133,7 @@ export class Sim {
       const price = this.price(this.at(base), SHIP, id);
       if (price >= sellFor || account.credits - price < this.tuning.trafficBuffer) break;
       if (this.placeInBay(ship, id) === 0) break;
-      this.takeFrom(base, id);
+      this.takeFrom(base, id, ship);
       account.credits -= price;
       base.account.credits += price;
       this.meterSale(account, id, 1, price, base);
@@ -4134,8 +4164,8 @@ export class Sim {
         const price = wants ? this.price(SHIP, this.at(base), id) : this.price(SHIP, STATION, id);
         if (isOreItem(id) && !this.paysFor(base, price)) return sold;
         ship.hold.splice(i, 1);
-        if (wants) this.putInto(base, id);
-        else this.addTo(base.stock, id, 1);
+        if (wants) this.putInto(base, id, ship);
+        else this.addTo(base.stock, id, 1, ship);
         account.credits += price;
         base.account.credits -= price;
         this.flowMeter?.book(this.clock, { good: id, amount: 1, credits: price, from: this.actorOf(ship), to: this.actorAt(base), station: base.id });
@@ -4441,7 +4471,7 @@ export class Sim {
           this.flowMeter?.book(this.clock, { good: "delivery", amount: 1, credits: fee, from: this.actorOf(hauler.ship), to: this.actorAt(base), station: base.id });
         } else if (this.fetchedByLane(base, item)) continue;
         else this.flow(item, 1);
-        this.addTo(base.stock, item, 1);
+        this.addTo(base.stock, item, 1, hauler?.ship ?? "delivered");
       } else if (!hauler && this.servedByLane(base)) continue;
       else base.blueprints.add(id);
       base.blueprintsOrdered.delete(id);
@@ -4518,17 +4548,17 @@ export class Sim {
   }
 
   /** Takes one of an item out of a station: from its ore store first, then storage. */
-  private takeFrom(base: Base, id: PartId): void {
-    if ((base.ore.get(id) ?? 0) >= 1) this.addTo(base.ore, id, -1);
-    else this.addTo(base.stock, id, -1);
+  private takeFrom(base: Base, id: PartId, who: StockWho = null): void {
+    if ((base.ore.get(id) ?? 0) >= 1) this.addTo(base.ore, id, -1, who);
+    else this.addTo(base.stock, id, -1, who);
   }
 
   /** Puts one of an item into a station: what a hole's trade point buys leaves the world, ore goes to its ore store, the rest to storage. */
-  private putInto(base: Base, id: PartId): void {
+  private putInto(base: Base, id: PartId, who: StockWho = null): void {
     if (this.sinks(base)) {
       this.flow(id, -1);
       this.meterGone(base, id, 1);
-    } else this.addTo(isOreItem(id) ? base.ore : base.stock, id, 1);
+    } else this.addTo(isOreItem(id) ? base.ore : base.stock, id, 1, who);
   }
 
   /**
@@ -4599,7 +4629,7 @@ export class Sim {
         if (price <= this.paidEach(hauler, id)) break;
         if (isOreItem(id) && !this.paysFor(here, price)) break;
         this.haulerSells(hauler, id);
-        this.putInto(here, id);
+        this.putInto(here, id, hauler.ship);
         account.credits += price;
         here.account.credits -= price;
         this.flowMeter?.book(this.clock, { good: id, amount: 1, credits: price, from: this.actorOf(hauler.ship), to: this.actorAt(here), station: here.id });
@@ -4616,7 +4646,7 @@ export class Sim {
       const item = blueprintItemId(id) as PartId;
       if ((hauler.items.get(item) ?? 0) > 0 || this.stockOf(here, item) < 1 || volumeOf(item) > room + 1e-9) continue;
       const price = this.price(this.at(here), HAULER, item);
-      this.addTo(here.stock, item, -1);
+      this.addTo(here.stock, item, -1, hauler.ship);
       here.account.credits += price;
       there.account.credits -= price;
       this.flowMeter?.book(this.clock, { good: item, amount: 1, credits: price, from: this.actorAt(here), to: this.actorAt(there), station: here.id });
@@ -4630,7 +4660,7 @@ export class Sim {
     for (let guard = 0; guard < 100000; guard++) {
       const best = this.laneMargins(here, there, taken, hauler.items).find((each) => volumeOf(each.id) <= room + 1e-9);
       if (!best || account.credits - best.buy < reserve) break;
-      this.takeFrom(here, best.id);
+      this.takeFrom(here, best.id, hauler.ship);
       here.account.credits += best.buy;
       account.credits -= best.buy;
       this.meterSale(account, best.id, 1, best.buy, here);
@@ -4880,7 +4910,7 @@ export class Sim {
     const reserve = (id: string) => (id === PART_A ? this.tuning.stationReserveParts - base.partCarry : 0);
     if (!recipe.inputs.every((each) => this.stockOf(base, each.item as PartId) - reserve(each.item) >= each.n)) return false;
     for (const each of recipe.inputs) {
-      this.addTo(base.stock, each.item as PartId, -each.n);
+      this.addTo(base.stock, each.item as PartId, -each.n, "blocks");
       this.flow(each.item as PartId, -each.n);
       this.meterFactory(base, each.item as PartId, -each.n);
     }
@@ -5393,7 +5423,7 @@ export class Sim {
       const spare = this.partA(base) + base.partCarry - stationReserveParts;
       const used = Math.min(depositBuildRate * dt, spare, battery.build.left);
       if (used <= 0) continue;
-      this.spendPartA(base, used);
+      this.spendPartA(base, used, "construction");
       if (!addParts(battery.build, used)) continue;
       this.finishBattery(battery);
     }
@@ -5984,6 +6014,7 @@ export class Sim {
     const stocked = this.stockOf(base, id);
     if (stocked >= count) {
       base.stock.set(id, stocked - count);
+      if (this.stockWatch) this.noteStock(base, id, -count, buyer);
       buyer.credits -= price;
       base.account.credits += price;
       return;
@@ -5997,15 +6028,15 @@ export class Sim {
       // output goes into the store, where the ledger counts it as made.
       const runs = Math.ceil(count / (recipe.yields ?? 1));
       for (const each of recipe.inputs) {
-        this.addTo(base.stock, each.item as PartId, -each.n * runs);
+        this.addTo(base.stock, each.item as PartId, -each.n * runs, buyer);
         this.flow(each.item as PartId, -each.n * runs);
         this.meterFactory(base, each.item as PartId, -each.n * runs);
       }
       const made = runs * (recipe.yields ?? 1);
       this.flow(id, made);
       this.meterFactory(base, id, made);
-      if (made > count) this.addTo(base.stock, id, made - count);
-    } else this.spendPartA(base, this.stockFor(price));
+      if (made > count) this.addTo(base.stock, id, made - count, "factory");
+    } else this.spendPartA(base, this.stockFor(price), buyer);
   }
 
   /**
@@ -6043,13 +6074,13 @@ export class Sim {
       held: (id) => this.stockOf(base, id as PartId) + (base.ore.get(id as PartId) ?? 0),
       take: (id, n) => {
         const ore = Math.min(n, base.ore.get(id as PartId) ?? 0);
-        if (ore > 0) this.addTo(base.ore, id as PartId, -ore);
-        if (n > ore) this.addTo(base.stock, id as PartId, -(n - ore));
+        if (ore > 0) this.addTo(base.ore, id as PartId, -ore, "factory");
+        if (n > ore) this.addTo(base.stock, id as PartId, -(n - ore), "factory");
         this.flow(id as PartId, -n);
         this.meterFactory(base, id as PartId, -n);
       },
       put: (id, n) => {
-        this.addTo(base.stock, id as PartId, n);
+        this.addTo(base.stock, id as PartId, n, "factory");
         this.flow(id as PartId, n);
         this.meterFactory(base, id as PartId, n);
       },
@@ -6086,7 +6117,7 @@ export class Sim {
     // A recipe runs whole times, as a sale at once does: the inputs of every run go now.
     const runs = Math.ceil(count / (recipe.yields ?? 1));
     for (const each of recipe.inputs) {
-      this.addTo(base.stock, each.item as PartId, -each.n * runs);
+      this.addTo(base.stock, each.item as PartId, -each.n * runs, account);
       this.flow(each.item as PartId, -each.n * runs);
       this.meterFactory(base, each.item as PartId, -each.n * runs);
     }
@@ -6105,7 +6136,7 @@ export class Sim {
     this.flow(order.part, job.yields);
     this.meterFactory(base, order.part, job.yields);
     // A run's spare output goes into the store, as a sale at once does.
-    if (job.yields > order.count) this.addTo(base.stock, order.part, job.yields - order.count);
+    if (job.yields > order.count) this.addTo(base.stock, order.part, job.yields - order.count, "factory");
     this.handOverModule(base, order);
   }
 
@@ -6140,7 +6171,7 @@ export class Sim {
       if (spots) plan = { where: "locker", spots };
     }
     if (!plan) {
-      this.addTo(base.stock, id, order.count);
+      this.addTo(base.stock, id, order.count, ship);
       this.accountOf(ship).credits += order.paid;
       base.account.credits -= order.paid;
       this.meterSale(this.accountOf(ship), id, order.count, -order.paid, base);
@@ -6231,7 +6262,7 @@ export class Sim {
     // Its inputs were taken: the module is made after all, and the store keeps it.
     this.flow(order.part, order.count);
     this.meterFactory(base, order.part, order.count);
-    this.addTo(base.stock, order.part, order.count);
+    this.addTo(base.stock, order.part, order.count, account);
     account.credits += order.paid;
     base.account.credits -= order.paid;
     this.meterSale(account, order.part, order.count, -order.paid, base);
@@ -6337,11 +6368,13 @@ export class Sim {
     const value = this.moduleValue(module, base);
     // A gun's loaded rounds go into the store as the share of a box they are.
     const boxed = this.boxedItem(module);
-    if (boxed && this.loadedIn(module) > 0) this.addTo(base.stock, boxed, chargeShare(boxed, this.loadedIn(module), this.tuning));
+    if (boxed && this.loadedIn(module) > 0) this.addTo(base.stock, boxed, chargeShare(boxed, this.loadedIn(module), this.tuning), seller);
     // With no room in its storage, a whole one is broken down too.
     if (works(module) && this.storageFree(base) >= volumeOf(module.part)) {
       // A box with rounds left goes into the store as the share of a full one it is.
-      base.stock.set(module.part, this.stockOf(base, module.part) + chargeShare(module.part, module.charges, this.tuning));
+      const share = chargeShare(module.part, module.charges, this.tuning);
+      base.stock.set(module.part, this.stockOf(base, module.part) + share);
+      if (this.stockWatch) this.noteStock(base, module.part, share, seller);
       seller.credits += value;
       base.account.credits -= value;
       this.meterSale(seller, module.part, 1, -value, base);
@@ -6482,10 +6515,16 @@ export class Sim {
     };
     this.lockerOverflow = false;
     this.flowMeter?.hold();
+    const watching = this.stockWatch !== null;
+    if (watching) this.stockHeld.push([]);
     const done = change();
     const overflowed = this.lockerOverflow;
     this.lockerOverflow = false;
     this.flowMeter?.settle(done && !overflowed);
+    if (watching) {
+      const notes = this.stockHeld.pop() ?? [];
+      if (done && !overflowed) for (const note of notes) this.noteStock(...note);
+    }
     if (done && !overflowed) return true;
     ship.fit = saved.fit;
     ship.hold = saved.hold;
@@ -7491,7 +7530,7 @@ export class Sim {
    * Takes whole parts A for a service, or gives them back when a sale hands credits back. What
    * doesn't add up to a whole part waits in the base's carry, so the rates stay what they were.
    */
-  private spendPartA(base: Base, parts: number): void {
+  private spendPartA(base: Base, parts: number, who: StockWho = null): void {
     if (parts === 0) return;
     const total = base.partCarry + parts;
     const whole = total >= 0 ? Math.floor(total + 1e-9) : -Math.floor(-total + 1e-9);
@@ -7502,11 +7541,11 @@ export class Sim {
     if (whole > 0) {
       // The store stops at empty, as the parts number did.
       const spend = Math.min(whole, this.partA(base));
-      if (spend > 0) this.addTo(base.stock, PART_A, -spend);
+      if (spend > 0) this.addTo(base.stock, PART_A, -spend, who);
       this.meterGone(base, PART_A, spend);
       base.partCarry = total - spend;
     } else {
-      this.addTo(base.stock, PART_A, -whole);
+      this.addTo(base.stock, PART_A, -whole, who);
       this.meterGone(base, PART_A, whole);
       base.partCarry = total - whole;
     }
@@ -7525,7 +7564,7 @@ export class Sim {
     buyer.credits -= credits;
     base.account.credits += credits;
     this.meterSale(buyer, what, 1, credits, base);
-    this.spendPartA(base, this.stockFor(credits));
+    this.spendPartA(base, this.stockFor(credits), buyer);
   }
 
   /** Whose credits this ship earns and spends: its owner's, the station's, or its own. */
@@ -11562,7 +11601,7 @@ export class Sim {
     refining.timer += this.tuning.refineSeconds;
     refining.left -= 1;
     refining.radius *= Math.sqrt(Math.max(0, refining.left) / (refining.left + 1));
-    this.addTo(base.ore, PLAIN_ORE, 1);
+    this.addTo(base.ore, PLAIN_ORE, 1, "refinery");
     this.flow(PLAIN_ORE, 1);
     base.account.credits -= price;
     const { owner } = refining;
@@ -13642,7 +13681,7 @@ export class Sim {
     if (this.sinks(base)) {
       this.flow(item, -1);
       this.meterGone(base, item, 1);
-    } else this.addTo(base.ore, item, 1);
+    } else this.addTo(base.ore, item, 1, seller);
     base.account.credits -= price;
     this.flowMeter?.book(this.clock, { good: item, amount: 1, credits: price, from: this.actorOf(seller), to: this.actorAt(base), station: base.id });
     this.meterUpkeep(seller, -price);
@@ -14060,7 +14099,7 @@ export class Sim {
     const filled = this.pourIn(ship, units);
     const base = this.servingBase(ship);
     if (pirate) this.flow(FUEL, filled);
-    else if (base) this.addTo(base.stock, FUEL, -filled);
+    else if (base) this.addTo(base.stock, FUEL, -filled, ship);
     if (base) base.account.credits += cost;
     if (base && !pirate) this.meterStores(ship, FUEL, filled, cost, base);
   }
@@ -14734,7 +14773,7 @@ export class Sim {
       } else {
         purse.credits -= cost;
         base.account.credits += cost;
-        this.addTo(base.stock, id, -loaded / full);
+        this.addTo(base.stock, id, -loaded / full, ship);
         this.meterStores(ship, id, loaded / full, cost, base);
       }
       ship.upkeep += cost;
@@ -14783,7 +14822,7 @@ export class Sim {
     const cost = Math.round(loaded * each);
     account.credits -= cost;
     base.account.credits += cost;
-    this.addTo(base.stock, id, -loaded / full);
+    this.addTo(base.stock, id, -loaded / full, ship);
     this.meterStores(ship, id, loaded / full, cost, base);
     if (player) this.buyRefused = null;
     this.events.push({ type: "sale", x: ship.x, y: ship.y });

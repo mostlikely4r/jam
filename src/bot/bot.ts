@@ -24,8 +24,10 @@ import { currentStep, missingPart, stepName, working, type Plan } from "./plan";
 import { SHIP, STATION } from "../pricing";
 import { botDice, canWork, mountFor, offerAt, pickText, rollFor, SPARE_SHARE, UPKEEP, USE_MARKS, worthFitting, type Pick } from "./shopping";
 
-/** How long it can go with no step done and no credits earned before the run is stuck. */
+/** How long it can go with no step done and no credits earned before the run is stuck, or (with stalls on) stalled. */
 export const STUCK_MINUTES = 15;
+/** With stalls on, how long it waits where it is at a dead end before it tries its choice again: stocks and prices move. */
+export const STALL_RETRY = 60;
 /** How far out it looks for a rock worth breaking. */
 const ROCK_REACH = 3000;
 /** How far out a piece of loose ore is worth a trip: a floater can't chase what drifts away. */
@@ -193,6 +195,8 @@ export const BOT_CALLS = {
     "dockAsking",
     "dockingMode",
     "sellsHere",
+    // The broke check, with stalls on: what a box of rounds or a repair costs at each station (`docs/bot-runs-plan.md`).
+    "at",
   ],
 } as const;
 
@@ -214,6 +218,11 @@ export interface BotOptions {
   style?: Style;
   /** The seed of its own dice for upgrades, rolled where it has no journey to follow. Missing: it buys nothing then. */
   dice?: number;
+  /**
+   * A dead end that can change later is a stall, not the end of the run: it waits and tries again
+   * (`docs/bot-runs-plan.md`, step 1). Off: it ends there as `stuck`, as J in the game and `npm run bot` do.
+   */
+  stalls?: boolean;
 }
 
 /** A thing it has paid for and not got working yet, or has just fitted. */
@@ -297,14 +306,17 @@ function crossesBox(from: { x: number; y: number }, to: { x: number; y: number }
 export class Bot {
   readonly plan: Plan | null;
   readonly log: BotLog;
-  /** Why the run ended, once it has: the goal is reached, or it's stuck. */
-  end: "goal" | "stuck" | null = null;
+  /** Why the run ended, once it has: the goal is reached, it's stuck, or (with stalls on) it's broke. */
+  end: "goal" | "stuck" | "broke" | null = null;
   /** The step it's on, in words, for whatever is watching it play. */
   where = "";
   /** The step it last started, so each is announced once. -1 until the first tick. */
   private at = -1;
   private began = false;
   private readonly stuck: number;
+  private readonly stalls: boolean;
+  /** At a dead end with stalls on: when it tries its choice again. Null while it isn't waiting. */
+  private waitUntil: number | null = null;
   private readonly live: boolean;
   private readonly style: Style | null;
   private lastProgress = 0;
@@ -438,6 +450,7 @@ export class Bot {
     this.plan = options.plan;
     this.log = options.log ?? new BotLog();
     this.stuck = (options.stuckMinutes ?? STUCK_MINUTES) * 60;
+    this.stalls = options.stalls ?? false;
     this.live = options.live ?? false;
     this.style = options.style ?? null;
     this.dice = options.dice === undefined ? null : { seed: options.dice, roll: botDice(options.dice) };
@@ -521,6 +534,11 @@ export class Bot {
         return;
       }
       this.noteShop(sim, docked);
+      // At a dead end: it waits where it is, then tries again.
+      if (this.waitUntil !== null) {
+        if (sim.now < this.waitUntil) return;
+        this.waitUntil = null;
+      }
     }
     // Each tick turns by hand afresh, or not at all.
     this.letGoTurn(sim);
@@ -831,11 +849,13 @@ export class Bot {
       this.log.event(now, `step ${step + 1}: ${this.plan.steps[step].label}`);
       this.lastProgress = now;
       this.orderAt = null;
+      this.log.closeStall(now);
     }
     if (sim.ship.earned > this.earned) {
       this.earned = sim.ship.earned;
       this.log.sample(now, this.earned);
       this.lastProgress = now;
+      this.log.closeStall(now);
       // Sold: the next load starts from here.
       this.oreBest = this.oreAboard;
     }
@@ -846,14 +866,103 @@ export class Bot {
       this.oreBest = this.oreAboard;
       this.lastProgress = now;
     }
-    if (now - this.lastProgress > this.stuck) this.finish(sim, "stuck");
+    if (now - this.lastProgress <= this.stuck) return;
+    if (!this.stalls) this.finish(sim, "stuck");
+    // It keeps flying what it's doing: a stall that's already open says it.
+    else if (!this.log.openStall()) this.stall(sim, `nothing bought and nothing earned for ${Math.round(this.stuck / 60)} game minutes`, false);
   }
 
-  private finish(sim: Sim, why: "goal" | "stuck", reason?: string): void {
+  /**
+   * A dead end: no station takes its ore, none has rounds or can fix what's broken. Without stalls
+   * the run ends there. With them it's a stall, unless it's broke: it waits where it is and tries
+   * again in a game minute, every station a fresh choice, since stocks and prices move.
+   */
+  private deadEnd(sim: Sim, reason: string): void {
+    if (!this.stalls) {
+      this.finish(sim, "stuck", reason);
+      return;
+    }
+    const broke = this.broke(sim);
+    if (broke) {
+      this.finish(sim, "broke", `broke: ${broke}`);
+      return;
+    }
+    this.stall(sim, reason.replace(/^stuck: /, ""), true);
+  }
+
+  /** Opens a stall, or keeps the one open for the same reason. `wait`: it had nothing to do, so it waits and tries again. */
+  private stall(sim: Sim, why: string, wait: boolean): void {
+    this.log.stall(sim.now, this.doing(sim), why);
+    if (!wait) return;
+    this.waitUntil = sim.now + STALL_RETRY;
+    this.refused.clear();
+    this.unserved.clear();
+    this.leaveStop();
+    this.release(sim);
+  }
+
+  /** What it's doing and where, in words: for a stall, and the runs' record once a minute. */
+  doing(sim: Sim): string {
+    const { ship } = sim;
+    const job = this.mind.job?.action ?? "no job";
+    const base = sim.baseAt();
+    const where = this.waitUntil !== null
+      ? `waiting ${base ? `at ${sim.baseName(base.id)}` : `in ${sim.fieldName(sim.miningFieldAt(ship.x, ship.y).id)}`}`
+      : this.stop
+        ? `flying to ${this.nameOf(sim, this.stop.station)}`
+        : sim.isDocked() && base
+          ? `docked at ${sim.baseName(base.id)}`
+          : `in ${sim.fieldName(sim.miningFieldAt(ship.x, ship.y).id)}`;
+    return `${job}, ${where}${sim.outOfAmmo(ship) ? ", guns empty" : ""}`;
+  }
+
+  /**
+   * Whether it can do nothing at all (`docs/bot-runs-plan.md`, step 1): what stops it mining (no
+   * rounds for any gun, a broken gun), nothing aboard to sell, and fewer credits than the cheapest
+   * fix for it at any station's price. In words with the numbers, or null while it can still go on.
+   */
+  private broke(sim: Sim): string | null {
+    const { ship } = sim;
+    if (this.oreAboard > 0 || sim.onBeam(ship)) return null;
+    const credits = Math.round(ship.credits);
+    const needs: string[] = [];
+    if (sim.outOfAmmo(ship)) {
+      let cheapest = Infinity;
+      for (const module of Object.values(ship.fit)) {
+        const item = module ? partOf(module.part).consumes?.item : undefined;
+        if (!item) continue;
+        for (const base of sim.bases) cheapest = Math.min(cheapest, sim.price(sim.at(base), SHIP, item as PartId));
+      }
+      if (ship.credits >= cheapest) return null;
+      needs.push(`no rounds, the cheapest box ${Number.isFinite(cheapest) ? `${Math.round(cheapest)} cr` : "nowhere"}`);
+    }
+    const gun = this.brokenGun(sim);
+    if (gun) {
+      const { part, wear } = gun;
+      let cheapest = wear < 1 ? sim.tuning.repairCost : Infinity;
+      if (wear >= 1) for (const base of sim.bases) cheapest = Math.min(cheapest, sim.price(sim.at(base), SHIP, part));
+      if (ship.credits >= cheapest) return null;
+      needs.push(`the ${partOf(part).label.toLowerCase()} broken, the cheapest repair ${Number.isFinite(cheapest) ? `${Math.round(cheapest)} cr` : "nowhere"}`);
+    }
+    if (needs.length === 0) return null;
+    return `${needs.join("; ")}, nothing aboard to sell, ${credits} cr in hand`;
+  }
+
+  /** A gun that doesn't work, or null: what stops it mining besides its rounds. */
+  private brokenGun(sim: Sim): Module | null {
+    for (const module of Object.values(sim.ship.fit) as (Module | undefined)[]) {
+      // `works` narrows, so the broken one is told by what it is first.
+      if (module && partOf(module.part).consumes && !works(module as Module | undefined)) return module;
+    }
+    return null;
+  }
+
+  private finish(sim: Sim, why: "goal" | "stuck" | "broke", reason?: string): void {
     const step = this.stepText(sim);
     // A journey's last buy counts, though the run ends on it.
     if (this.buying && working(sim.ship, this.buying.part)) this.bought(sim, true);
     this.end = why;
+    this.log.closeStall(sim.now);
     this.log.end = { why, at: sim.now, step, reason };
     if (reason) this.log.event(sim.now, reason);
     if (why === "stuck") {
@@ -1122,7 +1231,7 @@ export class Bot {
   private cantFix(sim: Sim): boolean {
     const broken = this.brokenReason(sim);
     if (!broken || this.oreAboard > 0 || sim.onBeam(sim.ship)) return false;
-    this.finish(sim, "stuck", `stuck: ${broken} broken and the dock can't fix it, ${Math.round(sim.ship.credits)} cr in hand`);
+    this.deadEnd(sim, `stuck: ${broken} broken and the dock can't fix it, ${Math.round(sim.ship.credits)} cr in hand`);
     return true;
   }
 
@@ -1151,7 +1260,7 @@ export class Bot {
     this.log.event(sim.now, `${this.nameOf(sim, station)} takes no more of its ore`);
     // Still with ore to sell: on to the next, out of the dock if it's in one.
     this.takeHome = "ore the last station wouldn't take";
-    if (!this.pickStop(sim, "sell")) this.finish(sim, "stuck", "stuck: no station takes my ore");
+    if (!this.pickStop(sim, "sell")) this.deadEnd(sim, "stuck: no station takes my ore");
   }
 
   private nameOf(sim: Sim, station: Poi): string {
@@ -1993,7 +2102,7 @@ export class Bot {
     const sim = this.game;
     const stop = this.pickStop(sim, "sell");
     if (!stop) {
-      this.finish(sim, "stuck", "stuck: no station takes my ore");
+      this.deadEnd(sim, "stuck: no station takes my ore");
       return true;
     }
     this.sellingOn(sim);
@@ -2022,12 +2131,12 @@ export class Bot {
     const broken = this.brokenReason(sim);
     const dry = sim.outOfAmmo(ship);
     if (dry && !broken && this.oreAboard === 0 && ship.credits < 1 && !sim.onBeam(ship)) {
-      this.finish(sim, "stuck", "stuck: out of ammo, with nothing to pay for rounds");
+      this.deadEnd(sim, "stuck: out of ammo, with nothing to pay for rounds");
       return true;
     }
     const stop = this.pickStop(sim, "serve");
     if (!stop) {
-      this.finish(sim, "stuck", broken ? `stuck: no station can fix the ${broken}, ${Math.round(ship.credits)} cr in hand` : dry ? "stuck: out of ammo, and no station has rounds" : "stuck: no station to be served at");
+      this.deadEnd(sim, broken ? `stuck: no station can fix the ${broken}, ${Math.round(ship.credits)} cr in hand` : dry ? "stuck: out of ammo, and no station has rounds" : "stuck: no station to be served at");
       return true;
     }
     const fuelLow = sim.tuning.fuel && sim.fuelMax(ship) > 0 && ship.fuel < sim.fuelMax(ship) * 0.5;

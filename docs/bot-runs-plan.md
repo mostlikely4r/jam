@@ -44,7 +44,7 @@ slow checks. A later session reads the summary cheaply and digs into the data fi
 
 ## The build
 
-### 1. Stalls instead of stuck (`src/bot/bot.ts`)
+### 1. Stalls instead of stuck (`src/bot/bot.ts`) — *built* 2026-12-04
 
 Today `Bot` ends a run as `"stuck"` (`finish(sim, "stuck", ...)`) after `STUCK_MINUTES` (15) game minutes
 with no step done and no credits earned, and on several dead ends: no station takes its ore, out of ammo
@@ -69,7 +69,7 @@ with no station that has rounds, a broken part no dock can fix.
 - `RunEnd.why` in `src/bot/log.ts` gains `"broke"` and `"stopped"` (step 4). `BotLog` gains the list of
   stalls, in its text and its JSON.
 
-### 2. What a run records (`src/bot/runlog.ts`, new)
+### 2. What a run records (`src/bot/runlog.ts`, new) — *built* 2026-12-04
 
 A recorder the runner calls once a game minute, appending one JSON line to the seed's data file
 (`<run folder>/seed-<n>.jsonl`). Written as it goes, so a run killed at any moment keeps every minute up
@@ -92,7 +92,7 @@ to the last one.
 - **Stalls and the end,** as events, from step 1.
 - **On a normal end,** a last line with the end reason and the totals.
 
-### 3. The runner (`src/profile/botruns.ts`, new; `npm run botruns`)
+### 3. The runner (`src/profile/botruns.ts`, new; `npm run botruns`) — *built* 2026-12-04
 
 `npm run botruns -- [quick|long|night] [--log=docs/parity-log.md]`. The default is `long`.
 
@@ -122,7 +122,7 @@ Sizes and the four at once are proposals, from the measured 35 minutes per game 
 - **What the window shows:** the size, commit and seeds at the start; then, once a game hour per seed,
   one line (seed, game time, credits, any open stall); and where the report is.
 
-### 4. Stopping safely
+### 4. Stopping safely — *built* 2026-12-04
 
 - Ctrl+C or closing the window ends the children. The data files are already whole up to their last
   game minute (step 2).
@@ -133,7 +133,7 @@ Sizes and the four at once are proposals, from the measured 35 minutes per game 
   finishes the report and log entry of any earlier run folder that has none.
 - **No resume** (proposal): a stopped run can't be continued; the next one starts fresh.
 
-### 5. The report (`report.md`, and its summary in `docs/parity-log.md`)
+### 5. The report (`report.md`, and its summary in `docs/parity-log.md`) — *built* 2026-12-04
 
 Built from the data files only. Top to bottom (*decided* order):
 
@@ -154,12 +154,34 @@ The head of the report names the size, commit, uncommitted note, start and end t
 it took. `docs/parity-log.md` gets the same report minus section 3's per-seed detail, newest first under
 the header as `npm run flow` writes it, ending "Looked at: not yet." The detail stays in the run folder.
 
-### 6. The script files
+### 6. The script files — *built* 2026-12-04
 
 Two files in the repo root, beside `start_server.bat`: `bot-runs-long.bat` (`npm run botruns -- long`) and
 `bot-runs-quick.bat` (`npm run botruns -- quick`), each ending in `pause` so the window stays open to read.
 Night is `npm run botruns -- night` typed, or a copy of the long file with the word changed. They `cd` to
 their own folder first, so they work from a double-click.
+
+### As built (2026-12-04, Q-123)
+
+What differs from the steps above, and why:
+
+- **The stock hook** is one optional `who` on the sim's count helper (`addTo`), and `Sim.stockWatch`, null
+  unless a recorder listens. Each place a station's stock or ore store changes passes who did it: a ship, the
+  account that paid, or a word for the station's own work (`factory`, `refinery`, `blocks`, `construction`,
+  `start`). Changes inside an `attempt` the sim may undo are told only once it's done. The recorder names
+  them: the bot, `Miner 3` (traffic by a number of its own, first seen first: traffic has no names with
+  chatter off), `Defender 1`, a lane's haulers as the Flow view names them, `Factories at X` or `X (hole)`.
+  What has no `who` (a save loaded, the designer's dev buttons) is `other`.
+- **The bot's books** come from the flow meter, which already books every payment with its good: the recorder
+  switches one on and listens (`FlowMeter.listen`). A payment to the bot is a sale; one from it is fuel, ammo
+  (what guns consume), repairs, a wreck (paid while the ship is down) or else upgrades. Added up per game
+  minute, a line each by kind, good and station, so a long run's file doesn't grow by a line an ore.
+- **The report's code** is `src/bot/report.ts`, beside the recorder, so it can be tested without the runner.
+  Besides what ran out, it lists items a station trades and never had, in one line.
+- **Broke** checks rounds and a broken gun only, the two things that stop it mining. "The cheapest repair" of a
+  gun worn but not destroyed is a hull point's repair cost; a destroyed one is the part's price.
+- **The runner's children** run `botruns.ts child ...` in the copy, by the copy's own `vite-node`. The run
+  folder's `.logged` marks a run whose summary is in the log.
 
 ## How we'll know
 

@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-123 · Bot runs: long player-bot runs started by hand, safe to stop, with a report · build
-- state: queued
-- who: strong
-- backlog: S-118
-- plan: docs/bot-runs-plan.md
-- added: 2026-12-04
-
-Stalls instead of stuck, a per-minute recorder with who took each stock, the runner on a frozen copy, the report and
-its log entry, two script files.
-strong: changes the bot's end rules and adds a stock hook inside the sim that must cost nothing when off.
-
 ## Q-122 · Module definitions: copy, retune and delete modules in the designer · build
 - state: queued
 - who: strong
@@ -177,6 +166,18 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-123 · Bot runs: long player-bot runs started by hand, safe to stop, with a report · build
+- state: done
+- who: strong
+- backlog: S-118
+- plan: docs/bot-runs-plan.md
+- added: 2026-12-04
+- done: 2026-12-04
+
+Stalls instead of stuck, a per-minute recorder with who took each stock, the runner on a frozen copy, the report and
+its log entry, two script files.
+strong: changes the bot's end rules and adds a stock hook inside the sim that must cost nothing when off.
 
 ## Q-118 · Starter system, steps 1–4: prices from the hole · build
 - state: done

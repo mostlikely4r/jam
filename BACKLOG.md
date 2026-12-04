@@ -1395,11 +1395,11 @@ fixes, the biggest first. The probe scripts used so far were throwaway and are g
 belongs in `src/profile`, run in the background.
 
 ## S-118 · Player bot runs as a standing test: supply, logistics, bot behaviour
-- status: specced
+- status: building
 - plan: docs/bot-runs-plan.md
 - area: Testing
 
-Specced 2026-12-04, first half: the harness (docs/bot-runs-plan.md), build Q-123. Telling the causes apart is Q-124, after Q-121.
+Specced 2026-12-04, first half: the harness (docs/bot-runs-plan.md), built 2026-12-04 (Q-123, play P-68). Telling the causes apart is Q-124, after Q-121.
 
 The user, 2026-12-03: the bot is a perfect test system. It shows the gaps in logistics, supply and bot
 behaviour; what's missing is a proper read of which is which, and how to remedy each. The base works. Runs

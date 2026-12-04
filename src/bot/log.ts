@@ -59,8 +59,22 @@ export interface Damage {
   repairCredits: number;
 }
 
+/**
+ * A stall (`docs/bot-runs-plan.md`, step 1): a time the run made no progress, with stalls on. Opened
+ * once, with what the bot was doing and why; closed at the next step done or credits earned.
+ */
+export interface Stall {
+  at: number;
+  /** Its task, and where it was heading or waiting. */
+  doing: string;
+  why: string;
+  /** When it closed, or null while it's open. */
+  until: number | null;
+}
+
 export interface RunEnd {
-  why: "goal" | "stuck" | "time";
+  /** `broke`: it can do nothing at all. `stopped`: the runs' runner was stopped before the time was up. */
+  why: "goal" | "stuck" | "time" | "broke" | "stopped";
   at: number;
   /** The step it was on, for a stall: "step 2, turret". */
   step: string;
@@ -123,6 +137,7 @@ export class BotLog {
   wrecks: Wreck[] = [];
   snags: Snag[] = [];
   breaks: Break[] = [];
+  stalls: Stall[] = [];
   /** What the hull and the modules have cost so far, kept up as the run goes. */
   damage: Damage = { hullLost: 0, repairCredits: 0 };
   /** Ore its own shots broke loose, and how much of that it picked up. */
@@ -186,6 +201,32 @@ export class BotLog {
   snag(at: number, what: string, why: string): void {
     this.snags.push({ at, what, why });
     this.event(at, `snag: ${what} - ${why}`);
+  }
+
+  /**
+   * Opens a stall, or keeps the open one if it's for the same reason: a new reason closes the old
+   * and opens another. Said once, when it opens.
+   */
+  stall(at: number, doing: string, why: string): void {
+    const open = this.openStall();
+    if (open?.why === why) return;
+    this.closeStall(at);
+    this.stalls.push({ at, doing, why, until: null });
+    this.event(at, `stalled: ${why} (${doing})`);
+  }
+
+  /** Closes the open stall, if there is one, and says how long it lasted. */
+  closeStall(at: number): void {
+    const open = this.openStall();
+    if (!open) return;
+    open.until = at;
+    this.event(at, `stall over after ${span(at - open.at)}`);
+  }
+
+  /** The stall still open, or null. */
+  openStall(): Stall | null {
+    const last = this.stalls[this.stalls.length - 1];
+    return last && last.until === null ? last : null;
   }
 
   /** A module that has stopped working: its label, and when. */
@@ -290,6 +331,10 @@ export class BotLog {
       lines.push(`Auto-mine: from ${clock(this.since(this.autoMineAt!))}, inputs an hour ${thousands(split.before)} before, ${thousands(split.after)} after | longest gap after ${span(split.longestGap)}`);
     }
     lines.push(`Mining: fires from a median ${Math.round(median(this.fired))} | own shots freed ${thousands(this.own.freed)} ore, ${thousands(this.own.picked)} of it picked up`);
+    if (this.stalls.length > 0) {
+      const each = this.stalls.map((stall) => `${clock(this.since(stall.at))} ${stall.until === null ? "open" : span(stall.until - stall.at)}: ${stall.why} (${stall.doing})`);
+      lines.push(`Stalls: ${each.join(" | ")}`);
+    }
     lines.push(`Damage: ${thousands(this.damage.hullLost)} hull lost, ${thousands(this.damage.repairCredits)} cr on repairs`);
     if (this.breaks.length > 0) {
       const broke = this.breaks.map((each) => `${each.what} ${clock(this.since(each.at))}`).join(", ");
@@ -357,6 +402,13 @@ export class BotLog {
     });
     flat.snags = this.snags.length;
     [...new Set(this.snags.map((snag) => `${snag.what}: ${snag.why}`))].forEach((line, index) => (flat[`snag${index + 1}`] = line));
+    flat.stalls = this.stalls.length;
+    this.stalls.forEach((stall, index) => {
+      flat[`stall${index + 1}.at`] = Math.round(this.since(stall.at));
+      flat[`stall${index + 1}.seconds`] = stall.until === null ? -1 : Math.round(stall.until - stall.at);
+      flat[`stall${index + 1}.why`] = stall.why;
+      flat[`stall${index + 1}.doing`] = stall.doing;
+    });
     flat.hullLost = Math.round(this.damage.hullLost);
     flat.repairCredits = Math.round(this.damage.repairCredits);
     flat.fires = this.fired.length;

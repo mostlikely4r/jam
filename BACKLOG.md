@@ -1256,7 +1256,7 @@ To bring to the design session (Q-112):
   60% more money enters per ore. A money sink is needed once the system is healthy.
 - *Seen in the code:* a recipe makes one of its item; 4 boxes from a part needs an output count in the recipe.
 - *Decided:* a station refuses ore rather than pay a price that runs players and miners at a loss without their
-  knowing, since auto-sell is on by default. *Proposal:* its ore price never drops below the hole price less the
+  knowing, since auto-sell is on by default. *Decided:* its ore price never drops below the hole price less the
   carry (the hole always takes it from the station), and it refuses, shown before you dock, only with no money or
   no room. Docking at a refusing station keeps the ore in the hold.
 - *Decided:* an AI miner whose home refuses tries the next station or waits; it doesn't fly to the hole. Gravity

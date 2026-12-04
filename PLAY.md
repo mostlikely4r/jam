@@ -9,7 +9,8 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - added: 2026-12-04
 
 Double-click `bot-runs-quick.bat`. The window names the commit and four seeds and prints a line per seed as each game
-hour passes. After a few minutes, press Ctrl+C: open the newest folder in `runs/bot/` and read `report.md`, which says
+hour passes; it says `fuel on`, and so does the report's head, because since 2026-12-04 the runs fly the world you play.
+After a few minutes, press Ctrl+C: open the newest folder in `runs/bot/` and read `report.md`, which says
 each seed was stopped and how far it got, and the top of `docs/parity-log.md` has the same summary. Then start
 `bot-runs-long.bat` and leave it. The first start makes the copy at `../space-game-botruns` and runs `npm ci` there.
 

@@ -2,6 +2,17 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-123 · Bot runs: long player-bot runs started by hand, safe to stop, with a report · build
+- state: queued
+- who: strong
+- backlog: S-118
+- plan: docs/bot-runs-plan.md
+- added: 2026-12-04
+
+Stalls instead of stuck, a per-minute recorder with who took each stock, the runner on a frozen copy, the report and
+its log entry, two script files.
+strong: changes the bot's end rules and adds a stock hook inside the sim that must cost nothing when off.
+
 ## Q-122 · Module definitions: copy, retune and delete modules in the designer · build
 - state: queued
 - who: strong
@@ -116,16 +127,16 @@ strong: rewrites how haulers trade, in view and out, and edits the user's world 
 Board a hauler at a station with your ship, pay a small fare a leg, get off where you like.
 strong: a new ship state across moving, docking, records and the save format.
 
-## Q-111 · Player bot as a standing test of supply, logistics and behaviour · spec
+## Q-124 · Bot runs, second half: tell supply, logistics, prices and behaviour apart · spec
 - state: queued
 - who: pair
 - backlog: S-118
-- plan: docs/player-bot-plan.md
-- added: 2026-12-03
-- after: Q-121
+- plan: docs/bot-runs-plan.md
+- added: 2026-12-04
+- after: Q-121, Q-123
 
-Settle how bot runs happen outside sessions, what they record, and how to read which gap is which. S-118 has
-what was seen, what was measured and the open questions. Nothing is decided yet.
+Split off Q-111 on 2026-12-04. With the harness built and the starter system in, read the runs: which gap is
+supply, logistics, prices or behaviour (perhaps the same seed with one thing changed), and what remedy fits each.
 pair: what counts as a gap, and what remedy fits the world, are the user's calls.
 
 ## Q-40 · Face cast: first interviews · other
@@ -177,6 +188,18 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-111 · Player bot runs, first half: the harness you start by hand · spec
+- state: done
+- who: pair
+- backlog: S-118
+- plan: docs/bot-runs-plan.md
+- added: 2026-12-03
+- done: 2026-12-04
+
+Settle how bot runs happen outside sessions, what they record, and how to read which gap is which.
+Split 2026-12-04: started by hand from a script file, long runs mostly, safe to stop, a report in a set order,
+stalls don't end a run. Specced: docs/bot-runs-plan.md; build is Q-123. Reading the causes is Q-124, after Q-121.
 
 ## Q-117 · Parts as data: a new part, and a copy of one · spec
 - state: done

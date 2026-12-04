@@ -55,7 +55,7 @@ a pair of parts: about two thirds of its worth in the main part, a third in the 
 | Computers (flight, nav, combat, command) | circuit | silicon wafer |
 | Basic computer | silicon wafer | carbon fibre |
 | Collector drone | carbon fibre | circuit |
-| Ammo | steel, 1 into 4 boxes | |
+| Ammo | steel, 1 into 10 boxes, 5 each (*proposal*, so it adds value) | |
 | Hulls | carbon fibre | steel |
 
 ## Rules for adding

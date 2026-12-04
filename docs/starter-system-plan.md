@@ -1,0 +1,279 @@
+# Starter system plan: prices from the hole, ships that pay their way, four ores
+
+*2026-12-04. Out of the starter system talks (Q-112, backlog S-113), the first on 2026-12-03 and the price
+talk on 2026-12-04. Nothing here is built yet. How materials grow after this is in `docs/materials-guide.md`.*
+
+## Why
+
+The starter system doesn't sustain itself. Stations go into debt, haulers stand idle, the Moon stations stop
+trading by the third game hour, and the user's and the bot's runs ran short of goods (S-118). The user wants to
+fix this system rather than make a new one, and bring it in line with the scope the laser builds on: six
+stations round the Planet and its bodies, real ores and parts, every good turned into products (*decided*). Once
+that is stable, crystals and the laser come in as the new element (*decided*), and the bot tests run (S-118).
+
+Where the premises come from:
+
+- **Measured 2026-12-03** (`docs/flow-view-plan.md`, "Why"), no player, fuel on, seeds 2 and 3:
+  - Miners sold ore at about 15.7 each, the hole pays 10, and few ore reached the hole.
+  - The hole's account grew about 7,000 credits an hour: the fuel bought from it cost far more than the ore
+    sold to it.
+  - Miners burned about 0.46 fuel and 0.143 ammo boxes per ore sold.
+  - A Moon station to Moon port round trip burned about 23 fuel and carried about 3 ore down, in a bay with
+    room for 480. By hour 2, four of six lane haulers were idle, below their tank reserve (`Sim.laneReserve`).
+- **Read in `src/items.json`:** part A takes 2 ore (20 credits) and is worth 16; an ammo box takes a part and is
+  worth 5. So a station loses money on every part and box it makes.
+- **Read in the code:** a station's price reads only its own stock against a target (`src/pricing.ts`), never
+  whether its product sells or it has the money.
+- **The user's own play:** the escape pod's camera, speed and early prompt (step 9).
+- **The user's picture** of who pays for what (step 5): miners, haulers and defenders are their own entities.
+- **Guess:** that the prices below give a comfortable system. The numbers are first numbers, "we can always
+  adjust later" (the user). The Flow view (`docs/flow-view-plan.md`) with its what-if sliders is how to check
+  them, and slice 1 stops for the user to look at it.
+
+## The picture
+
+Items marked *decided* are the user's calls. The rest is proposal.
+
+**The start is very comfortable** (*decided*). The Planet, Planet II and the Moon, six bases, and the Moon port
+as the hole. The player can get rich by mining, trading and other jobs, and pirates can pick targets without
+things breaking.
+
+**Prices come from the hole**
+
+- **The hole is the anchor** (*decided*). Every planet and moon buys each ore at one price and sells fuel at one
+  price (5, as today). A hole already trades every good at worth (`Market.fixed`); that stays.
+- **A station's spread is the cost of the distance** (*decided*). It buys ore at the hole price less the carry,
+  and sells fuel at the hole price plus the carry. The carry is set so a hauler's round trip pays its fuel at a
+  quarter hold (*decided*). For a Moon station: about 23 fuel a round trip is 115 credits, a quarter of 480 is
+  120 units, so about 1 credit a unit each way: ore about 9, fuel about 6.
+- **The ore floor** (*decided*): a station's ore price never drops below the hole price less the carry. The hole
+  always takes the ore off the station, so there is no silent near-zero sale.
+- **Every recipe adds value** (*decided* as the direction, from the first talk): what comes out is worth more than
+  what goes in, at the hole's prices.
+- **Recipes with an output count** (*decided* in effect): part A from 1 ore (about 9 in, 16 out), ammo as several
+  boxes from one part, still worth 5 a box, so ammo stays a real cost and the laser's "no ammo" keeps its point
+  (*decided*). Today a recipe makes one of its item.
+
+**Ore that a station won't take**
+
+- **Refuse, don't underpay** (*decided*). Auto-sell is on by default, so a low price would run players and miners
+  at a loss without their knowing. A station refuses ore only with no money to pay or no room (*decided*), and
+  says so before you dock. Docking at a refusing station keeps the ore in the hold.
+- **An AI miner whose home refuses** tries the next station or waits; it never flies to the hole (*decided*):
+  gravity makes that trip hard, and for now only haulers make it.
+- **It goes to the next station** only if that station buys, and the fuel there and home again, at the price it
+  would pay, leaves at least half of what the load sells for (*decided*). A 20-ore hold at about 9 sells for
+  180: up to about 15 fuel for the trip. Otherwise it mines its hold full and waits near home until the station
+  buys again.
+
+**Ships pay their own way** (*decided*, the user's picture)
+
+- Miners, haulers and defenders are their own entities with their own money, like the player. Haulers buy low,
+  sell high and buy their own fuel. Defenders differ only in not moving between stations.
+- When one dies its station rebuilds it and the ship pays, into debt if need be. The station keeps rebuilding
+  however deep the debt.
+- A ship in debt, the player included, still gets fuel, ammo and docking. It can't buy from the shop.
+- Miners in debt are a signal to us that something is too hard or needs fixing.
+
+**Who lives where: spawn points** (*decided*)
+
+- Spawn points are how NPC ships enter. The default system gets a few by each station, one per role (miners,
+  haulers, defenders), rather than ship counts on the station. A ship's home is the station its spawn point sits
+  by, and that station rebuilds it.
+- A destroyed NPC ship launches an escape pod that travels to the station, where it becomes the rebuild.
+
+**The world** (*decided*; the full tables and the rules for adding more are in `docs/materials-guide.md`)
+
+- Four ores, in order of how common: carbon (the common stuff of every rock), silicon, iron, nickel. The hole
+  pays carbon 10, silicon 14, iron 18, nickel 30.
+- Where: Moon fields carbon with some silicon; Planet carbon, silicon, some iron; Planet II carbon, iron, some
+  nickel.
+- Six parts, one per station: Moon makes carbon fibre (carbon) and silicon carbide (silicon + carbon); Planet
+  makes steel (iron + carbon) and silicon wafer (silicon); Planet II makes magnet coil (iron + nickel) and circuit
+  (silicon + nickel, silicon brought in).
+- Each shop makes what it sells, from parts hauled in. Recipes by family, about two thirds of the worth in the
+  main part and a third in the second. Beginner gear never needs Planet II.
+- An ore, a field's mix, a part and its recipe are data: a new ore later is a new item and recipes, never code.
+
+## What to build
+
+Four slices, each ending with a stop for the user to play. Tests for behaviour build their own small world, as
+`AGENTS.md` asks; tests of the shipped files only check they are whole.
+
+### Slice 1: prices from the hole
+
+1. **Recipes with an output count.** A recipe in `src/items.json` gains `out` (how many it makes, default 1). The
+   factory code that runs recipes makes `out` of the item per run, the designer's item page shows and edits it,
+   and the Flow view's loop test (`src/loop.ts`) counts it. Part A becomes 1 ore (`n: 1`), ammo 1 part A with
+   `out: 4`. Old saves load unchanged (a recipe is not saved).
+2. **The carry, per station.** Each station with a hole on its lanes gets a carry: the fuel of a hauler's round
+   trip from it to its hole, times the hole's fuel price, divided by a quarter of a lane hauler's hold. A new
+   tuning value `carryLoadShare` (0.25) is the quarter. *Proposal:* work the round-trip fuel out from the lane's
+   length and a hauler's fuel per distance (the same numbers trip records use, `recordFuel…` in
+   `src/tuning.ts`) once at world load, not by flying it. Show it on the station tooltip under `?dev` and on the
+   Flow page.
+3. **Station prices from the hole.** In `src/pricing.ts`, a station's goods quote keeps floating with its stock
+   (`stockFactor`), but:
+   - its buying price for an ore never goes below the hole's price for that ore less the carry (the floor);
+   - its selling price for fuel never goes below the hole's fuel price plus the carry.
+   - *Proposal:* it sells ore it has no use for to haulers at the floor, so a hauler's margin on it is the carry.
+   - *Proposal:* its ore price is also capped at what the part made from it is worth per ore, so a station never
+     pays more for an ingredient than the product brings in (the first talk's proposal).
+4. **Money it has.** A station only pays for ore out of credits it holds; with too few, or no room
+   (`storageFree` below one ore), it refuses (step 6 makes refusal visible).
+
+**How we'll know:** unit tests on a small built world: a station's ore price at full stock equals the floor, not
+below; a station with no credits buys nothing; a recipe with `out: 4` makes four; the carry grows with lane
+length. `npm run flow` and the Flow page show part A and ammo adding value and the hole's surplus above zero.
+`npm test` and `npm run build` pass.
+
+**Try it:** `npm run dev` with `?dev`, fuel on in the dev panel, Tab, **Traffic**, **Flow**, time at ×30 for a
+game hour. Expect the Moon stations still trading at hour one, haulers not red, part A and ammo green. Point at a
+station: its carry and ore floor show.
+
+**Stop here for the user to try.**
+
+### Slice 2: refusing ore, miners that move, ships that pay
+
+5. **Refusing, visibly.** A station that won't buy ore (no credits, no room) says "not buying ore" on its tooltip
+   and in its dock screen. The player's auto-sell on docking (`Sim.unloadOre`) sells nothing there and says so
+   once; the ore stays in the hold.
+6. **Where a refused miner goes.** In `Sim.oreBuyer` (`src/sim.ts`) and the miner's pilot (`src/pilot.ts`, the
+   `unloading` task): if home refuses, pick the nearest station that buys, whose round-trip fuel (there and home,
+   at the fuel price it would pay there) is at most half of what the load sells for there. Never a hole. With
+   none, it mines its hold full, then parks near home and checks again every so often; when home buys, it docks
+   and sells. A record (out of view, `src/farside.ts`) follows the same rule at its visit.
+7. **Ships pay for their rebuild.** `Sim.spendBaseParts` today charges the station's own account to itself and the
+   rebuilt ship starts clean. Instead the rebuilt ship carries its old account: the rebuild's price comes off its
+   credits, into debt if need be, and the station is paid. The station still spends its parts on it and still
+   needs them in stock: with too few, the rebuild waits.
+   - **Defenders get their own account.** `Sim.accountOf` stops sending a defender's money to its station.
+   - **A lost defender is rebuilt on its own.** Today it is only rebuilt while a lost miner is waiting too (the
+     early `return` in `spendBaseParts`); each lost ship is rebuilt in its own turn.
+8. **Debt.** A ship below zero still gets fuel, ammo and docking (*proposal:* and repairs, which are a docking
+   service). It can't buy from the shop: shop cells say why. The player is held to the same rule.
+   - *Proposal:* the Flow view shows the total debt of all ships, since a sale on credit pays the station in full
+     while the buyer goes below zero, so debt makes money. It shows the debt by role too (miners, haulers,
+     defenders), because miners in debt are the signal to fix something.
+
+**How we'll know:** tests on a small world: a full station refuses and a docked miner keeps its ore; a miner
+whose home refuses goes to a near station that buys and not to one whose fuel would eat over half the load, nor to
+a hole; a rebuilt miner's credits drop by the rebuild price; a lost defender is rebuilt with no lost miner
+waiting; a ship in debt refuels but can't buy a module.
+
+**Try it:** `npm run dev` with `?dev`. A new dev button **Fill this station** (dev panel, while docked) fills
+its storage, and **Empty its account** takes its credits. Dock with ore: the station says it isn't buying, your
+ore stays. Watch its miners on the Flow page and the map go to the next station or wait. **Wreck nearest ship**
+(dev panel) destroys the nearest NPC: its station's tooltip shows the rebuild, and the ship's credits go down.
+
+**Stop here for the user to try.**
+
+### Slice 3: spawn points and escape pods
+
+9. **The player's pod** (*decided*, from play). Today (`Sim.launchPod`, `Sim.movePod`, `Sim.planPod`):
+   - **Camera:** it goes to the pod the moment the pod appears, with no fade.
+   - **Flight:** after the explosion the pod flies to its station with at least the racer's acceleration and
+     braking, as a real flight with proper speed dust, not a route timed by the clock (`podSpeed`,
+     `POD_MIN_FLIGHT_SECONDS`).
+   - **Prompts:** no ship or landing-pad prompt (today the launch prompt, 10 credits) until the pod is in.
+10. **NPC pods.** A destroyed miner, hauler or defender launches the same pod. Today an NPC loss only joins the
+    nearest station's `lostTraffic` (`src/sim.ts`, where a ship is lost). *Proposal:* the pod goes to the ship's
+    home station, and the rebuild (step 7) starts when the pod is in. A pod is not shot at and carries nothing.
+    Out of view a pod is a trip record that arrives by the clock.
+11. **Spawn points for every NPC.** Every station's ships come from spawn points in `src/designer/world.json`, one
+    per role by each of the six stations (haulers by the stations on lanes). This retires the start code that
+    gives every station with a shop `trafficRacers`, `trafficFloaters` and `defenders` from the tuning
+    (`Sim.fieldsShips` and the traffic start in `src/sim.ts`). A spawn point's ships keep that station as home
+    (`homeLocked`) and are rebuilt there.
+    - **The side and the role** (*proposal*, the `n82` mix-up: a template whose role was `cargo` made miners
+      though its spawn point said defenders): the spawn point's side wins for defenders and pirates, and the
+      template's role decides the rest. The designer shows the resulting job beside the spawn point.
+    - The counts are first numbers, set in the designer; *proposal:* about as many miners per station as today.
+
+**How we'll know:** tests on a small world: an NPC destroyed launches a pod that reaches its home and the ship
+comes back from there; nothing is rebuilt before the pod arrives; a spawn point with side `defender` and a cargo
+template makes defenders. The player's pod: the camera is on the pod in the tick it launches; no rebuild prompt
+before it is in; it arrives in about the time a racer would take. World whole-ness test: every spawn point names
+a template there and sits by a station.
+
+**Try it:** `npm run dev`, fly a racer into a pirate. Expect the camera on your pod at once, a quick flight with
+speed dust, and the launch prompt only at the station. With `?dev`, **Wreck nearest ship** on a miner: its pod
+flies home and the miner launches from there later.
+
+**Stop here for the user to try.**
+
+### Slice 4: the world
+
+12. **Ores as data.** The item `ore` becomes **Carbon** (name and description; its id stays `ore`, so
+    `PLAIN_ORE`, saves and every field's default drop keep working). New ore items: silicon, iron, nickel, with
+    hole prices 14, 18, 30 (carbon 10). A field's mix is its `drops` list (`{ item, chance }`, which ore B uses
+    today), set on the starter fields: Moon fields silicon; Planet field silicon and iron; Planet II rings iron and
+    nickel, the rarer one at a lower chance. Ore B retires from the starter system.
+13. **Six parts.** New part items, each with its recipe (*proposal* for the numbers, worth about 1.6 times the
+    ore in it, as part A is today):
+
+    | Part | Recipe | Worth |
+    |---|---|---|
+    | Carbon fibre | 1 carbon | 16 |
+    | Silicon wafer | 1 silicon | 22 |
+    | Silicon carbide | 1 silicon + 1 carbon | 38 |
+    | Steel | 1 iron + 1 carbon | 45 |
+    | Circuit | 1 silicon + 1 nickel | 70 |
+    | Magnet coil | 1 iron + 1 nickel | 77 |
+
+    Part A and part B retire.
+14. **Six stations.** Two new stations, one at the Planet and one at Planet II, so there are two at each of the
+    Moon, the Planet and Planet II besides the Moon port. Each station's factory makes one part (its factory
+    `targets`): Moon carbon fibre and silicon carbide; Planet steel and silicon wafer; Planet II magnet coil and
+    circuit. Lanes join every station to its hole, and the haulers carry parts between bodies. Each gets its spawn
+    points (step 11). Placing the new stations is the user's in the designer; *proposal:* each by a field of its
+    body, Planet II's on the inner ring.
+15. **Products from the six parts.** Each module family's recipe (the table in `docs/materials-guide.md`): about
+    two thirds of the module's worth in its main part and a third in the second, with the inputs worth about 80%
+    of the module, so it adds value. Ammo: 1 steel, `out: 10` at worth 5 (*proposal*: with steel at 45, four
+    boxes would lose value; ten keep a box at 5 and the recipe above water). Hulls: carbon fibre and steel.
+    *Proposal:* a project block from steel and carbon fibre.
+16. **Shops make what they sell.** A sale takes the module's recipe parts out of the station's stock; a module
+    whose parts are short shows as not in stock in that shop only. Part A as the station's one currency for
+    services goes: `Sim.partA`, `stockFor`, `spendPartA` and `stationPartsTarget` read the recipe of what is made
+    or mended instead. *Proposal:* a repair spends a share of the module's recipe parts, by the wear mended; a
+    rebuild spends the hull's recipe.
+17. **Saves.** `SAVE_VERSION` goes up. A save holding retired items (ore B, part A, part B) loads them as their
+    worth in credits to whoever held them, and says so once.
+
+**How we'll know:** the Flow page and `npm run flow` over three game hours, seeds 2 and 3: no station with an
+empty part for long, the hole's surplus above zero, miners' average credits rising, every recipe green. Tests on a
+small built world: a station with two parts in stock sells a module needing both and not one missing one; a field
+with an iron drop yields iron. World whole-ness tests: every recipe input names an item, every station's factory
+target has a recipe, every field drop names an ore. A save from before step 17 loads.
+
+**Try it:** `npm run dev`, start at the Moon, mine: your hold shows carbon and some silicon. Sell at the Moon
+station, buy Gun 2, then fly to Planet II with a tractor and mine nickel. On `?dev` Flow, watch steel go from the
+Planet to the Moon shops and coils and circuits come in from Planet II.
+
+**Stop here for the user to try.** Then laser slice 2 (Q-105) and the bot tests (S-118) can run on it.
+
+## Needs first
+
+- **Flow view, steps 1–6** (`docs/flow-view-plan.md`): built (Q-113, Q-114). Slices 1 and 4 are judged on it.
+- **Spawn points and templates** (`docs/ai-hulls-plan.md`): built; `Sim.spawnFromPoints`, `src/designer/world.ts`.
+- **Field drops** (`drops: [{ item, chance }]` on a field): built, used by ore B in `src/designer/recipes.ts`.
+- **The escape pod** (`Sim.launchPod`): built; slice 3 changes it.
+- Nothing here waits on an unbuilt plan.
+
+## Not doing
+
+- **A station paying almost nothing for ore** instead of refusing: auto-sell would hide the loss (*decided*).
+- **AI miners flying to the hole** with their ore: only haulers make that trip, for now (*decided*).
+- **Ship counts on the station** instead of spawn points (*decided*).
+- **Ammo so cheap it doesn't count** (ten boxes at 2 or less): it would take away the laser's point (*decided*).
+
+## Not in this build
+
+- **A money sink** for a healthy system (S-120): parked until money piles up on the Flow view.
+- **Crystals and the laser's world** (Q-105, Q-106, `docs/laser-plan.md`): after this is stable.
+- **Rarer ores and the other planets** (gold, platinum, blue crystals, stations further out):
+  `docs/materials-guide.md` says how they fit.
+- **Hull sizes and which hulls the player can buy** (S-113's "3 sizes of hull"): later.
+- **Why ships run dry with fuel on** (Q-107): may shrink after slice 1; trace it after.
+- **Bot runs as a standing test** (Q-111): after slice 4.

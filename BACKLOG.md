@@ -1180,7 +1180,8 @@ the chart or to leave running. Lanes become lists of stops, so a hauler can make
 piece of S-113.
 
 ## S-113 · The growing starter system: stations, crystals and the laser
-- status: idea
+- status: specced
+- plan: docs/starter-system-plan.md
 - area: World
 
 The picture from a talk on 2026-12-02. The user's ideas, thought out loud, not decisions, except where

@@ -2,18 +2,52 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-112 · The starter system: bring the shipped world in line with its scope · spec
+## Q-118 · Starter system, steps 1–4: prices from the hole · build
 - state: queued
-- who: pair
+- who: strong
 - backlog: S-113
-- added: 2026-12-03
-- after: Q-113
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
 
-Design the next version of the current system together: iterate on the shipped world rather than start a new
-AI-designed one. S-113 has the scope the laser was meant to build on, and under "The system first" what to bring.
-When the build is queued, add it to Q-111's `after:`, since the bot tests come once the system is there.
-pair: what the world should be is the user's call.
-The first talk (2026-12-03) is in S-113 under "The first design talk". Next: the price system, with the flow view.
+Recipes with an output count, a carry per station, ore floor and fuel from the hole price, stations pay only from money they hold.
+Stops for the user to play.
+strong: changes the price of every station trade without breaking a seeded run.
+
+## Q-119 · Starter system, steps 5–8: refusing ore, miners that move, ships that pay · build
+- state: queued
+- who: strong
+- backlog: S-113
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+- after: Q-118
+
+Visible refusal, refused miners go to the next station or wait, rebuilds charged to the ship, defenders own their money, debt.
+Stops for the user to play.
+strong: pilot behaviour, accounts and records out of view all change.
+
+## Q-120 · Starter system, steps 9–11: spawn points and escape pods · build
+- state: queued
+- who: strong
+- backlog: S-113
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+- after: Q-119
+
+The player pod fixes from play, NPC pods to their home station, every NPC from spawn points, the side and role rule.
+Stops for the user to play.
+strong: the pod becomes a real flight and NPC losses travel, in view and as records.
+
+## Q-121 · Starter system, steps 12–17: four ores, six parts, six stations · build
+- state: queued
+- who: strong
+- backlog: S-113
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+- after: Q-120
+
+Carbon, silicon, iron, nickel; six parts; two new stations; recipes by family; shops make what they sell; old saves load.
+Stops for the user to play.
+strong: touches the save format and removes part A as the stations' currency.
 
 ## Q-117 · Parts as data: a new part, and a copy of one · spec
 - state: queued
@@ -45,7 +79,7 @@ strong: rewires the firing code every gun and pilot shares.
 - backlog: S-114
 - plan: docs/laser-plan.md
 - added: 2026-12-02
-- after: Q-104
+- after: Q-104, Q-121
 
 Measure departures, weight wandering by distance, the crystal, its field and glow, and drops out of view.
 strong: changes trip records, traffic's field choice and the user's world file.
@@ -91,7 +125,7 @@ strong: a new ship state across moving, docking, records and the save format.
 - backlog: S-118
 - plan: docs/player-bot-plan.md
 - added: 2026-12-03
-- after: Q-112
+- after: Q-121
 
 Settle how bot runs happen outside sessions, what they record, and how to read which gap is which. S-118 has
 what was seen, what was measured and the open questions. Nothing is decided yet.
@@ -146,6 +180,23 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-112 · The starter system: bring the shipped world in line with its scope · spec
+- state: done
+- who: pair
+- backlog: S-113
+- added: 2026-12-03
+- plan: docs/starter-system-plan.md
+- after: Q-113
+- done: 2026-12-04
+
+Design the next version of the current system together: iterate on the shipped world rather than start a new
+AI-designed one. S-113 has the scope the laser was meant to build on, and under "The system first" what to bring.
+When the build is queued, add it to Q-111's `after:`, since the bot tests come once the system is there.
+pair: what the world should be is the user's call.
+The first talk (2026-12-03) is in S-113 under "The first design talk". Next: the price system, with the flow view.
+
+Specced 2026-12-04 in four slices (Q-118 to Q-121); materials guide in docs/materials-guide.md.
 
 ## Q-114 · Flow view, step 6: what-if sliders · build
 - state: done

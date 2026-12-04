@@ -19,22 +19,6 @@ Judge: does holding the scale stop the shrinking-while-you-draw, and is snapping
 step you wanted, or too coarse on the hauler until you zoom in? Is a quarter of a radius right for a
 hull, or would you rather its lines were a twentieth?
 
-## P-56 · Drone bay: buying a collector into the bay, Collect: Targeted only, wingman names
-- from: Q-88
-- plan: docs/drone-bay-plan.md
-- added: 2026-12-03
-
-`npm run dev` with `?dev`, dock at the home station and open the shop. The **Drones** header sits
-between Cargo bays and Fuel tanks with a Collector cell: fit a drone bay (dev panel: **Give drone
-bay**) and buy a collector with room in the bay — it goes aboard, full; sell the bay or fill it and
-the collector goes in your cargo grid like any item. Buy the bay itself under Cargo bays. Then right
-click the bay in the ship screen (I) for **Collect**: pick **Targeted only**, target a piece of loose
-ore (left click it) and press **V**. The drones should go for that piece alone and hold station with
-nothing targeted; **Any loose ore** goes back to the nearest. Judge: is Targeted only worth the
-second option, and does the shop's Drones header read right? Also glance for the word "drone" where a
-wingman is meant: the shop's **New wingman** cell, the radio's **Your wingman 1**, the tab menu's
-**Wingmen** group, and a hull named **Wingman**.
-
 ## P-62 · Docking: sitting in the ring is no place any more
 - from: Q-115
 - plan: docs/docking-plan.md
@@ -55,6 +39,23 @@ hull marked for the new game zooms out to fit, the racer and floater keep the fr
 Judge: does the big hull read at that size, or would you rather it filled more and cropped a tip?
 
 ## Passed
+
+## P-56 · Drone bay: buying a collector into the bay, Collect: Targeted only, wingman names
+- from: Q-88
+- plan: docs/drone-bay-plan.md
+- added: 2026-12-03
+- passed: 2026-12-04
+
+`npm run dev` with `?dev`, dock at the home station and open the shop. The **Drones** header sits
+between Cargo bays and Fuel tanks with a Collector cell: fit a drone bay (dev panel: **Give drone
+bay**) and buy a collector with room in the bay — it goes aboard, full; sell the bay or fill it and
+the collector goes in your cargo grid like any item. Buy the bay itself under Cargo bays. Then right
+click the bay in the ship screen (I) for **Collect**: pick **Targeted only**, target a piece of loose
+ore (left click it) and press **V**. The drones should go for that piece alone and hold station with
+nothing targeted; **Any loose ore** goes back to the nearest. Judge: is Targeted only worth the
+second option, and does the shop's Drones header read right? Also glance for the word "drone" where a
+wingman is meant: the shop's **New wingman** cell, the radio's **Your wingman 1**, the tab menu's
+**Wingmen** group, and a hull named **Wingman**.
 
 ## P-61 · Player bot: it rolls for its upgrades and measures each one
 - from: Q-109

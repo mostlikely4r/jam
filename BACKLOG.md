@@ -1309,6 +1309,8 @@ To bring to the design session (Q-112):
   parts, hulls and possibilities.
 - *Decided:* each shop makes what it sells, from parts hauled in. A part running short shows as one missing item in
   one shop, not a category gone everywhere.
+- *Decided:* recipes by family, about two thirds of the worth in the main part and a third in the second; beginner
+  gear never needs Planet II. The table, and how to add materials later, is in `docs/materials-guide.md`.
 
 ## S-114 · Red crystals and the laser
 - status: specced

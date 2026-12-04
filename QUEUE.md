@@ -2,6 +2,16 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-122 · Module definitions: copy, retune and delete modules in the designer · build
+- state: queued
+- who: strong
+- backlog: S-97
+- plan: docs/module-definitions-plan.md
+- added: 2026-12-04
+
+Every module is a definition in items.json naming a code sub-type; the sim asks sub-types; mount types list what they accept; saves drop gone definitions.
+strong: changes two designer file formats and every place the sim reads a part by id.
+
 ## Q-118 · Starter system, steps 1–4: prices from the hole · build
 - state: queued
 - who: strong
@@ -48,19 +58,6 @@ strong: the pod becomes a real flight and NPC losses travel, in view and as reco
 Carbon, silicon, iron, nickel; six parts; two new stations; recipes by family; shops make what they sell; old saves load.
 Stops for the user to play.
 strong: touches the save format and removes part A as the stations' currency.
-
-## Q-117 · Parts as data: a new part, and a copy of one · spec
-- state: queued
-- who: pair
-- backlog: S-97
-- added: 2026-12-03
-
-The fourth item of S-97, split off Q-68 on 2026-12-03 because it isn't a designer fix: the set of
-parts is still code (`PARTS` in `src/parts.ts`), and only their stats and drawn art come from the
-ship file. A new, larger fuel tank means a part as data: a list the designer adds to and copies
-from, mounts naming parts the file holds, and the sim reading them by id. Decisions, not mechanics:
-which fields are a part's own, what a copy is called, what a save holding an edited part does.
-pair: what a part is, and what may be copied, are the user's calls.
 
 ## Q-104 · Laser, slice 1: the laser by itself · build
 - state: queued
@@ -180,6 +177,21 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-117 · Parts as data: a new part, and a copy of one · spec
+- state: done
+- who: pair
+- backlog: S-97
+- added: 2026-12-03
+- done: 2026-12-04
+
+The fourth item of S-97, split off Q-68 on 2026-12-03 because it isn't a designer fix: the set of
+parts is still code (`PARTS` in `src/parts.ts`), and only their stats and drawn art come from the
+ship file. A new, larger fuel tank means a part as data: a list the designer adds to and copies
+from, mounts naming parts the file holds, and the sim reading them by id. Decisions, not mechanics:
+which fields are a part's own, what a copy is called, what a save holding an edited part does.
+pair: what a part is, and what may be copied, are the user's calls.
+Specced 2026-12-04: docs/module-definitions-plan.md. Types, sub-types (code) and module definitions (data); build is Q-122.
 
 ## Q-112 · The starter system: bring the shipped world in line with its scope · spec
 - state: done

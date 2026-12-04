@@ -2,6 +2,151 @@
 
 Each entry is one `npm run parity`: the same world played flown and as records, out of view. A **check** is a difference bigger than chance would explain. Look at new entries from time to time, and write under each what it turned out to be.
 
+## 2026-12-04 — 3a26881 — bot runs, quick
+
+Not a parity run: `npm run botruns -- quick`. The full report, with each seed's books, is in `runs/bot/2026-12-04 2152 quick/report.md` (not in git).
+
+quick, seeds 1, 2, 3, 4, 1 game h each. Commit 3a26881; 5 files uncommitted, not in this run.
+Started 2026-12-04 21:52, data to 2026-12-04 21:52: 0 h 0 min real time.
+The floater on the dice in a new game of the shipped world, fuel on, stalls on.
+
+### Per seed
+
+- **Seed 1:** 0:00 of 1:00, stopped at 0:00 of 1:00; 0 cr an hour; no stalls
+- **Seed 2:** 0:00 of 1:00, stopped at 0:00 of 1:00; 0 cr an hour; no stalls
+- **Seed 3:** 0:00 of 1:00, stopped at 0:00 of 1:00; 0 cr an hour; no stalls
+- **Seed 4:** 0:00 of 1:00, stopped at 0:00 of 1:00; 0 cr an hour; no stalls
+
+### What ran out
+
+- Nothing that a station had ran out.
+
+### The bot's books
+
+- All seeds: earned 0; spent fuel 0, ammo 0, repairs 0, upgrades 0, wrecks 0
+
+### Changes since the last run of this size
+
+Against 2026-12-04 2138 quick (commit a0bc008).
+
+- Nothing moved.
+
+Looked at: not yet.
+
+## 2026-12-04 — a0bc008 — bot runs, quick
+
+Not a parity run: `npm run botruns -- quick`. The full report, with each seed's books, is in `runs/bot/2026-12-04 2138 quick/report.md` (not in git).
+
+quick, seeds 1, 2, 3, 4, 1 game h each. Commit a0bc008; 5 files uncommitted, not in this run.
+Started 2026-12-04 21:38, data to 2026-12-04 21:45: 0 h 6 min real time.
+The floater on the dice in a new game of the shipped world, fuel on, stalls on.
+
+### Per seed
+
+- **Seed 1:** 0:23 of 1:00, stopped at 0:23 of 1:00; 704 cr an hour; no stalls
+- **Seed 2:** 0:31 of 1:00, stopped at 0:31 of 1:00; 314 cr an hour; 1 stall, 8 min in all, the longest 8 min: nothing bought and nothing earned for 15 game minutes (mine, in Field)
+- **Seed 3:** 0:22 of 1:00, stopped at 0:22 of 1:00; 540 cr an hour; no stalls
+- **Seed 4:** 0:30 of 1:00, stopped at 0:30 of 1:00; 522 cr an hour; 1 stall, 5 min in all, the longest 5 min: nothing bought and nothing earned for 15 game minutes (mine, in Field)
+
+### What ran out
+
+- **Moon port, ore:** seed 1 from 0:06, out 18 min, most taken the hour before by Haulers Planet base to Moon port (40); seed 2 from 0:06, out 26 min, most taken the hour before by Haulers Planet base to Moon port (40); seed 3 from 0:06, out 17 min, most taken the hour before by Haulers Planet base to Moon port (40); seed 4 from 0:06, out 25 min, most taken the hour before by Haulers Planet base to Moon port (40)
+- **Moon port, partA:** seed 1 from 0:03, out 21 min, most taken the hour before by Haulers Station n83:0 to Moon port (40); seed 2 from 0:03, out 29 min, most taken the hour before by Haulers Station n83:0 to Moon port (40); seed 3 from 0:03, out 20 min, most taken the hour before by Haulers Station n83:0 to Moon port (40); seed 4 from 0:03, out 28 min, most taken the hour before by Haulers Station n83:0 to Moon port (40)
+- **Planet base, ore:** seed 1 from 0:02, out 20 min, most taken the hour before by Factories at Planet base (40); seed 2 from 0:02, out 27 min, most taken the hour before by Factories at Planet base (40); seed 3 from 0:02, out 19 min, most taken the hour before by Factories at Planet base (40); seed 4 from 0:02, out 27 min, most taken the hour before by Factories at Planet base (40)
+- **Ringside, ore:** seed 1 from 0:02, out 22 min, most taken the hour before by Factories at Ringside (40); seed 2 from 0:02, out 30 min, most taken the hour before by Factories at Ringside (40); seed 3 from 0:02, out 21 min, most taken the hour before by Factories at Ringside (40); seed 4 from 0:02, out 29 min, most taken the hour before by Factories at Ringside (40)
+- **Station n7:0, ore:** seed 1 from 0:17, out 6 min, most taken the hour before by Haulers Station n7:0 to Moon port (115); seed 2 from 0:18, out 10 min, most taken the hour before by Haulers Station n7:0 to Planet base (90); seed 3 from 0:08, out 2 min, most taken the hour before by Haulers Station n7:0 to Moon port (45); seed 4 from 0:18, out 10 min, most taken the hour before by Haulers Station n7:0 to Moon port (109)
+- **Station n83:0, ore:** seed 1 from 0:05, out 60 s, most taken the hour before by Haulers Station n83:0 to Moon port (56); seed 2 from 0:05, out 12 min, most taken the hour before by Haulers Station n83:0 to Moon port (48); seed 3 from 0:05, out 60 s, most taken the hour before by Haulers Station n83:0 to Moon port (56); seed 4 from 0:05, out 3 min, most taken the hour before by Haulers Station n83:0 to Moon port (56)
+- Traded and never in stock: Station n7:0: oreB; Station n83:0: oreB; Moon port: ammo, basicComputer, bay, block, clamp, collector, combatComputer, commandComputer, droneBay, droneTank, flightComputer, floaterMain, gun1, gun2, landingMain, largeBay, largeTank, mediumTank, navComputer, oreB, partB, racerMain, reverse, smallBay, smallTank, strafe, tractor, tractorAll, turnThrusters, turret; Planet base: oreB; Ringside: oreB
+
+### The bot's books
+
+- All seeds: earned 891; spent fuel 700, ammo 142, repairs 48, upgrades 0, wrecks 1,770
+
+### Changes since the last run of this size
+
+Against 2026-12-04 2058 quick (commit 9dd5365).
+
+- Nothing moved.
+
+Looked at: not yet.
+
+## 2026-12-04 — 9dd5365 — bot runs, quick
+
+Not a parity run: `npm run botruns -- quick`. The full report, with each seed's books, is in `runs/bot/2026-12-04 2058 quick/report.md` (not in git).
+
+quick, seeds 1, 2, 3, 4, 1 game h each. Commit 9dd5365; 5 files uncommitted, not in this run.
+Started 2026-12-04 20:58, data to 2026-12-04 21:08: 0 h 10 min real time.
+The floater on the dice in a new game of the shipped world, fuel on, stalls on.
+
+### Per seed
+
+- **Seed 1:** 0:38 of 1:00, broke (the gun 2 broken, the cheapest repair 2 cr, nothing aboard to sell, 0 cr in hand); 450 cr an hour; 1 stall, 5 min in all, the longest 5 min: nothing bought and nothing earned for 15 game minutes (goToService, flying to Station)
+- **Seed 2:** 1:00 of 1:00, ran its time; 162 cr an hour; 1 stall, 37 min in all, the longest 37 min: nothing bought and nothing earned for 15 game minutes (mine, in Field)
+- **Seed 3:** 0:32 of 1:00, broke (the gun 2 broken, the cheapest repair 250 cr, nothing aboard to sell, -1770 cr in hand); 362 cr an hour; no stalls
+- **Seed 4:** 1:00 of 1:00, ran its time; 261 cr an hour; 1 stall, 35 min in all, the longest 35 min: nothing bought and nothing earned for 15 game minutes (mine, in Field)
+
+### What ran out
+
+- **Moon port, ore:** seed 1 from 0:06, out 34 min, most taken the hour before by Haulers Planet base to Moon port (40); seed 2 from 0:06, out 56 min, most taken the hour before by Haulers Planet base to Moon port (40); seed 3 from 0:06, out 28 min, most taken the hour before by Haulers Planet base to Moon port (40); seed 4 from 0:06, out 56 min, most taken the hour before by Haulers Planet base to Moon port (40)
+- **Moon port, partA:** seed 1 from 0:03, out 37 min, most taken the hour before by Haulers Station n83:0 to Moon port (40); seed 2 from 0:03, out 59 min, most taken the hour before by Haulers Station n83:0 to Moon port (40); seed 3 from 0:03, out 31 min, most taken the hour before by Haulers Station n83:0 to Moon port (40); seed 4 from 0:03, out 59 min, most taken the hour before by Haulers Station n83:0 to Moon port (40)
+- **Planet base, ore:** seed 1 from 0:02, out 30 min, most taken the hour before by Factories at Planet base (40); seed 2 from 0:02, out 56 min, most taken the hour before by Factories at Planet base (40); seed 3 from 0:02, out 29 min, most taken the hour before by Factories at Planet base (40); seed 4 from 0:02, out 50 min, most taken the hour before by Factories at Planet base (40)
+- **Ringside, ore:** seed 1 from 0:02, out 38 min, most taken the hour before by Factories at Ringside (40); seed 2 from 0:02, out 60 min, most taken the hour before by Factories at Ringside (40); seed 3 from 0:02, out 32 min, most taken the hour before by Factories at Ringside (40); seed 4 from 0:02, out 60 min, most taken the hour before by Factories at Ringside (40)
+- **Station n7:0, ore:** seed 1 from 0:17, out 15 min, most taken the hour before by Haulers Station n7:0 to Moon port (115); seed 2 from 0:18, out 36 min, most taken the hour before by Haulers Station n7:0 to Planet base (90); seed 3 from 0:08, out 3 min, most taken the hour before by Haulers Station n7:0 to Moon port (45); seed 4 from 0:18, out 36 min, most taken the hour before by Haulers Station n7:0 to Moon port (109)
+- **Station n83:0, ore:** seed 1 from 0:05, out 4 min, most taken the hour before by Haulers Station n83:0 to Moon port (56); seed 2 from 0:05, out 21 min, most taken the hour before by Haulers Station n83:0 to Moon port (48); seed 3 from 0:05, out 4 min, most taken the hour before by Haulers Station n83:0 to Moon port (56); seed 4 from 0:05, out 13 min, most taken the hour before by Haulers Station n83:0 to Moon port (56)
+- Traded and never in stock: Station n7:0: oreB; Station n83:0: oreB; Moon port: ammo, basicComputer, bay, block, clamp, collector, combatComputer, commandComputer, droneBay, droneTank, flightComputer, floaterMain, gun1, gun2, landingMain, largeBay, largeTank, mediumTank, navComputer, oreB, partB, racerMain, reverse, smallBay, smallTank, strafe, tractor, tractorAll, turnThrusters, turret; Planet base: oreB; Ringside: oreB
+
+### The bot's books
+
+- All seeds: earned 909; spent fuel 700, ammo 146, repairs 62, upgrades 0, wrecks 1,770
+
+### Changes since the last run of this size
+
+Against 2026-12-04 1911 quick (commit 68de1c1).
+
+- **Seed 1, compared to 0:38, where the shorter got:** ended ran its time → broke (the gun 2 broken, the cheapest repair 2 cr, nothing aboard to sell, 0 cr in hand); 1,478 → 450 cr an hour (-70 %); Station n7:0 doesn't run out of ammo now, and did then from 0:33
+- **Seed 2:** 1,962 → 162 cr an hour (-92 %); Station n7:0 out of ore from 0:18, then 0:08; Station n83:0 doesn't run out of ammo now, and did then from 0:50
+- **Seed 3, compared to 0:32, where the shorter got:** 1,603 → 362 cr an hour (-77 %); Station n7:0 out of ore from 0:08, then 0:18
+- **Seed 4:** 648 → 261 cr an hour (-60 %)
+
+Looked at: not yet.
+
+## 2026-12-04 — 68de1c1 — bot runs, quick
+
+Not a parity run: `npm run botruns -- quick`. The full report, with each seed's books, is in `runs/bot/2026-12-04 1911 quick/report.md` (not in git).
+
+quick, seeds 1, 2, 3, 4, 1 game h each. Commit 68de1c1; 4 files uncommitted, not in this run.
+Started 2026-12-04 19:11, data to 2026-12-04 19:25: 0 h 14 min real time.
+The floater on the dice in a new game of the shipped world, stalls on.
+
+### Per seed
+
+- **Seed 1:** 1:00 of 1:00, ran its time; 1,197 cr an hour; no stalls
+- **Seed 2:** 1:00 of 1:00, ran its time; 1,962 cr an hour; no stalls
+- **Seed 3:** 0:45 of 1:00, broke (no rounds, the cheapest box 5 cr, nothing aboard to sell, -969 cr in hand); 1,700 cr an hour; no stalls
+- **Seed 4:** 1:00 of 1:00, ran its time; 648 cr an hour; 1 stall, 22 min in all, the longest 22 min: nothing bought and nothing earned for 15 game minutes (mine, in Field)
+
+### What ran out
+
+- **Moon port, ore:** seed 1 from 0:06, out 56 min, most taken the hour before by Haulers Planet base to Moon port (40); seed 2 from 0:06, out 56 min, most taken the hour before by Haulers Planet base to Moon port (40); seed 3 from 0:06, out 41 min, most taken the hour before by Haulers Planet base to Moon port (40); seed 4 from 0:06, out 56 min, most taken the hour before by Haulers Planet base to Moon port (40)
+- **Moon port, partA:** seed 1 from 0:03, out 59 min, most taken the hour before by Haulers Station n83:0 to Moon port (40); seed 2 from 0:03, out 59 min, most taken the hour before by Haulers Station n83:0 to Moon port (40); seed 3 from 0:03, out 44 min, most taken the hour before by Haulers Station n83:0 to Moon port (40); seed 4 from 0:03, out 59 min, most taken the hour before by Haulers Station n83:0 to Moon port (40)
+- **Planet base, ore:** seed 1 from 0:02, out 59 min, most taken the hour before by Factories at Planet base (40); seed 2 from 0:02, out 59 min, most taken the hour before by Factories at Planet base (40); seed 3 from 0:02, out 44 min, most taken the hour before by Factories at Planet base (40); seed 4 from 0:02, out 60 min, most taken the hour before by Factories at Planet base (40)
+- **Ringside, ore:** seed 1 from 0:02, out 60 min, most taken the hour before by Factories at Ringside (40); seed 2 from 0:02, out 60 min, most taken the hour before by Factories at Ringside (40); seed 3 from 0:02, out 44 min, most taken the hour before by Factories at Ringside (40); seed 4 from 0:02, out 60 min, most taken the hour before by Factories at Ringside (40)
+- **Station n7:0, ammo:** seed 1 from 0:33, out 9 min, most taken the hour before by the bot (20); seed 2 never; seed 3 never; seed 4 never
+- **Station n7:0, ore:** seed 1 from 0:19, out 16 min, most taken the hour before by Haulers Station n7:0 to Moon port (131); seed 2 from 0:08, out 8 min, most taken the hour before by Haulers Station n7:0 to Moon port (55); seed 3 from 0:18, out 10 min, most taken the hour before by Haulers Station n7:0 to Moon port (134); seed 4 from 0:20, out 23 min, most taken the hour before by Haulers Station n7:0 to Planet base (138)
+- **Station n83:0, ammo:** seed 1 from 0:48, out 10 min, most taken the hour before by Miner 2 (17); seed 2 from 0:50, out 12 min, most taken the hour before by Miner 2 (18); seed 3 never; seed 4 never
+- **Station n83:0, ore:** seed 1 from 0:05, out 19 min, most taken the hour before by Haulers Station n83:0 to Moon port (56); seed 2 from 0:05, out 19 min, most taken the hour before by Haulers Station n83:0 to Moon port (56); seed 3 from 0:05, out 15 min, most taken the hour before by Haulers Station n83:0 to Moon port (56); seed 4 from 0:05, out 21 min, most taken the hour before by Haulers Station n83:0 to Moon port (56)
+- Traded and never in stock: Station n7:0: oreB; Station n83:0: oreB; Moon port: ammo, basicComputer, bay, block, clamp, collector, combatComputer, commandComputer, droneBay, droneTank, flightComputer, floaterMain, gun1, gun2, landingMain, largeBay, largeTank, mediumTank, navComputer, oreB, partB, racerMain, reverse, smallBay, smallTank, strafe, tractor, tractorAll, turnThrusters, turret; Planet base: oreB; Ringside: oreB
+
+### The bot's books
+
+- All seeds: earned 5,094; spent fuel 0, ammo 699, repairs 1,168, upgrades 1,720, wrecks 1,770
+
+### Changes since the last run of this size
+
+- No earlier run of this size from another commit.
+
+Looked at: not yet.
+
 ## 2026-12-01 — cargo bays step 3: traffic packs in view
 
 Not a parity run: `npx vite-node src/profile/pack-probe.ts 30 4` (`docs/cargo-bays-plan.md`,

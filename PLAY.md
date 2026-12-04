@@ -3,23 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-68 · Bot runs: start one by hand, stop it, read the report
-- from: Q-123
-- plan: docs/bot-runs-plan.md
-- added: 2026-12-04
-
-Double-click `bot-runs-quick.bat`. The window names the commit and four seeds and prints a line per seed as each game
-hour passes; it says `fuel on`, and so does the report's head, because since 2026-12-04 the runs fly the world you play.
-After a few minutes, press Ctrl+C: open the newest folder in `runs/bot/` and read `report.md`, which says
-each seed was stopped and how far it got, and the top of `docs/parity-log.md` has the same summary. Then start
-`bot-runs-long.bat` and leave it. The first start makes the copy at `../space-game-botruns` and runs `npm ci` there.
-
-Checked already, 2026-12-04, so only the last two lines are left to do by hand: a quick run in a console printed
-its lines, made the folder and the report, and put its summary at the top of `docs/parity-log.md`; the copy was
-reused without reinstalling; and a run whose window is closed outright had its report rebuilt from its data files,
-with every seed marked "stopped at 0:23 of 1:00". What that doesn't prove is the Ctrl+C path itself, which no
-console in an agent session can press.
-
 ## P-67 · Starter system: prices from the hole, and stations that pay only what they hold
 - from: Q-118
 - plan: docs/starter-system-plan.md
@@ -45,6 +28,20 @@ clipboard. Judge: can you find the number that breaks the loop, and is what you 
 talk?
 
 ## Passed
+
+## P-68 · Bot runs: start one by hand, stop it, read the report
+- from: Q-123
+- plan: docs/bot-runs-plan.md
+- added: 2026-12-04
+- passed: 2026-12-04
+
+Double-click `bot-runs-quick.bat`. The window names the commit and four seeds and says `fuel on`; after a few
+minutes Ctrl+C, and `runs/bot/<newest>/report.md` says each seed was stopped and how far it got, with the same
+summary at the top of `docs/parity-log.md`. Then `bot-runs-long.bat` and leave it.
+
+Passed 2026-12-04 by hand: a stop at 0:00 of 1:00 wrote its report and log entry without a stammer, the long run
+was started and left going, and the agent's own checks had already shown the console lines, the frozen copy being
+reused, and a killed run's report rebuilt from its data files ("stopped at 0:23 of 1:00").
 
 ## P-65 · Player bot: a racer flown by the keys
 - from: Q-110

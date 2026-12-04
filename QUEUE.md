@@ -2,6 +2,17 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-118 · Starter system, steps 1–4: prices from the hole · build
+- state: queued
+- who: strong
+- backlog: S-113
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+
+Recipes with an output count, a carry per station, ore floor and fuel from the hole price, stations pay only from money they hold.
+Stops for the user to play.
+strong: changes the price of every station trade without breaking a seeded run.
+
 ## Q-123 · Bot runs: long player-bot runs started by hand, safe to stop, with a report · build
 - state: queued
 - who: strong
@@ -22,17 +33,6 @@ strong: changes the bot's end rules and adds a stock hook inside the sim that mu
 
 Every module is a definition in items.json naming a code sub-type; the sim asks sub-types; mount types list what they accept; saves drop gone definitions.
 strong: changes two designer file formats and every place the sim reads a part by id.
-
-## Q-118 · Starter system, steps 1–4: prices from the hole · build
-- state: queued
-- who: strong
-- backlog: S-113
-- plan: docs/starter-system-plan.md
-- added: 2026-12-04
-
-Recipes with an output count, a carry per station, ore floor and fuel from the hole price, stations pay only from money they hold.
-Stops for the user to play.
-strong: changes the price of every station trade without breaking a seeded run.
 
 ## Q-119 · Starter system, steps 5–8: refusing ore, miners that move, ships that pay · build
 - state: queued

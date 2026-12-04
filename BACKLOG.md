@@ -1274,6 +1274,17 @@ To bring to the design session (Q-112):
   only rebuilt while a lost miner is waiting too (`Sim.spendBaseParts`).
 - *Seen in the code:* a sale on credit pays the station in full while the buyer goes below zero, so debt makes money.
   *Proposal:* the Flow view shows the total debt, so it shows how much money came in that way.
+- *Decided:* spawn points are how NPC ships enter; the default system gets a few by each station (one per role:
+  miners, haulers, defenders) rather than ship counts on the station. A ship's home is the station its spawn point
+  sits by, and that station rebuilds it. *Proposal (n82):* the spawn point's side wins for defenders and pirates,
+  the template's role decides the rest.
+- *Decided:* a destroyed NPC ship launches an escape pod that travels to the station, where it becomes the rebuild.
+  *Proposal:* to its home station, and the rebuild starts when the pod is in. Today an NPC loss only joins the
+  nearest station's `lostTraffic`; nothing travels.
+- *Decided (the player's pod, from play):* the camera goes to the pod the moment it appears, no fade. After the
+  explosion it flies with at least the racer's acceleration and braking to its station, with proper speed dust
+  (today a route timed by the clock, slow and unclear). No ship or landing-pad prompt until it is in (today the
+  launch prompt, 10 credits, shows while it is still on its way).
 
 ## S-114 · Red crystals and the laser
 - status: specced

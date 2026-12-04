@@ -25,6 +25,8 @@ export interface HeadLine {
   commit: string;
   /** Files changed in the checkout and not in the run, by name. */
   uncommitted: string[];
+  /** Whether the world's fuel switch was on (`DEFAULTS.fuel` is off): the runs fly the user's world. */
+  fuel: boolean;
   /** Real time it started, ISO. */
   started: string;
 }

@@ -242,7 +242,7 @@ function headText(run: RunData): string[] {
     "",
     `${head.size}, seeds ${run.seeds.map((seed) => seed.seed).join(", ")}, ${head.hours} game h each. Commit ${head.commit}${uncommitted}.`,
     `Started ${stamp(started)}, data to ${stamp(last)}: ${Math.floor(real / 60)} h ${real % 60} min real time.`,
-    `The ${head.track} on the dice in a new game of the shipped world, stalls on.`,
+    `The ${head.track} on the dice in a new game of the shipped world, fuel ${head.fuel ? "on" : "off"}, stalls on.`,
   ];
 }
 

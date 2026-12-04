@@ -182,6 +182,12 @@ What differs from the steps above, and why:
   gun worn but not destroyed is a hull point's repair cost; a destroyed one is the part's price.
 - **The runner's children** run `botruns.ts child ...` in the copy, by the copy's own `vite-node`. The run
   folder's `.logged` marks a run whose summary is in the log.
+- **Fuel on** (added the same day, after the first run was read): `DEFAULTS.fuel` is off, so the run as built
+  booked 0 fuel for every seed and never saw a tank, a fuel price or a station's fuel stock — the one thing
+  S-118 is mostly about. The runs now ask for it on (`botGame(track, seed, { fuel: true })`), the run's first
+  data line and the report's head say `fuel on`, and the window says it at the start. `npm run bot -- --fuel`
+  gives a one-off run the same world; the shipped default stays off, and the tests and the parity scripts are
+  untouched.
 
 ## How we'll know
 

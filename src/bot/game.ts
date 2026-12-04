@@ -3,6 +3,9 @@
  * up, so the two can't drift. A new game of the shipped world, from scratch, no chatter, and the
  * ship the track asks for.
  *
+ * The world's switches ride along (`BotWorld`): fuel is off in `DEFAULTS`, so a run that means to
+ * measure the world the user plays asks for it on.
+ *
  * Not the warmed start a player's new game gets: that carries the world's dice with it, so every
  * seed would play the same game. Worth settling when runs want a warmed world on purpose.
  */
@@ -21,9 +24,15 @@ export function isTrack(word: string): word is Track {
   return (TRACKS as readonly string[]).includes(word);
 }
 
+/** The world switches a run sets besides the ones a game always has. */
+export interface BotWorld {
+  /** The fuel switch (`DEFAULTS.fuel`, off): with it on, ships burn fuel and stations stock it. */
+  fuel?: boolean;
+}
+
 /** A new game of the shipped world on a seed, for a track. */
-export function botGame(track: Track, seed: number): Sim {
-  const sim = new Sim(seed, { ...DEFAULTS, chatter: false, floaterStart: track === "floater" });
+export function botGame(track: Track, seed: number, world: BotWorld = {}): Sim {
+  const sim = new Sim(seed, { ...DEFAULTS, chatter: false, floaterStart: track === "floater", fuel: world.fuel ?? DEFAULTS.fuel });
   useLayout(shippedWorld(), linkTo(sim));
   sim.reset(seed);
   return sim;

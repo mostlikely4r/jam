@@ -3,8 +3,8 @@ import { report, summarise, type RunData, type SeedData } from "./report";
 import type { RunLine } from "./runlog";
 
 /** A seed's file by hand: `ammo` at Station each minute, who took it, the end if it got there. */
-function seed(seed: number, commit: string, ammo: number[], options: { end?: boolean; sold?: number } = {}): SeedData {
-  const lines: RunLine[] = [{ kind: "head", size: "quick", seed, track: "floater", hours: 1, commit, uncommitted: [], started: "2026-12-04T10:00:00.000Z" }];
+function seed(seed: number, commit: string, ammo: number[], options: { end?: boolean; sold?: number; fuel?: boolean } = {}): SeedData {
+  const lines: RunLine[] = [{ kind: "head", size: "quick", seed, track: "floater", hours: 1, commit, uncommitted: [], fuel: options.fuel ?? true, started: "2026-12-04T10:00:00.000Z" }];
   ammo.forEach((count, index) => {
     const at = (index + 1) * 60;
     lines.push({ kind: "book", at, what: "sale", good: "ore", amount: 10, credits: options.sold ?? 100, station: "Station" });
@@ -64,6 +64,12 @@ describe("the bot runs' report", () => {
     expect(changes).toContain("Station runs out of ammo now, from 0:02, and didn't then");
     // A stopped run's end isn't a change of end.
     expect(changes).not.toContain("ended");
+  });
+
+  it("says whether the world ran with fuel on", () => {
+    const head = (fuel: boolean) => report(run("2026-12-04 1000 quick", [seed(1, "abc", [3, 3], { end: true, fuel })]), null);
+    expect(head(true)).toContain("a new game of the shipped world, fuel on, stalls on.");
+    expect(head(false)).toContain("a new game of the shipped world, fuel off, stalls on.");
   });
 
   it("says nothing moved when nothing did", () => {

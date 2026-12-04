@@ -64,7 +64,7 @@ async function main(): Promise<void> {
   const full = git("rev-parse HEAD");
   const uncommitted = git("status --porcelain").split("\n").filter(Boolean).map((line) => line.slice(3));
   const { seeds, hours } = SIZES[size];
-  console.log(`Bot runs, ${size}: seeds ${seeds.join(", ")}, ${hours} game h each, ${AT_ONCE} at once, on HEAD ${commit}`);
+  console.log(`Bot runs, ${size}: seeds ${seeds.join(", ")}, ${hours} game h each, ${AT_ONCE} at once, fuel on, on HEAD ${commit}`);
   if (uncommitted.length > 0) console.log(`  ${uncommitted.length} file${uncommitted.length === 1 ? "" : "s"} uncommitted, not in this run`);
 
   prepareCopy(full);
@@ -291,7 +291,7 @@ async function child(): Promise<void> {
   const { BotLog, clock } = await import("../bot/log");
   const { RunRecorder } = await import("../bot/runlog");
 
-  const sim = botGame("floater", seed);
+  const sim = botGame("floater", seed, { fuel: true });
   // The floater on the dice: the journey ends at its goal, the dice play on.
   const bot = new Bot({ plan: botPlan("floater", true), log: new BotLog(null, false), dice: seed, stalls: true });
   const write = (line: string) => appendFileSync(file, `${line}\n`);
@@ -302,6 +302,7 @@ async function child(): Promise<void> {
     hours,
     commit,
     uncommitted: JSON.parse(uncommittedJson ?? "[]"),
+    fuel: true,
     started: new Date().toISOString(),
   });
   const ticks = Math.round((hours * 3600) / TICK);

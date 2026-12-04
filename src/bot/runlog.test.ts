@@ -8,7 +8,7 @@ import { Bot } from "./bot";
 import { BotLog } from "./log";
 import { readRun, RunRecorder, type MinuteLine, type RunLine } from "./runlog";
 
-const HEAD = { size: "test", seed: 1, track: "floater", hours: 1, commit: "abc", uncommitted: [], started: "2026-12-04T10:00:00.000Z" };
+const HEAD = { size: "test", seed: 1, track: "floater", hours: 1, commit: "abc", uncommitted: [], fuel: true, started: "2026-12-04T10:00:00.000Z" };
 
 /** The home world with its traffic, so stocks change hands: the bot mining on the dice, recorded. */
 function recorded(minutes: number): { sim: Sim; lines: string[]; snapshots: Map<string, number>[] } {

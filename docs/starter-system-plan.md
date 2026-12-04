@@ -1,7 +1,8 @@
 # Starter system plan: prices from the hole, ships that pay their way, four ores
 
 *2026-12-04. Out of the starter system talks (Q-112, backlog S-113), the first on 2026-12-03 and the price
-talk on 2026-12-04. Nothing here is built yet. How materials grow after this is in `docs/materials-guide.md`.*
+talk on 2026-12-04. Slice 1 (steps 1–4) built 2026-12-04 (Q-118); slices 2–4 not yet. How materials grow after
+this is in `docs/materials-guide.md`.*
 
 ## Why
 
@@ -102,25 +103,51 @@ Four slices, each ending with a stop for the user to play. Tests for behaviour b
 
 ### Slice 1: prices from the hole
 
-1. **Recipes with an output count.** A recipe in `src/items.json` gains `out` (how many it makes, default 1). The
+1. *Built.* **Recipes with an output count.** A recipe in `src/items.json` gains `out` (how many it makes, default 1). The
    factory code that runs recipes makes `out` of the item per run, the designer's item page shows and edits it,
    and the Flow view's loop test (`src/loop.ts`) counts it. Part A becomes 1 ore (`n: 1`), ammo 1 part A with
    `out: 4`. Old saves load unchanged (a recipe is not saved).
-2. **The carry, per station.** Each station with a hole on its lanes gets a carry: the fuel of a hauler's round
+   - *As built:* the count was there already, as `yields` (factories, the item page, the Flow view's loop and
+     what-if all read it), so no `out` was added: only the data changed, part A to 1 ore and ammo to `yields: 4`.
+2. *Built.* **The carry, per station.** Each station with a hole on its lanes gets a carry: the fuel of a hauler's round
    trip from it to its hole, times the hole's fuel price, divided by a quarter of a lane hauler's hold. A new
    tuning value `carryLoadShare` (0.25) is the quarter. *Proposal:* work the round-trip fuel out from the lane's
    length and a hauler's fuel per distance (the same numbers trip records use, `recordFuel…` in
    `src/tuning.ts`) once at world load, not by flying it. Show it on the station tooltip under `?dev` and on the
    Flow page.
-3. **Station prices from the hole.** In `src/pricing.ts`, a station's goods quote keeps floating with its stock
+   - *As built:* `Sim.carryOf`, from each lane's straight length measured when the lanes are set
+     (`Sim.setLanes`) and the rate `fuelPerLength` gives hulls nobody measured (`recordFuelFloater`), read
+     whether fuel is on or off so prices don't jump with the switch. Only lanes with haulers count; the nearest
+     hole wins. A station with no hauled lane to a hole (Ringside today) has no carry and so no floors. The bodies
+     move, so a lane's length is the one at world load: a save loaded at another time measures again. The Flow
+     page has a **Carry from the hole** table; the `?dev` station tooltip a `Carry … · ore floor … · fuel at
+     least …` line.
+3. *Built.* **Station prices from the hole.** In `src/pricing.ts`, a station's goods quote keeps floating with its stock
    (`stockFactor`), but:
    - its buying price for an ore never goes below the hole's price for that ore less the carry (the floor);
    - its selling price for fuel never goes below the hole's fuel price plus the carry.
    - *Proposal:* it sells ore it has no use for to haulers at the floor, so a hauler's margin on it is the carry.
    - *Proposal:* its ore price is also capped at what the part made from it is worth per ore, so a station never
      pays more for an ingredient than the product brings in (the first talk's proposal).
-4. **Money it has.** A station only pays for ore out of credits it holds; with too few, or no room
+   - *As built:* the limits are `Bounds` on a station's market (`src/pricing.ts`: `asks` for what it sells at,
+     `bounded` for what it pays), filled in by `Sim.priceBounds`. Both proposals are in. The cap is the best of
+     the recipes its own factories run with that ore, at worth, less the other inputs at worth; ore it makes
+     nothing from (the Moon stations, which have only a workshop) is worth to it only its floor, so it pays the
+     floor and sells it on at the floor whatever its stock (a sell cap), so a hauler's margin on it is the
+     carry. Ore it does make something from still floats with its stock when sold, never below the floor. The
+     floor wins over the cap. The raw stock quote still sets what a
+     station pays a hauler for fuel, so a station full of fuel doesn't keep buying it.
+4. *Built.* **Money it has.** A station only pays for ore out of credits it holds; with too few, or no room
    (`storageFree` below one ore), it refuses (step 6 makes refusal visible).
+   - *As built:* `Sim.paysFor` and `Sim.takesOre` (which replaced `roomForOre`): the dock, the ring's beam (its
+     unpaid chunks counted), the refinery, traders and lane haulers all stop selling ore to a station that can't
+     pay. A hole always pays. A ship on the station's own account (a defender, until step 7 gives it its own)
+     pays itself and is never refused. The tooltip says "Can't pay for your N ore" where it said "No room".
+   - *Tests that changed:* several tests built small worlds where a station bought on credit or a hauler's
+     whole margin was ore at half price; they now give their stations the credits for the load, and two lane
+     tests (`flowMeter.test.ts`) a smaller `carryLoadShare`: on a 20,000 lane the carry is under half a credit
+     and rounds away. That rounding is real for very short lanes in the world too; the shipped lanes are long
+     enough (carry about 1 to 2.7).
 
 **How we'll know:** unit tests on a small built world: a station's ore price at full stock equals the floor, not
 below; a station with no credits buys nothing; a recipe with `out: 4` makes four; the carry grows with lane
@@ -276,4 +303,8 @@ Planet to the Moon shops and coils and circuits come in from Planet II.
   `docs/materials-guide.md` says how they fit.
 - **Hull sizes and which hulls the player can buy** (S-113's "3 sizes of hull"): later.
 - **Why ships run dry with fuel on** (Q-107): may shrink after slice 1; trace it after.
+- **Slice 1's open ends** (2026-12-04): Ringside has no hauled lane to a hole, so no carry and no floors; a lane's
+  length is measured once, at world load, while the bodies move; and in a no-player flow run (seed 2, fuel on) ore
+  now reaches the hole but lane haulers were still in the red in hour one, carrying about 14 down a trip against
+  28 to break even. For the user's look (P-67) before slice 2.
 - **Bot runs as a standing test** (Q-111): after slice 4.

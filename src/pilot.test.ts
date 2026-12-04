@@ -2419,7 +2419,8 @@ describe("pirate and defender", () => {
     /** Home and a supplier with an ore factory 20,000 out, a lane between them, and real goods quotes. */
     function laneWorld(extra: Partial<typeof SOLO & Home> = {}): Sim {
       const sim = withSupplier(
-        arena({ haulers: true, haulerLoadRate: 10, stationStartOre: 0, stationStartParts: 0, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, ...extra }),
+        // Credits enough for a load: a station pays for ore only out of what it holds (starter-system-plan step 4).
+        arena({ haulers: true, haulerLoadRate: 10, stationStartOre: 0, stationStartParts: 0, stationStartCredits: 100000, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, ...extra }),
       );
       sim.setLanes([{ id: "l1", from: sim.bases[0].id, to: sim.bases[1].id, haulers: 1 }]);
       // Both ends hold the same ammo, so it's nothing worth carrying either way.
@@ -2715,15 +2716,20 @@ describe("pirate and defender", () => {
       expect(ship.credits).toBe(0);
     }, 30000);
 
-    it("selling ore adds to the pile and takes credits from the station, even below zero", async () => {
+    it("selling ore adds to the pile and takes credits from the station, only as far as it has them", async () => {
       const sim = traffic({ stationStartOre: 0, stationStartCredits: 0 });
       const { ship } = sim.traffic[0];
       placeInDock(sim, ship);
       sim.setOre(ship, 3);
+      // With nothing to pay with, it buys none (starter-system-plan step 4).
+      await run(sim, 1);
+      expect(sim.oreCount(sim.bases[0].ore)).toBe(0);
+      expect(ship.credits).toBe(0);
+      sim.bases[0].account.credits = 3 * sim.plainOrePrice();
       await run(sim, 1);
       expect(sim.oreCount(sim.bases[0].ore)).toBe(3);
       expect(ship.credits).toBe(3 * sim.plainOrePrice());
-      expect(sim.bases[0].account.credits).toBe(-3 * sim.plainOrePrice());
+      expect(sim.bases[0].account.credits).toBe(0);
     });
 
     describe("the station's ore", () => {

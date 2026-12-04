@@ -385,6 +385,12 @@ export const DEFAULTS = {
   haulerLoadRate: 2,
   /** Room a lane hauler has for items, in volume (an item's volume starts as the area of its shape). */
   haulerVolume: 480,
+  /**
+   * The share of a lane hauler's hold whose load pays its round trip to the hole
+   * (`docs/starter-system-plan.md`, step 2): a station's carry, the spread on its ore and fuel, is
+   * the trip's fuel at the hole's price over this share of the hold.
+   */
+  carryLoadShare: 0.25,
   /** A new lane hauler's credits, from outside the world (`docs/lanes-prices-plan.md`). */
   laneStartCredits: 2000,
   /** Seconds before a lost lane hauler is replaced. */
@@ -846,6 +852,7 @@ export const GROUPS: Group[] = [
     sliders: [
       { key: "haulerLoadRate", label: "Items a lane hauler moves per second at a dock", min: 0.5, max: 40, step: 0.5 },
       { key: "haulerVolume", label: "Room a lane hauler has for items (volume)", min: 0, max: 2000, step: 10 },
+      { key: "carryLoadShare", label: "Share of a hauler's hold that pays its trip to the hole (sets the carry)", min: 0.05, max: 1, step: 0.05 },
       { key: "laneStartCredits", label: "A new lane hauler's credits", min: 0, max: 20000, step: 100 },
       { key: "laneRespawn", label: "Seconds before a lost lane hauler is replaced", min: 0, max: 3600, step: 30 },
       { key: "laneWait", label: "Seconds an idle lane hauler waits before asking again", min: 5, max: 600, step: 5 },

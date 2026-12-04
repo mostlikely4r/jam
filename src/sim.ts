@@ -21,7 +21,7 @@ import { enteringBlock, entryPose, FEEL, looseCells, snapSpot, stepBay, type Loo
 import { cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect } from "./clouds";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
 import { FlowMeter, WORLD, type Actor } from "./flowMeter";
-import { buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Market, PIRATES, price as priceOf, type Priced, quote as quoteOf, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
+import { asks as asksOf, buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Bounds, type Market, PIRATES, price as priceOf, type Priced, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
 import { shown } from "./shown";
 
 export const TICK = 1 / 120;
@@ -1949,6 +1949,8 @@ export class Sim {
   private spawnAreas = new Map<string, MiningField>();
   /** The trade lanes from the designer, between bases by id. None without it. Not saved: the layout has them. */
   lanes: LaneSpec[] = [];
+  /** Each lane's length, by lane id, measured once as the lanes are set: what a station's carry is worked out from. */
+  private laneLengths = new Map<string, number>();
   /** The ships running the lanes, each on its own account (`docs/lanes-prices-plan.md`). Records out of view. */
   laneHaulers: LanePilot[] = [];
   /** Lane haulers lost, waiting to be replaced: their lane, and when on the clock. */
@@ -3887,6 +3889,12 @@ export class Sim {
   setLanes(lanes: LaneSpec[]): void {
     const ids = new Set(this.bases.map((base) => base.id));
     this.lanes = lanes.filter((lane) => lane.from !== lane.to && ids.has(lane.from) && ids.has(lane.to)).map((lane) => ({ ...lane }));
+    this.laneLengths = new Map(
+      this.lanes.map((lane) => {
+        const [from, to] = this.laneEnds({ lane: lane.id })!;
+        return [lane.id, Math.hypot(from.body.x - to.body.x, from.body.y - to.body.y)];
+      }),
+    );
     // A hauler already flying (from a save, or before a site was grounded) gets the engine its lane now needs.
     for (const hauler of this.laneHaulers) {
       const lane = this.lanes.find((each) => each.id === hauler.lane);
@@ -3908,7 +3916,76 @@ export class Sim {
       fixed: this.isHole(base),
       held: (id) => this.stockOf(base, id) + (base.ore.get(id) ?? 0),
       target: (id) => this.goodsTarget(base, id),
+      bounds: (id) => this.priceBounds(base, id),
     };
+  }
+
+  // Prices from the hole (`docs/starter-system-plan.md`, steps 2 and 3): a station's spread on ore
+  // and fuel is the cost of the distance to its hole, the carry.
+
+  /**
+   * A station's carry: the fuel of a lane hauler's round trip from it to the nearest hole on its
+   * lanes, at the hole's fuel price, over the share of a hauler's hold (`carryLoadShare`) that
+   * should pay for it. Credits a unit, each way. Worked out from the lane's length and the rate a
+   * hauler burns, whether or not fuel is on, so prices don't jump with the switch. Null for a hole,
+   * or a station with no hauled lane to one.
+   */
+  carryOf(base: Base): number | null {
+    if (this.isHole(base)) return null;
+    const { tuning } = this;
+    const load = tuning.carryLoadShare * tuning.haulerVolume;
+    let best: number | null = null;
+    for (const lane of this.lanes) {
+      if (lane.haulers <= 0 || (lane.from !== base.id && lane.to !== base.id)) continue;
+      const other = this.bases.find((each) => each.id === (lane.from === base.id ? lane.to : lane.from));
+      if (!other || !this.isHole(other)) continue;
+      const fuel = this.roundTripFuel(lane.id);
+      const carry = load > 0 ? (fuel * tuning.fuelPrice) / load : 0;
+      if (best === null || carry < best) best = carry;
+    }
+    return best;
+  }
+
+  /** The fuel a lane hauler burns on a lane and back, by the lane's length and a hauler's rate (the rate every hull nobody measured burns, as `fuelPerLength` has it). */
+  roundTripFuel(lane: string): number {
+    return ((2 * (this.laneLengths.get(lane) ?? 0)) / 1000) * this.tuning.recordFuelFloater;
+  }
+
+  /**
+   * A station's price bounds for a good (`docs/starter-system-plan.md`, step 3). Ore: it buys and
+   * sells at no less than the hole's price less its carry (the floor), and pays no more than the
+   * best a recipe it can run makes of one, after the other inputs at worth; ore it makes nothing
+   * from is worth to it only its floor, and it passes it on to haulers at that, whatever its stock,
+   * so a hauler's margin on it is the carry. Fuel: it sells at no less than the hole's price plus
+   * its carry. Nothing else is bounded, and a station with no carry has no floors.
+   */
+  priceBounds(base: Base, id: PartId): Bounds {
+    const carry = this.carryOf(base);
+    if (isOreItem(id)) {
+      const floor = carry === null ? undefined : this.worth(id) - carry;
+      const made = this.oreMakes(base, id);
+      const buyCap = made ?? floor;
+      return { buyFloor: floor, sellFloor: floor, ...(buyCap === undefined ? {} : { buyCap }), ...(made === undefined && floor !== undefined ? { sellCap: floor } : {}) };
+    }
+    if (id === FUEL && carry !== null) return { sellFloor: this.tuning.fuelPrice + carry };
+    return {};
+  }
+
+  /** The most one of an ore brings in at a station, by the recipes its factories run that take it in: what one run makes at worth, less the other inputs at worth, per ore. Undefined when it makes nothing from it. */
+  private oreMakes(base: Base, id: PartId): number | undefined {
+    let best: number | undefined;
+    for (const factory of base.factories) {
+      const data = this.factoryData(base, factory);
+      if (!data || data.kind === "hole") continue;
+      for (const recipe of recipesFor(data.kind)) {
+        const takes = recipe.inputs.find((each) => each.item === id);
+        if (!takes) continue;
+        const others = recipe.inputs.reduce((sum, each) => (each === takes ? sum : sum + this.worth(each.item as PartId) * each.n), 0);
+        const each = (this.worth(recipe.makes as PartId) * (recipe.yields ?? 1) - others) / takes.n;
+        if (best === undefined || each > best) best = each;
+      }
+    }
+    return best;
   }
 
   /** A station as a side in a trade, carrying its market. */
@@ -3916,9 +3993,9 @@ export class Sim {
     return { kind: "station", base, market: this.market(base) };
   }
 
-  /** What a station asks for one of a good now, unrounded: its quote. */
+  /** What a station asks for one of a good now, unrounded: its quote, never below its sell floor. */
   quote(base: Base, id: PartId): number {
-    return quoteOf(this.market(base), id, this.tuning);
+    return asksOf(this.market(base), id, this.tuning);
   }
 
   /** Whether a station buys a good: a hole buys anything, any other station only what it has a target for. Anything else isn't a good, and goes by its own rules. */
@@ -4055,6 +4132,7 @@ export class Sim {
         const wants = this.takesFromHauler(base, id);
         if (!wants && !(anyway && this.storageFree(base) >= volumeOf(id) - 1e-9)) return sold;
         const price = wants ? this.price(SHIP, this.at(base), id) : this.price(SHIP, STATION, id);
+        if (isOreItem(id) && !this.paysFor(base, price)) return sold;
         ship.hold.splice(i, 1);
         if (wants) this.putInto(base, id);
         else this.addTo(base.stock, id, 1);
@@ -4138,11 +4216,13 @@ export class Sim {
     return target;
   }
 
-  /** What a unit of fuel costs at a dock: `fuelPrice`, by the station's fuel stock against its target like any good. A hole's, or none, is the flat price. */
+  /** What a unit of fuel costs at a dock: `fuelPrice`, by the station's fuel stock against its target like any good, never below its sell floor. A hole's, or none, is the flat price. */
   fuelUnitPrice(base: Base | null): number {
     const { fuelPrice } = this.tuning;
     if (!base || this.isHole(base)) return fuelPrice;
-    return fuelPrice * stockFactor(this.market(base).held(FUEL), this.goodsTarget(base, FUEL), this.tuning);
+    const quoted = fuelPrice * stockFactor(this.market(base).held(FUEL), this.goodsTarget(base, FUEL), this.tuning);
+    // Never below the hole's price plus the carry (`docs/starter-system-plan.md`, step 3).
+    return Math.max(quoted, this.priceBounds(base, FUEL).sellFloor ?? 0);
   }
 
   /** What the shop asks for a part, item or program: a whole one, or a whole set. At a station, a good goes by its quote. */
@@ -4517,6 +4597,7 @@ export class Sim {
       while ((hauler.items.get(id) ?? 0) > 0 && this.takesFromHauler(here, id)) {
         const price = this.price(HAULER, this.at(here), id);
         if (price <= this.paidEach(hauler, id)) break;
+        if (isOreItem(id) && !this.paysFor(here, price)) break;
         this.haulerSells(hauler, id);
         this.putInto(here, id);
         account.credits += price;
@@ -6308,16 +6389,16 @@ export class Sim {
 
   /**
    * What a base would pay for the ore a ship holds, worked out as its dock would sell it: one at
-   * a time, in bay order, as much as its free room takes. `sold` of the hold's `total`, and their
-   * `credits`. `takes` is false when not one of them would go now, or, with an empty hold, not
-   * even one plain ore: the sale would sit and wait for room.
+   * a time, in bay order, as much as its free room takes and its credits pay for. `sold` of the
+   * hold's `total`, and their `credits`. `takes` is false when not one of them would go now, or,
+   * with an empty hold, not even one plain ore: the sale would sit and wait for room or credits.
    */
   oreSale(base: Base, ship: Ship = this.ship): { sold: number; total: number; credits: number; takes: boolean } {
     // A hole's trade point keeps nothing it buys, so it never runs out of room.
     let room = this.sinks(base) ? Infinity : Math.max(0, this.storageFree(base));
     const hold = [...ship.hold];
     const total = hold.filter((placed) => isOreItem(placed.module.part)).length;
-    if (total === 0) return { sold: 0, total, credits: 0, takes: room >= volumeOf(PLAIN_ORE) };
+    if (total === 0) return { sold: 0, total, credits: 0, takes: room >= volumeOf(PLAIN_ORE) && this.paysFor(base, this.price(SHIP, this.at(base), PLAIN_ORE)) };
     let sold = 0;
     let credits = 0;
     // Each ore sold goes into its store, so the next is quoted on the stock with it in.
@@ -6331,9 +6412,11 @@ export class Sim {
       const id = hold[at].module.part;
       const size = volumeOf(id);
       if (size > room + 1e-9) break;
+      const each = this.price(SHIP, side, id);
+      if (this.accountOf(ship) !== base.account && !this.paysFor(base, credits + each)) break;
       room -= size;
       sold++;
-      credits += this.price(SHIP, side, id);
+      credits += each;
       if (!this.sinks(base)) added.set(id, (added.get(id) ?? 0) + 1);
       hold.splice(at, 1);
     }
@@ -8292,9 +8375,10 @@ export class Sim {
   /**
    * What a station's tooltip says in flight: its name, its credits, when its hauler comes, what
    * it would pay for the ore in your hold, and its room. `full` puts a red cross before the name:
-   * the store has no room for your ore, or, with an empty hold, for one plain ore.
+   * the store has no room or credits for your ore, or, with an empty hold, for one plain ore. With
+   * `dev`, its carry and the floors it sets too (`docs/starter-system-plan.md`, step 2).
    */
-  stationTip(base: Base, ship: Ship = this.ship): { text: string; full: boolean } {
+  stationTip(base: Base, ship: Ship = this.ship, dev = false): { text: string; full: boolean } {
     const sale = this.oreSale(base, ship);
     const eta = this.haulerEta(base);
     const credits = sale.credits.toLocaleString("en-US");
@@ -8303,7 +8387,9 @@ export class Sim {
       sale.total === 0
         ? "Your hold: empty"
         : sale.sold === 0
-          ? `No room for your ${sale.total} ore`
+          ? this.storageFree(base) >= volumeOf(PLAIN_ORE)
+            ? `Can't pay for your ${sale.total} ore`
+            : `No room for your ${sale.total} ore`
           : sale.sold < sale.total
             ? `pays ${credits} for ${sale.sold} of ${sale.total} ore`
             : `pays ${credits} for ${sale.sold} ore`;
@@ -8319,7 +8405,18 @@ export class Sim {
       const left = `${base.refining.left} ore at ${this.price(SHIP, this.at(base), PLAIN_ORE)} each`;
       lines.push(this.storageFree(base) < volumeOf(PLAIN_ORE) ? `Refinery: ${left}, no room` : `Refinery: ${left}`);
     }
+    if (dev) lines.push(this.carryText(base));
     return { text: lines.join("\n"), full: !sale.takes };
+  }
+
+  /** A station's carry and the floors it sets, in words, for the dev tooltip and the Flow page: "Carry 1.1 · ore floor 8.9 · fuel at least 6.1". */
+  carryText(base: Base): string {
+    if (this.isHole(base)) return "A hole: trades at worth";
+    const carry = this.carryOf(base);
+    if (carry === null) return "Carry: no hauled lane to a hole, so no floors";
+    const one = (value: number) => (Math.round(value * 10) / 10).toString();
+    const floor = this.priceBounds(base, PLAIN_ORE).buyFloor ?? 0;
+    return `Carry ${one(carry)} · ore floor ${one(floor)} · fuel at least ${one(this.priceBounds(base, FUEL).sellFloor ?? 0)}`;
   }
 
   /** What a place is called, as the chart and the arrows' tooltips show it. */
@@ -11457,6 +11554,11 @@ export class Sim {
       return;
     }
     const price = this.price(SHIP, this.at(base), PLAIN_ORE);
+    // A station without the credits to pay for the ore stops it too.
+    if (!this.paysFor(base, price)) {
+      refining.timer = 0;
+      return;
+    }
     refining.timer += this.tuning.refineSeconds;
     refining.left -= 1;
     refining.radius *= Math.sqrt(Math.max(0, refining.left) / (refining.left + 1));
@@ -12967,7 +13069,7 @@ export class Sim {
     const trader = ship.faction ? null : this.trafficPilotOf(ship);
     if (trader && trader.sellAt !== null && trader.sellAt !== base.id) return true;
     const next = this.nextOreOut(ship);
-    return !next || !trades(base.body, "buys", next.placed.module.part) || !this.roomForOre(base, next.placed.module.part);
+    return !next || !trades(base.body, "buys", next.placed.module.part) || !this.takesOre(base, next.placed.module.part, ship);
   }
 
   /**
@@ -13454,7 +13556,7 @@ export class Sim {
       const price = this.price(SHIP, ship.faction === "pirate" ? STATION : this.at(this.serviceBase(ship)), placed.module.part);
       if (ship.faction !== "pirate") {
         const base = this.serviceBase(ship);
-        if (!this.roomForOre(base, placed.module.part)) break;
+        if (!this.takesOre(base, placed.module.part, ship)) break;
         this.buyOre(base, ship, placed.module.part, price, ship);
       } else {
         this.addTo(this.pirateOre, placed.module.part, 1);
@@ -13502,11 +13604,32 @@ export class Sim {
     else ship.hold.splice(next.index, 1);
   }
 
-  /** Whether a station has room for one more of an item, with what's already on its ring's beam counted in. What a hole's trade point buys leaves the world: it needs no room. */
-  private roomForOre(base: Base, item: PartId): boolean {
+  /**
+   * Whether a station takes one more of an ore now: room for it, and the credits to pay its price
+   * (`docs/starter-system-plan.md`, step 4), with what's already on its ring's beam counted in
+   * both. What a hole's trade point buys leaves the world: it needs no room, and a hole pays anyway.
+   * A `seller` on the station's own account (a defender, for now) pays itself, so needs no credits.
+   */
+  private takesOre(base: Base, item: PartId, seller?: Ship): boolean {
     if (this.sinks(base)) return true;
-    const inbound = this.intakeChunks.reduce((sum, chunk) => sum + (chunk.base === base.id ? volumeOf(chunk.item) : 0), 0);
-    return this.storageFree(base) - inbound >= volumeOf(item);
+    let inbound = 0;
+    let owed = 0;
+    for (const chunk of this.intakeChunks) {
+      if (chunk.base !== base.id) continue;
+      inbound += volumeOf(chunk.item);
+      owed += chunk.price;
+    }
+    if (this.storageFree(base) - inbound < volumeOf(item)) return false;
+    if (seller && this.accountOf(seller) === base.account) return true;
+    return this.paysFor(base, owed + this.price(SHIP, this.at(base), item));
+  }
+
+  /**
+   * Whether a station has the credits to pay for ore: it pays only out of what it holds
+   * (`docs/starter-system-plan.md`, step 4). A hole is the world's edge and always pays.
+   */
+  paysFor(base: Base, credits: number): boolean {
+    return this.isHole(base) || this.sinks(base) || base.account.credits >= credits - 1e-9;
   }
 
   /**
@@ -13554,7 +13677,7 @@ export class Sim {
     const next = this.nextOreOut(ship);
     if (!next) return null;
     const item = next.placed.module.part;
-    return trades(base.body, "buys", item) && this.roomForOre(base, item) ? next : null;
+    return trades(base.body, "buys", item) && this.takesOre(base, item, ship) ? next : null;
   }
 
   /**

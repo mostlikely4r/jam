@@ -181,9 +181,10 @@ describe("in the world", () => {
   });
 
   it("books a lane's round trip: ore to the hole, fuel back, each once, and every credit accounted for", async () => {
-    const { sim, home, hole } = world({ haulers: true, fuel: true, fuelStationTarget: 400 });
+    // A short lane's carry is under a credit, which rounds away: a small load share makes it worth a hauler's while.
+    const { sim, home, hole } = world({ haulers: true, fuel: true, fuelStationTarget: 400, carryLoadShare: 0.05 });
     sim.setLanes([{ id: "l1", from: home.id, to: hole.id, haulers: 1 }]);
-    // Twice its target: ore goes at half its worth here, and the hole pays it in full.
+    // Twice its target: ore goes at its floor here (the hole's price less the carry), and the hole pays it in full.
     home.ore.set(ORE, 2 * DEFAULTS.oreTarget);
     hole.stock.set(FUEL, 500);
     home.factories.length = 0;
@@ -233,7 +234,7 @@ describe("in the world", () => {
   });
 
   it("measures a lane's trips to the hole in the world", async () => {
-    const { sim, home, hole } = world({ haulers: true, fuel: true });
+    const { sim, home, hole } = world({ haulers: true, fuel: true, carryLoadShare: 0.05 });
     sim.setLanes([{ id: "l1", from: hole.id, to: home.id, haulers: 1 }]);
     home.ore.set(ORE, 3 * DEFAULTS.oreTarget);
     home.stock.delete(FUEL);

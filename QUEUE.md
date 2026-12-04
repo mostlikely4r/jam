@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-118 · Starter system, steps 1–4: prices from the hole · build
-- state: queued
-- who: strong
-- backlog: S-113
-- plan: docs/starter-system-plan.md
-- added: 2026-12-04
-
-Recipes with an output count, a carry per station, ore floor and fuel from the hole price, stations pay only from money they hold.
-Stops for the user to play.
-strong: changes the price of every station trade without breaking a seeded run.
-
 ## Q-123 · Bot runs: long player-bot runs started by hand, safe to stop, with a report · build
 - state: queued
 - who: strong
@@ -188,6 +177,22 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-118 · Starter system, steps 1–4: prices from the hole · build
+- state: done
+- who: strong
+- backlog: S-113
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+- done: 2026-12-04
+
+Recipes with an output count, a carry per station, ore floor and fuel from the hole price, stations pay only from money they hold.
+Stops for the user to play.
+strong: changes the price of every station trade without breaking a seeded run.
+Built 2026-12-04: `Sim.carryOf`, `Sim.priceBounds` and `Bounds` in `src/pricing.ts`, `Sim.paysFor`, the Flow page's
+**Carry from the hole** table, `carryLoadShare` in the tuning; part A from 1 ore, ammo 4 a run. Tests in
+`src/carry.test.ts`. Play item P-67. The review raised two, both wrong (every ore payment debits the station; the loop
+already counts `yields`).
 
 ## Q-111 · Player bot runs, first half: the harness you start by hand · spec
 - state: done

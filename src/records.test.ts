@@ -24,6 +24,8 @@ const QUIET = {
   stationUnlocks: false,
   trafficRacers: 3,
   trafficFloaters: 3,
+  // Credits enough to buy all it is sold: a station pays for ore only out of what it holds (starter-system-plan step 4).
+  stationStartCredits: 1e6,
 };
 
 /** Parks the player's ship, and so the camera, far out from the field. */

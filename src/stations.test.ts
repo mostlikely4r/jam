@@ -164,7 +164,9 @@ describe("a second base", () => {
   });
 
   it("trades with a lane hauler on the hauler's own account: its spare ore out, paid as it goes", async () => {
-    const { sim } = world({ haulers: true, stationStartCredits: 1000, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull });
+    // Credits enough for the whole load: a station pays for ore only out of what it holds (starter-system-plan step 4).
+    const start = 100000;
+    const { sim } = world({ haulers: true, stationStartCredits: start, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull });
     // The first base has an ore factory, so it wants ore; the second has twice its target of it.
     sim.applyLayout(sim.extraFields.map((extra) => extra.spec), [withOreFactory(sim.bases[0].spec), sim.bases[1].spec]);
     const [first, second] = sim.bases;
@@ -175,12 +177,12 @@ describe("a second base", () => {
     const hauler = sim.laneHaulers[0];
     expect(hauler.ship.credits).toBeLessThan(DEFAULTS.laneStartCredits);
     expect(sim.oreCount(second.ore)).toBeLessThan(2 * DEFAULTS.oreTarget);
-    expect(second.account.credits).toBeGreaterThan(1000);
+    expect(second.account.credits).toBeGreaterThan(start);
     // It flies its ore over and sells it at the first base, for more than it paid.
     await run(sim, 900, () => hauler.bound === first.id && hauler.traded);
     expect(sim.dockedAt(hauler.ship)).toBe(first.body);
     expect(hauler.ship.credits).toBeGreaterThan(DEFAULTS.laneStartCredits);
-    expect(first.account.credits).toBeLessThan(1000);
+    expect(first.account.credits).toBeLessThan(start);
   }, 60000);
 
   it("keeps what it holds through a save, and a save from before keeps it as new", async () => {

@@ -32,12 +32,14 @@ const ORE_FACTORY: FactoryData = { kind: "ore", speed: 2, mode: "stock", targets
 describe("a factory made to stock", () => {
   it("runs a recipe in its time over its speed, taking the inputs when it starts and putting the output in storage", async () => {
     const factory = newFactory("m");
-    const held = store({ ore: 4, oreB: 0 });
-    const time = recipeFor("partA")!.time;
+    // Read from the recipe, so the test holds whatever the shipped file asks for.
+    const { time, inputs } = recipeFor("partA")!;
+    const n = inputs[0].n;
+    const held = store({ ore: 2 * n, oreB: 0 });
     tickFactory(factory, ORE_FACTORY, 0, held, () => {});
     // Started: the inputs are gone, nothing is made yet.
     expect(factory.state).toEqual({ is: "working", makes: "partA" });
-    expect(held.held("ore")).toBe(2);
+    expect(held.held("ore")).toBe(n);
     expect(held.held("partA")).toBe(0);
     tickFactory(factory, ORE_FACTORY, time / ORE_FACTORY.speed - 0.01, held, () => {});
     expect(held.held("partA")).toBe(0);
@@ -82,9 +84,10 @@ describe("a factory made to stock", () => {
     const order: FactoryJob = { makes: "x", yields: 1, left: 4, total: 4, order: { kind: "hull", model: "floater", from: "racer", net: 0 } };
     factory.queue.push(order);
     const done: FactoryJob[] = [];
-    const held = store({ ore: 2 });
+    const n = recipeFor("partA")!.inputs[0].n;
+    const held = store({ ore: n });
     tickFactory(factory, ORE_FACTORY, 1, held, (job) => done.push(job));
-    expect(held.held("ore")).toBe(2);
+    expect(held.held("ore")).toBe(n);
     tickFactory(factory, ORE_FACTORY, 1, held, (job) => done.push(job));
     expect(done).toEqual([order]);
     // In the time it had left, it started on its own.
@@ -360,6 +363,7 @@ describe("recipes in an older file", () => {
 
   it("read `from` as the inputs, and take the time and the factory from the item's type", async () => {
     const old = JSON.parse(JSON.stringify(keep)) as ItemsFile;
+    const partA = keep.items.find((item) => item.id === "partA")!.recipe!.inputs;
     for (const item of old.items) {
       if (!item.recipe) continue;
       const { inputs } = item.recipe;
@@ -367,7 +371,7 @@ describe("recipes in an older file", () => {
     }
     useItemsFile(old);
     expect(recipeFor("gun1")).toEqual({ makes: "gun1", inputs: [{ item: "partA", n: 5 }], conditions: { factory: "workshop", blueprint: "blueprint:gun1" }, time: 60 });
-    expect(recipeFor("partA")).toEqual({ makes: "partA", inputs: [{ item: "ore", n: 2 }], conditions: { factory: "ore" }, time: 2 });
+    expect(recipeFor("partA")).toEqual({ makes: "partA", inputs: partA, conditions: { factory: "ore" }, time: 2 });
   });
 });
 

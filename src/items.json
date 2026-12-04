@@ -62,7 +62,7 @@
         "inputs": [
           {
             "item": "ore",
-            "n": 2
+            "n": 1
           }
         ],
         "conditions": {
@@ -188,6 +188,7 @@
         "conditions": {
           "factory": "ammo"
         },
+        "yields": 4,
         "time": 5
       },
       "charges": true

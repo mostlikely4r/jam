@@ -284,7 +284,7 @@ describe("the landing site", () => {
 
 describe("a landing out of view", () => {
   /** A lane hauler run as a record, the player far off, until it has been to the site and back home. */
-  async function recordTrip(landingFuel: number): Promise<{ burned: number; bought: number; asRecord: boolean }> {
+  async function recordTrip(landingFuel: number): Promise<{ burned: number; bought: number; siteLeft: number; asRecord: boolean }> {
     const { sim, site, home } = siteWorld({ haulers: true, fuel: true, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, trafficRecords: true, landingFuel });
     Object.assign(sim.ship, { x: 2e6, y: 2e6, px: 2e6, py: 2e6, vx: 0, vy: 0, dock: null });
     sim.step();
@@ -295,17 +295,19 @@ describe("a landing out of view", () => {
     const hauler = sim.laneHaulers[0];
     let asRecord = false;
     let bought = 0;
+    let siteLeft = 0;
     let left = false;
     for (let i = 0; i < 900 / TICK; i++) {
       sim.step();
       sim.events.length = 0;
       await breatheNow(i);
       if (hauler.record) asRecord = true;
+      if ((hauler.items.get(FUEL) ?? 0) > bought) siteLeft = site.stock.get(FUEL) ?? 0;
       bought = Math.max(bought, hauler.items.get(FUEL) ?? 0);
       if (bought > 0 && hauler.bound === home.id) left = true;
       if (left && hauler.record?.stage === "docked" && hauler.record.target === home.id) break;
     }
-    return { burned: hauler.ship.burnTotal, bought, asRecord };
+    return { burned: hauler.ship.burnTotal, bought, siteLeft, asRecord };
   }
 
   it("pays landingFuel once down onto the site and once back up, and still trades there", async () => {
@@ -313,8 +315,9 @@ describe("a landing out of view", () => {
     const paid = await recordTrip(10);
     expect(free.asRecord).toBe(true);
     expect(paid.bought).toBeGreaterThan(0);
-    // What it paid landing it filled up again from the site's own stock, so it bought that much less there.
-    expect(free.bought - paid.bought).toBeCloseTo(10, 0);
+    // What it paid landing it filled up again from the site's own stock, so the site has that much less left
+    // once it has bought its load (what it buys is held back by its margin, not by the site's stock).
+    expect(free.siteLeft - paid.siteLeft).toBeCloseTo(10, 0);
     expect(paid.burned - free.burned).toBeCloseTo(20, 6);
   }, 120000);
 });

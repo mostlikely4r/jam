@@ -3,6 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-67 · Starter system: prices from the hole, and stations that pay only what they hold
+- from: Q-118
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+
+`npm run dev` with `?dev`, fuel on in the dev panel, Tab, **Traffic**, **Flow**, time at ×30 for a game hour. Expect the
+Moon stations still trading at hour one, haulers not red, part A and ammo green. Point at a station: its carry and
+ore floor show. The Flow page's **Carry from the hole** table lists each station's carry and floors (Ringside has no
+lane to a hole, so none). A no-player flow run (seed 2, fuel on) had ore reaching the hole now, but the lane haulers
+still in the red in hour one (about 14 goods down a trip against 28 to break even): judge whether that is the next
+thing to fix.
+
 ## P-66 · Flow view: try prices on the loop, and watch the surplus turn
 - from: Q-114
 - plan: docs/flow-view-plan.md

@@ -26,6 +26,22 @@ export interface Market {
   fixed: boolean;
   held(id: PartId): number;
   target(id: PartId): number;
+  /** Where a good's price may not go at this station, whatever its stock (`docs/starter-system-plan.md`, step 3). None: the quote alone. */
+  bounds?(id: PartId): Bounds;
+}
+
+/**
+ * The limits on a station's price for a good, set from the hole (`docs/starter-system-plan.md`,
+ * step 3): it never buys below `buyFloor` (the hole's ore price less the carry), never pays more
+ * than `buyCap` (what the product made from it brings in), never sells below `sellFloor` (ore at
+ * its floor, fuel at the hole's price plus the carry), and never above `sellCap` (ore it makes
+ * nothing from, which it passes on at its floor). A floor wins over a cap.
+ */
+export interface Bounds {
+  buyFloor?: number;
+  buyCap?: number;
+  sellFloor?: number;
+  sellCap?: number;
 }
 
 /**
@@ -124,6 +140,21 @@ export function quote(market: Market, id: PartId, tuning: Tuning): number {
   return market.fixed ? each : each * stockFactor(market.held(id), market.target(id), tuning);
 }
 
+/** What a station sells one of a good at: its quote, at most its sell cap and never below its sell floor, which wins. A fixed market's is its worth. */
+export function asks(market: Market, id: PartId, tuning: Tuning): number {
+  const each = quote(market, id, tuning);
+  if (market.fixed || !market.bounds) return each;
+  const { sellFloor, sellCap } = market.bounds(id);
+  return Math.max(Math.min(each, sellCap ?? Infinity), sellFloor ?? -Infinity);
+}
+
+/** What a station pays for one of a good, from `each` its quote gives: at most its cap, and never below its floor, which wins. */
+export function bounded(market: Market, id: PartId, each: number): number {
+  if (market.fixed || !market.bounds) return each;
+  const { buyFloor, buyCap } = market.bounds(id);
+  return Math.max(Math.min(each, buyCap ?? Infinity), buyFloor ?? -Infinity);
+}
+
 /** Whether a station buys a good: a fixed market buys anything, any other only what it has a target for. */
 export function buysGood(market: Market, id: PartId): boolean {
   return market.fixed || market.target(id) > 0;
@@ -132,17 +163,17 @@ export function buysGood(market: Market, id: PartId): boolean {
 /**
  * One of a good between two sides, before wear and amount: a station with a market sells at its
  * quote, and buys at the quote times `goodsBuyShare`, except ore from a ship, which is paid in full
- * (the standing ore contract, now at the quote). A fixed market trades at worth both ways. A
+ * (the standing ore contract, now at the quote); either way within its bounds (`asks`, `bounded`). A fixed market trades at worth both ways. A
  * station without a market goes at worth, and buys ore in full and other goods at its buy share.
  */
 function goodsEach(seller: Side, buyer: Side, id: PartId, tuning: Tuning): number {
-  if (seller.kind === "station") return seller.market ? quote(seller.market, id, tuning) : worth(id, tuning);
+  if (seller.kind === "station") return seller.market ? asks(seller.market, id, tuning) : worth(id, tuning);
   if (buyer.kind !== "station") return worth(id, tuning);
   const fromMiner = seller.kind === "ship" && isOreItem(id);
   const market = buyer.market;
   if (!market) return worth(id, tuning) * (fromMiner ? 1 : tuning.stationBuyShare);
   if (market.fixed) return worth(id, tuning);
-  return quote(market, id, tuning) * (fromMiner ? 1 : tuning.goodsBuyShare);
+  return bounded(market, id, quote(market, id, tuning) * (fromMiner ? 1 : tuning.goodsBuyShare));
 }
 
 /** What a part, item or program sells for as a whole (a set as the set): items and programs as they say, other parts by the price scale. */

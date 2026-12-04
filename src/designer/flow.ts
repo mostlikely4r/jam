@@ -170,7 +170,7 @@ export class FlowPage {
     this.fillPick(flows);
     const scroll = this.body.scrollTop;
     const tables = el("div", "tables");
-    tables.append(this.lines(meter), this.loop(input, answer), this.ladder(input), this.hole(meter, flows));
+    tables.append(this.lines(meter), this.loop(input, answer), this.ladder(input), this.hole(meter, flows), this.carry());
     this.content.replaceChildren(this.diagram(flows), tables);
     this.body.scrollTop = scroll;
   }
@@ -518,6 +518,32 @@ export class FlowPage {
       ["Left over", number(balance.left)],
     ];
     return section("The hole, credits an hour", [table(["", ""], rows)], `Made from nothing: ${between("world", "hole")}. Taken out of the world: ${between("hole", "world")}. What the hole gains, the system loses.`);
+  }
+
+  /** Each station's carry and the floors it sets (`docs/starter-system-plan.md`, step 2). */
+  private carry(): HTMLElement {
+    const { sim } = this;
+    const one = (value: number | undefined) => (value === undefined ? "none" : (Math.round(value * 10) / 10).toString());
+    const rows: Cell[][] = sim.bases
+      .filter((base) => !sim.isHole(base))
+      .map((base) => {
+        const carry = sim.carryOf(base);
+        const lanes = sim.lanes.filter((each) => each.haulers > 0 && (each.from === base.id || each.to === base.id));
+        const toHole = lanes.filter((each) => sim.isHole(sim.bases.find((other) => other.id === (each.from === base.id ? each.to : each.from))!));
+        return [
+          stationName(sim, base.id),
+          toHole.length === 0 ? { text: "none", bad: true, why: "No hauled lane to a hole: its ore and fuel have no floor" } : one(Math.min(...toHole.map((each) => sim.roundTripFuel(each.id)))),
+          one(carry ?? undefined),
+          one(sim.priceBounds(base, "ore" as PartId).buyFloor),
+          one(sim.priceBounds(base, "ore" as PartId).buyCap),
+          one(sim.priceBounds(base, "fuel" as PartId).sellFloor),
+        ];
+      });
+    return section(
+      "Carry from the hole",
+      [table(["", "Fuel, round trip to the hole", "Carry", "Ore floor", "Pays ore at most", "Fuel at least"], rows)],
+      `The carry: a hauler's round trip to the hole, at ${sim.tuning.fuelPrice} a fuel, over ${Math.round(sim.tuning.carryLoadShare * 100)}% of its hold. A station buys and sells ore at no less than the hole's price less it, and sells fuel at no less than the hole's price plus it.`,
+    );
   }
 }
 

@@ -81,7 +81,8 @@ describe("the items file", () => {
 
   it("keeps each recipe on what it makes, and runs it on the factory its condition names", async () => {
     expect(recipeFor("partB")).toEqual({ makes: "partB", inputs: [{ item: "oreB", n: 2 }], conditions: { factory: "ore" }, time: 2 });
-    expect(recipeFor("partA")).toEqual({ makes: "partA", inputs: [{ item: "ore", n: 2 }], conditions: { factory: "ore" }, time: 2 });
+    // Part A's count is the file's to set (starter-system-plan step 1 made it one ore): only its shape is checked here.
+    expect(recipeFor("partA")).toMatchObject({ makes: "partA", inputs: [{ item: "ore" }], conditions: { factory: "ore" }, time: 2 });
     expect(recipeFor("oreB")).toBeUndefined();
     expect(itemDef("oreB")!.type).toBe("ore");
     expect(itemDef("partB")!.type).toBe("part");
@@ -593,12 +594,15 @@ describe("a station's tooltip", () => {
 
   it("says what a whole hold would fetch, and what the station holds", async () => {
     const { sim, base } = stationWith(200, [ORE, ORE]);
-    base.account.credits = -250;
     const lines = sim.stationTip(base, sim.ship).text.split("\n");
     expect(lines).toContain(`pays ${(2 * itemDef(ORE)!.price).toLocaleString("en-US")} for 2 ore`);
-    // A station buys on credit, so it can be in the red: the number shows as it is.
-    expect(lines).toContain("Credits: -250");
     expect(sim.stationTip(base, sim.ship).full).toBe(false);
+    // In the red, the number shows as it is, and it pays for no ore (starter-system-plan step 4).
+    base.account.credits = -250;
+    const red = sim.stationTip(base, sim.ship);
+    expect(red.text.split("\n")).toContain("Credits: -250");
+    expect(red.text).toContain("Can't pay for your 2 ore");
+    expect(red.full).toBe(true);
   });
 
   it("puts a red cross on a full station, with an empty hold as well", async () => {
@@ -621,7 +625,8 @@ describe("a station's tooltip", () => {
 });
 
 describe("a lane hauler and the items", () => {
-  const LANES = { haulers: true, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, stationPartsTarget: 0, itemTarget: 0 };
+  // Credits enough for every load: a station pays for ore only out of what it holds (starter-system-plan step 4).
+  const LANES = { haulers: true, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, stationPartsTarget: 0, itemTarget: 0, stationStartCredits: 100000 };
 
   it("takes ore B and plain ore to a station with an ore factory, whose factory makes part B from them", async () => {
     const { sim } = world(LANES, { items: [] });

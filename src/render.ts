@@ -2153,7 +2153,7 @@ export class Renderer {
     const at = { x: camX + (pointer.x * dpr - width / 2) / scale, y: camY + (pointer.y * dpr - height / 2) / scale };
     for (const spot of this.stationSpots) {
       if (!onStation(spot, at)) continue;
-      const tip = sim.stationTip(spot.base);
+      const tip = sim.stationTip(spot.base, sim.ship, this.dev);
       canvasTip(pointer, () => tip.text, tip.full);
       return;
     }

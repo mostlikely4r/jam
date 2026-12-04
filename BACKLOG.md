@@ -1289,6 +1289,16 @@ To bring to the design session (Q-112):
   6 parts made from them; and those all turned into products (modules, ammo) before they are sold at the hole. When
   that is stable, crystals and the laser come in as the new element. Laser slice 1 (Q-104) doesn't touch the world;
   slice 2 (Q-105) waits for this system's build.
+- *Decided:* real names. Four ores, in order of how common: carbon (the common stuff of every rock), silicon, iron,
+  nickel. Where (*proposal*, agreed as a setup): Moon fields carbon with some silicon; Planet carbon, silicon, some
+  iron; Planet II carbon, iron, some nickel.
+- *Decided:* six parts. Carbon fibre (carbon: hulls, bays, tanks); silicon wafer (silicon: computers, programs);
+  steel (iron + carbon: hulls, guns, ammo casings); silicon carbide (silicon + carbon: barrels, nozzles, armour);
+  magnet coil (iron + nickel: tractors, clamps); circuit (silicon + nickel: computers, targeting, tractors). No
+  product comes from one station.
+- *Decided:* account for more to come, not fleshed out now: other systems bring rarer ores (gold, platinum) and
+  fantastical ones (red crystals, perhaps ruby; blue crystals), leading to new modules. So an ore, a field's mix of
+  ores, a part and its recipe are data; a new ore is a new item and a recipe, never new code.
 
 ## S-114 · Red crystals and the laser
 - status: specced

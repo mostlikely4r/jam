@@ -2,6 +2,59 @@
 
 Each entry is one `npm run parity`: the same world played flown and as records, out of view. A **check** is a difference bigger than chance would explain. Look at new entries from time to time, and write under each what it turned out to be.
 
+## 2026-12-04 21:17 — f77ca2f (with uncommitted changes) — no-player flow log
+
+Not a parity run: `npm run flow -- 1 2 --fuel`, the shipped world, seed 2, fuel on,
+the player parked far off, 1 game hours in 852 s. Per station: goods held/target @quote. A station starving is measured, never a failure.
+
+```
+  0 h  trader runs 0, lane waits 0, traffic trading now 0 of 8
+       Station: traffic 2, moved +0/-0; ore 40/200 @9, oreB 0/200 @29, partA 40/100 @26, fuel 0/200 @10, ammo 30/30 @5
+       Station: traffic 2, moved +0/-0; ore 40/200 @9, oreB 0/200 @29, partA 40/100 @26, fuel 0/200 @10, ammo 30/30 @5
+       Moon port: traffic 0, moved +0/-0; ore 40/200 @10, oreB 0/200 @30, partA 40/100 @16, fuel 0/100 @5, ammo 0/30 @5
+       Planet base: traffic 2, moved +0/-0; ore 40/200 @18, oreB 0/200 @60, partA 40/200 @29, partB 3/20 @167, fuel 0/200 @10, ammo 30/40 @6
+       Ringside: traffic 2, moved +0/-0; ore 40/200 @18, oreB 0/200 @60, partA 40/200 @29, partB 0/20 @180, fuel 0/200 @10, ammo 30/40 @6
+       lane Station–Planet base: 0/1 haulers, 0 idle, moved 0 this hour
+       lane Station–Moon port: 0/1 haulers, 0 idle, moved 0 this hour
+       lane Planet base–Moon port: 0/1 haulers, 0 idle, moved 0 this hour
+       lane Ringside–Planet base: 0/1 haulers, 0 idle, moved 0 this hour
+       lane Station–Moon port: 0/1 haulers, 0 idle, moved 0 this hour
+       lane Station–Station: 0/1 haulers, 0 idle, moved 0 this hour
+  1 h  trader runs 2, lane waits 156, traffic trading now 0 of 8
+       Station: traffic 1, moved +0/-1; ore 19/200 @9, oreB 0/200 @29, partA 46/100 @25, fuel 128/200 @7, ammo 0/30 @10
+       Station: traffic 3, moved +1/-0; ore 17/200 @9, oreB 0/200 @29, partA 49/100 @24, fuel 124/200 @7, ammo 0/30 @10
+       Moon port: traffic 0, moved +0/-0; ore 0/200 @10, oreB 0/200 @30, partA 0/100 @16, fuel 100/100 @5, ammo 0/30 @5
+       Planet base: traffic 2, moved +0/-0; ore 3/200 @20, oreB 0/200 @60, partA 200/200 @16, partB 3/20 @167, fuel 6/200 @10, ammo 40/40 @5
+       Ringside: traffic 2, moved +0/-0; ore 0/200 @20, oreB 0/200 @60, partA 103/200 @24, partB 0/20 @180, fuel 176/200 @6, ammo 43/40 @5
+       lane Station–Planet base: 1/1 haulers, 1 idle, moved 160 this hour
+       lane Station–Moon port: 1/1 haulers, 0 idle, moved 1173 this hour
+       lane Planet base–Moon port: 1/1 haulers, 0 idle, moved 368 this hour
+       lane Ringside–Planet base: 1/1 haulers, 0 idle, moved 7 this hour
+       lane Station–Moon port: 1/1 haulers, 0 idle, moved 1099 this hour
+       lane Station–Station: 1/1 haulers, 1 idle, moved 50 this hour
+       loop, per ore mined: surplus -5.93; miner 3.34, station -0.65, hauler -9.17, factory 0.55
+       burned per ore: fuel 0.81 (a miner affords 1.27), ammo boxes 0.15, taking 0.04 ore
+       round trip to the hole: fuel 32.78, goods down 13.69, back 28.31; breaks even at 28.19 down
+       Moon port (hole): in 7995, out 4370, left 3625
+       Planet base: in 3209, out 3549, left -340
+       Ringside: in 134, out 432, left -298
+       Station n7:0: in 6145, out 5785, left 360
+       Station n83:0: in 5209, out 4344, left 865
+       Factories at Planet base (at quotes): in 4123, out 3671, left 452
+       Factories at Ringside (at quotes): in 1847, out 1408, left 439
+       Factories at Station n7:0 (at quotes): in 200, out 246, left -46
+       Factories at Station n83:0 (at quotes): in 200, out 242, left -42
+       Haulers Station n7:0 to Planet base: in 1067, out 2632, left -1565
+       Haulers Station n7:0 to Moon port: in 4396, out 5860, left -1464
+       Haulers Planet base to Moon port: in 1770, out 3325, left -1555
+       Haulers Ringside to Planet base: in 0, out 35, left -35
+       Haulers Station n83:0 to Moon port: in 4807, out 6253, left -1446
+       Haulers Station n83:0 to Station n7:0: in 479, out 749, left -270
+       Miners: in 5750, out 3627, left 2123
+       Defenders: in 211, out 211, left 0
+       hole: out for goods 4370, in for fuel 6955, in for other 1040, left 3625
+```
+
 ## 2026-12-04 — 3a26881 — bot runs, quick
 
 Not a parity run: `npm run botruns -- quick`. The full report, with each seed's books, is in `runs/bot/2026-12-04 2152 quick/report.md` (not in git).

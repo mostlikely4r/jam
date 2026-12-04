@@ -160,6 +160,15 @@ station: its carry and ore floor show.
 
 **Stop here for the user to try.**
 
+*Read 2026-12-04, playing it (P-67, fuel on, seed 2, one game hour, `npm run flow -- 1 2 --fuel`):* the carry and the
+floors came out as the steps intend — Station n7:0 carry 1 and ore floor 9, Station n83:0 1.5 and 8.5, Planet base
+3.3 and 6.7, Ringside none — and ore does reach the hole (4,370 credits of it in the hour). What does not hold is the
+trip: every lane hauler ended the hour in the red (−1,446 to −1,565 on the lanes to the hole), because a round trip
+takes **13.69 goods down where it needs 28.19 to break even** while burning 32.78 fuel. The carry is costed over a
+quarter of a hauler's hold (120 units) and the lanes give it about 14 ore a trip, so the loss is the load, not the
+price: slice 2's supply (more ore per station, something worth carrying down) has to move before the carry or
+`carryLoadShare` is turned.
+
 ### Slice 2: refusing ore, miners that move, ships that pay
 
 5. **Refusing, visibly.** A station that won't buy ore (no credits, no room) says "not buying ore" on its tooltip

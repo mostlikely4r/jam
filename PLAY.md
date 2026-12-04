@@ -3,18 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-67 · Starter system: prices from the hole, and stations that pay only what they hold
-- from: Q-118
-- plan: docs/starter-system-plan.md
-- added: 2026-12-04
-
-`npm run dev` with `?dev`, fuel on in the dev panel, Tab, **Traffic**, **Flow**, time at ×30 for a game hour. Expect the
-Moon stations still trading at hour one, haulers not red, part A and ammo green. Point at a station: its carry and
-ore floor show. The Flow page's **Carry from the hole** table lists each station's carry and floors (Ringside has no
-lane to a hole, so none). A no-player flow run (seed 2, fuel on) had ore reaching the hole now, but the lane haulers
-still in the red in hour one (about 14 goods down a trip against 28 to break even): judge whether that is the next
-thing to fix.
-
 ## P-66 · Flow view: try prices on the loop, and watch the surplus turn
 - from: Q-114
 - plan: docs/flow-view-plan.md
@@ -28,6 +16,28 @@ clipboard. Judge: can you find the number that breaks the loop, and is what you 
 talk?
 
 ## Passed
+
+## P-67 · Starter system: prices from the hole, and stations that pay only what they hold
+- from: Q-118
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+- passed: 2026-12-04
+
+`?dev`, fuel on in the dev panel, Tab, **Traffic**, **Flow**, time at ×30. The page came up with its sections, and the
+**Carry from the hole** table listed Station n7:0 (carry 1, ore floor 9, pays at most 9, fuel at least 6), Station
+n83:0 (1.5 / 8.5 / 8.5 / 6.5), Planet base (3.3 / 6.7 / 16 / 8.3) and **Ringside none**, as the plan says. The preview
+tab draws no frames out of sight, so the hour itself came from `npm run flow -- 1 2 --fuel` (log entry 2026-12-04 21:17):
+
+- Every lane hauler ended the hour red: −1,565, −1,464, −1,555, −1,446, −270 and −35 credits.
+- A round trip burns 32.78 fuel, takes **13.69 goods down** and brings 28.31 back, and breaks even at **28.19 down**:
+the 14-against-28 measured.
+- Surplus per ore mined −5.93: miner +3.34, station −0.65, hauler −9.17, factory +0.55.
+- Ammo was 0 at both Stations by the hour (40 and 43 at Planet base and Ringside), and Moon port's ore and part A 0.
+
+The judgement: **the load, not the carry and not the prices.** The hauler's hold is 480 and the carry is costed over a
+quarter of it, but the lanes hand it about 14 ore a trip, so it pays 164 credits of fuel to make 14 on ore and 28 on
+the fuel it brings back, about −122 a trip. Making the loads real is supply — more ore mined per station, and something
+worth carrying down — which is Q-119's and Q-121's half of this plan. Turning `carryLoadShare` first would only hide it.
 
 ## P-68 · Bot runs: start one by hand, stop it, read the report
 - from: Q-123

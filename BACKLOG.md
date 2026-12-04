@@ -1311,6 +1311,7 @@ To bring to the design session (Q-112):
   one shop, not a category gone everywhere.
 - *Decided:* recipes by family, about two thirds of the worth in the main part and a third in the second; beginner
   gear never needs Planet II. The table, and how to add materials later, is in `docs/materials-guide.md`.
+- *Decided:* the hole pays carbon 10, silicon 14, iron 18, nickel 30. First numbers, to adjust if they look off.
 
 ## S-114 · Red crystals and the laser
 - status: specced

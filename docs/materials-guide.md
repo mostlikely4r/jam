@@ -28,6 +28,10 @@ breaking. Nothing in it may depend on a place outside it.
 | Planet | carbon, silicon, some iron |
 | Planet II | carbon, iron, some nickel |
 
+**What the hole pays for each ore** (*decided*, first numbers): carbon 10, silicon 14, iron 18, nickel 30.
+Carbon stays at 10 because it is the beginner's living; nickel at three times carbon is the reason to go to
+Planet II.
+
 **Parts and where they are made.** One part per station.
 
 | Part | From | Made at | Goes into |

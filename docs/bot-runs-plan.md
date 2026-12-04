@@ -188,6 +188,11 @@ What differs from the steps above, and why:
   data line and the report's head say `fuel on`, and the window says it at the start. `npm run bot -- --fuel`
   gives a one-off run the same world; the shipped default stays off, and the tests and the parity scripts are
   untouched.
+  **The first fuel-on run** (`2026-12-04 2058 quick`, commit 9dd5365, log entry in `docs/parity-log.md`) against
+  the fuel-off one at `1911`: credits an hour fell 60 % to 92 % on every seed (1,197/1,962/1,700/648 →
+  450/162/362/261), fuel took 700 of the 909 credits the bot earned, two seeds ended `broke`, and the bot's net
+  was +0, +1, −1,770 and +0. That is the shortage S-118 describes, reproduced on four seeds: the fuel numbers
+  were missing from the harness, not from the world.
 
 ## How we'll know
 

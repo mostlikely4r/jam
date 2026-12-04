@@ -4,11 +4,13 @@ import { LOOP_ACTORS, runLoop, type LoopAnswer, type LoopInput, type Said } from
 import { partOf, type PartId } from "../parts";
 import { isGood } from "../pricing";
 import type { Sim } from "../sim";
+import { copyLoopInput, number, sliderRange, used, whatIfText } from "../whatIf";
 
 /**
- * Dev only: the Flow page (`docs/flow-view-plan.md`, step 3). Who sends which goods to whom and for
- * how much, what each actor has left over, whether the ore and fuel loop feeds itself, and what each
- * good goes for. It reads and never writes. Opening it switches the flow meter on, and the meter stays on
+ * Dev only: the Flow page (`docs/flow-view-plan.md`, steps 3 and 6). Who sends which goods to whom and
+ * for how much, what each actor has left over, whether the ore and fuel loop feeds itself, and what each
+ * good goes for. It reads and never writes: the what-if sliders try numbers on `src/loop.ts` alone, and
+ * go nowhere near the game or a file. Opening it switches the flow meter on, and the meter stays on
  * until the game is reloaded. The world runs on behind it.
  */
 
@@ -39,6 +41,16 @@ const STYLE = `
   #flow th:first-child, #flow td:first-child { text-align: left; }
   #flow .says { color: #7f8ba0; margin: 2px 0 6px; max-width: 80ch; }
   #flow .bad { color: #ff7a7a; }
+  #flow .whatif { max-width: 1200px; margin: 20px auto 0; border-top: 1px solid #33405a; padding-top: 10px; }
+  #flow .whatif[hidden] { display: none; }
+  #flow .whatif .row { display: flex; gap: 8px; align-items: center; }
+  #flow .group { margin: 12px 0 0; }
+  #flow .group h3 { margin: 0 0 4px; font-size: 11px; letter-spacing: 2px; color: #7f8ba0; text-transform: uppercase; font-weight: normal; }
+  #flow .spin { display: flex; align-items: center; gap: 8px; }
+  #flow .spin span { width: 28ch; }
+  #flow .spin input[type=range] { flex: 0 1 260px; }
+  #flow .spin input[type=number] { width: 9ch; background: #1a2233; color: #cfd8e6; border: 1px solid #33405a; padding: 1px 4px; font: inherit; }
+  #flow .spin input[hidden] { display: none; }
 `;
 
 /** Where each kind of actor stands in the diagram. */
@@ -63,6 +75,22 @@ export class FlowPage {
   private readonly time: HTMLButtonElement;
   private readonly pick = document.createElement("select");
   private readonly body = el("div", "body");
+  /** The diagram and the tables: replaced each redraw, so the what-if panel below keeps its sliders. */
+  private readonly content = el("div", "");
+  private readonly whatButton: HTMLButtonElement;
+  private readonly whatSays = el("p", "says");
+  private whatPanel: HTMLDivElement | null = null;
+  private whatRows: HTMLDivElement | null = null;
+  private whatAnswer: HTMLDivElement | null = null;
+  /** The numbers the sliders edit: a copy of the measured input, taken when the panel opens or resets. */
+  private what: LoopInput | null = null;
+  /** The measured input that copy started from, for the sliders' reach. */
+  private whatMeasured: LoopInput | null = null;
+  /** The measured answer the copy started from, for the what-if to stand beside. */
+  private beside: LoopAnswer | null = null;  /** The clock when the copy was taken. */
+  private whatAt = 0;
+  /** What **Copy numbers** said it did. */
+  private copied = "";
   private wait = 0;
   private good = "";
 
@@ -86,9 +114,11 @@ export class FlowPage {
       this.game.faster();
       this.render();
     });
+    this.whatButton = button("What if", () => this.toggleWhatIf());
     const header = document.createElement("header");
-    header.append(title, this.note, this.pick, this.time, button("Close (Esc)", () => this.close()));
+    header.append(title, this.note, this.pick, this.time, this.whatButton, button("Close (Esc)", () => this.close()));
     this.root.append(header, this.body);
+    this.body.append(this.content);
     document.body.append(this.root);
     // The game runs on behind the page: what is clicked or scrolled here is not for it.
     for (const type of ["mousedown", "mouseup", "click", "dblclick", "wheel", "contextmenu", "pointerdown", "pointerup"]) {
@@ -131,6 +161,7 @@ export class FlowPage {
     if (!meter) return;
     const flows = meter.flows(sim.now);
     const input = loopInput(sim, meter);
+    const answer = runLoop(input);
     const minutes = Math.floor(meter.measured(sim.now) / 60);
     const notes = [meter.settled(sim.now) ? `The last ${minutes} game minutes, as an hour's worth` : `Measured ${minutes} game minutes so far: rough until 10 are in`];
     if (!sim.tuning.fuel) notes.push("fuel is OFF in the dev panel, so nothing burns any");
@@ -139,9 +170,175 @@ export class FlowPage {
     this.fillPick(flows);
     const scroll = this.body.scrollTop;
     const tables = el("div", "tables");
-    tables.append(this.lines(meter), this.loop(input, runLoop(input)), this.ladder(input), this.hole(meter, flows));
-    this.body.replaceChildren(this.diagram(flows), tables);
+    tables.append(this.lines(meter), this.loop(input, answer), this.ladder(input), this.hole(meter, flows));
+    this.content.replaceChildren(this.diagram(flows), tables);
     this.body.scrollTop = scroll;
+  }
+
+  /**
+   * The what-if panel (`docs/flow-view-plan.md`, step 6): the measured numbers as sliders, the loop run
+   * again on tried ones beside it. Nothing here writes to the game or a file.
+   */
+  private toggleWhatIf(): void {
+    if (this.whatPanel && !this.whatPanel.hidden) {
+      this.whatPanel.hidden = true;
+      this.whatButton.textContent = "What if";
+      return;
+    }
+    const meter = this.sim.flowMeter;
+    if (!meter) return;
+    if (!this.whatPanel) this.buildWhatIf();
+    this.takeWhatIf(loopInput(this.sim, meter));
+    this.whatPanel!.hidden = false;
+    this.whatButton.textContent = "Hide what if";
+    this.whatPanel!.scrollIntoView({ block: "start" });
+  }
+
+  /** The panel's frame, made once: only the answer and the sliders under it are replaced. */
+  private buildWhatIf(): void {
+    const panel = el("div", "whatif");
+    const title = document.createElement("h2");
+    title.textContent = "What if";
+    const row = el("div", "row");
+    row.append(
+      button("Back to measured", () => {
+        const meter = this.sim.flowMeter;
+        if (meter) this.takeWhatIf(loopInput(this.sim, meter));
+      }),
+      button("Copy numbers", () => void this.copyWhatIf()),
+    );
+    this.whatAnswer = el("div", "answer");
+    this.whatRows = el("div", "rows");
+    panel.append(title, row, this.whatSays, this.whatAnswer, this.whatRows);
+    this.whatPanel = panel;
+    this.body.append(panel);
+  }
+
+  /** The sliders start again from these numbers, which they never write back to. */
+  private takeWhatIf(measured: LoopInput): void {
+    this.what = copyLoopInput(measured);
+    this.whatMeasured = measured;
+    this.whatAt = this.sim.now;
+    this.copied = "";
+    // The measured side is the one the copy started from, so the two columns differ only by the
+    // sliders, however long the world runs on behind the page.
+    this.beside = runLoop(measured);
+    this.fillWhatIfRows();
+    this.fillWhatIfAnswer();
+  }
+
+  /** A slider for each number `runLoop` reads: prices, recipes, what a miner burns, a round trip. */
+  private fillWhatIfRows(): void {
+    const { what, whatMeasured: measured, whatRows: rows } = this;
+    if (!what || !measured || !rows) return;
+    const groups: HTMLElement[] = [];
+    const group = (title: string): HTMLElement => {
+      const made = el("div", "group");
+      const head = document.createElement("h3");
+      head.textContent = title;
+      made.append(head);
+      groups.push(made);
+      return made;
+    };
+    const changed = () => this.fillWhatIfAnswer();
+
+    // Prices: what the hole and a station pay and ask for one of each good. A good nobody trades has
+    // no number, and the box is where a tried one goes.
+    const hole = group("What the hole pays and asks, for one");
+    const station = group("What a station pays and asks, for one");
+    what.goods.forEach((good, i) => {
+      for (const side of ["pays", "asks"] as const) {
+        hole.append(
+          spin(`${good.id} · hole ${side}`, measured.goods[i].hole[side], good.hole[side], (value) => void (good.hole[side] = value), changed),
+        );
+        station.append(
+          spin(`${good.id} · station ${side}`, measured.goods[i].station[side], good.station[side], (value) => void (good.station[side] = value), changed),
+        );
+      }
+    });
+
+    const recipes = group("What makes what, and how much at a time");
+    what.recipes.forEach((recipe, i) => {
+      const from = measured.recipes[i];
+      recipe.inputs.forEach((input, j) => {
+        recipes.append(spin(`${recipe.makes} · ${input.item} in`, from.inputs[j]?.n ?? null, input.n, (value) => void (input.n = value ?? 0), changed));
+      });
+      recipes.append(spin(`${recipe.makes} · made at a time`, from.yields ?? null, recipe.yields ?? 1, (value) => void (recipe.yields = value ?? 1), changed));
+    });
+
+    const burned = group("What a miner burns, for each ore mined");
+    burned.append(spin("fuel an ore", measured.perOre.fuel, what.perOre.fuel, (value) => void (what.perOre.fuel = value), changed));
+    burned.append(spin("ammo boxes an ore", measured.perOre.ammo, what.perOre.ammo, (value) => void (what.perOre.ammo = value), changed));
+
+    const trip = group("A hauler's round trip to the hole");
+    trip.append(spin("fuel burned", measured.trip.fuel, what.trip.fuel, (value) => void (what.trip.fuel = value), changed));
+    trip.append(spin("goods taken down", measured.trip.down, what.trip.down, (value) => void (what.trip.down = value), changed));
+    trip.append(spin("goods brought back", measured.trip.up, what.trip.up, (value) => void (what.trip.up = value), changed));
+
+    rows.replaceChildren(...groups);
+  }
+
+  /** The loop's answer on the tried numbers, beside the measured one. */
+  private fillWhatIfAnswer(): void {
+    const { what, whatAnswer: answer, beside: now } = this;
+    if (!what || !answer || !now) return;
+    const iffy = runLoop(what);
+    const cell = (said: Said, badBelow = true): Cell =>
+      said.value === null ? { text: "can't say", why: said.why } : { text: number(said.value), bad: badBelow && said.value < 0 };
+    const loop: Cell[][] = [
+      ["Surplus", cell(now.surplus), cell(iffy.surplus)],
+      ...LOOP_ACTORS.map((actor): Cell[] => [`  of it: ${actor}`, cell(now.shares[actor]), cell(iffy.shares[actor])]),
+      ["Load down that breaks even", cell(now.breakEvenLoad), cell(iffy.breakEvenLoad)],
+      ["Ore that goes into ammo", cell(now.oreToAmmo, false), cell(iffy.oreToAmmo, false)],
+      ["Fuel a miner can afford an ore", cell(now.minerFuelLimit), cell(iffy.minerFuelLimit)],
+    ];
+    const goods = what.goods.map((good, i): Cell[] => {
+      const was = now.goods[i];
+      const tried = iffy.goods[i];
+      return [
+        good.id,
+        beside(was.cost, tried.cost),
+        beside(was.atHole, tried.atHole),
+        beside(was.holeAdds, tried.holeAdds),
+        beside(was.stationMargin, tried.stationMargin),
+        { text: `${used(was.bestUse)} → ${used(tried.bestUse)}` },
+      ];
+    });
+    answer.replaceChildren(
+      section(
+        "The loop, for each ore mined",
+        [table(["", "Measured", "What if"], loop)],
+        "The numbers the sliders started from, and `src/loop.ts` run again on the tried ones. The shares add up to the surplus.",
+      ),
+      section(
+        "Each good, for one",
+        [table(["", "Costs to make", "Hole pays", "Adds at the hole", "A station's margin", "Best use"], goods)],
+        "Measured → what if. Costs are the ingredients at what stations ask.",
+      ),
+    );
+    const minutes = Math.floor((this.sim.now - this.whatAt) / 60);
+    const when = minutes <= 0 ? "just now" : `${minutes} game minutes ago`;
+    this.whatSays.textContent = [
+      `The sliders started from the measured numbers ${when}, and never write to the game or a file.`,
+      "A box with no number is one nobody trades: type one to try it, empty it to try none.",
+      this.copied,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  /** **Copy numbers**: the tried numbers and their answer as text, to bring to the price talk. */
+  private async copyWhatIf(): Promise<void> {
+    const { what } = this;
+    if (!what) return;
+    const text = whatIfText(what, runLoop(what));
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copied = "Copied to the clipboard.";
+    } catch {
+      this.copied = "Could not copy: the clipboard isn't open to the page.";
+    }
+    this.fillWhatIfAnswer();
   }
 
   /** All goods, or one that moves. Left alone while it's being used, so it doesn't close under the mouse. */
@@ -326,11 +523,57 @@ export class FlowPage {
 
 type Cell = string | { text: string; bad?: boolean; why?: string };
 
-/** A number to read: whole from a hundred up, one digit after the point below, two below one. */
-function number(value: number): string {
-  const size = Math.abs(value);
-  const digits = size >= 100 ? 0 : size >= 1 ? 1 : 2;
-  return value.toLocaleString("en-US", { maximumFractionDigits: digits }).replace(/^-0$/, "0");
+/** Two answers side by side: what was measured, then what the tried numbers give. */
+function beside(now: Said, iffy: Said): Cell {
+  const text = (said: Said) => (said.value === null ? "can't say" : number(said.value));
+  return {
+    text: `${text(now)} → ${text(iffy)}`,
+    bad: iffy.value !== null && iffy.value < 0,
+    why: iffy.value === null ? iffy.why : now.value === null ? now.why : undefined,
+  };
+}
+
+/**
+ * One number to try: a slider and a box to type it in, or the box alone where there's no number to start
+ * from. The slider's reach comes from the measured number, so the tried one can go past it.
+ */
+function spin(label: string, start: number | null, value: number | null, set: (value: number | null) => void, changed: () => void): HTMLElement {
+  const row = el("div", "spin");
+  const name = document.createElement("span");
+  name.textContent = label;
+  const range = document.createElement("input");
+  range.type = "range";
+  range.min = "0";
+  const box = document.createElement("input");
+  box.type = "number";
+  box.step = "any";
+  box.min = "0";
+  box.placeholder = "none";
+  const round = (value: number) => String(Math.round(value * 100) / 100);
+  const reach = (top: number | null) => {
+    const { max, step } = sliderRange(Math.max(start ?? 0, top ?? 0));
+    range.max = String(max);
+    range.step = String(step);
+    range.hidden = top === null;
+    range.value = String(top ?? 0);
+  };
+  reach(value);
+  box.value = value === null ? "" : round(value);
+  range.addEventListener("input", () => {
+    const next = Number(range.value);
+    set(next);
+    box.value = round(next);
+    changed();
+  });
+  box.addEventListener("input", () => {
+    const typed = box.value.trim();
+    const next = typed === "" || !Number.isFinite(Number(typed)) ? null : Math.max(0, Number(typed));
+    set(next);
+    reach(next);
+    changed();
+  });
+  row.append(name, range, box);
+  return row;
 }
 
 const measured = (value: number | null): string => (value === null ? "not yet" : number(value));

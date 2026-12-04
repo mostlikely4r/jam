@@ -3,6 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-66 · Flow view: try prices on the loop, and watch the surplus turn
+- from: Q-114
+- plan: docs/flow-view-plan.md
+- added: 2026-12-04
+
+`npm run dev` with `?dev`, fuel on in the dev panel, then Tab, **Traffic**, **Flow**, and **What if** in the page's
+header. Let a game hour pass so there is something measured, then set **goods taken down** to 100 and the part
+recipe's **ore in** to 0.15 (0.3 ore in an ammo box): the surplus should turn positive, the haulers' share with it.
+**Back to measured** puts every slider back; **Copy numbers** puts the tried numbers and their answer on the
+clipboard. Judge: can you find the number that breaks the loop, and is what you copy enough to bring to the price
+talk?
+
 ## Passed
 
 ## P-65 · Player bot: a racer flown by the keys

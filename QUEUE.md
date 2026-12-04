@@ -28,17 +28,6 @@ from, mounts naming parts the file holds, and the sim reading them by id. Decisi
 which fields are a part's own, what a copy is called, what a save holding an edited part does.
 pair: what a part is, and what may be copied, are the user's calls.
 
-## Q-114 · Flow view, step 6: what-if sliders · build
-- state: queued
-- who: cheap
-- backlog: S-119
-- plan: docs/flow-view-plan.md
-- added: 2026-12-03
-- after: Q-113
-
-Sliders on the Flow page that rerun the loop test on tried numbers.
-cheap: one panel over a function that is already tested.
-
 ## Q-104 · Laser, slice 1: the laser by itself · build
 - state: queued
 - who: strong
@@ -157,6 +146,22 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-114 · Flow view, step 6: what-if sliders · build
+- state: done
+- who: cheap
+- backlog: S-119
+- plan: docs/flow-view-plan.md
+- added: 2026-12-03
+- after: Q-113
+- done: 2026-12-04
+
+Sliders on the Flow page that rerun the loop test on tried numbers.
+cheap: one panel over a function that is already tested.
+Built 2026-12-04: `src/whatIf.ts` (the deep copy the sliders edit, a slider's reach, the copied text) and the
+**What if** panel on the Flow page. Tests in `src/whatIf.test.ts`. Play item P-66.
+The review raised three: one fixed (the measured column is now the same snapshot the sliders start from), two
+dismissed (an empty box meaning none is the point; a recipe's amount is never unmeasured, so 0 there is the try).
 
 ## Q-110 · Player bot, step 9: the racer, flown by keys · build
 - state: done

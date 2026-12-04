@@ -1,6 +1,6 @@
 # Flow view plan: see the goods, the money and the loop
 
-*2026-12-03. Slice 1 (steps 1 to 5) built 2026-12-03, slice 2 not yet. Backlog S-119, out of the starter system talk (Q-112, S-113). The price
+*2026-12-03. Slice 1 (steps 1 to 5) built 2026-12-03, slice 2 (step 6) built 2026-12-04. Backlog S-119, out of the starter system talk (Q-112, S-113). The price
 system itself is not decided here: this is the tool to decide it with.*
 
 ## Why
@@ -138,10 +138,24 @@ even. Surplus -39 an ore, nearly all of it the haulers'.
 
 ### Slice 2: what if
 
-**6. Sliders on the Flow page.** A **What if** panel starts from the measured numbers: the hole's prices, each
+**6. Sliders on the Flow page.** *(built)* A **What if** panel starts from the measured numbers: the hole's prices, each
 good's price, recipe amounts and yields, the margins, fuel per trip and the load. Moving one runs
 `src/loop.ts` again and shows its answer beside the measured one, and **Back to measured** resets. It never
 writes to the game or a file. **Copy numbers** puts them on the clipboard as text, to bring to the price talk.
+
+**As built, where it differs or adds:**
+
+- `src/whatIf.ts` holds what isn't the page: the deep copy of the measured input the sliders edit, a slider's
+  reach, and the text **Copy numbers** copies. `src/whatIf.test.ts` tests those, including the plan's own try
+  below, on numbers of its own.
+- The panel stands below the tables, under a **What if** button in the header, so the page opens as it was.
+- The sliders start from the numbers measured when the panel opened or last reset, not from the ones moving
+  under them, and the panel says how long ago that was. The **Measured** column beside the tried one is that same
+  snapshot, so the two differ only by what the sliders move, however long the world runs on behind the page.
+- The margins are the answer, not a slider: each good's station margin and what making it adds at the hole are
+  shown measured → what if, since they follow from the prices and recipes the sliders move.
+- Everything `runLoop` reads has a slider, including goods nobody trades and numbers nothing has measured yet
+  (the box alone, empty). That is how a what-if answers where the measurement still says "can't say".
 
 ## How we'll know
 
@@ -154,7 +168,8 @@ writes to the game or a file. **Copy numbers** puts them on the clipboard as tex
   hole, fuel coming out, and haulers red. Judge: can you follow one ore from rock to hole, and see where the
   loop breaks?
 - **Try it (slice 2):** set the round trip's load to 100 and an ammo box's ore to 0.3, and watch the surplus
-  turn positive.
+  turn positive. The load is **goods taken down**; an ammo box's ore is the part recipe's **ore in**, at 0.15 for
+  two parts a box.
 
 ## Needs first
 

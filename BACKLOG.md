@@ -1407,7 +1407,7 @@ own ship (hull, modules, programs), set at a dock and taken at its next dock; it
 your money and sells what it replaces; its job follows its parts (clamp + Tow control = tow ship).
 
 ## S-119 · Flow view: goods, money and the ore and fuel loop in the game
-- status: building
+- status: built
 - plan: docs/flow-view-plan.md
 - area: World
 

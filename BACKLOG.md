@@ -1299,6 +1299,14 @@ To bring to the design session (Q-112):
 - *Decided:* account for more to come, not fleshed out now: other systems bring rarer ores (gold, platinum) and
   fantastical ones (red crystals, perhaps ruby; blue crystals), leading to new modules. So an ore, a field's mix of
   ores, a part and its recipe are data; a new ore is a new item and a recipe, never new code.
+- *Decided:* the start (the Planet, Planet II and the Moon, six bases) is very comfortable: the player can get rich
+  by mining, trading and other jobs, and pirates can pick targets without things breaking. Placement as proposed:
+  Moon carbon fibre and silicon carbide (all local); Planet steel and silicon wafer (all local); Planet II magnet
+  coil and circuit (silicon brought in). Trade starts with the products.
+- *The user's plan, restated:* two of the harder-to-find fields round the main planet hold red and blue crystals and
+  become spots for new stations, so the system grows from within. Later the other planets are peopled by stations
+  that need supply, then bases on moons and planets for more stability and comfort; the new materials lead to new
+  parts, hulls and possibilities.
 
 ## S-114 · Red crystals and the laser
 - status: specced

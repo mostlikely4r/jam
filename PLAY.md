@@ -3,14 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-62 · Docking: sitting in the ring is no place any more
-- from: Q-115
-- plan: docs/docking-plan.md
-- added: 2026-12-03
-
-`npm run dev` with `?dev`. Dev panel (Tab), **To the ring, worn**: drift into the ring and drop your
-ore. No pad number and no "In line" shows. Then **To the mouth**: "Pad 1" shows, or your place in line.
-
 ## P-63 · Hull pictures: the hauler and your own copy show whole now
 - from: Q-45
 - added: 2026-12-03
@@ -23,6 +15,15 @@ hull marked for the new game zooms out to fit, the racer and floater keep the fr
 Judge: does the big hull read at that size, or would you rather it filled more and cropped a tip?
 
 ## Passed
+
+## P-62 · Docking: sitting in the ring is no place any more
+- from: Q-115
+- plan: docs/docking-plan.md
+- added: 2026-12-03
+- passed: 2026-12-04
+
+`npm run dev` with `?dev`. Dev panel (Tab), **To the ring, worn**: drift into the ring and drop your
+ore. No pad number and no "In line" shows. Then **To the mouth**: "Pad 1" shows, or your place in line.
 
 ## P-64 · Hull designer: hold the ship's scale, snap to the grid, bigger parts
 - from: Q-68

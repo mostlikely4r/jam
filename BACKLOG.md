@@ -1285,6 +1285,10 @@ To bring to the design session (Q-112):
   explosion it flies with at least the racer's acceleration and braking to its station, with proper speed dust
   (today a route timed by the clock, slow and unclear). No ship or landing-pad prompt until it is in (today the
   launch prompt, 10 credits, shows while it is still on its way).
+- *Decided:* the laser waits for a slightly bigger system: 6 stations, all round the Planet or its bodies; 3 ores;
+  6 parts made from them; and those all turned into products (modules, ammo) before they are sold at the hole. When
+  that is stable, crystals and the laser come in as the new element. Laser slice 1 (Q-104) doesn't touch the world;
+  slice 2 (Q-105) waits for this system's build.
 
 ## S-114 · Red crystals and the laser
 - status: specced

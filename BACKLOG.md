@@ -1240,6 +1240,22 @@ To bring to the design session (Q-112):
   (`Sim.spendBaseParts`). Every station with a shop gets 1 racer, 1 floater and 1 defender, one global setting;
   *proposal:* a number per station.
 
+**The price talk** (Q-112, 2026-12-04). First numbers, to adjust after play (the user: "we can always adjust later").
+- *Seen:* the stations don't run out of room; they can't sell on. Their price reads only their own stock against a
+  target, never whether the product sells or they have the money. Part A costs 20 in ore and is worth 16; an ammo
+  box costs a part and is worth 5.
+- *Decided:* the hole is the anchor. Every planet and moon buys ore at one price (10) and sells fuel at one price
+  (5), as today; every other price follows from them.
+- *Decided:* a station's spread from the hole is the cost of the distance. It buys ore at the hole price less the
+  carry and sells fuel at the hole price plus it. The carry is set so a hauler's round trip pays its fuel at a
+  quarter hold: a Moon station (about 23 fuel a round trip, a 480 bay) is about 1 a unit each way, so ore about 9
+  and fuel about 6.
+- *Decided:* part A from 1 ore (about 9 in, 16 out). Ammo from 1 part into 4 boxes, worth 5 each (16 in, 20 out).
+  Ammo stays a real cost, so the laser's "no ammo" keeps its point.
+- *Expected:* a miner keeps about 5.5 of 9 per ore; all ore turns into parts before it goes to the hole, and about
+  60% more money enters per ore. A money sink is needed once the system is healthy.
+- *Seen in the code:* a recipe makes one of its item; 4 boxes from a part needs an output count in the recipe.
+
 ## S-114 · Red crystals and the laser
 - status: specced
 - plan: docs/laser-plan.md

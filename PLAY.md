@@ -14,6 +14,12 @@ After a few minutes, press Ctrl+C: open the newest folder in `runs/bot/` and rea
 each seed was stopped and how far it got, and the top of `docs/parity-log.md` has the same summary. Then start
 `bot-runs-long.bat` and leave it. The first start makes the copy at `../space-game-botruns` and runs `npm ci` there.
 
+Checked already, 2026-12-04, so only the last two lines are left to do by hand: a quick run in a console printed
+its lines, made the folder and the report, and put its summary at the top of `docs/parity-log.md`; the copy was
+reused without reinstalling; and a run whose window is closed outright had its report rebuilt from its data files,
+with every seed marked "stopped at 0:23 of 1:00". What that doesn't prove is the Ctrl+C path itself, which no
+console in an agent session can press.
+
 ## P-67 · Starter system: prices from the hole, and stations that pay only what they hold
 - from: Q-118
 - plan: docs/starter-system-plan.md

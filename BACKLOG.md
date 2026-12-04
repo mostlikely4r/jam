@@ -1412,3 +1412,11 @@ tests. The user, 2026-12-03: see the flow, and test prices on it to see where th
 From a talk on 2026-12-02 after docking step 2: a station frame of any drawn shape (no holes), its
 interior fitted inside the outline with automatic throats for mouths and tubes, and stations
 colliding by their outline instead of a box.
+
+## S-120 · A money sink for a healthy system
+- status: parked
+- area: World
+
+From the price talk (Q-112, S-113, 2026-12-04). Part A from 1 ore lets about 60% more money in per ore that reaches
+the hole. While the system starves that helps; once it is healthy, money piles up unless something spends it:
+repairs, lost ships, upgrades, building projects. Parked until play or the Flow view (S-119) shows money piling up.

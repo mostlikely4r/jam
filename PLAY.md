@@ -3,9 +3,12 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-63 · Hull pictures: the hauler and your own copy show whole now
 - from: Q-45
 - added: 2026-12-03
+- passed: 2026-12-04
 
 `npm run dev` with `?dev`. Dev panel (Tab) -> pick **Hauler** (or your **Floater Copy**) -> **Switch
 hull**, then press I and look at the blueprint: the whole ship, with its ports, inside the box, and
@@ -13,8 +16,6 @@ the racer still drawn as it was. The same picture sizes the shop's hull cell (do
 bigger than the racer: that cell used to spill out of its square) and the start menu cards (a bigger
 hull marked for the new game zooms out to fit, the racer and floater keep the framing they had).
 Judge: does the big hull read at that size, or would you rather it filled more and cropped a tip?
-
-## Passed
 
 ## P-62 · Docking: sitting in the ring is no place any more
 - from: Q-115

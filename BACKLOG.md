@@ -1264,6 +1264,16 @@ To bring to the design session (Q-112):
 - *Decided:* it goes to the next station only if that station buys and the fuel there and home, at the price it
   would pay, leaves at least half of what the load sells for (a 20-ore hold at about 9: up to about 15 fuel).
   Otherwise it mines its hold full and waits near home until the station buys again.
+- *Decided (the user's picture):* miners, haulers and defenders are their own entities with their own money, like
+  the player. When one dies its station rebuilds it, and the ship pays, into debt if need be. Defenders differ only
+  in that they don't move between stations. A station keeps rebuilding however deep the debt.
+- *Decided:* a station keeps giving fuel, ammo and docking to a ship in debt, the player included; a ship in debt
+  can't buy from the shop. Miners in debt are a signal to us that something is too hard or needs fixing.
+- *Seen in the code:* a rebuild today charges the station's own account to itself (it spends only parts) and the new
+  ship starts clean, with no debt. A defender earns into its station's account (`accountOf`). A lost defender is
+  only rebuilt while a lost miner is waiting too (`Sim.spendBaseParts`).
+- *Seen in the code:* a sale on credit pays the station in full while the buyer goes below zero, so debt makes money.
+  *Proposal:* the Flow view shows the total debt, so it shows how much money came in that way.
 
 ## S-114 · Red crystals and the laser
 - status: specced

@@ -1307,6 +1307,8 @@ To bring to the design session (Q-112):
   become spots for new stations, so the system grows from within. Later the other planets are peopled by stations
   that need supply, then bases on moons and planets for more stability and comfort; the new materials lead to new
   parts, hulls and possibilities.
+- *Decided:* each shop makes what it sells, from parts hauled in. A part running short shows as one missing item in
+  one shop, not a category gone everywhere.
 
 ## S-114 · Red crystals and the laser
 - status: specced

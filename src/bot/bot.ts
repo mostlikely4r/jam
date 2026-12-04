@@ -1,6 +1,7 @@
 /**
  * A player that plays. The bot flies the game's own ship with nothing but what a player has:
- * the click orders, the turret's aim, the fire button, the dock's shop. It works the first step
+ * the click orders (or the flight keys, without Click to move: `./hands.ts`), the turret's aim, the
+ * fire button, the dock's shop. It works the first step
  * of its plan it hasn't got and mines in between, asking the game for every price and refusing
  * nothing but what the game refuses. Its worth is the snags it finds: when it stalls, the game
  * didn't support the path the plan meant.
@@ -17,6 +18,7 @@ import { compileRole, mindsFileNow, newMind, PLAYER_ACTIONS, PLAYER_TRIGGERS, SH
 import { isProgram, partOf, shapeOf, type PartId } from "../parts";
 import { HAND_OVER_REACH, isRock, onBody, ringOf, SHIP_RADIUS, STATION_HALF, TICK, type ItemPlace, type Loose, type Poi, type Rock, type Sim } from "../sim";
 import { bestPile, firstOnLine, leadOn, looseInReach, passes, pickTarget, rightInFront, scoopSpot, turnBetween, wayOut, worthShooting, type Pile } from "./field";
+import { flownByKeys, KeyHands, ProgramHands, turnPush, type Hands } from "./hands";
 import { BotLog, clock } from "./log";
 import { currentStep, missingPart, stepName, working, type Plan } from "./plan";
 import { SHIP, STATION } from "../pricing";
@@ -86,8 +88,6 @@ const HOME_SECONDS = 3;
 const HOME_LOOK = 900;
 /** The fastest it fires at, so its own drift doesn't carry the shots wide. */
 const FIRE_SPEED = 60;
-/** The fastest the hull turns by hand, in radians a second. */
-const TURN_RATE = 1;
 /** How far off a rock the nose or the turret may be, in radians, for a shot to be worth taking. */
 const AIM_ANGLE = 0.05;
 /** How far past a rock it slips when one is in the way: more than the hull, so a pass is clean. */
@@ -430,6 +430,9 @@ export class Bot {
   private tripEarned = 0;
   private tripInputs = 0;
   private shots = new WeakSet<object>();
+  /** Its hands on the ship: the click pilot's orders, or the keys without Click to move (`./hands.ts`). */
+  private readonly program = new ProgramHands();
+  private readonly keys = new KeyHands();
 
   constructor(options: BotOptions) {
     this.plan = options.plan;
@@ -453,7 +456,8 @@ export class Bot {
       moduleBroken: (b) => b.brokenReason(b.game) !== null,
       hullBelow: (b, value) => b.game.ship.hull < value && b.worthAsking(),
       fuelBelow: (b, value) => b.game.tuning.fuel && b.game.fuelMax(b.game.ship) > 0 && b.game.ship.fuel < (b.game.fuelMax(b.game.ship) * value) / 100 && b.worthAsking(),
-      gunsDry: (b) => b.game.outOfAmmo(b.game.ship),
+      // Out of rounds, it scoops what lies loose first, as a player would before flying off for more.
+      gunsDry: (b) => b.game.outOfAmmo(b.game.ship) && !b.oreToScoop(),
       holdFull: (b) => b.full || b.takeHome !== null,
       entryClogged: (b) => b.shut >= CLOG_SECONDS && b.game.ship.loose.length > 0,
       wantsShop: (b) => b.wantsShop(),
@@ -495,7 +499,11 @@ export class Bot {
     if (!sim.down) {
       this.noteBack(sim);
       this.track(sim);
-      if (this.end) return;
+      // Over: no order, key or trigger left held behind it.
+      if (this.end) {
+        this.release(sim);
+        return;
+      }
       if (this.log.autoMineAt === null && this.autoMines(sim)) {
         this.log.autoMineAt = sim.now;
         this.log.event(sim.now, "auto-mine working: the trigger is the program's from here");
@@ -508,6 +516,7 @@ export class Bot {
       const stage = sim.ship.dock?.stage;
       if (stage === "beamIn" || stage === "beamOut") {
         this.trigger(sim, false, "");
+        if (this.keys.active) this.keys.cancel(sim);
         this.letGoTurn(sim);
         return;
       }
@@ -516,6 +525,11 @@ export class Bot {
     // Each tick turns by hand afresh, or not at all.
     this.letGoTurn(sim);
     think(this.mind, this.playerRole(), Bot.MIND, this);
+    if (sim.down) {
+      if (this.keys.active) this.keys.cancel(sim);
+    } else if (this.hands(sim).byKeys) this.keys.step(sim);
+    // A stall the actions found ends it here, and the game takes the ship back on this very tick.
+    if (this.end) this.release(sim);
     if (sim.ship.earned !== this.earned) {
       this.earned = sim.ship.earned;
       this.log.sample(sim.now, this.earned);
@@ -525,12 +539,21 @@ export class Bot {
   /** Hands the ship back: no order, no fire, no turn key held. */
   release(sim: Sim): void {
     this.trigger(sim, false, "");
-    if (sim.clickPilot.active) sim.orderStop();
+    const hands = this.hands(sim);
+    if (hands.active) hands.stop(sim);
+    this.keys.cancel(sim);
     this.turnPush = 0;
     Object.assign(sim.controls, { thrust: 0, strafe: 0, turn: 0, fire: false });
     this.orderAt = null;
     this.outbound = null;
     this.clearing = null;
+  }
+
+  /** The hands it flies with this tick: the keys while Click to move isn't working, else the click pilot. */
+  private hands(sim: Sim): Hands {
+    if (flownByKeys(sim.ship)) return this.keys;
+    if (this.keys.active) this.keys.cancel(sim);
+    return this.program.on(sim);
   }
 
   /** What it's doing, for the panel on screen: the job, what it's after, and the last of its log. */
@@ -991,7 +1014,7 @@ export class Bot {
   /** In the dock at last: the trip is over, so nothing is flown and nothing is fired at. */
   private arrive(sim: Sim): void {
     this.trigger(sim, false, "");
-    if (sim.clickPilot.active) sim.orderStop();
+    if (this.hands(sim).active) this.hands(sim).stop(sim);
     this.orderAt = null;
     this.visit = null;
     this.homeSaid = null;
@@ -1244,7 +1267,8 @@ export class Bot {
   private fit(sim: Sim, want: PartId, from: ItemPlace): boolean {
     const { ship } = sim;
     if (!this.dicing(sim)) return sim.fitItem(ship, from);
-    const could = canWork(ship);
+    const byClicks = ship.parts.has("clickMove");
+    const could = canWork(ship, byClicks);
     if (!worthFitting(ship, want)) return false;
     const mount = mountFor(ship, want) ?? undefined;
     if (!sim.fitItem(ship, from, mount)) {
@@ -1254,7 +1278,7 @@ export class Bot {
       const index = base ? sim.lockerAt(base).items.findIndex((item) => item.module.part === want) : -1;
       if (index < 0 || !sim.fitItem(ship, { at: "locker", index }, mount)) return false;
     }
-    if (could && !canWork(ship)) this.snag(sim, want, "fitted, and the ship can't work with it");
+    if (could && !canWork(ship, byClicks)) this.snag(sim, want, "fitted, and the ship can't work with it");
     return true;
   }
 
@@ -1328,7 +1352,7 @@ export class Bot {
     }
     // One drag a leg: while the last leg's drag is still flying, it has the work in hand. A ship
     // still drifting out of a berth gets a leg straight away, whatever speed it drifted at.
-    if (sim.clickPilot.active) return true;
+    if (this.hands(sim).active) return true;
     const cos = Math.cos(station.rotation);
     const sin = Math.sin(station.rotation);
     // Away from the face it's at first (the dock's open side, the ring's, the tube's), as a player
@@ -1361,9 +1385,7 @@ export class Bot {
 
   /** A drag to a spot, ending up at a velocity against the surroundings, whatever the drag's own setting draws. */
   private drift(sim: Sim, spot: { x: number; y: number }, vx: number, vy: number): void {
-    const { ship, tuning } = sim;
-    if (tuning.dragAbsolute) sim.orderMove(spot.x, spot.y, vx, vy);
-    else sim.orderMove(spot.x, spot.y, vx - ship.vx, vy - ship.vy);
+    this.hands(sim).drag(sim, spot.x, spot.y, vx, vy);
   }
 
   /** The station a trip out still has to clear first, or null when none is close enough to be in it. */
@@ -1427,8 +1449,8 @@ export class Bot {
     this.outbound = null;
     this.clearing = null;
     // A click on the ship cancels the move and leaves it coasting; the second stops the coast.
-    sim.orderStop();
-    sim.orderStop();
+    this.hands(sim).stop(sim);
+    this.hands(sim).stop(sim);
     this.orderAt = null;
     this.clickedAt = sim.now;
   }
@@ -1458,8 +1480,13 @@ export class Bot {
     const inside = Math.hypot(field.poi.x - ship.x, field.poi.y - ship.y) < field.radius;
     // Still out and nothing in sight: the drag is doing the work, so there's nothing to give it.
     if (!inside) {
-      // Unless the coast has died, short of the rocks: then one more leg.
-      if (!sim.clickPilot.active && Math.hypot(ship.vx, ship.vy) < CRUISE_SPEED * 0.5) {
+      // Unless the coast has died, short of the rocks, or would carry it past the field: then one more
+      // leg. A leg that ended off its heading (on the keys, one given up as stuck) would coast on for ever.
+      const poi = field.poi;
+      const vx = (poi.x - poi.px - (ship.x - ship.px)) / TICK + ship.vx;
+      const vy = (poi.y - poi.py - (ship.y - ship.py)) / TICK + ship.vy;
+      const wide = passes(poi.x - ship.x, poi.y - ship.y, vx, vy, ship, 0) > field.radius;
+      if (!this.hands(sim).active && (Math.hypot(ship.vx, ship.vy) < CRUISE_SPEED * 0.5 || wide)) {
         this.outTo(sim, `deeper into ${sim.fieldName(field.id)}`, true);
       }
       return true;
@@ -1490,7 +1517,7 @@ export class Bot {
       return;
     }
     // Sitting in an empty field: nothing to do until rocks drift in.
-    if (sim.clickPilot.active) sim.orderStop();
+    if (this.hands(sim).active) this.hands(sim).stop(sim);
   }
 
   // Mining by sweeping: all that's worth breaking there, then the piles (docs/player-bot-plan.md, step 2).
@@ -1502,7 +1529,8 @@ export class Bot {
     this.noteRocks(sim);
     const loose = looseInReach(ship, sim.ores, this.ignored);
     const room = sim.cargoSpace(ship);
-    const rock = this.rockHere(sim);
+    // With the guns dry there's nothing to shoot: it scoops what lies there, then goes for rounds.
+    const rock = sim.outOfAmmo(ship) ? null : this.rockHere(sim);
     // It scoops once nothing there is worth shooting, or what lies loose would fill the bay, and
     // then until the piles are gone. A single piece doesn't stop it shooting.
     if (loose.length === 0) this.scooping = false;
@@ -1573,14 +1601,14 @@ export class Bot {
     const distance = Math.hypot(rock.x - ship.x, rock.y - ship.y) || 1;
     const off = Math.min(rock.radius + PARK_OFF, this.reach(sim) * 0.6);
     const spot = { x: rock.x + ((ship.x - rock.x) / distance) * off, y: rock.y + ((ship.y - rock.y) / distance) * off };
-    const standing = this.beside?.rock === rock && sim.clickPilot.active && Math.hypot(this.beside.at.x - rock.x, this.beside.at.y - rock.y) < REPEAT_DISTANCE;
+    const standing = this.beside?.rock === rock && this.hands(sim).active && Math.hypot(this.beside.at.x - rock.x, this.beside.at.y - rock.y) < REPEAT_DISTANCE;
     if (standing || (this.clickedAt !== null && now - this.clickedAt < 2)) return;
     this.beside = { rock, x: spot.x, y: spot.y, at: { x: rock.x, y: rock.y } };
     const run = this.clearRun(sim, spot, rock);
     const drifts = run === spot && Math.hypot(rock.vx, rock.vy) > DRIFTING;
     this.log.input(now, "move", `beside a rock at ${Math.round(run.x)}, ${Math.round(run.y)}${drifts ? ", matching its drift" : ""}`);
     if (drifts) this.drift(sim, run, rock.vx, rock.vy);
-    else sim.orderMove(run.x, run.y);
+    else this.hands(sim).click(sim, run.x, run.y);
     this.clicked(sim);
   }
 
@@ -1637,7 +1665,7 @@ export class Bot {
         return;
       }
       this.log.input(now, "move", `round a rock to some ore at ${Math.round(run.x)}, ${Math.round(run.y)}`);
-      sim.orderMove(run.x, run.y);
+      this.hands(sim).click(sim, run.x, run.y);
       this.clickedOre(sim, ore, run);
       return;
     }
@@ -1663,7 +1691,7 @@ export class Bot {
       return;
     }
     this.log.input(now, "move", `through a piece of ore at ${Math.round(spot.x)}, ${Math.round(spot.y)}`);
-    sim.orderMove(spot.x, spot.y);
+    this.hands(sim).click(sim, spot.x, spot.y);
     this.clickedOre(sim, ore, spot);
   }
 
@@ -1676,17 +1704,17 @@ export class Bot {
   /** Whether the last order for this ore still has the work in hand. */
   private oreOrderStands(sim: Sim, last: NonNullable<Bot["pileClick"]>): boolean {
     const { ore } = last;
-    const { clickPilot } = sim;
+    const hands = this.hands(sim);
     // Another order since: whatever is being flown now isn't for this ore.
     if (this.clickedAt !== last.at) return false;
     if (last.until !== null) {
       // Hit, or caught by a tractor: what it was given for isn't where the ore goes now.
       if (Math.hypot(ore.vx - last.vx, ore.vy - last.vy) * MEET_SECONDS > SAME_PILE) return false;
       // A nudge coasts on past the ore with its order still standing, so it has a time instead.
-      return last.until === Infinity ? clickPilot.active : sim.now < last.until;
+      return last.until === Infinity ? hands.active : sim.now < last.until;
     }
-    const { spot } = clickPilot;
-    if (!spot || clickPilot.task !== "flying") return false;
+    const { spot } = hands;
+    if (!spot || hands.task !== "flying") return false;
     return Math.hypot(spot.x - ore.x - last.dx, spot.y - ore.y - last.dy) < SPOT_KEPT;
   }
 
@@ -1708,7 +1736,7 @@ export class Bot {
     // From outside the field a rock out of sight is the trip out's, not a click across open space.
     const far = seen !== null && Math.hypot(seen.x - ship.x, seen.y - ship.y) > SIGHT && Math.hypot(field.poi.x - ship.x, field.poi.y - ship.y) > field.radius;
     if (far) this.worked.clear();
-    const rock = far ? null : seen;
+    const rock = far || sim.outOfAmmo(ship) ? null : seen;
     const ore = this.nearestOre(sim);
     // Ore its own shots freed is the work it set in motion: back for that before it breaks
     // anything else, however far it has drifted. Any other ore is a grab when it's close.
@@ -1717,6 +1745,14 @@ export class Bot {
     else if (rock) this.shoot(sim, rock);
     else this.nothingToWork(sim);
     return true;
+  }
+
+  /** Whether ore lies loose in reach with room for it aboard: worth scooping before going for rounds. */
+  private oreToScoop(): boolean {
+    const sim = this.game;
+    const { ship } = sim;
+    if (this.full || sim.cargoSpace(ship) <= 0) return false;
+    return looseInReach(ship, sim.ores, this.ignored).length > 0 || (this.style === "grab" && this.nearestOre(sim) !== null);
   }
 
   /** The field it works: the one whose edge is nearest the ship, as a player drifting in would pick. */
@@ -1854,9 +1890,9 @@ export class Bot {
     const aimX = rock.x + (rock.vx - ship.vx) * flight;
     const aimY = rock.y + (rock.vy - ship.vy) * flight;
     this.aimAt(sim, aimX, aimY);
-    if (sim.clickPilot.active) {
+    if (this.hands(sim).active) {
       this.log.input(now, "stop", "close enough to shoot");
-      sim.orderStop();
+      this.hands(sim).stop(sim);
       this.orderAt = null;
     }
     const aim = Math.atan2(aimY - ship.y, aimX - ship.x);
@@ -2104,9 +2140,10 @@ export class Bot {
     if (!ring) this.answerDock(sim);
     const distance = Math.hypot(spot.x - ship.x, spot.y - ship.y);
     if (distance > SIGHT) {
-      if (ship.parts.has("autopilot")) {
+      // A course is the click pilot's: flown by the keys, it drags home as a player without Click to move would.
+      if (ship.parts.has("autopilot") && !this.hands(sim).byKeys) {
         // A course chases the place as it moves: given once, and again if it has lost it.
-        if (sim.clickPilot.isCourse && this.orderAt !== null && now - this.orderAt < REPEAT_SECONDS) return;
+        if (this.hands(sim).isCourse && this.orderAt !== null && now - this.orderAt < REPEAT_SECONDS) return;
         this.log.input(now, "course", `home to ${name}`);
         sim.orderTravel(station);
         this.clicked(sim);
@@ -2116,16 +2153,17 @@ export class Bot {
       return;
     }
     // In the ring and slow: it stays, and is clicked back in only when it has drifted to the edge.
-    if (ring && !sim.clickPilot.active && distance < ring.size * 0.6 && Math.hypot(ship.vx, ship.vy) < sim.tuning.intakeSpeed * 0.5) return;
+    if (ring && !this.hands(sim).active && distance < ring.size * 0.6 && Math.hypot(ship.vx, ship.vy) < sim.tuning.intakeSpeed * 0.5) return;
     // The station turns and moves: the click is given again once its spot has left the last one.
-    const going = sim.clickPilot.spot;
+    const going = this.hands(sim).spot;
     const stale =
-      !sim.clickPilot.active || sim.clickPilot.isCourse || sim.clickPilot.drifting || !going || Math.hypot(going.x - spot.x, going.y - spot.y) > (ring ? ring.size / 2 : 60);
+      !this.hands(sim).active || this.hands(sim).isCourse || this.hands(sim).drifting || !going || Math.hypot(going.x - spot.x, going.y - spot.y) > (ring ? ring.size / 2 : 60);
     if (!stale || (this.homeClickAt !== null && now - this.homeClickAt < HOME_SECONDS)) return;
     this.homeClickAt = now;
-    const run = this.clearRun(sim, spot);
+    // The click pilot goes round the station by itself; the keys go by a corner of it first.
+    const run = this.clearRun(sim, this.hands(sim).byKeys ? this.roundStation(sim, station, spot) : spot);
     this.log.input(now, "move", `home to ${name} at ${Math.round(run.x)}, ${Math.round(run.y)}`);
-    sim.orderMove(run.x, run.y);
+    this.hands(sim).click(sim, run.x, run.y);
     this.clicked(sim);
   }
 
@@ -2150,7 +2188,7 @@ export class Bot {
     const held = Math.max(0, Math.min(stop.carry.full, gap / 2));
     const speed = Math.hypot(ship.vx, ship.vy);
     const motion = Math.atan2(ship.vy, ship.vx);
-    const burning = sim.clickPilot.active && sim.clickPilot.drifting;
+    const burning = this.hands(sim).active && this.hands(sim).drifting;
     const leg = this.homeLeg;
     // Still burning, it's the course it was given that counts; coasting, the one it's on.
     const going = burning && leg ? { vx: Math.cos(leg.heading) * CRUISE_SPEED, vy: Math.sin(leg.heading) * CRUISE_SPEED } : ship;
@@ -2172,7 +2210,7 @@ export class Bot {
       if (!burning) this.homeLeg = { kind, heading };
       return;
     }
-    if (this.homeClickAt !== null && now - this.homeClickAt < (sim.clickPilot.active ? HOME_SECONDS * 2 : HOME_SECONDS)) return;
+    if (this.homeClickAt !== null && now - this.homeClickAt < (this.hands(sim).active ? HOME_SECONDS * 2 : HOME_SECONDS)) return;
     this.homeClickAt = now;
     this.homeLeg = { kind, heading };
     this.dragAt(sim, Math.cos(heading), Math.sin(heading), CRUISE_SPEED, what);
@@ -2190,8 +2228,8 @@ export class Bot {
       work = this.clearingEntry = { placedAt: -Infinity, tried: new Set(), shakeAt: null };
       this.log.event(now, `the entry is clogged, ${ship.loose.length} loose`);
       // Two clicks on the ship: the order off, then the coast braked, so it doesn't drift into a rock.
-      if (sim.clickPilot.active) sim.orderStop();
-      sim.orderStop();
+      if (this.hands(sim).active) this.hands(sim).stop(sim);
+      this.hands(sim).stop(sim);
     }
     if (ship.loose.length === 0 || (work.shakeAt !== null && sim.intakeOpen(ship))) return this.stopClearing();
     if (now - work.placedAt >= PLACE_SECONDS) {
@@ -2216,7 +2254,7 @@ export class Bot {
       this.full = this.oreAboard > 0;
       return this.stopClearing();
     }
-    if (sim.clickPilot.active) sim.orderStop();
+    if (this.hands(sim).active) this.hands(sim).stop(sim);
     ship.controls.turn = Math.floor((now - work.shakeAt) / SHAKE_TURN) % 2 === 0 ? 1 : -1;
     return true;
   }
@@ -2231,7 +2269,7 @@ export class Bot {
 
   /** Lets go of the turn keys, unless an order is flying the ship. */
   private letGoTurn(sim: Sim): void {
-    if (!sim.clickPilot.flying) sim.ship.controls.turn = 0;
+    if (!this.hands(sim).flying) sim.ship.controls.turn = 0;
   }
 
   /**
@@ -2250,27 +2288,59 @@ export class Bot {
     // Close enough means at the spot it meant to reach, not at a slip round a rock on the way:
     // that point is one to fly through, and stopping on it leaves the ship beside the rock it
     // was getting past, ordering the same slip again.
-    const target = sim.clickPilot.target();
+    const target = this.hands(sim).target();
     const meant = target !== null && Math.hypot(target.x - spot.x, target.y - spot.y) < ARRIVED;
     const close = meant && Math.hypot(target!.x - sim.ship.x, target!.y - sim.ship.y) < ARRIVED;
-    if (sim.clickPilot.active && close) {
+    if (this.hands(sim).active && close) {
       this.log.input(now, "stop", "close enough");
-      sim.orderStop();
+      this.hands(sim).stop(sim);
       this.orderAt = null;
       return;
     }
-    if (sim.clickPilot.target() !== null && this.orderAt !== null && now - this.orderAt < REPEAT_SECONDS) {
+    if (this.hands(sim).target() !== null && this.orderAt !== null && now - this.orderAt < REPEAT_SECONDS) {
       return;
     }
-    if (sim.clickPilot.active && sim.clickPilot.target() === null) sim.orderStop();
+    if (this.hands(sim).active && this.hands(sim).target() === null) this.hands(sim).stop(sim);
     const run = this.clearRun(sim, spot);
     this.log.input(now, "move", `${what} at ${Math.round(run.x)}, ${Math.round(run.y)}`);
     // The plain click a player gives, not the chart's straight line: a click on a pad comes
     // round the station to the dock instead of through the solid box, which is where a run
     // home used to end up sitting, 500 units out with its order still "flying".
-    sim.orderMove(run.x, run.y);
+    this.hands(sim).click(sim, run.x, run.y);
     this.orderAt = now;
     this.clickedAt = now;
+  }
+
+  /**
+   * Where a ship flown by the keys heads first so as not to fly through a station's solid box: the
+   * corner that gives the shortest way, clear of the box, when the straight line to the spot crosses
+   * it. A corner the spot can be reached from in a straight line wins; from right behind the station
+   * there may be none, and the next click goes on from the corner. A spot inside the box (a dock's
+   * own zone) is flown to as it is.
+   */
+  private roundStation(sim: Sim, station: Poi, spot: { x: number; y: number }): { x: number; y: number } {
+    const half = STATION_HALF + SHIP_RADIUS;
+    const here = stationAxes(station, sim.ship.x, sim.ship.y);
+    const to = stationAxes(station, spot.x, spot.y);
+    const inside = (at: { x: number; y: number }) => Math.abs(at.x) < half && Math.abs(at.y) < half;
+    if (inside(here) || inside(to) || !crossesBox(here, to, half)) return spot;
+    let best: { x: number; y: number } | null = null;
+    let bestWay = Infinity;
+    for (const [cx, cy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const corner = { x: cx * STATION_CLEAR, y: cy * STATION_CLEAR };
+      if (crossesBox(here, corner, half)) continue;
+      // A corner the rest of the way is clear from comes first; from the far side that's the far corner.
+      const through = crossesBox(corner, to, half) ? STATION_GIVE_UP * 10 : 0;
+      const way = Math.hypot(corner.x - here.x, corner.y - here.y) + Math.hypot(to.x - corner.x, to.y - corner.y) + through;
+      if (way < bestWay) {
+        bestWay = way;
+        best = corner;
+      }
+    }
+    if (!best) return spot;
+    const cos = Math.cos(station.rotation);
+    const sin = Math.sin(station.rotation);
+    return { x: station.x + best.x * cos - best.y * sin, y: station.y + best.x * sin + best.y * cos };
   }
 
   /**
@@ -2316,14 +2386,8 @@ export class Bot {
    * own correction, comes to rest pointing where it was told.
    */
   private turnTo(sim: Sim, angle: number): void {
-    const { ship, tuning } = sim;
-    const accel = ((tuning.rotationThrust * Math.PI) / 180) * sim.shipResponse(ship);
-    const error = Math.atan2(Math.sin(angle - ship.angle), Math.cos(angle - ship.angle));
-    // A rate to settle on that keeps room to brake, then just make the spin that rate.
-    const wanted = Math.max(-TURN_RATE, Math.min(TURN_RATE, error * 3));
-    const change = wanted - ship.spin;
-    // A deadband wide enough that a nose hunting a hair's width doesn't flicker the keys.
-    const push = Math.abs(change) < Math.max(accel * TICK * 2, 0.08) ? 0 : Math.sign(change);
+    const { ship } = sim;
+    const push = turnPush(sim, ship, angle);
     // A held turn is one input: said when it starts, not every tick it's held.
     if (push !== 0 && (push !== this.turnPush || this.turnAt === null || sim.now - this.turnAt > 2)) {
       this.log.input(sim.now, "turn", `${Math.round((angle * 180) / Math.PI)} deg`);

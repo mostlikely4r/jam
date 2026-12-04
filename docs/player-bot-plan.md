@@ -1,6 +1,6 @@
 # Player bot plan: a player that earns, shops and says why
 
-*2026-12-03. Slice 1 (steps 1–5) built and played 2026-12-03; steps 5a and 5b built and played 2026-12-03; slice 2 (steps 6–8) built 2026-12-03, waiting for the user to read a report; slice 3 not built. Backlog S-117. It replaces how the bot in `src/bot/` decides
+*2026-12-03. Slice 1 (steps 1–5) built and played 2026-12-03; steps 5a and 5b built and played 2026-12-03; slice 2 (steps 6–8) built 2026-12-03, waiting for the user to read a report; slice 3 (step 9) built 2026-12-04, waiting for the user to watch a racer. Backlog S-117. It replaces how the bot in `src/bot/` decides
 (`docs/no-player-runs-plan.md` is the first version).*
 
 ## Why
@@ -440,7 +440,7 @@ differs from run to run once it flies differently, so this is a hint and not pro
 
 ### Slice 3: a ship flown by keys
 
-#### 9. The racer
+#### 9. The racer (*built* 2026-12-04)
 
 - Where Click to move isn't working, the bot flies with the keys: it sets `sim.controls` (thrust, strafe,
   turn) itself, from a small flyer in `src/bot/hands.ts` that takes a spot and an arrival speed. It does
@@ -448,6 +448,49 @@ differs from run to run once it flies differently, so this is a hint and not pro
 - The actions ask `hands.ts` to go somewhere and don't know which way it flies.
 - Don't run `ClickPilot` without its program: a player couldn't.
 - `toggleBot`'s refusal goes, and `npm run bot -- racer` works, on the dice.
+
+**Built 2026-12-04.** What came out differently, or the plan left open:
+
+- **One surface for both:** `Hands` in `src/bot/hands.ts`, with a click (come to rest on a spot) and a drag (end up
+  moving at a drawn velocity against the surroundings), a stop, and what the click pilot already answered (standing,
+  its spot, flying or stopping). `ProgramHands` gives the click pilot's orders; `KeyHands` flies the keys. The bot picks
+  by `parts.has("clickMove")` each tick, so a racer that buys Click to move goes over to clicks by itself.
+- **The keys are all or nothing,** as a player's are: thrust, strafe and turn at -1, 0 or 1. It plans the approach as
+  "as fast as it can still stop in the room left", where the stop costs a turn right round first without a reverse
+  thruster, and coasts with the nose already turned for the brake. It learns its thrusters' push from its own burns
+  (*guess*: starting from what the tuning says), as a player feels a new ship. Numbers *guess*, at the top of the file.
+- **Measured** on a bare racer, empty space: a spot 900 behind it in 19 s, 700 to the side in 15 s, 2,500 ahead in 20 s
+  (top 400), each to within its 30 and under 12 a second. A spot only 60 off needed a creep speed (`KEY_CREEP`, 10),
+  or it never started.
+- **Round a station:** the click pilot goes round a station to a ring by itself; on the keys the bot clicks a corner
+  of the station first (`roundStation`). From the far side the corner it picks is one the ring is in a straight line
+  from. Without that, from behind the station it sat at the near corner, re-clicking it.
+- **The autopilot's course** is the click pilot's, so on the keys it drags home even with the autopilot fitted.
+- **Out of ammo** (the first headless runs ran dry in the first minute or two: the racer starts with few rounds): it scoops what lies
+  loose before it goes for rounds, and doesn't pick a rock while dry. Before, it went home leaving its ore, and with no
+  credits yet called that stuck. This holds for the floater too.
+- **A trip out that would pass its field** gets another leg. Before, only a coast that had died did, and a leg that
+  ended off its heading (a key order given up as stuck) coasted on: one early run ended 70,000 past the field.
+- **The end of a run lets go of everything,** as J off does: the game drops the bot on the tick it ends, and a held
+  burn would have flown on. (Found by the review.)
+- **The dice:** Click to move is a use mark now ("flies it by clicks rather than the keys", need: travel), and the
+  "can still work" check asks for Click to move only of a ship that had it. The thrusters' marks no longer name the
+  click pilot.
+- **Inputs** count the bot's orders and turns as before; the key presses that fly an order aren't counted one by one.
+
+**Headless, 2026-12-04** (`npm run bot -- racer 1 <seed> --inputs`, shipped world, fuel off, on the dice; one run each,
+before the fix for a trip out passing its field):
+
+| Run | Ended | Trips home | Sales | Credits an hour | Ore picked up / freed | Hull lost |
+|---|---|---|---|---|---|---|
+| seed 1 | the hour | 21 (10 out of ammo, 8 full) | 17 | 1,765 | 144 / 272 | 97 |
+| seed 2 | the hour | 24 (15 out of ammo, 7 full) | 17 | 1,607 | 137 / 278 | 95 |
+
+- Seed 1 bought a flight computer (500, 7 %) and was flagged `worse`; seed 2 rolled a combat computer the shop
+  didn't have. Both racers broke gun 1 and lost about 95 hull; from 0:32 Station ran out of rounds, as for the floater.
+- About half the ore its shots free is picked up, against three quarters for the floater after 5a and 5b: the keys scoop worse.
+- An earlier run, before the fixes above, ended stuck at 0:00 with 11 ore freed and none picked up (out of ammo), and
+  another flew 70,000 past the field.
 
 ## How we'll know
 

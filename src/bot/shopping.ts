@@ -62,13 +62,16 @@ export const USE_MARKS: Partial<Record<PartId, UseMark>> = {
   smallBay: { use: "holds ore", need: "room" },
   bay: { use: "holds ore", need: "room" },
   largeBay: { use: "holds ore", need: "room" },
-  // The click pilot brakes, trims and steers by whatever thrusters push: `Drive.pushOf`.
-  reverse: { use: "the click pilot brakes with it", need: "travel" },
-  strafe: { use: "the click pilot trims and settles with them", need: "travel" },
+  // The click pilot brakes, trims and steers by whatever thrusters push (`Drive.pushOf`), and so do the
+  // bot's own keys without it (`./hands.ts`).
+  reverse: { use: "brakes without turning round", need: "travel" },
+  strafe: { use: "trims and settles with them", need: "travel" },
   turnThrusters: { use: "turns the hull", need: "travel" },
-  racerMain: { use: "the click pilot burns with it", need: "travel" },
-  floaterMain: { use: "the click pilot burns with it", need: "travel" },
-  landingMain: { use: "the click pilot burns with it", need: "travel" },
+  racerMain: { use: "burns with it", need: "travel" },
+  floaterMain: { use: "burns with it", need: "travel" },
+  landingMain: { use: "burns with it", need: "travel" },
+  // Flown by the keys until it has it (`docs/player-bot-plan.md`, step 9).
+  clickMove: { use: "flies it by clicks rather than the keys", need: "travel" },
   basicComputer: { use: "runs programs", need: "computer" },
   flightComputer: { use: "runs programs", need: "computer" },
   navComputer: { use: "runs programs", need: "computer" },
@@ -198,8 +201,11 @@ export function worthFitting(ship: Ship, id: PartId): boolean {
   return mountFor(ship, id) !== null;
 }
 
-/** Whether the ship can still do its work: a working gun, Click to move and a bay. */
-export function canWork(ship: Ship): boolean {
+/**
+ * Whether the ship can still do its work: a working gun and a bay, and Click to move where it flew by
+ * clicks (`byClicks`). A ship that never had it flies by the keys.
+ */
+export function canWork(ship: Ship, byClicks: boolean): boolean {
   let gun = false;
   let bay = false;
   for (const module of Object.values(ship.fit)) {
@@ -208,7 +214,7 @@ export function canWork(ship: Ship): boolean {
     if (part.kind === "gun") gun = true;
     if (part.bay) bay = true;
   }
-  return gun && bay && ship.parts.has("clickMove");
+  return gun && bay && (!byClicks || ship.parts.has("clickMove"));
 }
 
 /** What the dock it's at would sell it now, sorted into what it can use, what won't fit, and what it has no use for. */

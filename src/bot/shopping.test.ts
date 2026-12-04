@@ -181,7 +181,7 @@ describe("buying on the dice", () => {
     expect(purchase.fitted).toBe(true);
     expect(purchase.odds).toBeGreaterThan(0);
     expect(sim.ship.parts.has(purchase.part)).toBe(true);
-    expect(canWork(sim.ship)).toBe(true);
+    expect(canWork(sim.ship, true)).toBe(true);
     expect(sim.ship.credits).toBeGreaterThanOrEqual(UPKEEP);
   }, 60000);
 
@@ -250,7 +250,7 @@ describe("a swap", () => {
     expect(sim.ship.fit.tractor?.part).toBe("tractor");
     expect(sim.lockerAt(sim.bases[0]).items.some((item) => item.module === was)).toBe(true);
     expect(sim.ship.hold.some((item) => item.module === was)).toBe(false);
-    expect(canWork(sim.ship)).toBe(true);
+    expect(canWork(sim.ship, true)).toBe(true);
   }, 60000);
 
   it("sells the old part when the locker is full and the bay is small", () => {
@@ -367,5 +367,14 @@ describe("Turret tracking without Auto-mine", () => {
     expect(ship.targets[0]).toBe(rock);
     expect(bot.log.inputs.filter((input) => input.kind === "pick")).toHaveLength(1);
     expect(bot.log.inputs.some((input) => input.kind === "fire")).toBe(true);
+  });
+});
+
+describe("a ship flown by the keys", () => {
+  it("can work without Click to move, and a ship that flew by clicks can't once it's gone", () => {
+    const sim = world({ floaterStart: false });
+    expect(sim.ship.parts.has("clickMove")).toBe(false);
+    expect(canWork(sim.ship, false)).toBe(true);
+    expect(canWork(sim.ship, true)).toBe(false);
   });
 });

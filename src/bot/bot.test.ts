@@ -488,6 +488,28 @@ describe("out to the field", () => {
     expect(peak).toBeLessThan(CRUISE_SPEED * 1.25);
   });
 
+  it("gives another leg when the coast would carry it past the field", () => {
+    const sim = dock(world());
+    const bot = new Bot({ plan: FLOATER_JOURNEY, log: new BotLog() });
+    // Out of the dock and on its way, with the drag flown.
+    let out = false;
+    for (let i = 0; i < Math.round(120 / TICK) && !out; i++) {
+      playTick(sim, bot);
+      const field = sim.miningFieldAt(sim.ship.x, sim.ship.y);
+      const away = Math.hypot(field.poi.x - sim.ship.x, field.poi.y - sim.ship.y) - field.radius;
+      out = !sim.clickPilot.active && away > 300 && bot.log.inputs.some((input) => input.detail.startsWith("out to"));
+    }
+    expect(out).toBe(true);
+    // Knocked off its heading: coasting at the cruise, straight away from the field.
+    const field = sim.miningFieldAt(sim.ship.x, sim.ship.y);
+    const off = Math.atan2(sim.ship.y - field.poi.y, sim.ship.x - field.poi.x);
+    sim.ship.vx = Math.cos(off) * CRUISE_SPEED;
+    sim.ship.vy = Math.sin(off) * CRUISE_SPEED;
+    const from = bot.log.inputs.length;
+    play(sim, bot, 2);
+    expect(inputsOf(bot.log, from).some((input) => input.kind === "move" && input.detail.startsWith("deeper into"))).toBe(true);
+  });
+
   it("can come to rest from the cruising speed inside SIGHT", () => {
     const sim = world();
     const probe = new Probe(sim.ship);
@@ -1121,4 +1143,95 @@ describe("handing the ship back", () => {
     expect(bot.log.events.filter((event) => event.text.startsWith("goal reached"))).toHaveLength(1);
     expect(bot.status().join("\n")).toContain("job:");
   });
+});
+
+describe("a racer, flown by the keys (docs/player-bot-plan.md, step 9)", () => {
+  /** The home with a bare racer in it, which comes with no programs. */
+  function racerWorld(extra: Partial<Tuning> & Partial<Home> = {}): Sim {
+    const sim = world({ floaterStart: false, ...extra });
+    expect(sim.ship.parts.has("clickMove")).toBe(false);
+    return sim;
+  }
+
+  it("calls nothing a player's own hands can't reach, and never gives a click order", () => {
+    const sim = racerWorld();
+    const hands = watched(sim);
+    const bot = new Bot({ plan: null, log: new BotLog(), dice: 1 });
+    let thrust = false;
+    for (let i = 0; i < Math.round(40 / TICK); i++) {
+      playTick(sim, bot, hands);
+      expect(sim.clickPilot.active).toBe(false);
+      if (sim.ship.controls.thrust !== 0) thrust = true;
+    }
+    // It flew on the keys: it set out, burning, and said where it was going.
+    expect(thrust).toBe(true);
+    expect(bot.log.inputs.some((input) => input.kind === "move")).toBe(true);
+  }, 30000);
+
+  it("sells its hold in the ring from the far side of the station, going round it", () => {
+    const sim = racerWorld({ stationInterior: true, stationIntake: true, rockCount: 0 });
+    putAt(sim, -900, 200);
+    sim.setOre(sim.ship, 100);
+    const bot = new Bot({ plan: null });
+    const hull = sim.ship.hull;
+    expect(playUntil(sim, bot, 120, () => sim.oreIn(sim.ship) === 0 && !sim.onBeam(sim.ship))).toBe(true);
+    expect(sim.ship.credits).toBeGreaterThan(0);
+    // Round the station, not through it.
+    expect(sim.ship.hull).toBe(hull);
+    expect(sim.clickPilot.active).toBe(false);
+  }, 30000);
+
+  it("mines and sells on the keys", () => {
+    const sim = racerWorld({ stationInterior: true, stationIntake: true });
+    const bot = new Bot({ plan: null, log: new BotLog() });
+    expect(playUntil(sim, bot, 600, () => sim.ship.earned > 0)).toBe(true);
+    expect(bot.end).toBeNull();
+  }, 120000);
+
+  it("J off lets go of every key, mid-flight", () => {
+    const sim = racerWorld({ rockCount: 0 });
+    const bot = new Bot({ plan: null, log: new BotLog() });
+    sim.setOre(sim.ship, 100);
+    // On its way home, burning or turning.
+    let held = false;
+    for (let i = 0; i < Math.round(30 / TICK) && !held; i++) {
+      playTick(sim, bot);
+      held = sim.ship.controls.thrust !== 0 || sim.ship.controls.turn !== 0;
+    }
+    expect(held).toBe(true);
+    bot.release(sim);
+    expect(sim.ship.controls).toMatchObject({ thrust: 0, strafe: 0, turn: 0, fire: false });
+    sim.step();
+    expect(sim.ship.controls).toMatchObject({ thrust: 0, strafe: 0, turn: 0 });
+  }, 30000);
+
+  it("hands the flying to the click pilot once Click to move works", () => {
+    const sim = racerWorld({ rockCount: 0 });
+    const bot = new Bot({ plan: null, log: new BotLog() });
+    sim.setOre(sim.ship, 100);
+    play(sim, bot, 3);
+    expect(sim.clickPilot.active).toBe(false);
+    sim.ship.programs.push("clickMove");
+    refresh(sim.ship);
+    expect(sim.ship.parts.has("clickMove")).toBe(true);
+    let clicked = false;
+    for (let i = 0; i < Math.round(20 / TICK) && !clicked; i++) {
+      playTick(sim, bot);
+      clicked = sim.clickPilot.active;
+    }
+    expect(clicked).toBe(true);
+  }, 30000);
+});
+
+describe("the end of a run", () => {
+  it("leaves no key, order or trigger held once it has ended", () => {
+    const sim = world({ floaterStart: false, rockCount: 0 });
+    // No rocks to work: it ends stuck soon, by the short limit it is given.
+    const bot = new Bot({ plan: null, log: new BotLog(), stuckMinutes: 0.5 });
+    sim.setOre(sim.ship, 100);
+    for (let i = 0; i < Math.round(120 / TICK) && !bot.end; i++) playTick(sim, bot);
+    expect(bot.end).not.toBeNull();
+    expect(sim.ship.controls).toMatchObject({ thrust: 0, strafe: 0, turn: 0, fire: false });
+    expect(sim.clickPilot.active).toBe(false);
+  }, 30000);
 });

@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-65 · Player bot: a racer flown by the keys
+- from: Q-110
+- plan: docs/player-bot-plan.md
+- added: 2026-12-04
+
+`npm run dev` with `?dev`, start a new **Racer** (no Click to move) and press **J**. Watch it fly by the keys: it turns
+its nose, burns, coasts with the nose already round, and turns right round to brake, as you would without a reverse
+thruster. It parks by a rock, shoots, scoops (worse than the floater: about half of what it frees), then goes home round
+the station to the ring and sells. Out of rounds, it scoops what lies there first. Judge: does it fly like a player on
+the keys would, and is the turning-round-to-brake too much to watch?
+
 ## Passed
 
 ## P-63 · Hull pictures: the hauler and your own copy show whole now

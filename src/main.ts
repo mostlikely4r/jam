@@ -280,12 +280,6 @@ async function toggleBot(): Promise<void> {
     console.log("bot: hands off, the ship is yours");
     return;
   }
-  // It flies by click orders, as a player does: without the program it leaves the ship alone.
-  if (!sim.down && !sim.ship.parts.has("clickMove")) {
-    botSaid = "the bot can't fly this ship without Click to move yet";
-    console.log(`bot: ${botSaid}`);
-    return;
-  }
   // Loaded only when it's asked for, so the bot and its log never reach the shipped game.
   const [{ Bot }, { BotLog }, { planFor }] = await Promise.all([
     import("./bot/bot"),

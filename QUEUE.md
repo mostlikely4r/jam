@@ -39,17 +39,6 @@ When the build is queued, add it to Q-111's `after:`, since the bot tests come o
 pair: what the world should be is the user's call.
 The first talk (2026-12-03) is in S-113 under "The first design talk". Next: the price system, with the flow view.
 
-## Q-110 · Player bot, step 9: the racer, flown by keys · build
-- state: queued
-- who: strong
-- backlog: S-117
-- plan: docs/player-bot-plan.md
-- added: 2026-12-03
-- after: Q-109
-
-A small flyer on the keys for ships without Click to move.
-strong: flying by hand with missing thrusters is fiddly, and the tests only partly cover it.
-
 ## Q-104 · Laser, slice 1: the laser by itself · build
 - state: queued
 - who: strong
@@ -168,6 +157,21 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-110 · Player bot, step 9: the racer, flown by keys · build
+- state: done
+- who: strong
+- backlog: S-117
+- plan: docs/player-bot-plan.md
+- added: 2026-12-03
+- after: Q-109
+- done: 2026-12-04
+
+A small flyer on the keys for ships without Click to move.
+strong: flying by hand with missing thrusters is fiddly, and the tests only partly cover it.
+Built 2026-12-04: `src/bot/hands.ts` flies by the keys without Click to move (turns round to brake), the actions
+only say where; J and `npm run bot -- racer` work on the dice. Two racer hours ran to the end, about 1,700 cr an hour.
+Play: P-65.
 
 ## Q-68 · Hull designer: scale slider, snap by grid level, bigger part scale · build
 - state: done

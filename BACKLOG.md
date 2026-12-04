@@ -1353,7 +1353,7 @@ take too long to do much in sessions, so they need a way to run periodically and
 - **Whether Q-109 waits for this:** its before-and-after comparisons would mostly measure shortages.
 
 ## S-117 · Player bot: a player that earns, shops and says why
-- status: building
+- status: built
 - plan: docs/player-bot-plan.md
 - area: Testing
 

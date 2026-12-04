@@ -170,6 +170,12 @@ writes to the game or a file. **Copy numbers** puts them on the clipboard as tex
 - **Try it (slice 2):** set the round trip's load to 100 and an ammo box's ore to 0.3, and watch the surplus
   turn positive. The load is **goods taken down**; an ammo box's ore is the part recipe's **ore in**, at 0.15 for
   two parts a box.
+  - *Read 2026-12-04* (P-66, fuel on, a 12-minute sample): it does **not** turn positive — the surplus goes from
+    −6.5 to −3.2 and the hauler's share from −4.2 to −0.3, and then stops moving: past about 50 goods down the
+    trips are set by the fuel the miner burns and the hauler brings back (`f / up`), not by the load. The numbers
+    that do break the loop are 15 an ore at the hole (+1.5, hauler +2.6), 1.0 fuel an ore burned (+1.5, miner
+    +1.3) or 60 goods back a trip (−0.6, hauler +0.5). So the load is the lever the plan expected, and the burn
+    is the one that matters.
 
 ## Needs first
 

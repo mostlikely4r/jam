@@ -3,19 +3,27 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-66 · Flow view: try prices on the loop, and watch the surplus turn
 - from: Q-114
 - plan: docs/flow-view-plan.md
 - added: 2026-12-04
+- passed: 2026-12-04
 
-`npm run dev` with `?dev`, fuel on in the dev panel, then Tab, **Traffic**, **Flow**, and **What if** in the page's
-header. Let a game hour pass so there is something measured, then set **goods taken down** to 100 and the part
-recipe's **ore in** to 0.15 (0.3 ore in an ammo box): the surplus should turn positive, the haulers' share with it.
-**Back to measured** puts every slider back; **Copy numbers** puts the tried numbers and their answer on the
-clipboard. Judge: can you find the number that breaks the loop, and is what you copy enough to bring to the price
-talk?
+`?dev`, fuel on, Tab, **Traffic**, **Flow**, **What if**. The panel came up with its sliders starting from the measured
+numbers, the Measured/What if table beside them, and **Back to measured** restored them (15 goods down, 1 ore in)
+after I had moved them. What the item expects did not happen: **goods taken down 100 and ore in 0.15 moved the surplus
+from −6.5 only to −3.2**, the hauler from −4.2 to −0.3, and then stopped moving — past about 50 goods down the trips
+are set by the fuel the miner burns and the hauler brings back, not by the load. What does turn it positive, one
+slider: **ore at the hole 15** (+1.5, hauler +2.6) or **fuel an ore 1.0** (+1.5, miner +1.3); 60 goods back gives −0.6.
+So the plan's load is not the lever in this world; the burn is.
 
-## Passed
+**Copy numbers** can't be seen working here — the preview's clipboard is closed to the page and it says so ("Could not
+copy: the clipboard isn't open to the page"), which is the right failure — so I read the text it hands over instead.
+It carried the prices, recipes, burns, the trip, the loop with a reason for every "can't say", and each good's margin:
+enough for the price talk but for one thing, where it came from. A commit later it now starts "Measured 0 game minutes
+so far: rough until 10 are in, fuel on" (`204c07d`), which is what a paste needs to be read twice.
 
 ## P-67 · Starter system: prices from the hole, and stations that pay only what they hold
 - from: Q-118

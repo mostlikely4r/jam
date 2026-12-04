@@ -89,6 +89,8 @@ export class FlowPage {
   /** The measured answer the copy started from, for the what-if to stand beside. */
   private beside: LoopAnswer | null = null;  /** The clock when the copy was taken. */
   private whatAt = 0;
+  /** What the copy's numbers were measured over: how many game minutes, and whether fuel was on. */
+  private whatNote = "";
   /** What **Copy numbers** said it did. */
   private copied = "";
   private wait = 0;
@@ -162,10 +164,7 @@ export class FlowPage {
     const flows = meter.flows(sim.now);
     const input = loopInput(sim, meter);
     const answer = runLoop(input);
-    const minutes = Math.floor(meter.measured(sim.now) / 60);
-    const notes = [meter.settled(sim.now) ? `The last ${minutes} game minutes, as an hour's worth` : `Measured ${minutes} game minutes so far: rough until 10 are in`];
-    if (!sim.tuning.fuel) notes.push("fuel is OFF in the dev panel, so nothing burns any");
-    this.note.textContent = notes.join("; ");
+    this.note.textContent = this.measureNote(sim.now);
     this.time.textContent = this.game.time();
     this.fillPick(flows);
     const scroll = this.body.scrollTop;
@@ -214,11 +213,24 @@ export class FlowPage {
     this.body.append(panel);
   }
 
+  /** What the page's header says the numbers were measured over: how long, and whether fuel was on. */
+  private measureNote(at: number): string {
+    const { sim } = this;
+    const meter = sim.flowMeter;
+    const minutes = meter ? Math.floor(meter.measured(at) / 60) : 0;
+    const notes = [
+      meter?.settled(at) ? `The last ${minutes} game minutes, as an hour's worth` : `Measured ${minutes} game minutes so far: rough until 10 are in`,
+      ...(sim.tuning.fuel ? [] : ["fuel is OFF in the dev panel, so nothing burns any"]),
+    ];
+    return notes.join("; ");
+  }
+
   /** The sliders start again from these numbers, which they never write back to. */
   private takeWhatIf(measured: LoopInput): void {
     this.what = copyLoopInput(measured);
     this.whatMeasured = measured;
     this.whatAt = this.sim.now;
+    this.whatNote = `${this.measureNote(this.sim.now)}${this.sim.tuning.fuel ? ", fuel on" : ""}`;
     this.copied = "";
     // The measured side is the one the copy started from, so the two columns differ only by the
     // sliders, however long the world runs on behind the page.
@@ -331,7 +343,7 @@ export class FlowPage {
   private async copyWhatIf(): Promise<void> {
     const { what } = this;
     if (!what) return;
-    const text = whatIfText(what, runLoop(what));
+    const text = whatIfText(what, runLoop(what), this.whatNote);
     try {
       await navigator.clipboard.writeText(text);
       this.copied = "Copied to the clipboard.";

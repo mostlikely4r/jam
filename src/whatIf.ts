@@ -50,8 +50,10 @@ export function used(best: BestUse): string {
   return best.use === "make" ? `make ${best.makes}` : best.use;
 }
 
-/** The what-if numbers with the answer they give, as text to bring to the price talk. */
-export function whatIfText(input: LoopInput, answer: LoopAnswer): string {
+/** The what-if numbers with the answer they give, as text to bring to the price talk. `note` says what they
+ * were measured over (how many game minutes, and whether fuel was on): without it a reader can't tell which
+ * world the numbers came from, and they read very differently with fuel off. */
+export function whatIfText(input: LoopInput, answer: LoopAnswer, note: string | null = null): string {
   const side = (which: "hole" | "station", sign: "pays" | "asks") => priced(input.goods, (good) => good[which][sign]);
   const makes = input.recipes.map((recipe) => {
     const takes = recipe.inputs.map(({ item, n }) => `${item} ${number(n)}`).join(", ") || "nothing";
@@ -59,6 +61,7 @@ export function whatIfText(input: LoopInput, answer: LoopAnswer): string {
   });
   return [
     "What if, from the Flow page",
+    ...(note === null ? [] : [note]),
     `The hole pays, for one: ${side("hole", "pays")}`,
     `The hole asks, for one: ${side("hole", "asks")}`,
     `Stations pay, for one: ${side("station", "pays")}`,

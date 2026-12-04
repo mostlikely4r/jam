@@ -102,4 +102,15 @@ describe("the numbers copied out", () => {
     expect(text).toContain("Burned for each ore mined: fuel not measured, ammo boxes not measured");
     expect(text).toContain("can't say (no ore mined yet");
   });
+
+  it("say what the numbers were measured over, so a reader knows which world they came from", () => {
+    const tried = copyLoopInput(loses());
+    const note = "Measured over the last 12 game minutes, as an hour's worth, fuel on";
+    const text = whatIfText(tried, runLoop(tried), note);
+    expect(text.split("\n")[0]).toBe("What if, from the Flow page");
+    expect(text.split("\n")[1]).toBe(note);
+    // Without one, the copy starts where it always did: the prices.
+    const bare = whatIfText(tried, runLoop(tried));
+    expect(bare.split("\n")[1]).toContain("The hole pays, for one:");
+  });
 });

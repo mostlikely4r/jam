@@ -1255,6 +1255,15 @@ To bring to the design session (Q-112):
 - *Expected:* a miner keeps about 5.5 of 9 per ore; all ore turns into parts before it goes to the hole, and about
   60% more money enters per ore. A money sink is needed once the system is healthy.
 - *Seen in the code:* a recipe makes one of its item; 4 boxes from a part needs an output count in the recipe.
+- *Decided:* a station refuses ore rather than pay a price that runs players and miners at a loss without their
+  knowing, since auto-sell is on by default. *Proposal:* its ore price never drops below the hole price less the
+  carry (the hole always takes it from the station), and it refuses, shown before you dock, only with no money or
+  no room. Docking at a refusing station keeps the ore in the hold.
+- *Decided:* an AI miner whose home refuses tries the next station or waits; it doesn't fly to the hole. Gravity
+  makes that trip hard, and for now only haulers make it.
+- *Decided:* it goes to the next station only if that station buys and the fuel there and home, at the price it
+  would pay, leaves at least half of what the load sells for (a 20-ore hold at about 9: up to about 15 fuel).
+  Otherwise it mines its hold full and waits near home until the station buys again.
 
 ## S-114 · Red crystals and the laser
 - status: specced

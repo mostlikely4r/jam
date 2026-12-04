@@ -1743,6 +1743,11 @@ function setRetro(on: boolean): void {
   buildPanel();
 }
 
+/**
+ * The tab menu, in three bands: the tools reached for every session on top and always open, the
+ * tuning sliders folded under them, and the one-off tools a feature was built with folded at the
+ * bottom. A new tool goes at the bottom until it earns a place on top.
+ */
 function buildPanel(): void {
   panel.replaceChildren();
 
@@ -1753,413 +1758,10 @@ function buildPanel(): void {
   retro.addEventListener("click", () => setRetro(!tuning.retro));
   panel.append(retro);
 
-  for (const group of GROUPS) {
-    const heading = document.createElement("h2");
-    const body = document.createElement("div");
-    const open = opened.has(group.title);
-    heading.className = open ? "group" : "group closed";
-    heading.textContent = group.title;
-    body.hidden = !open;
-    heading.addEventListener("click", () => {
-      if (opened.has(group.title)) opened.delete(group.title);
-      else opened.add(group.title);
-      saveOpened();
-      body.hidden = !opened.has(group.title);
-      heading.className = body.hidden ? "group closed" : "group";
-    });
-    panel.append(heading, body);
+  buildEveryday();
 
-    for (const slider of group.sliders) {
-      const label = document.createElement("label");
-      const row = document.createElement("div");
-      row.className = "row";
-      const name = document.createElement("span");
-      name.textContent = slider.label;
-      const value = document.createElement("span");
-      value.className = "value";
-      const shown = (n: number) => (n === Infinity ? "∞" : String(n));
-      value.textContent = shown(tuning[slider.key]);
-      row.append(name, value);
-
-      // With no limit allowed, one step past the maximum stands for infinity.
-      const top = slider.infinite ? slider.max + slider.step : slider.max;
-      const input = document.createElement("input");
-      input.type = "range";
-      input.min = String(slider.min);
-      input.max = String(top);
-      input.step = String(slider.step);
-      input.value = String(Math.min(tuning[slider.key], top));
-      input.addEventListener("input", () => {
-        const picked = Number(input.value);
-        tuning[slider.key] = slider.infinite && picked >= top ? Infinity : picked;
-        value.textContent = shown(tuning[slider.key]);
-        saveTuning();
-      });
-      // Hand the keyboard straight back to the ship.
-      input.addEventListener("change", () => input.blur());
-      label.append(row, input);
-      body.append(label);
-    }
-
-    for (const { key, label: text } of group.switches ?? []) {
-      const toggle = document.createElement("label");
-      toggle.className = "toggle";
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.checked = tuning[key];
-      box.addEventListener("change", () => {
-        tuning[key] = box.checked;
-        saveTuning();
-        box.blur();
-      });
-      toggle.append(box, ` ${text}`);
-      body.append(toggle);
-    }
-
-    if (group.title === "Impacts") {
-      // Landing (`docs/landing-plan.md`, step 1): a spot 1,500 above the Moon, to let the pull take
-      // you down and brake gently, with no flying out to find it.
-      const above = document.createElement("button");
-      above.textContent = "Above the Moon";
-      above.addEventListener("click", () => {
-        if (!sim.devAbove("Moon", 1500)) sim.say("There's no body called Moon here");
-        above.blur();
-      });
-      body.append(above);
-    }
-
-    if (group.title === "Fuel") {
-      // A reading of the player's own burn, kept up to date by the frame loop below.
-      fuelReadout = document.createElement("p");
-      fuelReadout.className = "value";
-      fuelReadout.textContent = fuelText();
-      // A stranded tank filled at once, without waiting for a rescuer (step 4) to come by.
-      const fill = document.createElement("button");
-      fill.textContent = "Fill the tank";
-      fill.addEventListener("click", () => {
-        sim.fillTank(sim.ship);
-        fill.blur();
-      });
-      body.append(fuelReadout, fill);
-      // Step 3: a shortage at the nearest station, or its stock back, without waiting it out.
-      for (const [label, share] of [["Nearest station's fuel to 5%", 0.05], ["Nearest station's fuel to full", 1]] as const) {
-        const stock = document.createElement("button");
-        stock.textContent = label;
-        stock.addEventListener("click", () => {
-          sim.devFuelStock(share);
-          stock.blur();
-        });
-        body.append(stock);
-      }
-      // Step 4: run dry without flying it out, yourself or the nearest miner, to watch a rescue.
-      const empty = document.createElement("button");
-      empty.textContent = "Empty my tank";
-      empty.addEventListener("click", () => {
-        sim.devEmptyTank();
-        empty.blur();
-      });
-      const strand = document.createElement("button");
-      strand.textContent = "Strand a miner";
-      strand.addEventListener("click", () => {
-        if (!sim.devStrandMiner()) sim.say("No traffic flying near enough to strand");
-        strand.blur();
-      });
-      body.append(empty, strand);
-    }
-
-    if (group.title === "New ship") {
-      // Loose blocks (`docs/cargo-bays-plan.md`, step 2): ore straight in through the entry, to see a clog without mining.
-      const scoop = document.createElement("button");
-      scoop.textContent = "Scoop 5 ore loose";
-      scoop.addEventListener("click", () => {
-        const taken = sim.devScoopLoose(sim.ship, 5);
-        if (taken < 5) sim.say(taken === 0 ? "The bay's entry is clogged" : `Only ${taken} got in: the entry clogged`);
-        scoop.blur();
-      });
-      body.append(scoop);
-    }
-
-    if (group.title === "Haulers") {
-      // Lanes (`docs/lanes-prices-plan.md`): lose a lane hauler without waiting for pirates, to see it replaced.
-      const wreck = document.createElement("button");
-      wreck.textContent = "Wreck the nearest lane hauler";
-      wreck.addEventListener("click", () => {
-        const { ship } = sim;
-        const nearest = [...sim.laneHaulers].sort((a, b) => Math.hypot(a.ship.x - ship.x, a.ship.y - ship.y) - Math.hypot(b.ship.x - ship.x, b.ship.y - ship.y))[0];
-        if (nearest) sim.devWreckHauler(nearest);
-        wreck.blur();
-      });
-      body.append(wreck);
-    }
-
-    if (group.title === "Traffic") {
-      // Familiarity (`docs/chatter-faces-plan.md`, step 2): a meeting with every regular now, to
-      // hear their lines warm up without flying near them every five minutes.
-      const said = document.createElement("p");
-      const meet = document.createElement("button");
-      meet.textContent = "Meet the regulars once more";
-      meet.addEventListener("click", () => {
-        const regulars = sim.devMeetRegulars();
-        said.textContent = regulars.length > 0
-          ? regulars.map((regular) => `${regular.voice}: ${regular.meetings}${regular.ship ? "" : " (shipless)"}`).join(", ")
-          : "No regulars at your home base";
-        meet.blur();
-      });
-      body.append(meet, said);
-      // The AI designer (`docs/ai-designer-plan.md`): watch the main target think, and hurt it to try a repair rule.
-      const mind = document.createElement("button");
-      mind.textContent = `Mind log: ${mindLogOn ? "ON" : "OFF"}`;
-      mind.addEventListener("click", () => {
-        mindLogOn = !mindLogOn;
-        mind.textContent = `Mind log: ${mindLogOn ? "ON" : "OFF"}`;
-        mind.blur();
-      });
-      const hurt = document.createElement("button");
-      hurt.textContent = "Hurt target";
-      const hurtSaid = document.createElement("p");
-      hurt.addEventListener("click", () => {
-        hurtSaid.textContent = sim.devHurtTarget();
-        hurt.blur();
-      });
-      const mindRow = document.createElement("div");
-      mindRow.className = "row";
-      const journey = document.createElement("button");
-      journey.textContent = `Bot journey: ${botJourney ? "ON" : "OFF"}`;
-      journey.title = "Whether J's bot buys its way along the hull's journey before it rolls for upgrades. Read when J starts it.";
-      journey.addEventListener("click", () => {
-        botJourney = !botJourney;
-        journey.textContent = `Bot journey: ${botJourney ? "ON" : "OFF"}`;
-        journey.blur();
-      });
-      mindRow.append(mind, hurt, journey);
-      body.append(mindRow, hurtSaid);
-      // Goods and money on the move (`docs/flow-view-plan.md`, step 3). Opening it starts measuring.
-      const flow = document.createElement("button");
-      flow.textContent = "Flow";
-      flow.addEventListener("click", () => {
-        flow.blur();
-        keys.clear();
-        flowPage?.open();
-      });
-      body.append(flow);
-    }
-
-    if (group.title === "Pirate and defender") {
-      // A chase to watch without waiting for one traffic ship to hit another, and the money a
-      // wanted one needs for its fine (`docs/wanted-plan.md`, steps 1 and 5).
-      const said = document.createElement("p");
-      const mark = document.createElement("button");
-      mark.textContent = "Mark nearest hauler wanted";
-      mark.addEventListener("click", () => {
-        const name = sim.devMarkWanted();
-        said.textContent = name ? `${name} is wanted` : "No traffic to mark";
-        mark.blur();
-      });
-      const fund = document.createElement("button");
-      fund.textContent = "Fund nearest hauler";
-      fund.addEventListener("click", () => {
-        const name = sim.devFundHauler();
-        said.textContent = name ? `${name} has ${sim.tuning.wantedFine} credits for a fine` : "No traffic to fund";
-        fund.blur();
-      });
-      const row = document.createElement("div");
-      row.className = "row";
-      row.append(mark, fund);
-      body.append(row, said);
-    }
-
-    if (group.title === "Ammo") {
-      // Testing ammo without mining it dry: boxes topped up for free, or all but a few rounds spent.
-      const said = document.createElement("p");
-      const fill = document.createElement("button");
-      fill.textContent = "Fill my ammo boxes (free)";
-      fill.addEventListener("click", () => {
-        const added = sim.devAmmo(sim.ship);
-        said.textContent = added > 0 ? `${added} rounds added: ${sim.chargesAboard(sim.ship)} aboard` : "No room for more boxes";
-        fill.blur();
-      });
-      const drain = document.createElement("button");
-      drain.textContent = "Down to 3 rounds";
-      drain.addEventListener("click", () => {
-        // Each gun's box down to 3, the bay untouched: a few shots to a reload (`docs/gun-box-plan.md`).
-        sim.devDrainGuns(sim.ship, 3);
-        said.textContent = `Guns at 3 rounds each: ${sim.chargesAboard(sim.ship)} rounds aboard, ${sim.bayCharges(sim.ship)} in the bay`;
-        drain.blur();
-      });
-      const dry = document.createElement("button");
-      dry.textContent = "Down to 3 rounds aboard";
-      dry.addEventListener("click", () => {
-        sim.devDrainAmmo(sim.ship, 3);
-        said.textContent = `${sim.chargesAboard(sim.ship)} rounds aboard`;
-        dry.blur();
-      });
-      body.append(fill, drain, dry, said);
-    }
-
-    if (group.title === "Parts") {
-      // Any item, straight into the bay: what the designers make, and what a test ship needs.
-      const note = document.createElement("p");
-      note.textContent = "Any item in the game, free for testing. An item goes in your bay; a program's loaded if the computer has the CPU and RAM (else a Command computer goes on). The switch under the sliders lets the ship screen work in flight.";
-      const pick = document.createElement("select");
-      for (const item of ITEMS) pick.append(new Option(`${item.name} (${item.type})`, item.id));
-      const add = document.createElement("button");
-      add.textContent = "Add to bay";
-      const said = document.createElement("p");
-      add.addEventListener("click", () => {
-        const id = pick.value as PartId;
-        if (!sim.holdSpotFor(sim.ship, { part: id, wear: 0 })) {
-          said.textContent = "There's no room in the bay for that";
-          return;
-        }
-        sim.placeInBay(sim.ship, id);
-        said.textContent = `${itemDef(id)!.name} is in the bay`;
-      });
-      const row = document.createElement("div");
-      row.className = "row";
-      row.append(pick, add);
-      // Any program, free: loaded if the computer has the room, owned either way.
-      const programPick = document.createElement("select");
-      for (const part of PROGRAM_PARTS) programPick.append(new Option(part.label, part.id));
-      const give = document.createElement("button");
-      give.textContent = "Give program";
-      give.addEventListener("click", () => {
-        const id = programPick.value as PartId;
-        sim.devSet(sim.ship, id, true);
-        said.textContent = `${partOf(id).label}: ${sim.ship.programs.includes(id) ? "running" : `yours, not loaded, ${shortText(shortOf(sim.ship, id)) || "no room"}`}`;
-      });
-      const programRow = document.createElement("div");
-      programRow.className = "row";
-      programRow.append(programPick, give);
-      // Computer step 1 (docs/computer-plan.md): any program loads and runs, whatever the CPU and RAM.
-      const noLimit = document.createElement("label");
-      noLimit.className = "toggle";
-      const noLimitBox = document.createElement("input");
-      noLimitBox.type = "checkbox";
-      noLimitBox.checked = devNoLimit(sim.ship);
-      noLimitBox.addEventListener("change", () => {
-        setDevNoLimit(sim.ship, noLimitBox.checked);
-        noLimitBox.blur();
-      });
-      noLimit.append(noLimitBox, " Ignore CPU and RAM: your computer loads and runs any program");
-      // Any hull, free, wherever the ship is: the carry-over a bought one gets, the station's list ignored.
-      const hullPick = document.createElement("select");
-      for (const model of shipModels()) hullPick.append(new Option(hullName(model), model));
-      hullPick.value = sim.ship.model;
-      const swap = document.createElement("button");
-      swap.textContent = "Switch hull";
-      swap.addEventListener("click", () => {
-        const why = sim.devChangeHull(sim.ship, hullPick.value as ShipModel);
-        if (why) said.textContent = why;
-        else {
-          hullPick.value = sim.ship.model;
-          said.textContent = `Flying the ${hullName(sim.ship.model).toLowerCase()} now`;
-        }
-      });
-      const hullRow = document.createElement("div");
-      hullRow.className = "row";
-      hullRow.append(hullPick, swap);
-      // A drone bay with full collectors on the drone bay mount (`docs/drone-bay-plan.md`): V sends them out.
-      const droneBay = document.createElement("button");
-      droneBay.textContent = "Give drone bay";
-      droneBay.addEventListener("click", () => {
-        said.textContent = sim.devGiveDroneBay(sim.ship) ?? "A drone bay with its drones aboard: V sends them out";
-        droneBay.blur();
-      });
-      const money = document.createElement("button");
-      money.textContent = "Give money";
-      money.addEventListener("click", () => {
-        sim.ship.credits += 1000;
-        money.blur();
-      });
-      // Straight into a dock, the nearest or the one picked, for trying a shop without the trip.
-      const dockPick = document.createElement("select");
-      // Filled when opened, so it lists the stations of the world loaded now.
-      const fillDocks = () => {
-        const picked = dockPick.value;
-        dockPick.replaceChildren(new Option("nearest station", ""), ...sim.bases.map((base) => new Option(sim.baseName(base.id), base.id)));
-        dockPick.value = sim.bases.some((base) => base.id === picked) ? picked : "";
-      };
-      fillDocks();
-      dockPick.addEventListener("focus", fillDocks);
-      const dockNow = document.createElement("button");
-      dockNow.textContent = "Dock at";
-      dockNow.addEventListener("click", () => {
-        const where = sim.devDock(dockPick.value || undefined);
-        said.textContent = where ? `Docked at ${where}` : "No station";
-        dockNow.blur();
-      });
-      // Faster time, for watching factories, haulers and holes at work: ×1, ×10, ×30, round again.
-      const fast = document.createElement("button");
-      showTimeScale = () => (fast.textContent = `Time ×${timeScale}`);
-      showTimeScale();
-      fast.addEventListener("click", () => {
-        nextTimeScale();
-        fast.blur();
-      });
-      const dockRow = document.createElement("div");
-      dockRow.className = "row";
-      dockRow.append(dockNow, dockPick);
-      // Docking inside (`docs/docking-plan.md`, step 1): off the nearest mouth with a pad claimed,
-      // and a switch that pretends the strafe and reverse thrusters are fitted.
-      const toMouth = document.createElement("button");
-      toMouth.textContent = "To the mouth";
-      toMouth.addEventListener("click", () => {
-        const where = sim.devToMouth();
-        said.textContent = where ? `Off the mouth of ${where}` : "No station with an interior";
-        toMouth.blur();
-      });
-      const byHand = document.createElement("label");
-      const byHandBox = document.createElement("input");
-      byHandBox.type = "checkbox";
-      byHandBox.checked = sim.devHandDock;
-      byHandBox.addEventListener("change", () => {
-        sim.devHandDock = byHandBox.checked;
-        byHandBox.blur();
-      });
-      byHand.append(byHandBox, " Can dock by hand");
-      // Lines (`docs/docking-plan.md`, step 4): with no pad given out, whoever comes to dock waits, the player too.
-      const full = document.createElement("label");
-      const fullBox = document.createElement("input");
-      fullBox.type = "checkbox";
-      fullBox.checked = sim.devPadsFull;
-      fullBox.addEventListener("change", () => {
-        sim.devPadsFull = fullBox.checked;
-        fullBox.blur();
-      });
-      full.append(fullBox, " Pads full");
-      // The service ring (`docs/docking-plan.md`, step 3): outside the nearest ring, worn and with ore, to try a pass.
-      const toRing = document.createElement("button");
-      toRing.textContent = "To the ring, worn";
-      toRing.addEventListener("click", () => {
-        const where = sim.devToRing();
-        said.textContent = where ? `Outside the service ring of ${where}: fly through slowly` : "No station with a service ring";
-        toRing.blur();
-      });
-      const mouthRow = document.createElement("div");
-      mouthRow.className = "row";
-      mouthRow.append(toMouth, toRing, byHand, full);
-      // Wingman fits (`docs/wingman-fits-plan.md`): money for them to buy with, and a dock to take a goal at.
-      const rich = document.createElement("button");
-      rich.textContent = "Wingmen rich";
-      rich.addEventListener("click", () => {
-        sim.devWingmenRich();
-        said.textContent = "20,000 credits in your account";
-        rich.blur();
-      });
-      const wingDock = document.createElement("button");
-      wingDock.textContent = "Wingmen dock now";
-      wingDock.addEventListener("click", () => {
-        const moved = sim.devWingmenDock();
-        said.textContent = moved > 0 ? `${moved} wingm${moved === 1 ? "an" : "en"} at home dock` : "You have no wingmen";
-        wingDock.blur();
-      });
-      const wingRow = document.createElement("div");
-      wingRow.className = "row";
-      wingRow.append(rich, wingDock);
-      body.append(note, row, programRow, noLimit, hullRow, said, money, droneBay, dockRow, mouthRow, fast, wingRow);
-    }
-  }
-
+  bandHeading("Tuning");
+  for (const group of GROUPS) buildTuningGroup(group, fold(group.title, group.title));
   const reset = document.createElement("button");
   reset.textContent = "Reset to defaults";
   reset.addEventListener("click", () => {
@@ -2179,6 +1781,349 @@ function buildPanel(): void {
     setTimeout(() => (copy.textContent = "Copy values"), 1000);
   });
   panel.append(reset, copy);
+
+  bandHeading("Feature test tools");
+  buildTestTools();
+}
+
+/** A band's title in the tab menu: not a fold, just a divider. */
+function bandHeading(text: string): void {
+  const heading = document.createElement("h2");
+  heading.className = "band";
+  heading.textContent = text;
+  panel.append(heading);
+}
+
+/** A folding section of the tab menu; `key` is what remembers it open. Returns its body. */
+function fold(title: string, key: string): HTMLDivElement {
+  const heading = document.createElement("h2");
+  const body = document.createElement("div");
+  body.hidden = !opened.has(key);
+  heading.className = body.hidden ? "group closed" : "group";
+  heading.textContent = title;
+  heading.addEventListener("click", () => {
+    if (opened.has(key)) opened.delete(key);
+    else opened.add(key);
+    saveOpened();
+    body.hidden = !opened.has(key);
+    heading.className = body.hidden ? "group closed" : "group";
+  });
+  panel.append(heading, body);
+  return body;
+}
+
+/** A tab menu button that hands the keyboard back to the ship once clicked. */
+function devButton(text: string, act: (button: HTMLButtonElement) => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.textContent = text;
+  button.addEventListener("click", () => {
+    act(button);
+    button.blur();
+  });
+  return button;
+}
+
+/** A tab menu checkbox with its label, handing the keyboard back once changed. */
+function devCheck(text: string, checked: boolean, set: (on: boolean) => void): HTMLLabelElement {
+  const label = document.createElement("label");
+  label.className = "toggle";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = checked;
+  box.addEventListener("change", () => {
+    set(box.checked);
+    box.blur();
+  });
+  label.append(box, ` ${text}`);
+  return label;
+}
+
+/** A line of tools in the tab menu, wrapping when it runs out of width. */
+function devRow(...items: HTMLElement[]): HTMLDivElement {
+  const row = document.createElement("div");
+  row.className = "row tools";
+  row.append(...items);
+  return row;
+}
+
+/** The top band: what gets a ship, a place and the clock where a test needs them. Always open. */
+function buildEveryday(): void {
+  const body = document.createElement("div");
+  body.className = "everyday";
+  panel.append(body);
+  const said = document.createElement("p");
+
+  // Faster time, for watching factories, haulers and holes at work: ×1, ×10, ×30, round again.
+  const fast = devButton("", () => nextTimeScale());
+  showTimeScale = () => (fast.textContent = `Time ×${timeScale}`);
+  showTimeScale();
+  const money = devButton("+1,000 credits", () => {
+    sim.ship.credits += 1000;
+  });
+  // Goods and money on the move (`docs/flow-view-plan.md`, step 3). Opening it starts measuring.
+  const flow = devButton("Flow", () => {
+    keys.clear();
+    flowPage?.open();
+  });
+  body.append(devRow(fast, money, flow));
+
+  // Straight into a dock, the nearest or the one picked, for trying a shop without the trip.
+  const dockPick = document.createElement("select");
+  // Filled when opened, so it lists the stations of the world loaded now.
+  const fillDocks = () => {
+    const picked = dockPick.value;
+    dockPick.replaceChildren(new Option("nearest station", ""), ...sim.bases.map((base) => new Option(sim.baseName(base.id), base.id)));
+    dockPick.value = sim.bases.some((base) => base.id === picked) ? picked : "";
+  };
+  fillDocks();
+  dockPick.addEventListener("focus", fillDocks);
+  const dockNow = devButton("Dock at", () => {
+    const where = sim.devDock(dockPick.value || undefined);
+    said.textContent = where ? `Docked at ${where}` : "No station";
+  });
+  body.append(devRow(dockNow, dockPick));
+
+  // Any hull, free, wherever the ship is: the carry-over a bought one gets, the station's list ignored.
+  const hullPick = document.createElement("select");
+  for (const model of shipModels()) hullPick.append(new Option(hullName(model), model));
+  hullPick.value = sim.ship.model;
+  const swap = devButton("Switch hull", () => {
+    const why = sim.devChangeHull(sim.ship, hullPick.value as ShipModel);
+    if (why) said.textContent = why;
+    else {
+      hullPick.value = sim.ship.model;
+      said.textContent = `Flying the ${hullName(sim.ship.model).toLowerCase()} now`;
+    }
+  });
+  body.append(devRow(swap, hullPick));
+
+  // Any item, straight into the bay: what the designers make, and what a test ship needs.
+  const pick = document.createElement("select");
+  for (const item of ITEMS) pick.append(new Option(`${item.name} (${item.type})`, item.id));
+  const add = devButton("Add to bay", () => {
+    const id = pick.value as PartId;
+    if (!sim.holdSpotFor(sim.ship, { part: id, wear: 0 })) {
+      said.textContent = "There's no room in the bay for that";
+      return;
+    }
+    sim.placeInBay(sim.ship, id);
+    said.textContent = `${itemDef(id)!.name} is in the bay`;
+  });
+  add.title = "Any item in the game, free, into your bay";
+  body.append(devRow(add, pick));
+
+  // Any program, free: loaded if the computer has the room, owned either way.
+  const programPick = document.createElement("select");
+  for (const part of PROGRAM_PARTS) programPick.append(new Option(part.label, part.id));
+  const give = devButton("Give program", () => {
+    const id = programPick.value as PartId;
+    sim.devSet(sim.ship, id, true);
+    said.textContent = `${partOf(id).label}: ${sim.ship.programs.includes(id) ? "running" : `yours, not loaded, ${shortText(shortOf(sim.ship, id)) || "no room"}`}`;
+  });
+  give.title = "Loaded if the computer has the CPU and RAM (else a Command computer goes on), owned either way";
+  body.append(devRow(give, programPick));
+  // Computer step 1 (docs/computer-plan.md): any program loads and runs, whatever the CPU and RAM.
+  body.append(devCheck("Ignore CPU and RAM", devNoLimit(sim.ship), (on) => setDevNoLimit(sim.ship, on)));
+
+  // The bots of the work in hand: J's player bot, and the AI designer's mind log (`docs/ai-designer-plan.md`).
+  const journey = devButton(`Bot journey: ${botJourney ? "ON" : "OFF"}`, (button) => {
+    botJourney = !botJourney;
+    button.textContent = `Bot journey: ${botJourney ? "ON" : "OFF"}`;
+  });
+  journey.title = "Whether J's bot buys its way along the hull's journey before it rolls for upgrades. Read when J starts it.";
+  const mind = devButton(`Mind log: ${mindLogOn ? "ON" : "OFF"}`, (button) => {
+    mindLogOn = !mindLogOn;
+    button.textContent = `Mind log: ${mindLogOn ? "ON" : "OFF"}`;
+  });
+  // Hurt the main target, to try a repair rule.
+  const hurt = devButton("Hurt target", () => {
+    said.textContent = sim.devHurtTarget();
+  });
+  body.append(devRow(journey, mind, hurt), said);
+}
+
+/** One tuning group: its sliders, then its switches. */
+function buildTuningGroup(group: (typeof GROUPS)[number], body: HTMLDivElement): void {
+  for (const slider of group.sliders) {
+    const label = document.createElement("label");
+    const name = document.createElement("span");
+    name.textContent = slider.label;
+    const value = document.createElement("span");
+    value.className = "value";
+    const shown = (n: number) => (n === Infinity ? "∞" : String(n));
+    value.textContent = shown(tuning[slider.key]);
+
+    // With no limit allowed, one step past the maximum stands for infinity.
+    const top = slider.infinite ? slider.max + slider.step : slider.max;
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = String(slider.min);
+    input.max = String(top);
+    input.step = String(slider.step);
+    input.value = String(Math.min(tuning[slider.key], top));
+    input.addEventListener("input", () => {
+      const picked = Number(input.value);
+      tuning[slider.key] = slider.infinite && picked >= top ? Infinity : picked;
+      value.textContent = shown(tuning[slider.key]);
+      saveTuning();
+    });
+    // Hand the keyboard straight back to the ship.
+    input.addEventListener("change", () => input.blur());
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(name, value);
+    label.append(row, input);
+    body.append(label);
+  }
+  for (const { key, label } of group.switches ?? []) {
+    body.append(devCheck(label, tuning[key], (on) => {
+      tuning[key] = on;
+      saveTuning();
+    }));
+  }
+}
+
+/**
+ * The bottom band: tools a feature was built and played with, kept for when it's looked at again.
+ * Each folds on its own, remembered apart from the tuning groups of the same name.
+ */
+function buildTestTools(): void {
+  const section = (title: string): HTMLDivElement => fold(title, `test: ${title}`);
+
+  // Docking inside (`docs/docking-plan.md`): off the nearest mouth with a pad claimed, a switch that
+  // pretends the strafe and reverse thrusters are fitted, lines with no pad given out (step 4), and
+  // the service ring, worn and with ore, to try a pass (step 3).
+  {
+    const body = section("Docking");
+    const said = document.createElement("p");
+    const toMouth = devButton("To the mouth", () => {
+      const where = sim.devToMouth();
+      said.textContent = where ? `Off the mouth of ${where}` : "No station with an interior";
+    });
+    const toRing = devButton("To the ring, worn", () => {
+      const where = sim.devToRing();
+      said.textContent = where ? `Outside the service ring of ${where}: fly through slowly` : "No station with a service ring";
+    });
+    body.append(
+      devRow(toMouth, toRing),
+      devCheck("Can dock by hand", sim.devHandDock, (on) => (sim.devHandDock = on)),
+      devCheck("Pads full", sim.devPadsFull, (on) => (sim.devPadsFull = on)),
+      said,
+    );
+  }
+
+  // Landing (`docs/landing-plan.md`, step 1): a spot 1,500 above the Moon, to let the pull take
+  // you down and brake gently, with no flying out to find it.
+  section("Landing").append(devButton("Above the Moon", () => {
+    if (!sim.devAbove("Moon", 1500)) sim.say("There's no body called Moon here");
+  }));
+
+  {
+    const body = section("Fuel");
+    // A reading of the player's own burn, kept up to date by the frame loop.
+    fuelReadout = document.createElement("p");
+    fuelReadout.className = "value";
+    fuelReadout.textContent = fuelText();
+    // A stranded tank filled at once, without waiting for a rescuer (step 4) to come by.
+    body.append(fuelReadout, devButton("Fill the tank", () => sim.fillTank(sim.ship)));
+    // Step 3: a shortage at the nearest station, or its stock back, without waiting it out.
+    for (const [label, share] of [["Nearest station's fuel to 5%", 0.05], ["Nearest station's fuel to full", 1]] as const) {
+      body.append(devButton(label, () => sim.devFuelStock(share)));
+    }
+    // Step 4: run dry without flying it out, yourself or the nearest miner, to watch a rescue.
+    body.append(
+      devButton("Empty my tank", () => sim.devEmptyTank()),
+      devButton("Strand a miner", () => {
+        if (!sim.devStrandMiner()) sim.say("No traffic flying near enough to strand");
+      }),
+    );
+  }
+
+  {
+    // Testing ammo without mining it dry: boxes topped up for free, or all but a few rounds spent.
+    const body = section("Ammo");
+    const said = document.createElement("p");
+    body.append(
+      devButton("Fill my ammo boxes (free)", () => {
+        const added = sim.devAmmo(sim.ship);
+        said.textContent = added > 0 ? `${added} rounds added: ${sim.chargesAboard(sim.ship)} aboard` : "No room for more boxes";
+      }),
+      // Each gun's box down to 3, the bay untouched: a few shots to a reload (`docs/gun-box-plan.md`).
+      devButton("Down to 3 rounds", () => {
+        sim.devDrainGuns(sim.ship, 3);
+        said.textContent = `Guns at 3 rounds each: ${sim.chargesAboard(sim.ship)} rounds aboard, ${sim.bayCharges(sim.ship)} in the bay`;
+      }),
+      devButton("Down to 3 rounds aboard", () => {
+        sim.devDrainAmmo(sim.ship, 3);
+        said.textContent = `${sim.chargesAboard(sim.ship)} rounds aboard`;
+      }),
+      said,
+    );
+  }
+
+  {
+    const body = section("Bay and drones");
+    // Loose blocks (`docs/cargo-bays-plan.md`, step 2): ore straight in through the entry, to see a clog without mining.
+    body.append(devButton("Scoop 5 ore loose", () => {
+      const taken = sim.devScoopLoose(sim.ship, 5);
+      if (taken < 5) sim.say(taken === 0 ? "The bay's entry is clogged" : `Only ${taken} got in: the entry clogged`);
+    }));
+    // A drone bay with full collectors on the drone bay mount (`docs/drone-bay-plan.md`): V sends them out.
+    const said = document.createElement("p");
+    body.append(devButton("Give drone bay", () => {
+      said.textContent = sim.devGiveDroneBay(sim.ship) ?? "A drone bay with its drones aboard: V sends them out";
+    }), said);
+  }
+
+  {
+    // Familiarity (`docs/chatter-faces-plan.md`, step 2): a meeting with every regular now, to
+    // hear their lines warm up without flying near them every five minutes.
+    const body = section("Regulars");
+    const said = document.createElement("p");
+    body.append(devButton("Meet the regulars once more", () => {
+      const regulars = sim.devMeetRegulars();
+      said.textContent = regulars.length > 0
+        ? regulars.map((regular) => `${regular.voice}: ${regular.meetings}${regular.ship ? "" : " (shipless)"}`).join(", ")
+        : "No regulars at your home base";
+    }), said);
+  }
+
+  {
+    const body = section("Haulers and the wanted");
+    const said = document.createElement("p");
+    // Lanes (`docs/lanes-prices-plan.md`): lose a lane hauler without waiting for pirates, to see it replaced.
+    const wreck = devButton("Wreck the nearest lane hauler", () => {
+      const { ship } = sim;
+      const nearest = [...sim.laneHaulers].sort((a, b) => Math.hypot(a.ship.x - ship.x, a.ship.y - ship.y) - Math.hypot(b.ship.x - ship.x, b.ship.y - ship.y))[0];
+      if (nearest) sim.devWreckHauler(nearest);
+    });
+    // A chase to watch without waiting for one traffic ship to hit another, and the money a
+    // wanted one needs for its fine (`docs/wanted-plan.md`, steps 1 and 5).
+    const mark = devButton("Mark nearest hauler wanted", () => {
+      const name = sim.devMarkWanted();
+      said.textContent = name ? `${name} is wanted` : "No traffic to mark";
+    });
+    const fund = devButton("Fund nearest hauler", () => {
+      const name = sim.devFundHauler();
+      said.textContent = name ? `${name} has ${sim.tuning.wantedFine} credits for a fine` : "No traffic to fund";
+    });
+    body.append(wreck, devRow(mark, fund), said);
+  }
+
+  {
+    // Wingman fits (`docs/wingman-fits-plan.md`): money for them to buy with, and a dock to take a goal at.
+    const body = section("Wingmen");
+    const said = document.createElement("p");
+    const rich = devButton("Wingmen rich", () => {
+      sim.devWingmenRich();
+      said.textContent = "20,000 credits in your account";
+    });
+    const home = devButton("Wingmen dock now", () => {
+      const moved = sim.devWingmenDock();
+      said.textContent = moved > 0 ? `${moved} wingm${moved === 1 ? "an" : "en"} at home dock` : "You have no wingmen";
+    });
+    body.append(devRow(rich, home), said);
+  }
 }
 
 /** What the ship's motion is measured against, for the status line. */

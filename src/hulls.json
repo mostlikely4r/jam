@@ -96,6 +96,9 @@
     "racerMain": [
       "large engine"
     ],
+    "landingMain": [
+      "large engine"
+    ],
     "floaterMain": [
       "small engine"
     ],
@@ -116,9 +119,6 @@
     ],
     "cockpitVisor": [
       "cockpit"
-    ],
-    "landingMain": [
-      "large engine"
     ]
   },
   "decalParts": [
@@ -1558,22 +1558,6 @@
               0.418333
             ]
           ]
-        },
-        {
-          "kind": "ring",
-          "role": "glass",
-          "alpha": 0.55,
-          "blink": {
-            "colour": "#67ff5c",
-            "on": 1.2,
-            "off": 1.2,
-            "fade": true
-          },
-          "glow": 0.1,
-          "x": 0.554,
-          "y": 0.003,
-          "r": 0.25,
-          "inner": 0.1675857989210301
         }
       ],
       "mounts": [
@@ -1672,23 +1656,11 @@
           "angle": 0,
           "scale": 0.5,
           "default": "turret",
-          "alpha": 0.5,
-          "order": 2,
           "defaultInside": [
             "gun2"
-          ]
-        },
-        {
-          "id": "tractor",
-          "name": "Tractor",
-          "types": [
-            "tractor"
           ],
-          "x": 0.55,
-          "y": 0,
-          "angle": 0,
-          "scale": 1,
-          "default": "tractorAll"
+          "alpha": 0.5,
+          "order": 2
         },
         {
           "id": "computer",
@@ -1766,11 +1738,11 @@
           "angle": 0,
           "scale": 0.5,
           "default": "turret",
-          "alpha": 0.5,
-          "order": 2,
           "defaultInside": [
             "gun2"
-          ]
+          ],
+          "alpha": 0.5,
+          "order": 2
         },
         {
           "id": "mount3",
@@ -1829,6 +1801,18 @@
           "defaultInside": [
             "gun2"
           ]
+        },
+        {
+          "id": "mount10",
+          "name": "Drone bay",
+          "types": [
+            "drone bay"
+          ],
+          "x": 1.25,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "default": "droneBay"
         }
       ]
     },
@@ -3092,39 +3076,35 @@
         {
           "kind": "circle",
           "role": "glass",
-          "x": 2.5,
-          "y": -9.0,
-          "r": 0.7,
           "blink": {
             "colour": "#ffd27a",
             "on": 0.6,
             "off": 2.4,
-            "offset": 0.0,
             "fade": true
           },
-          "glow": 0.3
+          "glow": 0.3,
+          "x": 2.5,
+          "y": -9,
+          "r": 0.7
         },
         {
           "kind": "circle",
           "role": "glass",
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 0.4,
+            "fade": true
+          },
+          "glow": 0.3,
           "x": 2.5,
           "y": -13.5,
-          "r": 0.7,
-          "blink": {
-            "colour": "#ffd27a",
-            "on": 0.6,
-            "off": 2.4,
-            "offset": 0.4,
-            "fade": true
-          },
-          "glow": 0.3
+          "r": 0.7
         },
         {
           "kind": "circle",
           "role": "glass",
-          "x": 2.5,
-          "y": -18.0,
-          "r": 0.7,
           "blink": {
             "colour": "#ffd27a",
             "on": 0.6,
@@ -3132,44 +3112,43 @@
             "offset": 0.8,
             "fade": true
           },
-          "glow": 0.3
+          "glow": 0.3,
+          "x": 2.5,
+          "y": -18,
+          "r": 0.7
         },
         {
           "kind": "circle",
           "role": "glass",
+          "blink": {
+            "colour": "#ffd27a",
+            "on": 0.6,
+            "off": 2.4,
+            "offset": 1.2,
+            "fade": true
+          },
+          "glow": 0.3,
           "x": 2.5,
           "y": -22.5,
-          "r": 0.7,
-          "blink": {
-            "colour": "#ffd27a",
-            "on": 0.6,
-            "off": 2.4,
-            "offset": 1.2,
-            "fade": true
-          },
-          "glow": 0.3
+          "r": 0.7
         },
         {
           "kind": "circle",
           "role": "glass",
-          "x": 2.5,
-          "y": 9.0,
-          "r": 0.7,
           "blink": {
             "colour": "#ffd27a",
             "on": 0.6,
             "off": 2.4,
-            "offset": 0.0,
             "fade": true
           },
-          "glow": 0.3
+          "glow": 0.3,
+          "x": 2.5,
+          "y": 9,
+          "r": 0.7
         },
         {
           "kind": "circle",
           "role": "glass",
-          "x": 2.5,
-          "y": 13.5,
-          "r": 0.7,
           "blink": {
             "colour": "#ffd27a",
             "on": 0.6,
@@ -3177,14 +3156,14 @@
             "offset": 0.4,
             "fade": true
           },
-          "glow": 0.3
+          "glow": 0.3,
+          "x": 2.5,
+          "y": 13.5,
+          "r": 0.7
         },
         {
           "kind": "circle",
           "role": "glass",
-          "x": 2.5,
-          "y": 18.0,
-          "r": 0.7,
           "blink": {
             "colour": "#ffd27a",
             "on": 0.6,
@@ -3192,14 +3171,14 @@
             "offset": 0.8,
             "fade": true
           },
-          "glow": 0.3
+          "glow": 0.3,
+          "x": 2.5,
+          "y": 18,
+          "r": 0.7
         },
         {
           "kind": "circle",
           "role": "glass",
-          "x": 2.5,
-          "y": 22.5,
-          "r": 0.7,
           "blink": {
             "colour": "#ffd27a",
             "on": 0.6,
@@ -3207,7 +3186,10 @@
             "offset": 1.2,
             "fade": true
           },
-          "glow": 0.3
+          "glow": 0.3,
+          "x": 2.5,
+          "y": 22.5,
+          "r": 0.7
         }
       ],
       "mounts": [

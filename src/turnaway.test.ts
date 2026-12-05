@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { homeFields, homeSim, homeStations } from "./home";
-import { DronePilot, pickTurnAway, TURN_AWAYS, type TurnAway } from "./pilot";
+import { DronePilot, type TurnAway } from "./pilot";
 import { type FieldSpec, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { DEFAULTS } from "./tuning";
 import { partOn, placeParts } from "./frameParts";
@@ -8,7 +8,7 @@ import { breathe, breatheNow } from "./testing";
 
 afterEach(breathe);
 
-/** Two bases, one traffic racer each, and nothing else moving: the first base's store full, the second's roomy. */
+/** Two bases, one traffic racer each, and nothing else moving: the first base's store full, the second's roomy (`docs/starter-system-plan.md`, step 6). */
 const WORLD = {
   ...DEFAULTS,
   floaterStart: false,
@@ -90,25 +90,6 @@ function turnedAway(sim: Sim, ore: number): DronePilot {
   return pilot;
 }
 
-/** A roll that lands in the middle of a choice's share. */
-function rollFor(weights: Record<TurnAway, number>, choice: TurnAway): number {
-  const total = TURN_AWAYS.reduce((sum, each) => sum + weights[each], 0);
-  let before = 0;
-  for (const each of TURN_AWAYS) {
-    if (each === choice) return (before + weights[each] / 2) / total;
-    before += weights[each];
-  }
-  throw new Error(choice);
-}
-
-/** Fixes the next rolls to land on a choice, from the pilot's own weights as it stands. */
-function fixRoll(sim: Sim, pilot: DronePilot, choice: TurnAway): void {
-  const { weights } = pilot.turnAwayWeights(sim, sim.bases[0]);
-  expect(weights[choice]).toBeGreaterThan(0);
-  const roll = rollFor(weights, choice);
-  sim.roll = () => roll;
-}
-
 /** Parks the player's ship, and so the camera, far out from both bases. */
 function parkAway(sim: Sim): void {
   sim.ship.x = sim.ship.px = sim.bases[0].body.x * 3;
@@ -116,94 +97,52 @@ function parkAway(sim: Sim): void {
   sim.ship.vx = sim.ship.vy = 0;
 }
 
-describe("the turned-away dice", () => {
-  it("picks by weight, and waits when nothing else has any", async () => {
-    const zero = { wait: 0, deposit: 0, mine: 0, station: 0 };
-    expect(pickTurnAway(zero, 0.5)).toBe("wait");
-    const weights = { wait: 1, deposit: 0, mine: 2, station: 1 };
-    expect(pickTurnAway(weights, 0)).toBe("wait");
-    expect(pickTurnAway(weights, 0.3)).toBe("mine");
-    expect(pickTurnAway(weights, 0.74)).toBe("mine");
-    expect(pickTurnAway(weights, 0.8)).toBe("station");
-    expect(pickTurnAway(weights, 1)).toBe("station");
-  });
+/** Fills the second base's store too: nowhere near buys. */
+function fillSecond(sim: Sim): void {
+  partOn(sim.bases[1].body.parts, "storage")!.data.cells = 0;
+}
 
-  it("weighs each choice by its reason", async () => {
+describe("where a refused miner goes", () => {
+  it("the nearest station that buys, worth the fuel, and none that won't buy", () => {
     const sim = world();
-    const pilot = turnedAway(sim, 1);
-    const base = sim.bases[0];
-    // No hauler coming: waiting is a poor bet. No deposit: none to sell at. A near-empty hold: mine more.
-    let { weights, station } = pilot.turnAwayWeights(sim, base);
-    expect(weights.wait).toBeCloseTo(0.3);
-    expect(weights.deposit).toBe(0);
-    expect(weights.mine).toBe(2);
-    expect(station).toBe(sim.bases[1]);
-    expect(weights.station).toBeGreaterThan(0);
-    // A full hold can't mine more.
-    sim.setOre(pilot.ship, sim.deliveryLoad(pilot.ship));
-    ({ weights } = pilot.turnAwayWeights(sim, base));
-    expect(weights.mine).toBe(0);
-    // Nothing else to try, and every other weight 0: it waits.
-    expect(sim.otherBase(base, new Set([sim.bases[1].id]))).toBeNull();
+    const pilot = turnedAway(sim, 4);
+    expect(sim.refusedOreBuyer(pilot)).toBe(sim.bases[1]);
+    // A station that already turned this load away is no choice.
+    expect(sim.refusedOreBuyer(pilot, new Set([sim.bases[1].id]))).toBeNull();
+    fillSecond(sim);
+    expect(sim.refusedOreBuyer(pilot)).toBeNull();
   });
 
-  it("weighs a lane hauler due soon as worth the wait", async () => {
-    const sim = world({ haulers: true });
-    const pilot = turnedAway(sim, 1);
-    const [base, other] = sim.bases;
-    // No lane: no hauler is coming, and waiting is a poor bet.
-    expect(sim.haulerEta(base)).toBeNull();
-    sim.setLanes([{ id: "l1", from: other.id, to: base.id, haulers: 1 }]);
-    sim.step();
-    const hauler = sim.laneHaulers[0];
-    // One a minute out, bound here.
-    hauler.bound = base.id;
-    hauler.waitUntil = null;
-    hauler.ship.x = hauler.ship.px = base.body.x + sim.tuning.laneCruiseSpeed * 60;
-    hauler.ship.y = hauler.ship.py = base.body.y;
-    expect(sim.haulerEta(base)).toBeCloseTo(60, 0);
-    expect(pilot.turnAwayWeights(sim, base).weights.wait).toBe(4);
+  it("not one whose fuel there and home again would eat over half the load", () => {
+    const sim = world({ fuel: true });
+    const pilot = turnedAway(sim, 4);
+    pilot.ship.fuel = 1e6;
+    // Fuel there and home again at its price there, against what 4 ore sell for there.
+    const there = pilot.burnTo(sim, sim.bases[1].body.x, sim.bases[1].body.y);
+    const back = pilot.burnBetween(sim, sim.bases[1].body, sim.bases[0].body);
+    const sale = sim.oreSale(sim.bases[1], pilot.ship).credits;
+    expect(there + back).toBeGreaterThan(0);
+    sim.tuning.refusedFuelShare = ((there + back) * sim.fuelUnitPrice(sim.bases[1])) / sale - 0.01;
+    expect(sim.refusedOreBuyer(pilot)).toBeNull();
+    sim.tuning.refusedFuelShare += 0.02;
+    expect(sim.refusedOreBuyer(pilot)).toBe(sim.bases[1]);
+  });
+
+  it("never a hole", () => {
+    const sim = world();
+    const pilot = turnedAway(sim, 4);
+    sim.isHole = (base) => base === sim.bases[1];
+    expect(sim.refusedOreBuyer(pilot)).toBeNull();
   });
 });
 
-describe("traffic turned away at a full store", () => {
-  it("holds a few seconds first, then waits for room if that's the roll", async () => {
+describe("traffic whose ore a station refuses", () => {
+  it("holds a few seconds first, then tries the next station over, and sells there", async () => {
     const sim = world();
     const pilot = turnedAway(sim, 4);
-    fixRoll(sim, pilot, "wait");
     await run(sim, sim.tuning.turnAwaySeconds - 1);
     expect(pilot.lastTurnAway).toBeNull();
     await run(sim, 2);
-    expect(pilot.lastTurnAway).toBe("wait");
-    await run(sim, 60);
-    expect(sim.dockedAt(pilot.ship)).toBe(sim.bases[0].body);
-    expect(sim.oreIn(pilot.ship)).toBe(4);
-    expect(pilot.task).toBe("unloading");
-    // Once there's room, it sells as ever.
-    partOn(sim.bases[0].body.parts, "storage")!.data.cells = 1000;
-    await run(sim, 10);
-    expect(sim.oreIn(pilot.ship)).toBe(0);
-  }, 30000);
-
-  it("goes back to the rocks with its load, and hauls again when full", async () => {
-    const sim = world();
-    const pilot = turnedAway(sim, 2);
-    fixRoll(sim, pilot, "mine");
-    await run(sim, sim.tuning.turnAwaySeconds + 1);
-    expect(pilot.lastTurnAway).toBe("mine");
-    expect(pilot.isHauling).toBe(false);
-    await run(sim, 10);
-    expect(sim.isDocked(pilot.ship)).toBe(false);
-    expect(sim.oreIn(pilot.ship)).toBeGreaterThanOrEqual(2);
-    await run(sim, 400, () => pilot.isHauling);
-    expect(sim.oreIn(pilot.ship)).toBeGreaterThanOrEqual(sim.deliveryLoad(pilot.ship));
-  }, 60000);
-
-  it("tries the next station over, and sells there", async () => {
-    const sim = world();
-    const pilot = turnedAway(sim, 4);
-    fixRoll(sim, pilot, "station");
-    await run(sim, sim.tuning.turnAwaySeconds + 1);
     expect(pilot.lastTurnAway).toBe("station");
     expect(pilot.sellAt).toBe(sim.bases[1].id);
     const before = sim.oreCount(sim.bases[1].ore);
@@ -215,35 +154,76 @@ describe("traffic turned away at a full store", () => {
     expect(pilot.sellAt).toBeNull();
   }, 60000);
 
-  it("won't try a station that turned this load away again", async () => {
+  it("with nowhere that buys, goes back to the rocks to fill its hold", async () => {
     const sim = world();
-    partOn(sim.bases[1].body.parts, "storage")!.data.cells = 0;
-    const pilot = turnedAway(sim, 4);
-    fixRoll(sim, pilot, "station");
+    fillSecond(sim);
+    const pilot = turnedAway(sim, 2);
     await run(sim, sim.tuning.turnAwaySeconds + 1);
-    expect(pilot.sellAt).toBe(sim.bases[1].id);
-    await run(sim, 900, () => sim.stopAt(pilot.ship) === sim.bases[1]);
-    expect(sim.stopAt(pilot.ship)).toBe(sim.bases[1]);
-    // Turned away again. Both bases have turned this load away, so the top roll, once the next
-    // station, now falls on whatever's left.
-    sim.roll = () => 0.999;
-    await run(sim, sim.tuning.turnAwaySeconds + 1);
-    const { weights, station } = pilot.turnAwayWeights(sim, sim.bases[1]);
-    expect(station).toBeNull();
-    expect(weights.station).toBe(0);
-    expect(pilot.lastTurnAway).not.toBeNull();
-    expect(pilot.lastTurnAway).not.toBe("station");
+    expect(pilot.lastTurnAway).toBe("mine");
+    expect(pilot.isHauling).toBe(false);
+    await run(sim, 10);
+    expect(sim.isDocked(pilot.ship)).toBe(false);
+    expect(sim.oreIn(pilot.ship)).toBeGreaterThanOrEqual(2);
+    await run(sim, 400, () => pilot.isHauling);
+    expect(sim.oreIn(pilot.ship)).toBeGreaterThanOrEqual(sim.deliveryLoad(pilot.ship));
   }, 60000);
 
-  it("sells at a deposit, however far it is from the dock", async () => {
+  it("full and with nowhere that buys, waits at home, and sells once home buys", async () => {
+    const sim = world();
+    fillSecond(sim);
+    const pilot = turnedAway(sim, sim.deliveryLoad(sim.traffic[0].ship));
+    const load = sim.oreIn(pilot.ship);
+    await run(sim, sim.tuning.turnAwaySeconds + 1);
+    expect(pilot.lastTurnAway).toBe("wait");
+    expect(pilot.waitingHome).toBe(true);
+    await run(sim, 60);
+    expect(sim.oreIn(pilot.ship)).toBe(load);
+    expect(pilot.task).toBe("waiting to sell");
+    // Once there's room, it sells as ever.
+    partOn(sim.bases[0].body.parts, "storage")!.data.cells = 1000;
+    await run(sim, 60, () => sim.oreIn(pilot.ship) === 0);
+    expect(sim.oreIn(pilot.ship)).toBe(0);
+    await run(sim, 1);
+    expect(pilot.waitingHome).toBe(false);
+  }, 60000);
+
+  it("passes a refusing station over before the trip, never docking there", async () => {
+    const sim = world();
+    const pilot = sim.traffic.find((each) => each.ship.home === sim.bases[0].id)!;
+    // Out by its field with a load, bound for the nearest dock: its own, which is full.
+    pilot.ship.x = pilot.ship.px = sim.field.x;
+    pilot.ship.y = pilot.ship.py = sim.field.y;
+    sim.setOre(pilot.ship, 4);
+    pilot.startHauling();
+    let dockedHome = false;
+    await run(sim, 900, () => {
+      if (sim.stopAt(pilot.ship) === sim.bases[0]) dockedHome = true;
+      return sim.oreIn(pilot.ship) === 0;
+    });
+    expect(pilot.lastTurnAway).toBe("station");
+    expect(dockedHome).toBe(false);
+    expect(sim.oreIn(pilot.ship)).toBe(0);
+  }, 60000);
+
+  it("refuses for want of credits as for want of room", async () => {
+    const sim = world();
+    partOn(sim.bases[0].body.parts, "storage")!.data.cells = 1000;
+    sim.bases[0].account.credits = 0;
+    expect(sim.oreRefusal(sim.bases[0])).toBe("no credits");
+    const pilot = turnedAway(sim, 4);
+    await run(sim, sim.tuning.turnAwaySeconds + 1);
+    expect(pilot.lastTurnAway).toBe("station");
+  }, 30000);
+
+  it("sells at a deposit with room when no station will take it", async () => {
     const sim = world({ depositFree: true, depositReach: 150, depositCapacity: 300 });
     sim.step();
+    fillSecond(sim);
     expect(sim.deposits.length).toBeGreaterThan(0);
     const pilot = turnedAway(sim, 4);
     // Right at its own dock, no deposit is nearer, yet one has room.
     expect(sim.depositFor(pilot.ship)).toBeNull();
     expect(sim.depositWithRoom(pilot.ship)).not.toBeNull();
-    fixRoll(sim, pilot, "deposit");
     await run(sim, sim.tuning.turnAwaySeconds + 1);
     expect(pilot.lastTurnAway).toBe("deposit");
     const deposit = pilot.sellDeposit!;
@@ -261,13 +241,13 @@ describe("traffic turned away at a full store", () => {
     expect(sim.dockedAt(pilot.ship)).toBe(sim.bases[0].body);
   });
 
-  it("never sits in the dock with ore for long unless it chose to wait", async () => {
+  it("never sits in the dock with ore for long unless it waits at home", async () => {
     const sim = world({ trafficRacers: 3 });
     const docked = new Map<Ship, number>();
     let longest = 0;
     await run(sim, 900, () => {
       for (const pilot of sim.traffic) {
-        const sitting = sim.isDocked(pilot.ship) && sim.oreIn(pilot.ship) > 0 && pilot.lastTurnAway !== "wait";
+        const sitting = sim.isDocked(pilot.ship) && sim.oreIn(pilot.ship) > 0 && !pilot.waitingHome;
         const time = sitting ? (docked.get(pilot.ship) ?? 0) + TICK : 0;
         docked.set(pilot.ship, time);
         longest = Math.max(longest, time);
@@ -279,17 +259,20 @@ describe("traffic turned away at a full store", () => {
   }, 120000);
 });
 
-describe("a record turned away", () => {
-  for (const choice of ["wait", "mine", "station"] as TurnAway[]) {
-    it(`makes the same choice as a flown ship with the same roll: ${choice}`, async () => {
+describe("a record refused", () => {
+  const setups: [TurnAway, (sim: Sim) => number][] = [
+    ["station", () => 2],
+    ["mine", (sim) => (fillSecond(sim), 2)],
+    ["wait", (sim) => (fillSecond(sim), sim.deliveryLoad(sim.traffic[0].ship))],
+  ];
+  for (const [choice, setup] of setups) {
+    it(`makes the same choice as a flown ship: ${choice}`, async () => {
       const flown = world();
-      const flownPilot = turnedAway(flown, 2);
-      fixRoll(flown, flownPilot, choice);
+      const flownPilot = turnedAway(flown, setup(flown));
       await run(flown, flown.tuning.turnAwaySeconds + 1);
 
       const away = world();
-      const pilot = turnedAway(away, 2);
-      fixRoll(away, pilot, choice);
+      const pilot = turnedAway(away, setup(away));
       await run(away, away.tuning.turnAwaySeconds + 1, () => parkAway(away));
       // The dock visit runs all at once, so it's chosen by now either way.
       expect(pilot.record).not.toBeNull();
@@ -304,15 +287,32 @@ describe("a record turned away", () => {
         expect(record.goal).toBe("field");
         expect(away.oreIn(pilot.ship)).toBeGreaterThanOrEqual(2);
       }
-      if (choice === "wait") expect(record.goal).toBe("dock");
+      if (choice === "wait") {
+        expect(record.goal).toBe("dock");
+        expect(record.target).toBe(away.bases[0].id);
+      }
     }, 60000);
   }
+
+  it("waiting at home, sells once home buys", async () => {
+    const away = world();
+    fillSecond(away);
+    const pilot = turnedAway(away, away.deliveryLoad(away.traffic[0].ship));
+    await run(away, away.tuning.turnAwaySeconds + 1, () => parkAway(away));
+    expect(pilot.waitingHome).toBe(true);
+    partOn(away.bases[0].body.parts, "storage")!.data.cells = 1000;
+    await run(away, 120, () => {
+      parkAway(away);
+      return away.oreIn(pilot.ship) === 0;
+    });
+    expect(away.oreIn(pilot.ship)).toBe(0);
+  }, 60000);
 
   it("takes its load to the deposit it chose", async () => {
     const away = world({ depositFree: true, depositReach: 150, depositCapacity: 300 });
     away.step();
+    fillSecond(away);
     const pilot = turnedAway(away, 4);
-    fixRoll(away, pilot, "deposit");
     await run(away, away.tuning.turnAwaySeconds + 1, () => parkAway(away));
     expect(pilot.lastTurnAway).toBe("deposit");
     expect(pilot.record?.goal).toBe("trade");
@@ -325,7 +325,7 @@ describe("a record turned away", () => {
   }, 60000);
 });
 
-describe("the radio when turned away", () => {
+describe("the radio when refused", () => {
   /** Runs a few seconds past the hold, and returns the lines heard that carry a link. */
   function linked(sim: Sim, each?: () => void) {
     const lines: { text: string; link?: unknown }[] = [];
@@ -340,9 +340,8 @@ describe("the radio when turned away", () => {
 
   it("says where it's going, with a link that points the destination there", async () => {
     const sim = world({ chatter: true });
-    const pilot = turnedAway(sim, 4);
+    turnedAway(sim, 4);
     dockAt(sim, sim.ship, sim.bases[0].body);
-    fixRoll(sim, pilot, "station");
     const lines = linked(sim);
     expect(lines).toHaveLength(1);
     expect(lines[0].text).toContain("Outpost");
@@ -354,7 +353,6 @@ describe("the radio when turned away", () => {
   it("says nothing as a record out of view", async () => {
     const sim = world({ chatter: true });
     const pilot = turnedAway(sim, 4);
-    fixRoll(sim, pilot, "station");
     expect(linked(sim, () => parkAway(sim))).toHaveLength(0);
     expect(pilot.lastTurnAway).toBe("station");
   });

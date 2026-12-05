@@ -643,8 +643,13 @@ class ShipPilot {
   /** Fuel it would burn getting from where it is to a spot: the route planner's path, at its hull's burn per 1000. */
   burnTo(sim: Sim, x: number, y: number): number {
     const { ship } = this;
-    const { world } = this.plan(sim, () => ({ x: ship.x, y: ship.y }), () => ({ x, y }));
-    return (pathLength(world.path) / 1000) * sim.fuelPerLength(ship);
+    return this.burnBetween(sim, { x: ship.x, y: ship.y }, { x, y });
+  }
+
+  /** The fuel its route from one place to another would burn, by the same estimate as `burnTo`. */
+  burnBetween(sim: Sim, from: Vec, to: Vec): number {
+    const { world } = this.plan(sim, () => from, () => to);
+    return (pathLength(world.path) / 1000) * sim.fuelPerLength(this.ship);
   }
 
   /**
@@ -888,39 +893,16 @@ export class FacePilot extends ShipPilot {
   }
 }
 
-/** What traffic turned away at a full station does instead: wait, a deposit, more mining, or the next station over. */
+/**
+ * What traffic whose ore a station refused does instead (`docs/starter-system-plan.md`, step 6):
+ * the next station that buys, a deposit, more mining, or a wait at home.
+ */
 export type TurnAway = "wait" | "deposit" | "mine" | "station";
-export const TURN_AWAYS: TurnAway[] = ["wait", "deposit", "mine", "station"];
 
-/** The hauler is close enough to be worth waiting for, or so far off it isn't. Seconds. */
-const HAULER_SOON = 120;
-const HAULER_LATE = 360;
-/** Traffic with fewer credits than this, and nothing left to buy, is short of money. */
-const SHORT_CREDITS = 100;
 /** A trip to the next station over this long, in seconds, puts traffic off it. */
 const LONG_TRIP = 180;
-/** How many times one load may be turned away and still try another station. */
-const MOST_TRIES = 2;
-
-/**
- * Picks one choice by its weight, with a roll from 0 to 1. With every weight 0 it waits, so a
- * ship never wanders for want of anything better.
- */
-export function pickTurnAway(weights: Record<TurnAway, number>, roll: number): TurnAway {
-  const total = TURN_AWAYS.reduce((sum, choice) => sum + Math.max(0, weights[choice]), 0);
-  if (!(total > 0)) return "wait";
-  let left = roll * total;
-  let last: TurnAway = "wait";
-  for (const choice of TURN_AWAYS) {
-    const weight = Math.max(0, weights[choice]);
-    if (weight <= 0) continue;
-    if (left < weight) return choice;
-    left -= weight;
-    last = choice;
-  }
-  // A roll of exactly 1: the last one with any weight.
-  return last;
-}
+/** Seconds between a waiting miner's looks at whether its home buys again. */
+const REFUSED_RECHECK = 10;
 
 /**
  * A wingman's goal fit: the hull, the part on each mount and the programs loaded, which it buys
@@ -1014,8 +996,12 @@ export class DronePilot extends ShipPilot {
   private ignored = new WeakSet<object>();
   /** Seconds it has sat at this stop with ore the station has no room for. */
   private turnedFor = 0;
-  /** Turned away at this stop, it chose to wait for room: no new roll until it leaves. */
-  private waitsHere = false;
+  /** Its ore refused with nowhere better to take it, it waits at home until home buys again (step 6). */
+  private waitsHome = false;
+  /** When it next looks at whether its home buys, while it waits. */
+  private waitCheckAt = 0;
+  /** This load has gone back to the rocks once for a refusal: next time it's full, it doesn't again. */
+  private minedForRefusal = false;
   /** Turned away at this stop, it chose to go elsewhere: a record's stay ends there. */
   private leftStop = false;
   /** Times this load has been turned away, and by which bases (by id). */
@@ -1138,7 +1124,6 @@ export class DronePilot extends ShipPilot {
       this.fuelChecked = false;
       this.ammoCheckAt = null;
       this.turnedFor = 0;
-      this.waitsHere = false;
       this.leftStop = false;
       this.towDecided = false;
       this.towRolled = false;
@@ -2064,6 +2049,8 @@ export class DronePilot extends ShipPilot {
   /** The load is sold or lost: what it chose for that load is over too. */
   private endLoad(): void {
     this.turnAways = 0;
+    this.waitsHome = false;
+    this.minedForRefusal = false;
     this.turnedAwayBy.clear();
     this.sellAt = null;
     this.sellDeposit = null;
@@ -2103,6 +2090,8 @@ export class DronePilot extends ShipPilot {
   private haul(sim: Sim): void {
     const { ship } = this;
     if (this.sellDeposit && this.dropLoad(sim)) return;
+    // Refused with nowhere better to go, it waits at home, looking now and then whether home buys.
+    if (this.waitsHome && this.waitHome(sim)) return;
     // Where this load sells: the best price its news knows, less the trip, or the nearest.
     if (!this.dropsThisLoad) this.chooseBuyer(sim);
     // Running low on fuel or hull, a far buyer is off: the nearest dock, unless it was turned away.
@@ -2118,19 +2107,60 @@ export class DronePilot extends ShipPilot {
       this.serveAt(sim, stop, true);
       return;
     }
+    // A station that says it isn't buying is passed over before the trip, not after (step 5).
+    const goal = bound ?? sim.nearestDock(ship.x, ship.y);
+    if (this.refusedAhead(sim, goal)) return;
     // Sells at whichever station is nearest, or the one it chose when turned away.
     this.task = "to station";
-    this.serveAt(sim, bound ?? sim.nearestDock(ship.x, ship.y), true);
+    this.serveAt(sim, goal, true);
   }
 
   /**
-   * Traffic at a stop with ore the station has no room for holds a few seconds, then rolls once for
-   * this stop: wait, a deposit, back to mining, or the next station over. Returns whether it's
-   * leaving, in which case it's already on its way.
+   * While it waits at home: still refused, it holds at home's dock (yielding its place to any in
+   * line) and returns true; once home buys, the wait is over and it sells there.
+   */
+  private waitHome(sim: Sim): boolean {
+    const home = sim.homeBaseOf(this.ship);
+    if (sim.now >= this.waitCheckAt) {
+      this.waitCheckAt = sim.now + REFUSED_RECHECK;
+      if (sim.oreSale(home, this.ship).takes) {
+        this.waitsHome = false;
+        this.sellAt = home.id;
+        return false;
+      }
+    }
+    this.task = "waiting to sell";
+    this.waitAt(sim, home.body);
+    return true;
+  }
+
+  /** Whether it's waiting at home for its ore to be bought (step 6). */
+  get waitingHome(): boolean {
+    return this.waitsHome;
+  }
+
+  /**
+   * Bound for a station whose ore it would refuse (and not for fuel there): it chooses now, by the
+   * same rule as at the dock, and returns true. Its own drones and buying runs are left alone.
+   */
+  refusedAhead(sim: Sim, goal: Poi): boolean {
+    const { ship } = this;
+    if (ship.owner || this.buys !== "upgrades") return false;
+    const base = sim.baseOf(goal);
+    if (!base || (this.sellAt !== base.id && this.fuelStop === base.id)) return false;
+    if (sim.oreSale(base, ship).takes) return false;
+    this.refused(sim, base);
+    return true;
+  }
+
+  /**
+   * Traffic at a stop with ore the station won't take (no room, no credits) holds a few seconds,
+   * in case it is emptying anyway, then chooses once for this stop by `refused`. Returns whether
+   * it's leaving, in which case it's already on its way.
    */
   private turnsAway(sim: Sim, stop: Poi): boolean {
     const { ship } = this;
-    if (ship.owner || this.buys !== "upgrades" || this.waitsHere) return false;
+    if (ship.owner || this.buys !== "upgrades" || this.waitsHome) return false;
     const base = sim.baseOf(stop);
     if (!base || sim.oreSale(base, ship).takes) {
       this.turnedFor = 0;
@@ -2139,72 +2169,58 @@ export class DronePilot extends ShipPilot {
     this.turnedFor += TICK;
     if (this.turnedFor < sim.tuning.turnAwaySeconds) return false;
     this.turnedFor = 0;
-    this.turnAways++;
-    this.turnedAwayBy.add(base.id);
-    const { weights, deposit, station } = this.turnAwayWeights(sim, base);
-    const choice = pickTurnAway(weights, sim.roll());
-    this.lastTurnAway = choice;
-    if (choice === "wait") {
-      this.waitsHere = true;
-      sim.turnedAway(this, choice, base, null);
-      return false;
-    }
-    this.leftStop = true;
-    if (choice === "deposit" && deposit) {
-      this.sellDeposit = deposit;
-      sim.turnedAway(this, choice, base, { deposit });
-      this.dropLoad(sim);
-      return true;
-    }
-    if (choice === "station" && station) {
-      this.sellAt = station.id;
-      sim.turnedAway(this, choice, base, { poi: station.body });
-      return true;
-    }
-    // Back to the rocks with what it has: a field picked as on any stay.
-    this.hauling = false;
-    this.dropsThisLoad = false;
-    this.backToRocks = true;
-    this.retarget = 0;
-    this.decidedField = false;
-    this.chooseField(sim);
-    sim.turnedAway(this, "mine", base, { poi: this.workingField(sim).poi });
-    this.mine(sim);
+    const choice = this.refused(sim, base);
+    if (choice === "wait" && base === sim.homeBaseOf(ship)) return false;
+    if (choice === "mine") this.mine(sim);
     return true;
   }
 
   /**
-   * How much each choice appeals to a ship turned away at a base, and where a deposit or another
-   * station would take it. Each reason shows: a hauler due soon is worth waiting for, a ship
-   * short of money takes the deposit's price, a ship with room mines more, and a long trip puts
-   * it off another station.
+   * Its ore refused at a station (`docs/starter-system-plan.md`, step 6): the nearest station that
+   * buys it and is worth the fuel (`Sim.refusedOreBuyer`), never a hole; else a deposit with room;
+   * else, once a load, back to the rocks to fill the hold; else it waits at home until home buys.
+   * The same rule flown and as a record, with no dice.
    */
-  turnAwayWeights(sim: Sim, base: Base): { weights: Record<TurnAway, number>; deposit: Deposit | null; station: Base | null } {
+  refused(sim: Sim, base: Base): TurnAway {
     const { ship } = this;
-    const weights: Record<TurnAway, number> = { wait: 1, deposit: 1, mine: 1, station: 1 };
-
-    const eta = sim.haulerEta(base);
-    if (eta !== null && eta < HAULER_SOON) weights.wait *= 4;
-    else if (eta === null || eta > HAULER_LATE) weights.wait *= 0.3;
-
-    const deposit = sim.depositWithRoom(ship);
-    if (!deposit) weights.deposit = 0;
-    else {
-      const next = sim.wishlistFor(ship)[0];
-      const credits = sim.accountOf(ship).credits;
-      if (credits < (next ? sim.partPrice(next) : SHORT_CREDITS)) weights.deposit *= 3;
+    this.turnAways++;
+    this.turnedAwayBy.add(base.id);
+    const home = sim.homeBaseOf(ship);
+    let choice: TurnAway;
+    const station = sim.refusedOreBuyer(this, this.turnedAwayBy);
+    const deposit = station ? null : sim.depositWithRoom(ship);
+    const canMine = !this.minedForRefusal && sim.oreIn(ship) < sim.deliveryLoad(ship) && ship.hull >= LOW_HULL && !sim.crippled(ship);
+    if (station) {
+      choice = "station";
+      this.sellAt = station.id;
+      sim.turnedAway(this, choice, base, { poi: station.body });
+    } else if (deposit) {
+      choice = "deposit";
+      this.sellDeposit = deposit;
+      sim.turnedAway(this, choice, base, { deposit });
+    } else if (canMine) {
+      choice = "mine";
+      this.minedForRefusal = true;
+      this.sellAt = null;
+      this.hauling = false;
+      this.dropsThisLoad = false;
+      this.backToRocks = true;
+      this.retarget = 0;
+      this.decidedField = false;
+      this.chooseField(sim);
+      sim.turnedAway(this, choice, base, { poi: this.workingField(sim).poi });
+    } else {
+      choice = "wait";
+      this.waitsHome = true;
+      this.waitCheckAt = sim.now + REFUSED_RECHECK;
+      this.sellAt = null;
+      sim.turnedAway(this, choice, base, base === home ? null : { poi: home.body });
     }
-
-    const ore = sim.oreIn(ship);
-    // A damaged ship turns for the dock again at once, so it doesn't go mining.
-    if (ore >= sim.deliveryLoad(ship) || ship.hull < LOW_HULL || sim.crippled(ship)) weights.mine = 0;
-    else if (ore < sim.cargoSpace(ship) / 2) weights.mine *= 2;
-
-    const station = this.turnAways > MOST_TRIES ? null : sim.otherBase(base, this.turnedAwayBy);
-    if (!station) weights.station = 0;
-    else if (this.tripSeconds(sim, base.body, station.body) > LONG_TRIP) weights.station *= 0.5;
-
-    return { weights, deposit, station };
+    this.lastTurnAway = choice;
+    // A record's stay ends where it was refused, unless it waits on where it is.
+    this.leftStop = !(choice === "wait" && base === home);
+    if (choice === "deposit") this.dropLoad(sim);
+    return choice;
   }
 
   private mine(sim: Sim): void {

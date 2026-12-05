@@ -1,7 +1,7 @@
 # Starter system plan: prices from the hole, ships that pay their way, four ores
 
 *2026-12-04. Out of the starter system talks (Q-112, backlog S-113), the first on 2026-12-03 and the price
-talk on 2026-12-04. Slice 1 (steps 1–4) built 2026-12-04 (Q-118); slices 2–4 not yet. How materials grow after
+talk on 2026-12-04. Slice 1 (steps 1–4) built 2026-12-04 (Q-118); slice 2 (steps 5–8) built 2026-12-05 (Q-119); slices 3–4 not yet. How materials grow after
 this is in `docs/materials-guide.md`.*
 
 ## Why
@@ -171,26 +171,58 @@ price: slice 2's supply (more ore per station, something worth carrying down) ha
 
 ### Slice 2: refusing ore, miners that move, ships that pay
 
-5. **Refusing, visibly.** A station that won't buy ore (no credits, no room) says "not buying ore" on its tooltip
+5. *Built.* **Refusing, visibly.** A station that won't buy ore (no credits, no room) says "not buying ore" on its tooltip
    and in its dock screen. The player's auto-sell on docking (`Sim.unloadOre`) sells nothing there and says so
    once; the ore stays in the hold.
+   - *As built:* `Sim.oreRefusal` ("no room" or "no credits", about one plain ore at its price; a hole always
+     buys). The tooltip has a `Not buying ore: …` line under the name, the dock screen's locker column a note,
+     and a refused auto-sell, at a pad or on a ring's beam, floats `Not buying ore: …` over the ship once a
+     docking (a `bayNote`). Traffic reads the same refusal before it sets off (`DronePilot.refusedAhead`), and
+     `Sim.oreBuyer` passes over a station that says it isn't buying.
 6. **Where a refused miner goes.** In `Sim.oreBuyer` (`src/sim.ts`) and the miner's pilot (`src/pilot.ts`, the
    `unloading` task): if home refuses, pick the nearest station that buys, whose round-trip fuel (there and home,
    at the fuel price it would pay there) is at most half of what the load sells for there. Never a hole. With
    none, it mines its hold full, then parks near home and checks again every so often; when home buys, it docks
    and sells. A record (out of view, `src/farside.ts`) follows the same rule at its visit.
-7. **Ships pay for their rebuild.** `Sim.spendBaseParts` today charges the station's own account to itself and the
+   - *Built.* *As built:* the turned-away dice (wait, deposit, mine, station, by weights) are gone; one rule,
+     `DronePilot.refused`, decides, flown and as a record: the nearest station by `Sim.refusedOreBuyer` (never a
+     hole, buys what is aboard now, within its fuel, and fuel there and home at its price there at most
+     `refusedFuelShare`, 0.5, of what the load sells for there); else a deposit with room (kept from the dice,
+     since a deposit is a buyer); else, once a load, back to the rocks; else it waits at home. The wait is
+     docking at home with its pad yielded to anyone in line (`dockIdle`), looking every 10 seconds whether home
+     buys; a record waits as a stay at home's dock visited again every few seconds, whose visit sells when home
+     buys. It decides before the trip when the station it's bound for already refuses, and still holds
+     `turnAwaySeconds` in a dock that stops buying while it's there. With fuel off the fuel costs nothing, so
+     the nearest station that buys wins. The radio lines say "not buying" instead of "store's full".
+7. *Built.* **Ships pay for their rebuild.** `Sim.spendBaseParts` today charges the station's own account to itself and the
    rebuilt ship starts clean. Instead the rebuilt ship carries its old account: the rebuild's price comes off its
    credits, into debt if need be, and the station is paid. The station still spends its parts on it and still
    needs them in stock: with too few, the rebuild waits.
    - **Defenders get their own account.** `Sim.accountOf` stops sending a defender's money to its station.
    - **A lost defender is rebuilt on its own.** Today it is only rebuilt while a lost miner is waiting too (the
      early `return` in `spendBaseParts`); each lost ship is rebuilt in its own turn.
-8. **Debt.** A ship below zero still gets fuel, ammo and docking (*proposal:* and repairs, which are a docking
+   - *As built:* a lost ship waits in its station's `lostTraffic` as a `LostShip` (its hull, its credits, and
+     whether it was a defender; an old save's bare hull names load as traffic with no credits). Traffic lost
+     where the nearest yard has the parts is still rebuilt at once, as before, now into debt if need be; short of
+     parts, it waits at that yard. A defender always waits at its home. `spendBaseParts` rebuilds the first in
+     line once the parts beyond the reserve are there: the new ship takes on the old credits and pays the price
+     to the station (`chargeRebuild`). The old rule that built a station a defender from nothing whenever it lost
+     traffic is gone: a station has the defenders it started with, rebuilt when lost. With its own account a
+     defender's fuel, ammo and repairs are its own; nothing pays it yet, so it sinks into debt (the station's
+     upkeep line on the Flow page went with it).
+8. *Built.* **Debt.** A ship below zero still gets fuel, ammo and docking (*proposal:* and repairs, which are a docking
    service). It can't buy from the shop: shop cells say why. The player is held to the same rule.
    - *Proposal:* the Flow view shows the total debt of all ships, since a sale on credit pays the station in full
      while the buyer goes below zero, so debt makes money. It shows the debt by role too (miners, haulers,
      defenders), because miners in debt are the signal to fix something.
+   - *As built:* fuel, ammo (the dock's top-up and the shop's ammo cell) and repairs come on credit for anyone
+     but a pirate, so a ship's money no longer limits them; docking was already free to a ship that can't pay its
+     fee, and still is. `Sim.shopRefusal` is the shop's one rule: below zero, `IN_DEBT` ("In debt: the shop sells
+     nothing until it's paid off") for modules, programs, packages and hulls; else "Not enough credits" below the
+     price. Both proposals are in: `Sim.debtByRole` (miners, lane haulers, defenders, you, lost ships waiting
+     counted with their role), a **Debt** table on the Flow page, and a `debt:` line in `npm run flow`.
+   - *Dev tools* (dev panel, **Refusal and rebuilds**): **Fill this station** and **Empty its account** while
+     docked, **Wreck nearest ship** (traffic or defender).
 
 **How we'll know:** tests on a small world: a full station refuses and a docked miner keeps its ore; a miner
 whose home refuses goes to a near station that buys and not to one whose fuel would eat over half the load, nor to
@@ -316,4 +348,10 @@ Planet to the Moon shops and coils and circuits come in from Planet II.
   length is measured once, at world load, while the bodies move; and in a no-player flow run (seed 2, fuel on) ore
   now reaches the hole but lane haulers were still in the red in hour one, carrying about 14 down a trip against
   28 to break even. For the user's look (P-67) before slice 2.
+- **Slice 2's open ends** (2026-12-05): a defender has its own account but nothing pays it yet (no bounty, no
+  wage), so every defender sinks into debt by its fuel, ammo and repairs, and the Flow page's **Debt** table will
+  show it; a lane hauler's loss is still replaced by its lane after `laneRespawn` and charged to no one; traffic is
+  still rebuilt at the nearest yard, not its home (step 10 moves that); a wingman the player owns is still rebuilt
+  only while the player can pay, never into debt on its own; docking stays free to a ship that can't pay its fee,
+  rather than charged into debt. For the user's look (P-70) before slice 3.
 - **Bot runs as a standing test** (Q-111): after slice 4.

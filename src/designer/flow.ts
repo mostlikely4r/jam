@@ -169,7 +169,7 @@ export class FlowPage {
     this.fillPick(flows);
     const scroll = this.body.scrollTop;
     const tables = el("div", "tables");
-    tables.append(this.lines(meter), this.loop(input, answer), this.ladder(input), this.hole(meter, flows), this.carry());
+    tables.append(this.lines(meter), this.loop(input, answer), this.ladder(input), this.hole(meter, flows), this.carry(), this.debt());
     this.content.replaceChildren(this.diagram(flows), tables);
     this.body.scrollTop = scroll;
   }
@@ -555,6 +555,22 @@ export class FlowPage {
       "Carry from the hole",
       [table(["", "Fuel, round trip to the hole", "Carry", "Ore floor", "Pays ore at most", "Fuel at least"], rows)],
       `The carry: a hauler's round trip to the hole, at ${sim.tuning.fuelPrice} a fuel, over ${Math.round(sim.tuning.carryLoadShare * 100)}% of its hold. A station buys and sells ore at no less than the hole's price less it, and sells fuel at no less than the hole's price plus it.`,
+    );
+  }
+
+  /** Ships below zero, by role, now (`docs/starter-system-plan.md`, step 8). */
+  private debt(): HTMLElement {
+    const names = { miner: "Miners", hauler: "Lane haulers", defender: "Defenders", player: "You" };
+    const rows = this.sim.debtByRole().map((row): Cell[] => [
+      names[row.role],
+      `${row.inDebt} of ${row.ships}`,
+      row.debt > 0 && row.role === "miner" ? { text: number(row.debt), bad: true, why: "Miners in debt: something is too hard for them" } : number(row.debt),
+    ]);
+    const total = this.sim.debtByRole().reduce((sum, row) => sum + row.debt, 0);
+    return section(
+      "Debt",
+      [table(["", "In debt", "Owed"], rows)],
+      `${number(total)} owed in all. A ship below zero still gets fuel, ammo, repairs and docking, on credit, but buys nothing from the shop. Its station was paid in full, so debt is money made; lost ships waiting for their rebuild count with their role.`,
     );
   }
 }

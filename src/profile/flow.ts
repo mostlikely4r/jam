@@ -64,6 +64,7 @@ function flowed(): void {
   }
   const hole = meter.holeBalance(sim.now);
   say(`       hole: out for goods ${Math.round(hole.forGoods)}, in for fuel ${Math.round(hole.forFuel)}, in for other ${Math.round(hole.forOther)}, left ${Math.round(hole.left)}`);
+  say(`       debt: ${sim.debtByRole().map((row) => `${row.role} ${row.inDebt}/${row.ships} owe ${Math.round(row.debt)}`).join(", ")}`);
   accounts = new Map(sim.bases.map((base) => [base.id, base.account.credits]));
 }
 

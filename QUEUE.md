@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-119 · Starter system, steps 5–8: refusing ore, miners that move, ships that pay · build
-- state: queued
-- who: strong
-- backlog: S-113
-- plan: docs/starter-system-plan.md
-- added: 2026-12-04
-- after: Q-118
-
-Visible refusal, refused miners go to the next station or wait, rebuilds charged to the ship, defenders own their money, debt.
-Stops for the user to play.
-strong: pilot behaviour, accounts and records out of view all change.
-
 ## Q-120 · Starter system, steps 9–11: spawn points and escape pods · build
 - state: queued
 - who: strong
@@ -156,6 +144,19 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-119 · Starter system, steps 5–8: refusing ore, miners that move, ships that pay · build
+- state: done
+- who: strong
+- backlog: S-113
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+- after: Q-118
+- done: 2026-12-05
+
+Visible refusal, refused miners go to the next station or wait, rebuilds charged to the ship, defenders own their money, debt.
+Stops for the user to play.
+strong: pilot behaviour, accounts and records out of view all change.
 
 ## Q-122 · Module definitions: copy, retune and delete modules in the designer · build
 - state: done

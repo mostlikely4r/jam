@@ -323,6 +323,12 @@ describe("a module that stops working", () => {
     const sim = dock(world());
     sim.ship.credits = 0;
     wear(sim, "gun", 1);
+    // Repairs come on credit (`docs/starter-system-plan.md`, step 8): it's a dock with no parts that can't.
+    const gun = sim.ship.fit.gun!.part;
+    for (const base of sim.bases) {
+      base.stock.set(gun, 0);
+      base.stock.set("partA" as PartId, 0);
+    }
     const bot = new Bot({ plan: FLOATER_JOURNEY, log: new BotLog() });
     play(sim, bot, 2);
     expect(bot.end).toBe("stuck");

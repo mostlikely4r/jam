@@ -1262,13 +1262,14 @@ describe("repairs", () => {
     expect(sim.ship.hull).toBeCloseTo(10 + DEFAULTS.repairSpeed, 0);
   });
 
-  it("repairs only as far as the credits go", async () => {
+  it("repairs past the credits, into debt: repairs are a dock's service", async () => {
+    // `docs/starter-system-plan.md`, step 8.
     const sim = dockedSim();
     sim.ship.hull = 50;
     sim.ship.credits = 10;
     await run(sim, 3);
-    expect(sim.ship.hull).toBe(55);
-    expect(sim.ship.credits).toBe(0);
+    expect(sim.ship.hull).toBeGreaterThan(55);
+    expect(sim.ship.credits).toBeLessThan(0);
   });
 
   it("doesn't repair away from the dock", async () => {

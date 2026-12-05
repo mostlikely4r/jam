@@ -139,7 +139,7 @@ describe("tanks and refuelling", () => {
     expect(sim.ship.burned).toBe(0);
   });
 
-  it("fills the tank at a dock, at what a unit costs, as far as the ship can pay", async () => {
+  it("fills the tank at a dock, at what a unit costs, on credit if need be", async () => {
     const sim = homeSim(1, { ...QUIET, trafficRacers: 0, trafficFloaters: 0, fuelPrice: 5 });
     const base = sim.bases[0];
     const before = base.account.credits;
@@ -151,11 +151,12 @@ describe("tanks and refuelling", () => {
     expect(sim.ship.credits).toBe(200 - sim.fuelMax(sim.ship) * 5);
     // The dock it filled at is paid for it, and a full tank buys nothing more.
     expect(base.account.credits).toBe(before + sim.fuelMax(sim.ship) * 5);
+    // Short of the money, it fills all the same, into debt (`docs/starter-system-plan.md`, step 8).
     sim.ship.fuel = 3;
     sim.ship.credits = 10;
     await run(sim, 0.1);
-    expect(sim.ship.fuel).toBe(5);
-    expect(sim.ship.credits).toBe(0);
+    expect(sim.ship.fuel).toBe(sim.fuelMax(sim.ship));
+    expect(sim.ship.credits).toBe(10 - (sim.fuelMax(sim.ship) - 3) * 5);
   });
 
   it("does nothing at a dock with the switch off", async () => {
@@ -557,10 +558,12 @@ describe("the supply chain: traffic leaving", () => {
     other.stock.set(FUEL, 200);
     pilot.ship.credits = 500;
     expect(sim.fuelStopFor(pilot)).toBeNull();
-    // Broke, it can't buy any.
+    // Broke, it still buys: fuel comes on credit (`docs/starter-system-plan.md`, step 8).
     pilot.ship.credits = 0;
-    expect(sim.fuelStopFor(pilot)).toBe(home);
+    expect(sim.fuelStopFor(pilot)).toBeNull();
+    // None to be had here: home.
     other.stock.set(FUEL, 0);
+    expect(sim.fuelStopFor(pilot)).toBe(home);
     // Not enough for the trip, and nowhere nearer.
     pilot.ship.fuel = trip * 0.5;
     expect(sim.fuelStopFor(pilot)).toBeNull();
@@ -597,10 +600,9 @@ describe("the supply chain: traffic leaving", () => {
     pilot.fuelChecked = false;
     sim.step();
     expect(pilot.ship.home).toBe(other.id);
-    // A miner whose tank can't reach the next station, and can't buy more, stays.
-    const far = shortWorld(10);
+    // A miner whose tank can't reach the next station, at a dock with none to sell it, stays.
+    const far = shortWorld(0);
     far.pilot.ship.fuel = 0.01;
-    far.pilot.ship.credits = 0;
     far.sim.step();
     expect(far.pilot.ship.home).toBe(far.home.id);
   });

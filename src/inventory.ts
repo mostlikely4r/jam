@@ -147,6 +147,7 @@ export class Inventory {
           Math.round(ship.fuel),
           base ? sim.lockerAt(base) : null,
           base ? sim.storageFree(base) : null,
+          base ? sim.oreRefusal(base) : null,
           // The dev switch changes what the screen lets you do in flight.
           sim.tuning.fitAnywhere,
           // The designer can change a part's icon in place: it reaches a screen already open.
@@ -609,6 +610,9 @@ export class Inventory {
     column.append(this.heading(`Locker at ${sim.baseName(base.id)}`), this.gridView("locker", grid, locker.items.map((item, index): [Placed, number] => [item, index])));
     const free = Math.max(0, sim.storageFree(base));
     column.append(this.note(`The station has ${shown(free)} cells of storage free.`));
+    // A station that won't buy ore says so here too (`docs/starter-system-plan.md`, step 5).
+    const refusal = sim.oreRefusal(base);
+    if (refusal) column.append(this.note(`Not buying ore: ${refusal}. Your ore stays aboard.`));
     if (free >= sim.tuning.lockerWidth) {
       column.append(
         this.button(`Buy a row: ${sim.tuning.lockerRowPrice} credits`, () => {

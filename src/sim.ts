@@ -1184,8 +1184,8 @@ export interface Base {
   partCarry: number;
   /** Whole modules and parts in its store, ready to sell or use: what ships sold it, and its parts A. */
   stock: Map<PartId, number>;
-  /** Its traffic gone for good, waiting for it to replace them. */
-  lostTraffic: ShipModel[];
+  /** Its ships lost, waiting for it to rebuild them, each with its own account (`LostShip`). */
+  lostTraffic: LostShip[];
   /**
    * The drone's blueprint, if it holds it. A module's, a program's and a hull's blueprint is an
    * item in its storage instead (`blueprint:<id>`, see `holdsBlueprint`).
@@ -1241,6 +1241,25 @@ export interface Refining {
 
 /** What a station ran short of, that made a miner move away (`Sim.moveHome`). */
 export type ShortOf = "fuel" | "ammo";
+
+/**
+ * A ship lost and waiting for its station to rebuild it (`docs/starter-system-plan.md`, step 7): its
+ * hull, whether it was a defender, and its credits, which the rebuild comes off, into debt if need be.
+ * Saves from before step 7 hold a bare hull name, read as a traffic ship with no credits.
+ */
+export interface LostShip {
+  model: ShipModel;
+  credits: number;
+  defender?: boolean;
+}
+
+/** A lost ship as saved, old or new. */
+function lostShip(saved: LostShip | ShipModel): LostShip {
+  return typeof saved === "string" ? { model: saved, credits: 0 } : saved;
+}
+
+/** What a shop cell and a refused buy say to a ship below zero (`docs/starter-system-plan.md`, step 8). */
+export const IN_DEBT = "In debt: the shop sells nothing until it's paid off";
 
 /** What a base holds, as saved. */
 type BaseState = Pick<
@@ -2461,20 +2480,11 @@ export class Sim {
     this.flowMeter.book(this.clock, { good, amount, credits: Math.abs(credits), from, to, station: base.id });
   }
 
-  /** Meters a ship buying from a base's storage: a defender's station pays, so what it uses is its station's upkeep. */
+  /** Meters a ship buying from a base's storage for its own use. */
   private meterStores(ship: Ship, good: PartId, amount: number, credits: number, base: Base): void {
     if (!this.flowMeter) return;
     const to = this.actorOf(ship);
     this.flowMeter.book(this.clock, { good, amount, credits, from: this.actorAt(base), to, station: base.id, own: true });
-    this.meterUpkeep(ship, credits);
-  }
-
-  /** Meters what a defender's station pays for it, or (below zero) gets from it: a defender has no account of its own. */
-  private meterUpkeep(ship: Ship, credits: number): void {
-    if (!this.flowMeter || this.actorOf(ship).kind !== "defender") return;
-    const home = this.homeBaseOf(ship);
-    const [from, to] = credits < 0 ? [this.actorAt(home), this.actorOf(ship)] : [this.actorOf(ship), this.actorAt(home)];
-    this.flowMeter.book(this.clock, { good: "upkeep", amount: 0, credits: Math.abs(credits), from, to, station: home.id });
   }
 
   /** Meters what a ship burned or fired: a lane hauler's fuel counts toward the round trip it's on. */
@@ -2774,7 +2784,7 @@ export class Sim {
       ore: saved.ore ?? base.ore,
       partCarry: saved.partCarry ?? 0,
       stock: saved.stock ?? new Map(),
-      lostTraffic: saved.lostTraffic ?? [],
+      lostTraffic: (saved.lostTraffic ?? []).map(lostShip),
       blueprints: saved.blueprints ?? base.blueprints,
       wanted: saved.wanted ?? base.wanted,
       blueprintPaid: saved.blueprintPaid ?? base.blueprintPaid,
@@ -4211,6 +4221,8 @@ export class Sim {
       let value = 0;
       for (const [id, count] of aboard) value += (reports.find((report) => report.item === id)?.buys ?? 0) * count;
       if (value <= 0) continue;
+      // A station that says it isn't buying is no buyer, whatever its news said (step 5).
+      if (!this.oreSale(base, ship).takes) continue;
       if (tuning.fuel && pilot.burnTo(this, base.body.x, base.body.y) > ship.fuel) continue;
       const score = value * (base === home ? 1 + tuning.homeOreBonus : 1) - pilot.roughSeconds(this, ship, base.body) * rate;
       if (score > bestScore) {
@@ -4219,6 +4231,38 @@ export class Sim {
       }
     }
     return best && best !== nearest ? best : null;
+  }
+
+  /**
+   * Where traffic whose ore was refused takes it (`docs/starter-system-plan.md`, step 6): the
+   * nearest station, never a hole, that buys what it carries now (room, credits, its trade point),
+   * within its fuel, and whose fuel there and home again, at the fuel price it would pay there, is
+   * at most `refusedFuelShare` of what the load sells for there. Null: none, and it mines its hold
+   * full or waits at home.
+   */
+  refusedOreBuyer(pilot: DronePilot, excluded: ReadonlySet<string> = new Set()): Base | null {
+    const { ship } = pilot;
+    const home = this.homeBaseOf(ship);
+    const aboard = new Set<PartId>();
+    for (const placed of ship.hold) if (isOreItem(placed.module.part)) aboard.add(placed.module.part);
+    for (const block of ship.loose) if (isOreItem(block.module.part)) aboard.add(block.module.part);
+    let best: Base | null = null;
+    let nearest = Infinity;
+    for (const base of this.bases) {
+      if (excluded.has(base.id) || this.isHole(base) || this.sinks(base)) continue;
+      if (![...aboard].some((id) => trades(base.body, "buys", id))) continue;
+      const distance = Math.hypot(base.body.x - ship.x, base.body.y - ship.y);
+      if (distance >= nearest) continue;
+      const sale = this.oreSale(base, ship);
+      if (!sale.takes) continue;
+      const there = pilot.burnTo(this, base.body.x, base.body.y);
+      if (this.tuning.fuel && there > ship.fuel) continue;
+      const back = base === home ? 0 : pilot.burnBetween(this, base.body, home.body);
+      if ((there + back) * this.fuelUnitPrice(base) > sale.credits * this.tuning.refusedFuelShare + 1e-9) continue;
+      best = base;
+      nearest = distance;
+    }
+    return best;
   }
 
   /** Whether a station is a hole: it has a factory of the hole kind, whose recipes take nothing in. */
@@ -4837,6 +4881,41 @@ export class Sim {
     if (!nearest) return null;
     this.accountOf(nearest).credits += this.tuning.wantedFine;
     return this.chatter.nameOf(this, nearest);
+  }
+
+  /**
+   * For the dev panel (`docs/starter-system-plan.md`, slice 2): fills the storage of the station the
+   * player is docked at with plain ore, so it has no room for more. Returns its name, or null when
+   * not docked.
+   */
+  devFillStation(): string | null {
+    const base = this.baseAt(this.ship);
+    if (!base) return null;
+    const room = Math.floor(this.storageFree(base) / volumeOf(PLAIN_ORE));
+    if (room > 0) this.addTo(base.ore, PLAIN_ORE, room);
+    return this.baseName(base.id);
+  }
+
+  /** For the dev panel: takes every credit of the station the player is docked at. Its name, or null when not docked. */
+  devEmptyAccount(): string | null {
+    const base = this.baseAt(this.ship);
+    if (!base) return null;
+    base.account.credits = 0;
+    return this.baseName(base.id);
+  }
+
+  /**
+   * For the dev panel: wrecks the traffic ship or defender nearest the player where it is, as pirates
+   * would, to watch its rebuild and what it costs the ship. Returns what the radio calls it, or null.
+   */
+  devWreckNearest(): string | null {
+    const { ship } = this;
+    const ships = [...this.traffic.filter((pilot) => !pilot.ship.owner), ...this.fighters.filter((pilot) => pilot.ship.faction === "defender")].map((pilot) => pilot.ship);
+    const nearest = ships.sort((a, b) => Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y))[0];
+    if (!nearest) return null;
+    const name = this.chatter.nameOf(this, nearest);
+    this.wreckShip(nearest, true);
+    return name;
   }
 
   /** The traffic ship nearest the player, or null with no traffic in the world. */
@@ -6804,7 +6883,8 @@ export class Sim {
     const price = free ? 0 : this.hullPrice(model);
     const tradeIn = free ? 0 : this.hullTradeIn(ship);
     const net = price - tradeIn;
-    if (!paid && net > 0 && this.accountOf(ship).credits < net) return { refused: "Not enough credits" };
+    const short = paid || free ? null : this.shopRefusal(ship, Math.max(0, net));
+    if (short) return { refused: short };
 
     const own = hullDefaults(ship.model);
     const fit: Partial<Record<MountId, Module>> = {};
@@ -7058,7 +7138,8 @@ export class Sim {
     if (!this.atShop(ship)) return refuse("Only in a dock");
     if (!this.canBuy(ship, id) || !this.unlocked(id, base)) return refuse("Not sold here");
     const account = this.accountOf(ship);
-    if (account.credits < price) return refuse("Not enough credits");
+    const short = this.shopRefusal(ship, price);
+    if (short) return refuse(short);
     if (!isProgram(id) && !this.hasInputsFor(base, id)) return refuse(`The station needs ${this.missingFor(base, id).join(" and ")} to make it`);
     if (!isProgram(id) && !this.canSupply(base, id)) return refuse("The station is out of parts");
     if (player && !isProgram(id)) {
@@ -7119,7 +7200,8 @@ export class Sim {
     const price = this.packagePrice(base, packageId, ship);
     if (!pack || price === undefined) return refuse("Not sold here");
     const account = this.accountOf(ship);
-    if (account.credits < price) return refuse("Not enough credits");
+    const short = this.shopRefusal(ship, price);
+    if (short) return refuse(short);
     this.chargeCredits(account, price, base);
     for (const id of pack.programs) if (!ship.software.has(id as PartId)) this.giveProgram(ship, id as PartId);
     if (player) this.buyRefused = null;
@@ -7605,9 +7687,41 @@ export class Sim {
     this.spendPartA(base, this.stockFor(credits), buyer);
   }
 
-  /** Whose credits this ship earns and spends: its owner's, the station's, or its own. */
+  /**
+   * Ships below zero by role, and how deep (`docs/starter-system-plan.md`, step 8): a sale on credit
+   * pays the station in full while its buyer goes below zero, so debt makes money, and miners in
+   * debt are the sign something is too hard. Lost ships waiting for their rebuild count too.
+   */
+  debtByRole(): { role: "miner" | "hauler" | "defender" | "player"; ships: number; inDebt: number; debt: number }[] {
+    const rows = { miner: [] as number[], hauler: [] as number[], defender: [] as number[], player: [] as number[] };
+    rows.player.push(this.ship.credits);
+    for (const pilot of this.traffic) if (!pilot.ship.owner) rows.miner.push(pilot.ship.credits);
+    for (const pilot of this.laneHaulers) rows.hauler.push(pilot.ship.credits);
+    for (const pilot of this.fighters) if (pilot.ship.faction === "defender") rows.defender.push(pilot.ship.credits);
+    for (const base of this.bases) for (const lost of base.lostTraffic) (lost.defender ? rows.defender : rows.miner).push(lost.credits);
+    return (Object.keys(rows) as (keyof typeof rows)[]).map((role) => {
+      const below = rows[role].filter((credits) => credits < 0);
+      return { role, ships: rows[role].length, inDebt: below.length, debt: -below.reduce((sum, credits) => sum + credits, 0) };
+    });
+  }
+
+  /**
+   * Why a ship can't buy something from the shop at a price, or null when it can
+   * (`docs/starter-system-plan.md`, step 8): below zero it buys nothing there, whatever the price,
+   * until the debt is paid; else it needs the credits. Fuel, ammo, repairs and docking are the
+   * dock's services, not the shop's: those it gets in debt too.
+   */
+  shopRefusal(ship: Ship, price: number): string | null {
+    const { credits } = this.accountOf(ship);
+    if (credits < 0) return IN_DEBT;
+    return credits < price ? "Not enough credits" : null;
+  }
+
+  /**
+   * Whose credits this ship earns and spends: its owner's, or its own. A defender has its own, as
+   * traffic does (`docs/starter-system-plan.md`, step 7).
+   */
   accountOf(ship: Ship): { credits: number } {
-    if (ship.faction === "defender") return this.homeBaseOf(ship).account;
     return ship.owner ?? ship;
   }
 
@@ -8470,8 +8584,10 @@ export class Sim {
           : sale.sold < sale.total
             ? `pays ${credits} for ${sale.sold} of ${sale.total} ore`
             : `pays ${credits} for ${sale.sold} ore`;
+    const refusal = this.oreRefusal(base);
     const lines = [
       `${sale.takes ? "" : `${FULL_CROSS} `}${this.placeName(base.body)}`,
+      ...(refusal ? [`Not buying ore: ${refusal}`] : []),
       `Credits: ${base.account.credits.toLocaleString("en-US")}`,
       `Hauler: ${hauler}`,
       hold,
@@ -9920,14 +10036,25 @@ export class Sim {
           this.setLeg(pilot, "trade", String(this.deposits.indexOf(pilot.sellDeposit)));
           return true;
         }
+        // Refused with nowhere better to go: it waits at home, a stay visited again every few seconds (step 6).
+        if (pilot.waitingHome) return this.waitHomeLeg(pilot);
         const lowHull = (ship.hull < LOW_HULL || this.crippled(ship)) && (this.oreIn(ship) > 0 || this.canPayRepair(ship));
         // Where it sells, by what its news says each station pays, as a flown one chooses.
         if (!lowHull && !pilot.fuelLow(this)) pilot.chooseBuyer(this);
         else if (pilot.sellAt !== null && pilot.turnAwayCount === 0) pilot.sellAt = null;
         // Turned away, it tries the station it chose; otherwise the nearest.
         const bound = pilot.sellAt !== null && this.bases.some((base) => base.id === pilot.sellAt) ? pilot.sellAt : null;
+        const fuelStop = bound === null ? (this.fuelStopFor(pilot) ?? null) : null;
+        const goal = this.bases.find((base) => base.id === bound) ?? fuelStop ?? this.nearestBase(ship.x, ship.y);
+        // One that says it isn't buying is passed over before the trip, by the same rule as flown;
+        // not a stop for fuel, where it goes for the fuel whatever it pays for ore.
+        if (!fuelStop && pilot.refusedAhead(this, goal.body)) {
+          if (pilot.waitingHome) return this.waitHomeLeg(pilot);
+          if (pilot.sellDeposit) return this.recordLeg(pilot, "haul");
+          if (pilot.sellAt === null) return false;
+        }
         pilot.task = "to station";
-        this.setLeg(pilot, "dock", bound ?? this.fuelStopFor(pilot)?.id ?? this.nearestBase(ship.x, ship.y).id);
+        this.setLeg(pilot, "dock", pilot.sellAt ?? goal.id);
         return true;
       }
       case "mine": {
@@ -9945,6 +10072,24 @@ export class Sim {
         return true;
       }
     }
+  }
+
+  /**
+   * A record waiting at home for its ore to be bought (step 6): docked there, a stay visited again
+   * every few seconds, where its dock visit sells as soon as home buys; elsewhere, a leg home.
+   */
+  private waitHomeLeg(pilot: DronePilot): boolean {
+    const { ship } = pilot;
+    const home = this.homeBaseOf(ship);
+    if (this.baseAt(ship) === home) {
+      const at = { x: ship.x, y: ship.y };
+      pilot.task = "waiting to sell";
+      pilot.record = { goal: "dock", target: home.id, stage: "travel", depart: this.clock, arrive: this.clock + AMMO_RECHECK, path: [at], aim: at };
+      return true;
+    }
+    pilot.task = "to station";
+    this.setLeg(pilot, "dock", home.id);
+    return true;
   }
 
   /** A fresh record travelling from where the ship is to a goal, its route planned round every body. */
@@ -12415,14 +12560,18 @@ export class Sim {
       this.respawn(ship);
       return;
     }
-    // A defender is never rebuilt. The station builds a new one when lost traffic calls for it.
+    // A defender waits for its home station to rebuild it, in its own turn (`spendBaseParts`).
     if (ship.faction === "defender") {
       this.removeShip(ship);
       return;
     }
-    // Rebuilt at the nearest base with a shipyard, which takes the pay and spends its parts. With no shipyard anywhere, it's gone.
+    // Rebuilt at the nearest base with a shipyard, which is paid out of the ship's own account, into
+    // debt if need be, and spends its parts (`docs/starter-system-plan.md`, step 7). Short of parts,
+    // it waits there in line for them; with no shipyard anywhere, it's gone.
     const yard = this.nearestBase(ship.x, ship.y, true);
-    if (!this.hasShipyard(yard.body) || (cost > 0 && (account.credits < cost || !this.hasStockFor(cost, yard)))) {
+    // A ship the player owns is paid for out of the player's account: never into debt on its own.
+    const owned = ship.owner !== null;
+    if (!this.hasShipyard(yard.body) || (cost > 0 && (!this.hasStockFor(cost, yard) || (owned && account.credits < cost)))) {
       this.removeShip(ship);
       return;
     }
@@ -12666,9 +12815,13 @@ export class Sim {
   }
 
   private removeShip(ship: Ship): void {
-    // Lost traffic is the loss of the base that would have rebuilt it, which replaces it in time.
+    // Lost traffic waits at the base that would have rebuilt it, a defender at its home, each with
+    // its own account: the rebuild comes off it (`docs/starter-system-plan.md`, step 7).
     if (this.traffic.some((pilot) => pilot.ship === ship)) {
-      this.nearestBase(ship.x, ship.y, true).lostTraffic.push(ship.model);
+      // One the player owned comes back as the station's own traffic, with nothing of the player's account.
+      this.nearestBase(ship.x, ship.y, true).lostTraffic.push({ model: ship.model, credits: ship.owner ? 0 : ship.credits });
+    } else if (ship.faction === "defender" && this.fighters.some((pilot) => pilot.ship === ship)) {
+      this.homeBaseOf(ship).lostTraffic.push({ model: ship.model, credits: ship.credits, defender: true });
     }
     const others = (pilots: DronePilot[]) => pilots.filter((pilot) => pilot.ship !== ship);
     this.drones = others(this.drones);
@@ -12919,36 +13072,47 @@ export class Sim {
   }
 
   /**
-   * The station only spends parts beyond its reserve, and only in response to lost traffic:
-   * first a defender if it has none, then the lost ship. It saves up for the defender
-   * rather than spending on the ship.
+   * The station only spends parts beyond its reserve, and only on its lost ships: each in its own
+   * turn, the first in line first (`docs/starter-system-plan.md`, step 7).
    */
   private spendStationParts(): void {
     for (const base of this.bases) this.spendBaseParts(base);
   }
 
-  /** One base's spending: for its own lost traffic, out of its own parts and money. */
+  /**
+   * One base's rebuild: the first of its lost ships, once it has the parts beyond its reserve. The
+   * ship pays the price out of its own account, into debt if need be, and the station is paid and
+   * spends the parts. The rebuilt ship carries that account on.
+   */
   private spendBaseParts(base: Base): void {
     const { tuning } = this;
-    if (base.lostTraffic.length === 0) return;
+    const lost = base.lostTraffic[0];
+    if (!lost) return;
     const spare = this.partA(base) + base.partCarry - tuning.stationReserveParts;
+    const cost = lost.defender ? tuning.defenderPrice : this.hullPrice(lost.model);
+    if (spare < this.stockFor(cost)) return;
+    base.lostTraffic.shift();
     const dock = this.dockPoint(false, base.body);
-    const hasDefender = this.fighters.some((pilot) => pilot.ship.faction === "defender" && this.homeBaseOf(pilot.ship) === base);
-    if (!hasDefender && tuning.defenderPrice > 0) {
-      if (spare < this.stockFor(tuning.defenderPrice)) return;
-      this.chargeForService(base.account, tuning.defenderPrice, base);
-      this.addFighter(dock.x, dock.y, "defender", base.id);
-      this.dockInside(this.fighters[this.fighters.length - 1].ship, base);
+    const account = { credits: lost.credits };
+    if (lost.defender) {
+      const ship = this.addFighter(dock.x, dock.y, "defender", base.id, lost.model).ship;
+      this.chargeRebuild(ship, account, cost, base);
+      this.dockInside(ship, base);
       if (this.tuning.chatter) this.chatter.defenderLaunched(this, base.body);
     } else {
-      const cost = this.hullPrice(base.lostTraffic[0]);
-      if (spare < this.stockFor(cost)) return;
-      this.chargeForService(base.account, cost, base);
-      this.addTraffic(dock.x, dock.y, base.lostTraffic.shift()!, base.id);
-      this.dockInside(this.traffic[this.traffic.length - 1].ship, base);
-      if (this.tuning.chatter) this.chatter.trafficReplaced(this, this.traffic[this.traffic.length - 1].ship, base.body);
+      const ship = this.addTraffic(dock.x, dock.y, lost.model, base.id).ship;
+      this.chargeRebuild(ship, account, cost, base);
+      this.dockInside(ship, base);
+      if (this.tuning.chatter) this.chatter.trafficReplaced(this, ship, base.body);
     }
     this.events.push({ type: "sale", x: dock.x, y: dock.y });
+  }
+
+  /** A rebuilt ship takes on its old account, and pays its station for the rebuild out of it. */
+  private chargeRebuild(ship: Ship, account: { credits: number }, cost: number, base: Base): void {
+    ship.credits = account.credits;
+    this.chargeForService(ship, cost, base);
+    ship.upkeep += cost;
   }
 
   private moveShots(dt: number): void {
@@ -13602,6 +13766,7 @@ export class Sim {
     }
     if (!this.isHome(ship)) {
       ship.unloadTimer = 0;
+      if (ship === this.ship) this.refusalTold = null;
       return;
     }
     // Sell ore off (a cargo bay tweak): the ore stays aboard, for carrying elsewhere or the deposit.
@@ -13636,7 +13801,10 @@ export class Sim {
       const price = this.price(SHIP, ship.faction === "pirate" ? STATION : this.at(this.serviceBase(ship)), placed.module.part);
       if (ship.faction !== "pirate") {
         const base = this.serviceBase(ship);
-        if (!this.takesOre(base, placed.module.part, ship)) break;
+        if (!this.takesOre(base, placed.module.part, ship)) {
+          this.tellRefused(ship, base);
+          break;
+        }
         this.buyOre(base, ship, placed.module.part, price, ship);
       } else {
         this.addTo(this.pirateOre, placed.module.part, 1);
@@ -13653,6 +13821,20 @@ export class Sim {
     }
     if (sold) this.postOreNews(ship, this.serviceBase(ship));
   }
+
+  /**
+   * The player's auto-sell refused at a station: it says so over the ship, once a docking, and the
+   * ore stays aboard (`docs/starter-system-plan.md`, step 5).
+   */
+  private tellRefused(ship: Ship, base: Base): void {
+    if (ship !== this.ship || this.refusalTold === base.id) return;
+    this.refusalTold = base.id;
+    const why = this.oreRefusal(base);
+    this.events.push({ type: "bayNote", x: ship.x, y: ship.y, text: why ? `Not buying ore: ${why}` : "Not buying this ore" });
+  }
+
+  /** The station whose refusal the player was last told of, while docked there; cleared on leaving. */
+  private refusalTold: string | null = null;
 
   /**
    * The ore a ship gives up next: loose ore first (`docs/cargo-bays-plan.md`, step 2), then placed
@@ -13705,6 +13887,19 @@ export class Sim {
   }
 
   /**
+   * Why a station isn't buying ore now, in words, or null when it is: one plain ore at its price
+   * would find no room, or no credits to pay for it (`docs/starter-system-plan.md`, step 5). A
+   * hole always buys. What its tooltip, its dock screen and a refused sale say.
+   */
+  oreRefusal(base: Base): "no room" | "no credits" | null {
+    if (this.isHole(base) || this.sinks(base)) return null;
+    if (this.takesOre(base, PLAIN_ORE)) return null;
+    let inbound = 0;
+    for (const chunk of this.intakeChunks) if (chunk.base === base.id) inbound += volumeOf(chunk.item);
+    return this.storageFree(base) - inbound < volumeOf(PLAIN_ORE) ? "no room" : "no credits";
+  }
+
+  /**
    * Whether a station has the credits to pay for ore: it pays only out of what it holds
    * (`docs/starter-system-plan.md`, step 4). A hole is the world's edge and always pays.
    */
@@ -13725,7 +13920,6 @@ export class Sim {
     } else this.addTo(base.ore, item, 1, seller);
     base.account.credits -= price;
     this.flowMeter?.book(this.clock, { good: item, amount: 1, credits: price, from: this.actorOf(seller), to: this.actorAt(base), station: base.id });
-    this.meterUpkeep(seller, -price);
     seller.earned += price;
     this.events.push({ type: "sale", x: at.x, y: at.y });
   }
@@ -13778,6 +13972,7 @@ export class Sim {
       const next = this.intakeTakes(ship, base);
       if (!next) {
         // Nothing to drop: the next drop waits its full time once there is.
+        if (this.oreIn(ship) > 0) this.tellRefused(ship, base);
         ship.unloadTimer = 0;
         break;
       }
@@ -13888,7 +14083,8 @@ export class Sim {
   private canPayFor(ship: Ship, cost: number, stocked = false): boolean {
     if (ship.faction === "pirate") return this.pirateCredits >= cost;
     if (!stocked && !this.hasPartsFor(cost, ship)) return false;
-    return ship.faction === "defender" || this.accountOf(ship).credits >= cost;
+    // Repairs are a dock's service: anyone but a pirate gets them on credit, into debt (step 8).
+    return true;
   }
 
   /** The fuel a ship's tanks hold between them: the sum of what it has fitted. */
@@ -13967,22 +14163,22 @@ export class Sim {
     if (!this.tuning.fuel || ship.fuel >= this.fuelMax(ship)) return false;
     const fuelPrice = this.fuelPriceFor(ship);
     if (ship.faction !== "pirate" && this.fuelHere(ship) <= 1e-9) return false;
-    if (fuelPrice <= 0) return true;
-    const purse = ship.faction === "pirate" ? this.pirateCredits : this.accountOf(ship).credits;
-    return purse >= fuelPrice;
+    // A dock's service: anyone but a pirate gets it on credit, into debt (step 8).
+    if (fuelPrice <= 0 || ship.faction !== "pirate") return true;
+    return this.pirateCredits >= fuelPrice;
   }
 
   /**
    * Where a miner low on fuel, with an empty hold, goes instead of the nearest dock when that one
-   * can't fill it (dry, or it can't pay, or its tank is as full as it gets): home if its fuel covers
-   * the trip with half the usual margin, else the nearest other station that has fuel it can pay for and reach with the margin
+   * can't fill it (dry, or its tank is as full as it gets): home if its fuel covers
+   * the trip with half the usual margin, else the nearest other station that has fuel and it can reach with the margin
    * of `fuelReturn`. Null when the nearest will do, or there's nowhere better: it waits there.
    */
   fuelStopFor(pilot: DronePilot): Base | null {
     const { ship } = pilot;
     if (!this.tuning.fuel || this.oreIn(ship) > 0 || ship.hull < LOW_HULL || this.crippled(ship) || !pilot.fuelLow(this)) return null;
-    const purse = this.accountOf(ship).credits;
-    const sells = (base: Base) => this.stockOf(base, FUEL) > 1e-9 && purse >= this.fuelUnitPrice(base);
+    // Fuel comes on credit (step 8): a station sells it to anyone while it has some.
+    const sells = (base: Base) => this.stockOf(base, FUEL) > 1e-9;
     const here = this.stopAt(ship);
     const near = here ?? this.baseOf(this.nearestDock(ship.x, ship.y));
     if (!near || (sells(near) && !(here && ship.fuel >= this.fuelMax(ship) * 0.99))) return null;
@@ -14150,7 +14346,8 @@ export class Sim {
     if (!this.servedHere(ship) || !this.canRefuel(ship)) return 0;
     const pirate = ship.faction === "pirate";
     const room = this.fuelMax(ship) - ship.fuel;
-    const purse = pirate ? this.pirateCredits : this.accountOf(ship).credits;
+    // Fuel is a dock's service: anyone but a pirate gets it on credit, into debt (step 8).
+    const purse = pirate ? this.pirateCredits : Infinity;
     const held = pirate ? Infinity : this.fuelHere(ship);
     const each = this.fuelPriceFor(ship);
     return Math.min(held, each > 0 ? Math.min(room, Math.floor(purse / each)) : room);
@@ -14799,7 +14996,8 @@ export class Sim {
       const full = Math.max(1, fullCharges(id, this.tuning));
       const each = this.roundPrice(ship, id);
       const purse = pirate ? null : this.accountOf(ship);
-      const credits = purse ? purse.credits : this.pirateCredits;
+      // Ammo is a dock's service: on credit, into debt, for anyone but a pirate (step 8).
+      const credits = purse ? Infinity : this.pirateCredits;
       const held = base ? Math.floor((this.stockOf(base, id) + 1e-9) * full) : Infinity;
       const afford = each > 0 ? Math.floor((credits + 1e-9) / each) : Infinity;
       const rounds = Math.min(want, held, afford);
@@ -14854,10 +15052,9 @@ export class Sim {
     if (held <= 0) return refuse("The station is out of it");
     const each = this.roundPrice(ship, id);
     const account = this.accountOf(ship);
-    // As many of the box's worth as the purse pays for: a round short of a box still buys the rest.
-    const afford = each > 0 ? Math.floor((Math.max(0, account.credits) + 1e-9) / each) : Infinity;
-    const want = Math.min(next.rounds, held, afford);
-    if (want <= 0) return refuse("Not enough credits");
+    // Ammo is a dock's service, not the shop's: it comes on credit, into debt if need be (step 8).
+    const want = Math.min(next.rounds, held);
+    if (want <= 0) return refuse("The station is out of it");
     const loaded = next.into === "gun" ? this.loadGuns(ship, id, want) : this.loadRounds(ship, id, want);
     if (loaded <= 0) return refuse("No room in your bay");
     const cost = Math.round(loaded * each);

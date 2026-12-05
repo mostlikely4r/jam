@@ -181,13 +181,13 @@ const NEWS = ["Word from {base}: they sell {item}, {price} credits.", "Heard at 
 const NEWS_FOR_PLAYER = ["On the board: {base} sells {item}, {price} credits.", "News on the board for you: {item} at {base}, {price} credits."];
 const NEWS_REPLY = ["Thanks, {name}. It's on the board.", "Noted, {name}. Putting it up on the board."];
 const GREETING = ["Welcome back.", "Good to see you again.", "Dock's open when you need it.", "Welcome home."];
-/** Turned away at a full store: what it does instead, and why. `{eta}` is the hauler's time, `{station}` where it goes. */
-const WAIT_SOON = ["Store's full. Hauler's {eta} out, I'll wait.", "No room yet. Hauler's due in {eta}, I'll sit tight."];
-const WAIT_LONG = ["Store's full. I'll wait it out, nothing better to do.", "No room here. Guess I'm waiting."];
-const TO_DEPOSIT_BROKE = ["Selling at the deposit, need the cash.", "Store's full and I'm short. Deposit it is."];
-const TO_DEPOSIT_SELL = ["Store's full. Taking my load to the deposit.", "No room here. The deposit will take it."];
-const BACK_TO_ROCKS = ["Full up here. Back to the rocks till the hauler's been.", "No room for my load. I'll top it up and come back."];
-const TO_STATION = ["No room here. Trying {station}.", "Store's full. Taking my load to {station}."];
+/** Turned away where its ore isn't bought (no room, no credits): what it does instead, and why. `{eta}` is the hauler's time, `{station}` where it goes. */
+const WAIT_SOON = ["Not buying yet. Hauler's {eta} out, I'll wait.", "They're not buying. Hauler's due in {eta}, I'll sit tight."];
+const WAIT_LONG = ["Nobody's buying. I'll wait it out at home.", "Not buying here. Guess I'm waiting."];
+const TO_DEPOSIT_BROKE = ["Selling at the deposit, need the cash.", "Not buying and I'm short. Deposit it is."];
+const TO_DEPOSIT_SELL = ["Not buying here. Taking my load to the deposit.", "They won't take it. The deposit will."];
+const BACK_TO_ROCKS = ["Not buying here. Back to the rocks to fill up.", "They won't take my load. I'll top it up and come back."];
+const TO_STATION = ["Not buying here. Trying {station}.", "They won't take it. Taking my load to {station}."];
 /** A wait in words, as a pilot would say it: "under a minute", "a minute", "3 minutes". */
 function minutes(seconds: number): string {
   const whole = Math.round(seconds / 60);

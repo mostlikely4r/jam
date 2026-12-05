@@ -278,12 +278,13 @@ describe("drone", () => {
     expect(sim.drones[0].task).toBe("to station");
   });
 
-  it("keeps mining on a low hull when it has no way to pay", async () => {
+  it("goes in for repairs on a low hull even with no money: they come on credit", async () => {
+    // `docs/starter-system-plan.md`, step 8: repairs are a dock's service, into debt if need be.
     const sim = homeSim(1, { ...SOLO, repairCost: 2 });
     const { ship } = sim.drones[0];
     ship.hull = 20;
     sim.step();
-    expect(sim.drones[0].task).not.toBe("to station");
+    expect(sim.drones[0].task).toBe("to station");
   });
 
   it("works off a rebuild's debt instead of stopping", async () => {
@@ -2534,16 +2535,24 @@ describe("pirate and defender", () => {
       expect(before - sim.partA(yard)).toBe(Math.floor(sim.hullPrice(ship.model) / 20));
     });
 
-    it("traffic that can't pay is gone for good, and early death means no ship", async () => {
+    it("traffic that can't pay is rebuilt all the same, into debt", async () => {
+      // `docs/starter-system-plan.md`, step 7: the ship pays its rebuild out of its own account.
       const sim = traffic();
-      await wreck(sim, sim.traffic[0].ship);
-      expect(sim.traffic.length).toBe(0);
-      await run(sim, 1);
+      const { ship } = sim.traffic[0];
+      const yard = sim.nearestBase(ship.x, ship.y, true);
+      const before = yard.account.credits;
+      ship.credits = 100;
+      await wreck(sim, ship);
+      expect(sim.traffic.length).toBe(1);
+      expect(ship.credits).toBe(100 - sim.hullPrice(ship.model));
+      expect(yard.account.credits).toBe(before + sim.hullPrice(ship.model));
     });
 
     it("a regular whose ship is gone for good keeps who they are and their meetings, shipless", async () => {
       const sim = traffic();
       const { ship } = sim.traffic[0];
+      // A yard with no parts: the ship waits there to be rebuilt, gone from the world meanwhile.
+      for (const base of sim.bases) base.stock.set("partA" as PartId, 0);
       sim.chatter.nameOf(sim, ship);
       const [gus] = sim.regulars!;
       expect(gus.ship).toBe(ship);
@@ -2702,9 +2711,13 @@ describe("pirate and defender", () => {
       expect(sim.bases[0].account.credits).toBe(DEFAULTS.stationStartCredits);
     }, 30000);
 
-    it("a defender brings ore home to the station's pile, at no cost to the station", async () => {
-      const sim = arena({ defenders: 1, stationStartCredits: 0, stationStartOre: 0 });
+    it("a defender brings ore home to the station's pile and is paid for it, out of its own account", async () => {
+      // `docs/starter-system-plan.md`, step 7: a defender's money is its own, not its station's.
+      const price = 1000;
+      const sim = arena({ defenders: 1, stationStartCredits: price, stationStartOre: 0 });
       const { ship } = sim.fighters[0];
+      expect(sim.accountOf(ship)).toBe(ship);
+      const credits = ship.credits;
       sim.ores.push(ore(ship.x + 800, ship.y + 800));
       let ticks = 0;
       while (sim.oreCount(sim.bases[0].ore) === 0 && ticks < Math.round(120 / TICK)) {
@@ -2712,8 +2725,8 @@ describe("pirate and defender", () => {
         ticks++;
       }
       expect(sim.oreCount(sim.bases[0].ore)).toBe(1);
-      expect(sim.bases[0].account.credits).toBe(0);
-      expect(ship.credits).toBe(0);
+      expect(ship.credits).toBeGreaterThan(credits);
+      expect(sim.bases[0].account.credits).toBeLessThan(price);
     }, 30000);
 
     it("selling ore adds to the pile and takes credits from the station, only as far as it has them", async () => {
@@ -2742,12 +2755,14 @@ describe("pirate and defender", () => {
         stationStartParts: 0,
       };
 
-      it("builds no defenders, whatever its ore, until a traffic ship is lost", async () => {
+      it("builds no defenders from nothing, whatever its ore: lost traffic comes back as itself", async () => {
         const sim = traffic({ ...STOCK, stationStartParts: 5000 });
         sim.step();
         expect(sim.fighters.length).toBe(0);
         await wreck(sim, sim.traffic[0].ship);
-        expect(sim.fighters.length).toBe(1);
+        await run(sim, 1);
+        expect(sim.fighters.length).toBe(0);
+        expect(sim.traffic.length).toBe(1);
       });
 
       it("a defender gets no second one while nothing is lost, and only one while something is", async () => {
@@ -2760,24 +2775,29 @@ describe("pirate and defender", () => {
         expect(sim.traffic.length).toBe(2);
       });
 
-      it("a wrecked defender isn't rebuilt, and is replaced only when traffic is lost", async () => {
+      it("a wrecked defender is rebuilt on its own, with no lost traffic waiting, and pays for it", async () => {
+        // `docs/starter-system-plan.md`, step 7.
         const sim = traffic({ ...STOCK, defenders: 1, stationStartParts: 5000 });
-        await wreck(sim, sim.fighters[0].ship);
+        const defender = sim.fighters[0].ship;
+        defender.credits = 200;
+        const before = sim.bases[0].account.credits;
+        await wreck(sim, defender);
         await run(sim, 1);
-        expect(sim.fighters.length).toBe(0);
-        await wreck(sim, sim.traffic[0].ship);
-        await run(sim, 1);
-        expect(sim.fighters.length).toBe(1);
         expect(sim.traffic.length).toBe(1);
+        const rebuilt = sim.fighters.filter((pilot) => pilot.ship.faction === "defender").map((pilot) => pilot.ship);
+        expect(rebuilt).toHaveLength(1);
+        expect(rebuilt[0].home).toBe(sim.bases[0].id);
+        expect(rebuilt[0].credits).toBe(200 - STOCK.defenderPrice);
+        expect(sim.bases[0].account.credits).toBeGreaterThanOrEqual(before + STOCK.defenderPrice);
       });
 
-      it("traffic that can pay is still lost when the pile is empty, but the player isn't", async () => {
+      it("traffic waits for its rebuild when the pile is empty, with its account, but the player doesn't", async () => {
         const sim = traffic({ ...STOCK });
         const { ship } = sim.traffic[0];
         ship.credits = 1000;
         await wreck(sim, ship);
         expect(sim.traffic.length).toBe(0);
-        expect(sim.bases[0].lostTraffic).toEqual(["racer"]);
+        expect(sim.bases[0].lostTraffic).toEqual([{ model: "racer", credits: 1000 }]);
         sim.ship.hull = 1;
         shoot(sim, sim.ship, { ...sim.ship });
         await run(sim, 0.2);
@@ -2786,27 +2806,32 @@ describe("pirate and defender", () => {
         expect(sim.partA(sim.bases[0])).toBe(0);
       });
 
-      it("parts bring a dead system back: a defender first, then the lost traffic", async () => {
+      it("parts bring the lost traffic back, and the ship pays for it into debt", async () => {
         // A frame that makes a racer 1,400 credits: 70 parts A, at 20 credits of service a part.
         const sim = traffic({ ...STOCK, rebuildCost: 330 });
         expect(sim.hullPrice("racer")).toBe(1400);
+        sim.traffic[0].ship.credits = 100;
         await wreck(sim, sim.traffic[0].ship);
         sim.step();
         expect(sim.fighters.length).toBe(0);
         expect(sim.traffic.length).toBe(0);
 
-        // Enough for one thing, and the defender comes first.
+        // Not enough beyond the reserve: it waits.
         sim.bases[0].stock.set("partA", 45);
         sim.step();
-        expect(sim.fighters.length).toBe(1);
         expect(sim.traffic.length).toBe(0);
 
+        const before = sim.bases[0].account.credits;
         sim.bases[0].stock.set("partA", 90);
         sim.step();
         expect(sim.traffic.map((pilot) => pilot.ship.model)).toEqual(["racer"]);
         expect(sim.isDocked(sim.traffic[0].ship)).toBe(true);
         expect(sim.bases[0].lostTraffic).toEqual([]);
         expect(sim.partA(sim.bases[0])).toBe(20);
+        expect(sim.traffic[0].ship.credits).toBe(100 - 1400);
+        expect(sim.bases[0].account.credits).toBe(before + 1400);
+        // The fighters are none the more for it: no defender from nothing.
+        expect(sim.fighters.length).toBe(0);
       });
 
       it("a station out of parts is revived once a lane hauler brings it parts", async () => {
@@ -2826,10 +2851,12 @@ describe("pirate and defender", () => {
         await wreck(sim, sim.traffic[0].ship);
         placeInDock(sim, sim.ship);
         await run(sim, 3, () => placeInDock(sim, sim.ship));
-        expect(sim.fighters.length).toBe(0);
+        expect(sim.traffic.length).toBe(0);
         sim.setLanes([{ id: "l1", from: sim.bases[1].id, to: sim.bases[0].id, haulers: 1 }]);
         await run(sim, 400, () => placeInDock(sim, sim.ship));
-        expect(sim.fighters.length).toBe(1);
+        // The lost ship comes back, and no defender from nothing (`docs/starter-system-plan.md`, step 7).
+        expect(sim.traffic.length).toBe(1);
+        expect(sim.fighters.length).toBe(0);
       }, 30000);
 
       it("repairs use parts, stop when they run out, and start again when more arrive", async () => {
@@ -2879,6 +2906,8 @@ describe("pirate and defender", () => {
       pirate.angle = 0;
       pin(prey, pirate.x + 500, pirate.y);
       sim.setOre(prey, 2);
+      // Its yard has no parts, so it isn't rebuilt at once: the kill is plain to see.
+      for (const base of sim.bases) base.stock.set("partA" as PartId, 0);
       for (let i = 0; i < Math.round(30 / TICK) && sim.traffic.length > 0; i++) sim.step();
       expect(sim.traffic.length).toBe(0);
       await run(sim, 2);

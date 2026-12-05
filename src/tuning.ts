@@ -310,11 +310,17 @@ export const DEFAULTS = {
   /** How much higher a miner counts its own home's ore price when choosing where to sell: 0.1 is 10%. */
   homeOreBonus: 0.1,
   /**
-   * Seconds traffic sits at a full station with ore it can't sell before it decides what to do
-   * instead: wait, a deposit, more mining, or the next station over. Long enough not to flicker
+   * Seconds traffic sits at a station that refuses its ore (no room, no credits) before it decides what to do
+   * instead: the next station, a deposit, more mining, or a wait at home. Long enough not to flicker
    * on a store that's emptying anyway.
    */
   turnAwaySeconds: 5,
+  /**
+   * A miner whose ore was refused takes it to another station only if the fuel there and home
+   * again costs at most this share of what the load sells for there (`docs/starter-system-plan.md`,
+   * step 6).
+   */
+  refusedFuelShare: 0.5,
   /** Seconds news of what's sold where is trusted, from when it was seen. */
   newsLife: 7200,
   /** After pirates kill a ship, how many seconds before it will buy from them again. */
@@ -865,7 +871,8 @@ export const GROUPS: Group[] = [
       { key: "trafficBuffer", label: "Credits traffic keeps before buying parts", min: 0, max: 3000, step: 50 },
       { key: "tradeEdge", label: "Traffic trades when a trade beats its mining by", min: 0, max: 3, step: 0.05 },
       { key: "homeOreBonus", label: "Miners count their home's ore price higher by", min: 0, max: 1, step: 0.05 },
-      { key: "turnAwaySeconds", label: "Seconds traffic waits at a full store before choosing", min: 0, max: 120, step: 1 },
+      { key: "turnAwaySeconds", label: "Seconds traffic waits at a refusing store before choosing", min: 0, max: 120, step: 1 },
+      { key: "refusedFuelShare", label: "Refused miners try another station if its fuel costs at most", min: 0, max: 1, step: 0.05 },
       { key: "newsLife", label: "Seconds news of what's sold where is trusted", min: 600, max: 36000, step: 600 },
       { key: "pirateGrudgeSeconds", label: "Seconds traffic won't buy from pirates after they kill it", min: 0, max: 3600, step: 60 },
       { key: "trafficPatience", label: "Hits from one ship before traffic reports it", min: 1, max: 10, step: 1 },

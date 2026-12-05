@@ -140,10 +140,11 @@ describe("traffic between fields", () => {
   });
 
   it("leaves out a field its fuel doesn't cover, counting what the dock will sell it", () => {
-    const pick = (apart: number, fuel: boolean, tank: number, credits: number) => {
-      const { sim, pilot } = world(apart, { fieldWanderChance: 1, fuel });
+    // Fuel comes on credit (`docs/starter-system-plan.md`, step 8): what the dock sells is what it holds.
+    const pick = (apart: number, fuel: boolean, tank: number, dockFuel: number) => {
+      const { sim, pilot } = world(apart, { fieldWanderChance: 1, fuel, fuelStationTarget: dockFuel });
       sim.step();
-      Object.assign(pilot.ship, { fuel: tank, credits });
+      Object.assign(pilot.ship, { fuel: tank, credits: 0 });
       // Put in the dock in an instant: its estimate of the trip home is asked for afresh there.
       Object.assign(pilot, { fuelCheckAt: 0, working: "none yet" });
       return decide(sim, pilot);
@@ -151,7 +152,8 @@ describe("traffic between fields", () => {
     // Half the orbit away, no tank covers the way there and back to a dock.
     expect(pick(Math.PI, true, 20, 500)).toBe(FIRST_FIELD);
     expect(pick(Math.PI, false, 20, 500)).toBe("second:0");
-    // A near one is in reach of a full tank, and of a low one the dock can fill; not of a low one it can't pay for.
+    // A near one is in reach of a full tank, and of a low one the dock can fill, even with no credits;
+    // not of a low one at a dock with no fuel.
     expect(pick(0.15, true, 20, 0)).toBe("second:0");
     expect(pick(0.15, true, 1, 500)).toBe("second:0");
     expect(pick(0.15, true, 1, 0)).toBe(FIRST_FIELD);

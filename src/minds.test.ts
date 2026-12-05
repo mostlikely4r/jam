@@ -90,14 +90,15 @@ const TABLE: Situation[] = [
     hauling: true,
   },
   {
-    name: "hull 20, broke and empty: it carries on mining",
+    // Repairs are a dock's service, on credit (`docs/starter-system-plan.md`, step 8).
+    name: "hull 20, broke and empty: in for repairs on credit",
     set: (sim, pilot) => {
       inField(sim, pilot);
       pilot.ship.hull = 20;
       sim.accountOf(pilot.ship).credits = 0;
     },
-    task: MINING,
-    hauling: false,
+    task: "to station",
+    hauling: true,
   },
   {
     name: "docked and damaged, empty: it's repaired",

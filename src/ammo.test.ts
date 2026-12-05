@@ -230,7 +230,7 @@ describe("the gun's own box", () => {
 });
 
 describe("buying rounds", () => {
-  it("fills the gun's box first, then the lowest box in the bay, then adds a full one, and stops at the bay's room and the purse", async () => {
+  it("fills the gun's box first, then the lowest box in the bay, then adds a full one, and stops at the bay's room", async () => {
     const sim = docked();
     sim.ship.fit.gun!.loaded = 12;
     sim.ship.hold.find((placed) => placed.module.part === AMMO)!.module.charges = 12;
@@ -251,15 +251,15 @@ describe("buying rounds", () => {
     while (sim.buyRounds(sim.ship));
     expect(sim.buyRefused).toBe("No room in your bay");
     expect(sim.cargoSpace(sim.ship)).toBeLessThanOrEqual(2);
-    // Short of a box's worth, it buys what the purse pays for: 3 credits at a quarter a round.
+    // Ammo is the dock's service (`docs/starter-system-plan.md`, step 8): short of a box's worth,
+    // or below zero, it still buys the whole box, on credit.
     withoutAmmo(sim);
     sim.ship.credits = 3;
     expect(sim.buyRounds(sim.ship)).toBe(true);
-    expect(boxes(sim)).toEqual([12]);
-    expect(sim.ship.credits).toBe(0);
-    // With nothing to pay with, none.
-    expect(sim.buyRounds(sim.ship)).toBe(false);
-    expect(sim.buyRefused).toBe("Not enough credits");
+    expect(boxes(sim)).toEqual([20]);
+    expect(sim.ship.credits).toBe(3 - 5);
+    expect(sim.buyRounds(sim.ship)).toBe(true);
+    expect(sim.ship.credits).toBe(3 - 10);
   });
 
   it("sells a box back for the rounds left in it, into the store as that share of a box", async () => {
@@ -340,7 +340,7 @@ describe("the bay's settings and the dock", () => {
     expect(boxes(sim)).toEqual([20, 20]);
   });
 
-  it("restocks only what the store holds and the purse pays for, the gun first", async () => {
+  it("restocks only what the store holds, the gun first, and on credit", async () => {
     const sim = docked(1.5);
     sim.devDrainAmmo(sim.ship, 0);
     await run(sim, 0.2);
@@ -351,13 +351,12 @@ describe("the bay's settings and the dock", () => {
     poor.devDrainAmmo(poor.ship, 0);
     poor.ship.credits = 3;
     await run(poor, 0.2);
-    // 3 credits at a quarter a round, all into the gun.
-    expect(guns(poor)).toEqual([12]);
-    expect(boxes(poor)).toEqual([]);
-    expect(poor.ship.credits).toBe(0);
+    // 3 credits are no limit: ammo comes on credit (`docs/starter-system-plan.md`, step 8).
+    expect(guns(poor)).toEqual([20]);
+    expect(poor.ship.credits).toBeLessThan(0);
   });
 
-  it("is paid for by the ship, a drone's owner, a defender's station and the pirate base", async () => {
+  it("is paid for by the ship, a drone's owner, a defender itself and the pirate base", async () => {
     const sim = homeSim(1, { ...QUIET, testDrones: 1, defenders: 1, pirates: 1 });
     const home = sim.bases[0];
     home.stock.set(AMMO, 100);
@@ -378,7 +377,7 @@ describe("the bay's settings and the dock", () => {
     sim.devDrainAmmo(pirate, 0);
     // A full ship: a box in each gun and two in the bay, a quarter credit a round.
     const rounds = (ship: Ship): number => (guns(sim, ship).length + 2) * 20;
-    const before = { player: sim.ship.credits, drone: drone.credits, station: home.account.credits, pirates: sim.pirateCredits, flow: sim.itemFlow.get(AMMO) ?? 0 };
+    const before = { player: sim.ship.credits, drone: drone.credits, defender: defender.credits, station: home.account.credits, pirates: sim.pirateCredits, flow: sim.itemFlow.get(AMMO) ?? 0 };
     sim.restockAmmo(drone);
     sim.restockAmmo(defender);
     sim.restockAmmo(pirate);
@@ -389,8 +388,9 @@ describe("the bay's settings and the dock", () => {
     // The drone's owner paid; its own purse stayed shut.
     expect(sim.ship.credits).toBe(before.player - rounds(drone) / 4);
     expect(drone.credits).toBe(before.drone);
-    // The defender's station paid itself: its account only gained the drone's.
-    expect(home.account.credits).toBe(before.station + rounds(drone) / 4);
+    // A defender pays out of its own account (`docs/starter-system-plan.md`, step 7): the station gained both.
+    expect(defender.credits).toBe(before.defender - rounds(defender) / 4);
+    expect(home.account.credits).toBe(before.station + rounds(drone) / 4 + rounds(defender) / 4);
     expect(home.stock.get(AMMO)).toBeCloseTo(100 - (rounds(drone) + rounds(defender)) / 20, 9);
     // The pirate base's from nothing, booked in the ledger.
     expect(sim.pirateCredits).toBe(before.pirates - rounds(pirate) / 4);
@@ -741,10 +741,10 @@ describe("no ammo at the dock", () => {
   });
 
   it("never moves beyond its tank's reach, nor back to a station it left", async () => {
-    const far = shortage(30, { fuel: true });
+    // Fuel comes on credit (`docs/starter-system-plan.md`, step 8): a dock with none is what limits it.
+    const far = shortage(30, { fuel: true, fuelStationTarget: 0 });
     far.pilot.ship.fuel = 0.001;
     far.pilot.ship.tankFuel = {};
-    far.pilot.ship.credits = 0;
     far.sim.step();
     expect(far.pilot.ship.home).toBe(far.home.id);
     const back = shortage();

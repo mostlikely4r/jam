@@ -266,7 +266,8 @@ describe("a second base's own defence", () => {
     expect(defenders.map((ship) => ship.home).sort()).toEqual(["outpost:0", "station"]);
     const theirs = defenders.find((ship) => ship.home === "outpost:0")!;
     expect(sim.homeBaseOf(theirs)).toBe(sim.bases[1]);
-    expect(sim.accountOf(theirs)).toBe(sim.bases[1].account);
+    // Its money is its own, not its station's (`docs/starter-system-plan.md`, step 7).
+    expect(sim.accountOf(theirs)).toBe(theirs);
     await run(sim, 90);
     const second = sim.extraFields[1].poi;
     expect(Math.hypot(theirs.x - second.x, theirs.y - second.y)).toBeLessThan(9000);
@@ -280,7 +281,7 @@ describe("a second base's own defence", () => {
     ship.x = outpost.x + 2000;
     ship.y = outpost.y;
     (sim as unknown as { removeShip(ship: Ship): void }).removeShip(ship);
-    expect(second.lostTraffic).toEqual(["racer"]);
+    expect(second.lostTraffic.map((lost) => lost.model)).toEqual(["racer"]);
     expect(first.lostTraffic).toEqual([]);
     const firstParts = sim.partA(first);
     const secondParts = sim.partA(second);
@@ -294,10 +295,10 @@ describe("a second base's own defence", () => {
   it("keeps its defenders' home and its lost traffic through a save", async () => {
     const { sim } = world({ defenders: 1 });
     sim.reset(4);
-    sim.bases[1].lostTraffic.push("floater");
+    sim.bases[1].lostTraffic.push({ model: "floater", credits: -40, defender: true });
     const { sim: into } = world();
     roundTrip(sim, into);
-    expect(into.bases[1].lostTraffic).toEqual(["floater"]);
+    expect(into.bases[1].lostTraffic).toEqual([{ model: "floater", credits: -40, defender: true }]);
     expect(into.fighters.filter((pilot) => pilot.ship.faction === "defender").map((pilot) => pilot.ship.home).sort()).toEqual(["outpost:0", "station"]);
   });
 });

@@ -751,9 +751,11 @@ describe("part A", () => {
   });
 
   it("is what a defender is built from", async () => {
-    const { sim } = world({ defenders: 0, trafficRacers: 1, stationStartParts: 30, defenderPrice: 500 }, { items: [] });
+    const { sim } = world({ defenders: 1, trafficRacers: 0, stationStartParts: 30, defenderPrice: 500 }, { items: [] });
     const base = sim.bases[0];
-    (sim as unknown as { removeShip(ship: Ship): void }).removeShip(sim.traffic[0].ship);
+    // A lost defender is rebuilt on its own (`docs/starter-system-plan.md`, step 7).
+    const defender = sim.fighters.find((pilot) => pilot.ship.faction === "defender" && pilot.ship.home === base.id)!.ship;
+    (sim as unknown as { removeShip(ship: Ship): void }).removeShip(defender);
     await run(sim, 1);
     expect(sim.fighters.some((pilot) => pilot.ship.faction === "defender" && pilot.ship.home === base.id)).toBe(true);
     // 500 credits of parts is 25 parts A, spent whole.

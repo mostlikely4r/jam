@@ -14,7 +14,7 @@ import { Audio } from "./audio";
 import { MUSIC_TIMING, type MusicMode, MusicPlayer, MusicScheduler, musicSettingsFrom, nowPlayingText, usableTracks } from "./music";
 import musicList from "./music.json";
 import { Radio, type Beat } from "./radio";
-import { type Base, type Battery, type Deposit, DEPOSIT_REACH, PLAIN_ORE, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
+import { type Base, type Battery, type Deposit, DEPOSIT_REACH, IN_DEBT, PLAIN_ORE, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
 import { blocksToGo, isBuilt } from "./construction";
 import { type DragStart, ORDER_RING, Renderer } from "./render";
 import { newsLines } from "./newsBoard";
@@ -854,7 +854,9 @@ function saleLine(price: number, label: string, text: string, part: PartId | nul
 The station needs ${sim.missingFor(sim.shopBase(), part).join(" and ")} to make it`, enabled: false };
   }
   if (!supplied) return { tag: "out of parts", label, icon: drawn, text: `${text}\nThe station is out of parts`, enabled: false };
-  if (sim.ship.credits < price) return { tag: "not enough money", style: "poor", label, icon: drawn, text: `${text}\nNot enough credits`, enabled: false };
+  const short = sim.shopRefusal(sim.ship, price);
+  if (short) return { tag: "not enough money", style: "poor", label, icon: drawn, text: `${text}
+${short}`, enabled: false };
   return { tag: "buy", style: "buy", label, icon: drawn, text, enabled: true };
 }
 
@@ -1345,8 +1347,7 @@ function ammoCells(): HTMLButtonElement[] {
     if (!topping && !sim.hasRoomFor(ship, { part: id, wear: 0 })) {
       return shopCell({ tag: "no room", label, icon: part.icon, text: `${text}\nNo room in your bay`, enabled: false }, () => {});
     }
-    // Short of the whole box's worth, it buys what the credits pay for; short of a round, nothing.
-    if (ship.credits < sim.roundPrice(ship, id)) return shopCell({ tag: "not enough money", style: "poor", label, icon: part.icon, text: `${text}\nNot enough credits`, enabled: false }, () => {});
+    // Ammo is the dock's service: it comes on credit, into debt if need be (`docs/starter-system-plan.md`, step 8).
     return shopCell({ tag: "buy", style: "buy", label, icon: part.icon, text, enabled: true }, () => {
       sim.buyRounds(ship, id);
       if (!panel.hidden) buildPanel();
@@ -1465,7 +1466,7 @@ function hullCells(): HTMLButtonElement[] {
     if ("refused" in plan) {
       const tradeIn = sim.hullTradeIn(ship);
       const price = `${sim.hullPrice(model)} credits, ${netText(sim.hullPrice(model) - tradeIn, tradeIn)}`;
-      const poor = plan.refused === "Not enough credits";
+      const poor = plan.refused === "Not enough credits" || plan.refused === IN_DEBT;
       return shopCell({ tag: poor ? "not enough money" : "refused", style: poor ? "poor" : undefined, label, art, text: `${price}\n${plan.refused}`, enabled: false }, () => {});
     }
     const text = [...hullPlanLines(plan), "Click to buy, trading in yours"].join("\n");
@@ -1694,8 +1695,9 @@ function packageCells(): HTMLButtonElement[] {
     const held = pack.programs.map((id) => `${partOf(id as PartId).label}${ship.software.has(id as PartId) ? " (yours)" : ""}`).join(", ");
     const detail = [`${price} credits${saving > 0 ? `, ${saving} less than one at a time` : ""}`, held];
     if (pack.description) detail.push(pack.description);
-    const poor = ship.credits < price;
-    detail.push(poor ? "Not enough credits" : "Click to buy them together");
+    const short = sim.shopRefusal(ship, price);
+    const poor = short !== null;
+    detail.push(short ?? "Click to buy them together");
     return [
       shopCell({ tag: poor ? "not enough money" : "buy", style: poor ? "poor" : "buy", label: pack.name, icon: PACKAGE_ICON, text: detail.join("\n"), enabled: !poor }, () =>
         sim.buyPackage(ship, pack.id),
@@ -2088,6 +2090,26 @@ function buildTestTools(): void {
         ? regulars.map((regular) => `${regular.voice}: ${regular.meetings}${regular.ship ? "" : " (shipless)"}`).join(", ")
         : "No regulars at your home base";
     }), said);
+  }
+
+  {
+    // Refusing ore and ships that pay (`docs/starter-system-plan.md`, slice 2): a station that won't
+    // buy, without waiting for one to fill up or run dry, and a loss to watch rebuilt and charged.
+    const body = section("Refusal and rebuilds");
+    const said = document.createElement("p");
+    const fill = devButton("Fill this station", () => {
+      const name = sim.devFillStation();
+      said.textContent = name ? `${name}: storage full` : "Dock first";
+    });
+    const empty = devButton("Empty its account", () => {
+      const name = sim.devEmptyAccount();
+      said.textContent = name ? `${name}: no credits` : "Dock first";
+    });
+    const wreck = devButton("Wreck nearest ship", () => {
+      const name = sim.devWreckNearest();
+      said.textContent = name ? `${name} wrecked` : "No traffic or defender to wreck";
+    });
+    body.append(devRow(fill, empty), wreck, said);
   }
 
   {

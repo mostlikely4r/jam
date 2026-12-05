@@ -1,5 +1,7 @@
 import type { Module, MountId } from "./fitting";
 import { shapeOf, type Cell, type Shape } from "./parts";
+// The module definitions are the items file's: a part's shape is only there once it has been read.
+import "./items";
 
 export type { Cell, Shape };
 

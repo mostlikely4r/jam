@@ -5,8 +5,8 @@
  *
  * The dice are the bot's own, never the sim's: rolling must not change the world it plays in.
  */
-import { computerBudget, fitPrograms, hullMounts, isDecal, mountTakes, owns, works, type MountId } from "../fitting";
-import { isProgram, PARTS, partOf, type PartId } from "../parts";
+import { computerBudget, fitPrograms, hasSubtype, hullMounts, isDecal, mountTakes, owns, works, type MountId } from "../fitting";
+import { isProgram, isSubtype, PARTS, partOf, subtypeOf, type PartId, type Want } from "../parts";
 import { programDef, PROGRAM_PARTS } from "../programs";
 import type { Base, Ship, Sim } from "../sim";
 
@@ -42,8 +42,8 @@ export type Need = "room" | "ore lost" | "aiming" | "travel" | "computer";
 interface UseMark {
   use: string;
   need?: Need;
-  /** Parts that have to work already for this one to do anything. */
-  after?: PartId[];
+  /** What has to work already for this one to do anything: programs by id, modules by sub-type. */
+  after?: Want[];
 }
 
 /**
@@ -53,40 +53,43 @@ interface UseMark {
  * Left out on purpose: Auto-mine II (`Bot.autoMines` reads the first one alone), the clamp, Face
  * target, Auto targeting, the drone bay, and the programs for flying by hand.
  */
-export const USE_MARKS: Partial<Record<PartId, UseMark>> = {
+export const USE_MARKS: Partial<Record<Want, UseMark>> = {
+  // Modules by sub-type (`docs/module-definitions-plan.md`), so a copy is as much use as its source.
   gun1: { use: "breaks rocks" },
   gun2: { use: "breaks rocks" },
   turret: { use: "turns to its aim, so the hull needn't", need: "aiming" },
-  tractor: { use: "pulls in loose ore ahead", need: "ore lost" },
-  tractorAll: { use: "pulls in loose ore all round", need: "ore lost" },
-  smallBay: { use: "holds ore", need: "room" },
+  cone: { use: "pulls in loose ore ahead", need: "ore lost" },
+  allRound: { use: "pulls in loose ore all round", need: "ore lost" },
   bay: { use: "holds ore", need: "room" },
-  largeBay: { use: "holds ore", need: "room" },
   // The click pilot brakes, trims and steers by whatever thrusters push (`Drive.pushOf`), and so do the
   // bot's own keys without it (`./hands.ts`).
   reverse: { use: "brakes without turning round", need: "travel" },
   strafe: { use: "trims and settles with them", need: "travel" },
-  turnThrusters: { use: "turns the hull", need: "travel" },
-  racerMain: { use: "burns with it", need: "travel" },
-  floaterMain: { use: "burns with it", need: "travel" },
-  landingMain: { use: "burns with it", need: "travel" },
+  turn: { use: "turns the hull", need: "travel" },
+  main: { use: "burns with it", need: "travel" },
   // Flown by the keys until it has it (`docs/player-bot-plan.md`, step 9).
   clickMove: { use: "flies it by clicks rather than the keys", need: "travel" },
-  basicComputer: { use: "runs programs", need: "computer" },
-  flightComputer: { use: "runs programs", need: "computer" },
-  navComputer: { use: "runs programs", need: "computer" },
-  combatComputer: { use: "runs programs", need: "computer" },
-  commandComputer: { use: "runs programs", need: "computer" },
+  computer: { use: "runs programs", need: "computer" },
   targeting: { use: "picks rocks, for Turret tracking and Auto-mine" },
   turretTracking: { use: "aims the turret at the rock it picked", need: "aiming", after: ["targeting", "turret"] },
   autoMine: { use: "pulls the trigger", after: ["targeting"] },
   // A course is picked on the chart, so the autopilot is no use to a player without it.
   starmap: { use: "where a course is picked" },
   autopilot: { use: "flies it home on a course", need: "travel", after: ["starmap"] },
-  smallTank: { use: "holds fuel" },
-  mediumTank: { use: "holds fuel" },
-  largeTank: { use: "holds fuel" },
+  tank: { use: "holds fuel" },
 };
+
+/** What the bot knows a thing is good for: a program by its id, a module by its sub-type. */
+export function useMark(id: PartId): UseMark | undefined {
+  if (isProgram(id)) return USE_MARKS[id];
+  const subtype = subtypeOf(id);
+  return subtype ? USE_MARKS[subtype] : USE_MARKS[id];
+}
+
+/** Whether a ship has a want working: a program loaded, or a working module of the sub-type. */
+function hasWorking(ship: Ship, want: Want): boolean {
+  return isSubtype(want) && !isProgram(want) ? hasSubtype(ship, want) : ship.parts.has(want);
+}
 
 /** One trip, from one sale to the next, less the time spent shopping. */
 export interface Trip {
@@ -197,7 +200,7 @@ export function worthFitting(ship: Ship, id: PartId): boolean {
     const { dropped } = fitPrograms(ship.programs, budget);
     return !dropped.some((program) => program === "clickMove" || USE_MARKS[program]);
   }
-  if (id === "tractor" && ship.parts.has("tractorAll")) return false;
+  if (subtypeOf(id) === "cone" && hasSubtype(ship, "allRound")) return false;
   return mountFor(ship, id) !== null;
 }
 
@@ -225,13 +228,13 @@ export function offerAt(sim: Sim, ship: Ship, base: Base): Offer {
     // Tanks are the fuel experiment's: off, the shop doesn't show them.
     if (kind === "tank" && !sim.tuning.fuel) continue;
     if (has(sim, ship, base, id) || !sim.sellsHere(ship, id)) continue;
-    const mark = USE_MARKS[id];
+    const mark = useMark(id);
     if (!mark) {
       offer.unmarked.push(id);
       continue;
     }
     const needs = [...(mark.after ?? []), ...((programDef(id)?.needs ?? []) as PartId[])];
-    if (needs.some((part) => !ship.parts.has(part))) continue;
+    if (needs.some((part) => !hasWorking(ship, part))) continue;
     if (!worthFitting(ship, id)) continue;
     if (isProgram(id) && fitPrograms([...ship.programs, id], computerBudget(ship)).dropped.length > 0) {
       offer.noRoom.push(id);
@@ -275,7 +278,7 @@ export function creditsAnHour(trips: readonly Trip[]): number | null {
 /** The odds of each candidate, likeliest first. Nothing it can use is ever at zero. */
 export function oddsOf(candidates: readonly { part: PartId; price: number }[], needs: ReadonlyMap<Need, string>, anHour: number | null): { part: PartId; odds: number }[] {
   const weighed = candidates.map(({ part, price }) => {
-    const need = USE_MARKS[part]?.need;
+    const need = useMark(part)?.need;
     let weight = need && needs.has(need) ? NEED_WEIGHT : 1;
     if (anHour !== null && price > anHour) weight *= DEAR_WEIGHT;
     return { part, weight };
@@ -292,7 +295,7 @@ export function rollFor(offer: Offer, trips: readonly Trip[], dice: () => number
   let left = dice();
   const picked = odds.find((each) => (left -= each.odds) < 0) ?? odds[odds.length - 1];
   // Only a need that some candidate answers has tilted anything.
-  const tilted = [...needs].filter(([need]) => offer.candidates.some(({ part }) => USE_MARKS[part]?.need === need));
+  const tilted = [...needs].filter(([need]) => offer.candidates.some(({ part }) => useMark(part)?.need === need));
   return { ...picked, others: odds.filter((each) => each !== picked).slice(0, 3), needs: tilted.map(([, why]) => why) };
 }
 

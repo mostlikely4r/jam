@@ -154,7 +154,7 @@ describe("the items file", () => {
     try {
       useItemsFile({
         items: [
-          { ...ore, id: "gun1" },
+          { ...ore, id: "cockpitKite" },
           { ...ore, id: "same", recipe: { from: [{ item: "ghost", n: 1 }] } as never },
           { ...ore, id: "same" },
           // An older file's recipe: `from` for its inputs, and no time or conditions.

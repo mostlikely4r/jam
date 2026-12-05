@@ -16,56 +16,12 @@ export interface PartIcon {
   glow?: string;
 }
 
-/** The items the game ships with ids of their own. A module's item is the module's own id, so it's already here. */
-type ItemId = "ore" | "oreB" | "partA" | "partB";
-
-export type PartId =
-  | ItemId
-  | "spinStabilizer"
-  | "reverse"
-  | "strafe"
-  | "retro"
-  | "meters"
-  | "gun2"
-  | "clickMove"
-  | "clickRoute"
-  | "tractor"
-  | "tractorAll"
-  | "clamp"
-  | "clickTurn"
-  | "turret"
-  | "bay"
-  | "largeBay"
-  | "smallBay"
-  | "smallTank"
-  | "mediumTank"
-  | "largeTank"
-  | "droneBay"
-  | "droneTank"
-  | "starmap"
-  | "autopilot"
-  | "targeting"
-  | "relativeLines"
-  | "turretTracking"
-  | "autoMine"
-  | "autoMine2"
-  | "autoTarget"
-  | "faceTarget"
-  | "towControl"
-  | "racerMain"
-  | "floaterMain"
-  | "landingMain"
-  | "turnThrusters"
-  | "gun1"
-  | "basicComputer"
-  | "flightComputer"
-  | "navComputer"
-  | "combatComputer"
-  | "commandComputer"
-  | "cockpitKite"
-  | "cockpitBar"
-  | "cockpitDome"
-  | "cockpitVisor";
+/**
+ * A thing's id: a module definition's (any id the items file gives one), an item's or a
+ * program's. Definitions are data (`docs/module-definitions-plan.md`), so this is any string;
+ * the behaviours in code are the sub-types, `SubtypeId`.
+ */
+export type PartId = string;
 
 /**
  * Where a part goes: on a mount of that kind, or (a program) into a computer's CPU and RAM.
@@ -131,7 +87,9 @@ export interface Part {
    */
   held?: boolean;
   kind: PartKind;
-  // Which mounts it goes on is in src/hulls.json: the mount types it fits.
+  /** A module's sub-type: the behaviour in code it has (`SUBTYPES`). Programs, items and cockpit glass have none. */
+  subtype?: SubtypeId;
+  // Which mounts it goes on is in src/hulls.json: each mount type lists the definitions it accepts.
   /** Sold and fitted this many at a time, one per mount (a pair of strafe thrusters). Without this, 1. */
   set?: number;
   /** A main thruster sets the power of all a ship's thrusters: the racer's full, the floater's a fraction. */
@@ -186,354 +144,201 @@ const TANK_COLORS: PartIcon = { glyph: "gauge", primary: "#6a5a3a", secondary: "
 const DRONE_COLORS: PartIcon = { glyph: "crate", primary: "#3d4f63", secondary: "#9fe0c0", border: "#9fe0c0" };
 const COCKPIT_COLORS: PartIcon = { glyph: "kite", primary: "#2b4a74", secondary: "#a0d7ff", border: "#a0d7ff" };
 
-export const PARTS: Part[] = [
-  {
+/**
+ * The behaviours in code (`docs/module-definitions-plan.md`): a module definition names one of
+ * these, works the way it works, and has its stats. Gun 1 and a copy of it renamed "Advanced
+ * blaster" are two definitions of the `gun1` sub-type. The sim asks about sub-types, never about
+ * definitions: "has a working `gun1` module", not "has the part `gun1`".
+ */
+export const SUBTYPE_IDS = ["main", "reverse", "strafe", "turn", "gun1", "gun2", "turret", "cone", "allRound", "clamp", "computer", "bay", "tank", "droneBay"] as const;
+export type SubtypeId = (typeof SUBTYPE_IDS)[number];
+
+/** The stats a sub-type adds to the ones every definition has: a tank's fuel, a bay's grid, a computer's CPU and RAM. */
+export const SUBTYPE_STATS = ["power", "engine", "cpu", "ram", "bay", "tank", "drones"] as const;
+export type SubtypeStat = (typeof SUBTYPE_STATS)[number];
+
+/** What a definition is, before it has an id: every stat a module has, its sub-type's defaults included. */
+export type Definition = Omit<Part, "id" | "kind" | "subtype">;
+
+/** A sub-type: its type, the stats it has beyond the common ones, and the defaults for all of them. */
+export interface Subtype {
+  id: SubtypeId;
+  /** The behaviour its family shares: a gun, a tractor, a tank. */
+  type: PartKind;
+  /** What it calls itself in the designer's pickers. */
+  name: string;
+  stats: SubtypeStat[];
+  defaults: Definition;
+}
+
+/**
+ * Every sub-type, with the code's defaults: what a definition takes for anything its file leaves
+ * out, and what the designer's Copy starts from when it copies a sub-type rather than a definition.
+ */
+export const SUBTYPES: Record<SubtypeId, Subtype> = {
+  main: {
+    id: "main",
+    type: "thruster",
+    name: "Main thruster",
+    stats: ["power", "engine"],
+    defaults: {
+      engine: "racer",
+      builtIn: true,
+      shape: { w: 2, h: 2 },
+      label: "Main thruster",
+      short: "main",
+      price: 300,
+      weight: 0,
+      description: "Full power for every thruster on the ship",
+      tier: 0,
+      icon: { ...ENGINE_COLORS, glyph: "engineLarge" },
+    },
+  },
+  reverse: {
     id: "reverse",
-    kind: "thruster",
-    shape: { w: 1, h: 2 },
-    label: "Reverse thruster",
-    short: "rev",
-    price: 200,
-    weight: 0.15,
-    description: "Brake without flipping",
-    tier: 1,
-    icon: { ...ENGINE_COLORS, glyph: "reverse" },
+    type: "thruster",
+    name: "Reverse thruster",
+    stats: [],
+    defaults: { shape: { w: 1, h: 2 }, label: "Reverse thruster", short: "rev", price: 200, weight: 0.15, description: "Brake without flipping", tier: 1, icon: { ...ENGINE_COLORS, glyph: "reverse" } },
   },
-  {
+  strafe: {
     id: "strafe",
-    kind: "thruster",
-    set: 2,
-    shape: { w: 1, h: 2 },
-    label: "Strafe thrusters",
-    short: "strafe",
-    price: 300,
-    weight: 0.25,
-    description: "Move sideways",
-    tier: 1,
-    icon: { ...ENGINE_COLORS, glyph: "strafe" },
+    type: "thruster",
+    name: "Strafe thrusters",
+    stats: [],
+    defaults: { set: 2, shape: { w: 1, h: 2 }, label: "Strafe thrusters", short: "strafe", price: 300, weight: 0.25, description: "Move sideways", tier: 1, icon: { ...ENGINE_COLORS, glyph: "strafe" } },
   },
-  {
-    id: "gun2",
-    kind: "gun",
-    shape: { w: 1, h: 2 },
-    label: "Gun 2",
-    short: "gun2",
-    price: 250,
-    weight: 0.05,
-    description: "A slower gun that hits free ore that stays with the rock. No flung ore",
-    tier: 0,
-    icon: { ...GUN_COLORS, glyph: "gun", mark: "2" },
-    consumes: { item: "ammo", each: 1 },
+  turn: {
+    id: "turn",
+    type: "thruster",
+    name: "Turning thrusters",
+    stats: [],
+    defaults: { set: 2, builtIn: true, shape: { w: 1, h: 1 }, label: "Turning thrusters", short: "turn", price: 100, weight: 0, description: "Turn the ship", tier: 0, icon: { ...ENGINE_COLORS, glyph: "turn" } },
   },
-  {
-    id: "tractor",
-    kind: "tractor",
-    shape: { w: 2, h: 2 },
-    label: "Tractor beam",
-    short: "tractor",
-    price: 300,
-    weight: 0.1,
-    description: "Catches loose ore ahead and pulls it in",
-    tier: 2,
-    icon: { ...TRACTOR_COLORS, glyph: "coneBeam" },
-  },
-  {
-    id: "tractorAll",
-    kind: "tractor",
-    shape: { w: 2, h: 2 },
-    label: "All-round tractor",
-    short: "tractor 360",
-    price: 600,
-    weight: 0.1,
-    description: "Catches loose ore all round, not just ahead",
-    tier: 2,
-    held: true,
-    icon: { ...TRACTOR_COLORS, glyph: "ringBeam", mark: "360" },
-  },
-  {
-    id: "clamp",
-    kind: "tractor",
-    shape: { w: 2, h: 2 },
-    label: "Clamp",
-    short: "clamp",
-    price: 350,
-    weight: 0.1,
-    description: "Holds one rock and flies it with you. G grabs and lets go",
-    tier: 2,
-    icon: { ...TRACTOR_COLORS, glyph: "magnet" },
-  },
-  {
-    id: "turret",
-    kind: "turret",
-    shape: { w: 2, h: 2 },
-    label: "Turret mount",
-    short: "turret",
-    price: 300,
-    weight: 0.1,
-    description: "Your gun turns to follow the mouse, with a third of its range",
-    tier: 1,
-    icon: { ...GUN_COLORS, glyph: "turret" },
-  },
-  {
-    id: "bay",
-    kind: "section",
-    shape: { w: 2, h: 3 },
-    label: "Cargo bay",
-    short: "bay",
-    price: 250,
-    weight: 0.1,
-    bay: { w: 4, h: 5, entry: { x: 1, y: 0, size: 2 } },
-    description: "Room for 20 more ore, for a little more weight",
-    tier: 1,
-    icon: { ...BAY_COLORS, glyph: "crate" },
-  },
-  {
-    id: "largeBay",
-    kind: "section",
-    shape: { w: 3, h: 4 },
-    label: "Large cargo bay",
-    short: "bay+",
-    price: 600,
-    weight: 0.25,
-    bay: { w: 5, h: 10, entry: { x: 1, y: 0, size: 3 } },
-    description: "Room for 50 more ore, and you'll feel the weight",
-    tier: 2,
-    icon: { ...BAY_COLORS, glyph: "openCrate", mark: "+" },
-  },
-  // The bay every bare hull comes with: with none of these, a ship carries no ore at all. It
-  // weighs nothing: the hull's own base weight was tuned with its hold already in it.
-  {
-    id: "smallBay",
-    kind: "section",
-    builtIn: true,
-    shape: { w: 2, h: 2 },
-    label: "Small cargo bay",
-    short: "bay-",
-    price: 100,
-    weight: 0,
-    bay: { w: 2, h: 5, entry: { x: 0, y: 0, size: 2 } },
-    description: "The bay a bare hull comes with. Room for 10 ore",
-    tier: 0,
-    icon: { ...BAY_COLORS, glyph: "crate", mark: "-" },
-  },
-  // Fuel tanks: how far a ship gets between docks. Every hull comes with two, and what it holds
-  // is their sum (docs/fuel-plan.md, step 2b). They weigh nothing until the tune says otherwise.
-  {
-    id: "smallTank",
-    kind: "tank",
-    tank: 10,
-    builtIn: true,
-    shape: { w: 2, h: 2 },
-    label: "Small fuel tank",
-    short: "tank-",
-    price: 160,
-    weight: 0,
-    description: "Holds 10 fuel. The tank a bare hull comes with",
-    tier: 0,
-    icon: { ...TANK_COLORS, mark: "10" },
-  },
-  {
-    id: "mediumTank",
-    kind: "tank",
-    tank: 20,
-    shape: { w: 2, h: 2 },
-    label: "Fuel tank",
-    short: "tank",
-    price: 320,
-    weight: 0,
-    description: "Holds 20 fuel: twice the trip before you go home for more",
-    tier: 1,
-    icon: { ...TANK_COLORS, mark: "20" },
-  },
-  {
-    id: "largeTank",
-    kind: "tank",
-    tank: 40,
-    shape: { w: 3, h: 3 },
-    label: "Large fuel tank",
-    short: "tank+",
-    price: 640,
-    weight: 0,
-    description: "Holds 40 fuel: a long haul without a dock",
-    tier: 2,
-    icon: { ...TANK_COLORS, mark: "40" },
-  },
-  // A drone bay (`docs/drone-bay-plan.md`): drones ride in it, launch from its spot with V and
-  // come home to it. Its item says what it costs and how it shows.
-  {
-    id: "droneBay",
-    kind: "droneBay",
-    drones: 2,
-    shape: { w: 2, h: 2 },
-    label: "Drone bay",
-    short: "drones",
-    price: 300,
-    weight: 0.05,
-    description: "Carries two drones. V sends them out and calls them home",
-    tier: 1,
-    icon: { ...DRONE_COLORS, mark: "2" },
-  },
-  // A drone's own little tank, refilled from its ship's tanks while it rides in the bay.
-  {
-    id: "droneTank",
-    kind: "tank",
-    tank: 2,
-    shape: { w: 1, h: 1 },
-    label: "Drone tank",
-    short: "tank d",
-    price: 40,
-    weight: 0,
-    description: "Holds 2 fuel: a drone's own tank",
-    tier: 0,
-    icon: { ...TANK_COLORS, mark: "2" },
-  },
-  {
-    id: "flightComputer",
-    kind: "computer",
-    cpu: 6,
-    ram: 6,
-    shape: { w: 1, h: 1 },
-    label: "Flight computer",
-    short: "comp",
-    price: 500,
-    weight: 0.03,
-    description: "A fair amount of CPU and RAM: some of everything",
-    tier: 1,
-    icon: { ...COMPUTER_COLORS, glyph: "chip" },
-  },
-  {
-    id: "navComputer",
-    kind: "computer",
-    cpu: 3,
-    ram: 10,
-    shape: { w: 1, h: 1 },
-    label: "Navigation computer",
-    short: "nav",
-    price: 800,
-    weight: 0.04,
-    description: "Leans to RAM: charts, targeting, mining and hauling",
-    tier: 2,
-    icon: { ...COMPUTER_COLORS, glyph: "chip", mark: "N" },
-  },
-  {
-    id: "combatComputer",
-    kind: "computer",
-    cpu: 10,
-    ram: 3,
-    shape: { w: 1, h: 1 },
-    label: "Combat computer",
-    short: "cmbt",
-    price: 800,
-    weight: 0.04,
-    description: "Leans to CPU: fast calculations for fighting and flying",
-    tier: 2,
-    icon: { ...COMPUTER_COLORS, glyph: "chip", mark: "C" },
-  },
-  {
-    id: "commandComputer",
-    kind: "computer",
-    cpu: 10,
-    ram: 10,
-    shape: { w: 1, h: 1 },
-    label: "Command computer",
-    short: "cmd",
-    price: 2500,
-    weight: 0.05,
-    description: "Plenty of CPU and RAM: does everything well, at a price",
-    tier: 2,
-    icon: { ...COMPUTER_COLORS, glyph: "chip", mark: "+" },
-  },
-  // A hull's own gear, as it comes from the yard.
-  {
+  gun1: {
     id: "gun1",
-    kind: "gun",
-    builtIn: true,
-    shape: { w: 1, h: 2 },
-    label: "Gun 1",
-    short: "gun1",
-    price: 100,
-    weight: 0,
-    description: "A quick gun. Breaks rocks and sometimes flings ore off, worth more",
-    tier: 0,
-    icon: { ...GUN_COLORS, glyph: "gun", mark: "1" },
-    consumes: { item: "ammo", each: 1 },
+    type: "gun",
+    name: "Gun 1: quick, flings ore",
+    stats: [],
+    defaults: {
+      builtIn: true,
+      shape: { w: 1, h: 2 },
+      label: "Gun 1",
+      short: "gun1",
+      price: 100,
+      weight: 0,
+      description: "A quick gun. Breaks rocks and sometimes flings ore off, worth more",
+      tier: 0,
+      icon: { ...GUN_COLORS, glyph: "gun", mark: "1" },
+      consumes: { item: "ammo", each: 1 },
+    },
   },
-  {
-    id: "racerMain",
-    kind: "thruster",
-    engine: "racer",
-    builtIn: true,
-    shape: { w: 2, h: 2 },
-    label: "Racer main thruster",
-    short: "main",
-    price: 300,
-    weight: 0,
-    description: "Full power for every thruster on the ship",
-    tier: 0,
-    icon: { ...ENGINE_COLORS, glyph: "engineLarge" },
+  gun2: {
+    id: "gun2",
+    type: "gun",
+    name: "Gun 2: slow, frees ore in the rock",
+    stats: [],
+    defaults: {
+      shape: { w: 1, h: 2 },
+      label: "Gun 2",
+      short: "gun2",
+      price: 250,
+      weight: 0.05,
+      description: "A slower gun that hits free ore that stays with the rock. No flung ore",
+      tier: 0,
+      icon: { ...GUN_COLORS, glyph: "gun", mark: "2" },
+      consumes: { item: "ammo", each: 1 },
+    },
   },
-  {
-    id: "landingMain",
-    kind: "thruster",
-    engine: "racer",
-    // A main engine, as the others are: it comes on a hull, never sold as an upgrade.
-    builtIn: true,
-    // Sized from the landing plan's rule (decided 2026-12-01): a lane hauler with it on its four
-    // mains lifts off a body pulling 100 units/s² with half as much again to spare.
-    power: 5,
-    label: "Landing engine",
-    short: "land",
-    price: 900,
-    weight: 0,
-    description: "Five times the power for every thruster: enough to climb off a moon",
-    tier: 2,
-    // Only the site's own lane haulers carry it: no shop sells it unless the designer gives one its blueprint.
-    held: true,
-    icon: { ...ENGINE_COLORS, glyph: "engineLarge", mark: "L" },
+  turret: {
+    id: "turret",
+    type: "turret",
+    name: "Turret",
+    stats: [],
+    defaults: { shape: { w: 2, h: 2 }, label: "Turret mount", short: "turret", price: 300, weight: 0.1, description: "Your gun turns to follow the mouse, with a third of its range", tier: 1, icon: { ...GUN_COLORS, glyph: "turret" } },
   },
-  {
-    id: "floaterMain",
-    kind: "thruster",
-    engine: "floater",
-    builtIn: true,
-    shape: { w: 2, h: 2 },
-    label: "Floater main thruster",
-    short: "main",
-    price: 200,
-    weight: 0,
-    description: "Gentle power for every thruster on the ship",
-    tier: 0,
-    icon: { ...ENGINE_COLORS, glyph: "engineSmall" },
+  cone: {
+    id: "cone",
+    type: "tractor",
+    name: "Tractor: a cone ahead",
+    stats: [],
+    defaults: { shape: { w: 2, h: 2 }, label: "Tractor beam", short: "tractor", price: 300, weight: 0.1, description: "Catches loose ore ahead and pulls it in", tier: 2, icon: { ...TRACTOR_COLORS, glyph: "coneBeam" } },
   },
-  {
-    id: "turnThrusters",
-    kind: "thruster",
-    set: 2,
-    builtIn: true,
-    shape: { w: 1, h: 1 },
-    label: "Turning thrusters",
-    short: "turn",
-    price: 100,
-    weight: 0,
-    description: "Turn the ship",
-    tier: 0,
-    icon: { ...ENGINE_COLORS, glyph: "turn" },
+  allRound: {
+    id: "allRound",
+    type: "tractor",
+    name: "Tractor: all round",
+    stats: [],
+    defaults: {
+      shape: { w: 2, h: 2 },
+      label: "All-round tractor",
+      short: "tractor 360",
+      price: 600,
+      weight: 0.1,
+      description: "Catches loose ore all round, not just ahead",
+      tier: 2,
+      held: true,
+      icon: { ...TRACTOR_COLORS, glyph: "ringBeam", mark: "360" },
+    },
   },
-  {
-    id: "basicComputer",
-    kind: "computer",
-    cpu: 3,
-    ram: 4,
-    builtIn: true,
-    shape: { w: 1, h: 1 },
-    label: "Basic computer",
-    short: "comp",
-    price: 150,
-    weight: 0,
-    description: "A little CPU and RAM: room for a program or two",
-    tier: 0,
-    icon: { ...COMPUTER_COLORS, glyph: "chip" },
+  clamp: {
+    id: "clamp",
+    type: "tractor",
+    name: "Clamp",
+    stats: [],
+    defaults: { shape: { w: 2, h: 2 }, label: "Clamp", short: "clamp", price: 350, weight: 0.1, description: "Holds one rock and flies it with you. G grabs and lets go", tier: 2, icon: { ...TRACTOR_COLORS, glyph: "magnet" } },
   },
+  computer: {
+    id: "computer",
+    type: "computer",
+    name: "Computer",
+    stats: ["cpu", "ram"],
+    defaults: { cpu: 3, ram: 4, shape: { w: 1, h: 1 }, label: "Computer", short: "comp", price: 150, weight: 0, description: "CPU and RAM for programs", tier: 0, icon: { ...COMPUTER_COLORS, glyph: "chip" } },
+  },
+  bay: {
+    id: "bay",
+    type: "section",
+    name: "Cargo bay",
+    stats: ["bay"],
+    defaults: {
+      shape: { w: 2, h: 3 },
+      label: "Cargo bay",
+      short: "bay",
+      price: 250,
+      weight: 0.1,
+      bay: { w: 4, h: 5, entry: { x: 1, y: 0, size: 2 } },
+      description: "Room for more ore, for a little more weight",
+      tier: 1,
+      icon: { ...BAY_COLORS, glyph: "crate" },
+    },
+  },
+  tank: {
+    id: "tank",
+    type: "tank",
+    name: "Fuel tank",
+    stats: ["tank"],
+    defaults: { tank: 20, shape: { w: 2, h: 2 }, label: "Fuel tank", short: "tank", price: 320, weight: 0, description: "Holds fuel", tier: 1, icon: { ...TANK_COLORS, mark: "20" } },
+  },
+  droneBay: {
+    id: "droneBay",
+    type: "droneBay",
+    name: "Drone bay",
+    stats: ["drones"],
+    defaults: { drones: 2, shape: { w: 2, h: 2 }, label: "Drone bay", short: "drones", price: 300, weight: 0.05, description: "Carries drones. V sends them out and calls them home", tier: 1, icon: { ...DRONE_COLORS, mark: "2" } },
+  },
+};
+
+/** Whether an id names a sub-type. */
+export function isSubtype(id: string): id is SubtypeId {
+  return (SUBTYPE_IDS as readonly string[]).includes(id);
+}
+
+/**
+ * Every part there is: the module definitions the items file holds (`src/items.ts` fills them
+ * in, in the file's order), then cockpit glass, which is looks only and stays in code. The same
+ * array, filled in place, so everything holding it sees a definition added, copied or deleted.
+ */
+export const PARTS: Part[] = [
   // Cockpit glass: looks only. In the hull designer these are flagged as decals, which only go
   // on decal mounts and are never sold or fitted for real.
   {
@@ -597,6 +402,36 @@ export function partOf(id: PartId): Part {
   return PARTS_BY_ID.get(id)!;
 }
 
+/** The sub-type a module definition is, or undefined for anything that isn't a module (or isn't there). */
+export function subtypeOf(id: PartId): SubtypeId | undefined {
+  return PARTS_BY_ID.get(id)?.subtype;
+}
+
+/** Whether anything by this id is in play: a module definition, an item, a program or cockpit glass. */
+export function isKnown(id: PartId): boolean {
+  return PARTS_BY_ID.has(id);
+}
+
+/** Whether a module definition by this id is in play: the items file has it. */
+export function isDefinition(id: PartId): boolean {
+  return PARTS_BY_ID.get(id)?.subtype !== undefined;
+}
+
+/** The definitions of one sub-type, in the file's order. */
+export function definitionsOf(subtype: SubtypeId): Part[] {
+  return PARTS.filter((part) => part.subtype === subtype);
+}
+
+/**
+ * The cheapest definition of a sub-type, a hull's own gear (`builtIn`) only where it has nothing
+ * else: what code that fits a sub-type outright (a pirate's thrusters) takes. Undefined when none is left.
+ */
+export function cheapestOf(subtype: SubtypeId): PartId | undefined {
+  const all = definitionsOf(subtype);
+  const pool = all.some((part) => !part.builtIn) ? all.filter((part) => !part.builtIn) : all;
+  return pool.reduce<Part | undefined>((best, part) => (!best || part.price < best.price ? part : best), undefined)?.id;
+}
+
 /** A program goes into a computer's CPU and RAM and belongs to the pilot. Anything else is fitted. */
 export function isProgram(id: PartId): boolean {
   return PARTS_BY_ID.get(id)?.kind === "program";
@@ -611,6 +446,12 @@ const PARTS_BY_ID = new Map(PARTS.map((part) => [part.id, part]));
  */
 export function registerThing(part: Part): void {
   PARTS_BY_ID.set(part.id, part);
+}
+
+/** Puts `partOf` in step with `PARTS` after the items file filled it in: what `src/items.ts` calls. */
+export function partsChanged(gone: PartId[]): void {
+  for (const id of gone) PARTS_BY_ID.delete(id);
+  for (const part of PARTS) PARTS_BY_ID.set(part.id, part);
 }
 
 /** Takes an item out of what `partOf` answers for. */
@@ -631,24 +472,31 @@ export function volumeOf(id: PartId): number {
   return w * h;
 }
 
+/**
+ * What a buyer asks for (`docs/module-definitions-plan.md`): a program by its id, or a module by
+ * its sub-type. A buyer wanting a sub-type takes the cheapest definition of it the shop sells
+ * (`Sim.definitionFor`).
+ */
+export type Want = PartId | SubtypeId;
+
 /** The order a drone buys in: its gun and engine work first, its comfort comes last. */
-export const DRONE_BUY_ORDER: PartId[] = ["spinStabilizer", "reverse", "strafe", "retro", "meters"];
+export const DRONE_BUY_ORDER: Want[] = ["spinStabilizer", "reverse", "strafe", "retro", "meters"];
 
 /**
  * What traffic and the player's drones buy, in order: only what their autopilot makes good
  * use of. Click parts and retro add little to it, so they're left out. A hull that isn't here
  * buys nothing.
  */
-export const TRAFFIC_BUY_ORDER: Record<string, PartId[]> = {
+export const TRAFFIC_BUY_ORDER: Record<string, Want[]> = {
   racer: ["reverse", "strafe", "spinStabilizer", "bay"],
-  floater: ["tractor", "turret", "reverse", "strafe", "spinStabilizer", "bay"],
+  floater: ["cone", "turret", "reverse", "strafe", "spinStabilizer", "bay"],
   defender: [],
   drone: [],
   pirate: [],
 };
 
 /** What a floater that turns tow ship buys, in order, after everything else on its list. */
-export const TOW_BUY_ORDER: PartId[] = ["towControl", "clamp"];
+export const TOW_BUY_ORDER: Want[] = ["towControl", "clamp"];
 
 /** What the station builds on site from its own parts, rather than having a hauler bring it. */
 export const PROJECTS = ["deposit", "stationGuards", "depositGuards"] as const;

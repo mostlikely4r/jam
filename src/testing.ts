@@ -5,7 +5,7 @@
  */
 import { ORE_FACTORY } from "./designer/world";
 import { blueprintItemId, hullBlueprintFor, hullBlueprintId } from "./items";
-import { partOf, type PartId, type ShipModel } from "./parts";
+import { PARTS, type PartId, type ShipModel } from "./parts";
 import type { Base, Sim, StationSpec } from "./sim";
 
 /**
@@ -32,7 +32,7 @@ export function withoutAmmo(sim: Sim): Sim {
  * before the sim is made; the returned function puts it back.
  */
 export function gunsFireFreely(): () => void {
-  const guns = (["gun1", "gun2"] as PartId[]).map((id) => partOf(id));
+  const guns = PARTS.filter((part) => part.subtype === "gun1" || part.subtype === "gun2");
   const was = guns.map((gun) => gun.consumes);
   for (const gun of guns) delete gun.consumes;
   return () => {

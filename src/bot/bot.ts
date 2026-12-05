@@ -12,7 +12,7 @@
  *
  * `step(sim)` is called once per tick, before `sim.step()`, where the game reads its own input.
  */
-import { computerBudget, fitPrograms, programsUse, works, type Module, type MountId } from "../fitting";
+import { computerBudget, fitPrograms, hasSubtype, programsUse, works, type Module, type MountId } from "../fitting";
 import { isOreItem } from "../items";
 import { compileRole, mindsFileNow, newMind, PLAYER_ACTIONS, PLAYER_TRIGGERS, SHIPPED_MINDS, think, type CompiledRole, type Mind, type MindsFile, type Vocabulary } from "../minds";
 import { isProgram, partOf, shapeOf, type PartId } from "../parts";
@@ -1399,7 +1399,7 @@ export class Bot {
   private makeRoom(sim: Sim, want: PartId): void {
     const { ship } = sim;
     if (!isProgram(want) || fitPrograms([...ship.programs.filter((id) => id !== want), want], computerBudget(ship)).dropped.length === 0) return;
-    if (!ship.parts.has("turret") || !ship.parts.has("clickTurn")) return;
+    if (!hasSubtype(ship, "turret") || !ship.parts.has("clickTurn")) return;
     if (!sim.setProgram(ship, "clickTurn", false)) return;
     this.log.input(sim.now, "unload", `${partOf("clickTurn").label.toLowerCase()}, making room for ${partOf(want).label.toLowerCase()}`);
   }
@@ -2006,7 +2006,7 @@ export class Bot {
     }
     const aim = Math.atan2(aimY - ship.y, aimX - ship.x);
     // The hull's own gun shoots where the nose points; a turret turns to the aim on its own.
-    const off = ship.parts.has("turret") ? sim.turretOff(ship, aim - ship.angle) : Math.abs(turnBetween(ship.angle, aim));
+    const off = hasSubtype(ship, "turret") ? sim.turretOff(ship, aim - ship.angle) : Math.abs(turnBetween(ship.angle, aim));
     const aimed = off < (this.firing ? AIM_ANGLE * 3 : AIM_ANGLE);
     if (!aimed) this.trip.aiming += TICK;
     if (this.autoMines(sim)) {
@@ -2045,7 +2045,7 @@ export class Bot {
   /** How far its guns reach, which the turret cuts to a third of. */
   private reach(sim: Sim): number {
     const { tuning } = sim;
-    return tuning.shotSpeed * tuning.shotLife * (sim.ship.parts.has("turret") ? tuning.turretRange : 1);
+    return tuning.shotSpeed * tuning.shotLife * (hasSubtype(sim.ship, "turret") ? tuning.turretRange : 1);
   }
 
   // Stations: the ring to sell and be served in, the dock to shop at.
@@ -2515,7 +2515,7 @@ export class Bot {
   /** Whether Turret tracking is working: a turret, the program, and Targeting it needs. */
   private tracks(sim: Sim): boolean {
     const { parts } = sim.ship;
-    return parts.has("turret") && parts.has("turretTracking") && parts.has("targeting");
+    return hasSubtype(sim.ship, "turret") && parts.has("turretTracking") && parts.has("targeting");
   }
 
   /** Whether Auto-mine is working: the program and Targeting it needs. The trigger is then its. */

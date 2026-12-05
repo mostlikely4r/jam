@@ -5,6 +5,7 @@
  * one path either way and nothing about this home is special once it's in.
  */
 import { droneIds, moduleIds } from "./items";
+import { subtypeOf } from "./parts";
 import { Sim, type FieldSpec, type PirateBaseSpec, type StationSpec } from "./sim";
 import { override } from "./frameParts";
 import { DEFAULTS, type Tuning } from "./tuning";
@@ -163,7 +164,7 @@ export function homeStation(home: Home = HOME): StationSpec {
     parts: {
       // It starts with ammo boxes in store, as every station of the shipped world does (`docs/ammo-plan.md`).
       // It sells the lot, drones too: the bay and the collectors that ride in it (`docs/drone-bay-plan.md`).
-      shop: override("shop", { unlocked: [...moduleIds().filter((id) => id !== "tractorAll"), ...droneIds()], items: [{ item: "ammo", n: 30 }] }),
+      shop: override("shop", { unlocked: [...moduleIds().filter((id) => subtypeOf(id) !== "allRound"), ...droneIds()], items: [{ item: "ammo", n: 30 }] }),
       projects: override("projects"),
       radio: override("radio"),
       ...(home.stationInterior ? {} : { interior: null, haulerBerth: null, dock: override("dock", { shape: "ring", size: 150 }) }),

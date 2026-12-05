@@ -1063,7 +1063,7 @@ tenth after the point, two where one would read as nothing. The ship screen's fu
 followed the tank: Q-44 had put it in the screen's rebuild key the day before.
 
 ## S-97 · Hull designer: scale slider, snap by grid level, add and copy parts, bigger part scale
-- status: specced
+- status: built
 - plan: docs/module-definitions-plan.md
 - area: Ships and gear
 

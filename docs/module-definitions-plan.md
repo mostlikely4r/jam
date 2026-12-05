@@ -1,6 +1,6 @@
 # Module definitions plan
 
-Written 2026-12-04 (Q-117, from S-97). Nothing here is built yet.
+Written 2026-12-04 (Q-117, from S-97). Built 2026-12-05 (Q-122): every step.
 
 ## Why
 
@@ -95,37 +95,55 @@ One slice: no premise here is a guess about play, it's the user's own need from 
 framework rule. **strong**: it changes two designer file formats and every place the sim
 reads a part by id.
 
-1. **Types and sub-types in code.** In `src/parts.ts`, a `SUBTYPES` table: each sub-type's
+1. *built* **Types and sub-types in code.** In `src/parts.ts`, a `SUBTYPES` table: each sub-type's
    id, its type, the stats it has beyond the common ones, and the defaults for all of them
    (today's values from `PARTS`). `PartKind` becomes the type. `PartId` widens to `string`
    for definitions; a `SubtypeId` union stays in code. Cockpit glass stays as it is (see
    Not in this build).
-2. **Definitions from the file.** `src/items.ts` reads each `module` item's `subtype` and
+2. *built* **Definitions from the file.** `src/items.ts` reads each `module` item's `subtype` and
    stats, falling back to the sub-type's defaults, and builds the definition list that
    `PARTS` is today (the same array, filled in place, so holders see changes). An item with
    no or an unknown `subtype` is skipped with a warning, as a bad item is now. `partOf` keeps
    answering by id; add `subtypeOf(id)` and a sim helper for "has a working module of
    sub-type X" (and "first such mount").
-3. **The files move over.** A one-off script (or `npm run world`'s pass) writes `subtype`,
+3. *built* **The files move over.** A one-off script (or `npm run world`'s pass) writes `subtype`,
    `short` and every stat into each module item in `src/items.json`, from `PARTS` and
    `hulls.json` `partStats`; `partStats` leaves `hulls.json`. `partMounts` turns into a
    `mountAccepts` map (mount type → definition ids). The readers still take the old shapes,
    so a draft file from before loads, and the next designer Save writes the new ones.
-4. **The sim asks sub-types.** Every place that checks a part by id (`sim.ts`, `pilot.ts`,
+4. *built* **The sim asks sub-types.** Every place that checks a part by id (`sim.ts`, `pilot.ts`,
    `main.ts`, `render.ts`, `drive.ts`, `chart.ts`, `bot/*`, `fitting.ts`; grep for the ids
    in quotes) asks the sub-type instead. Checks on the type (`kind === "turret"`) stay. The
    buy orders and `Sim.crippled` name sub-types. Save migrations that name old ids (v16's
    Gun 1 ammo) stay: old saves only hold the shipped ids.
-5. **Saves drop what's gone.** On restore, any fit, bay or locker entry, loose module,
+5. *built* **Saves drop what's gone.** On restore, any fit, bay or locker entry, loose module,
    station stock row, loot drop or blueprint item whose definition doesn't exist is dropped,
    and the log gets one line per id: `save: dropped 3 × bigTank (no such module)`. A dropped
    fitted module leaves its mount empty. No save version bump: the shape doesn't change.
-6. **The designer.** On the hull designer's parts page: **Copy** (pick a definition or a
+6. *built* **The designer.** On the hull designer's parts page: **Copy** (pick a definition or a
    sub-type's defaults, type a name), **Delete** (refused with the list of places that name
    it, per the rule above) and a name field. The stats shown are the sub-type's. The mount
    types' accepted lists are edited from the mount type (a list of definitions with
    checkboxes, grouped by type), and a part's page shows which mount types take it. Save
    writes `items.json` and `hulls.json` together through the dev server, as now.
+
+### What changed from the plan
+
+- **Cockpit glass keeps `partStats`.** Its edited stats still live in `hulls.json`
+  `partStats`, written only when there are any; every module's stats moved to its item.
+- **Old items files still load.** `src/legacyParts.ts` holds the sub-type and stats of the 25
+  shipped ids, so a module item from before (no `subtype`) is read as it was.
+- **Buy orders are wants.** `TRAFFIC_BUY_ORDER`, `DRONE_BUY_ORDER`, `TOW_BUY_ORDER` and the
+  pirates' list name sub-types (and programs). `Sim.definitionFor` turns one into the cheapest
+  definition the ship's shop sells (a hull's built-in gear only where nothing else is), and a
+  ship that already holds one of the sub-type is asked about that one, so a sold-out shop never
+  turns a met want into another.
+- **Authored lists keep definition ids.** The bot's journey (`src/bot/plan.ts`) and the layout
+  recipes' unlocked and wanted lists name definitions as data, like a hull's mount default.
+- **The parts page edits name and price too**, on the item, and has **Back to shipped stats**.
+  Delete is a button on the definition's own page. The fits section there is read only and
+  points to the Mount types page, where each type lists the definitions it accepts.
+- **Save writes both files** from the one button: hulls first, then items.
 
 ## How we'll know
 

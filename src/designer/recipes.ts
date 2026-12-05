@@ -9,7 +9,7 @@
  *           npm run layout -- <recipe> --save name write src/designer/layouts/name.json
  */
 import { moduleIds } from "../items";
-import type { PartId } from "../parts";
+import { subtypeOf, type PartId } from "../parts";
 import { linkedNodes } from "./link";
 import { FLIGHTS, sharedParent, tripSpread } from "./trips";
 import { bodyDefaults, changeStation, closestApproach, isBody, stationSettings, makeChild, parentOf, walk, type NodeKind, type World, type WorldNode } from "./world";
@@ -19,7 +19,7 @@ import { bodyDefaults, changeStation, closestApproach, isBody, stationSettings, 
  * module only some stations sell, so it's left out of the rest.
  */
 const EVERY_MODULE = moduleIds();
-const EVERY_MODULE_BUT_360 = EVERY_MODULE.filter((id) => id !== "tractorAll");
+const EVERY_MODULE_BUT_360 = EVERY_MODULE.filter((id) => subtypeOf(id) !== "allRound");
 
 export interface Recipe {
   about: string;

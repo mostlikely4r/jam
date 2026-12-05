@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-122 · Module definitions: copy, retune and delete modules in the designer · build
-- state: queued
-- who: strong
-- backlog: S-97
-- plan: docs/module-definitions-plan.md
-- added: 2026-12-04
-
-Every module is a definition in items.json naming a code sub-type; the sim asks sub-types; mount types list what they accept; saves drop gone definitions.
-strong: changes two designer file formats and every place the sim reads a part by id.
-
 ## Q-119 · Starter system, steps 5–8: refusing ore, miners that move, ships that pay · build
 - state: queued
 - who: strong
@@ -166,6 +156,17 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-122 · Module definitions: copy, retune and delete modules in the designer · build
+- state: done
+- who: strong
+- backlog: S-97
+- plan: docs/module-definitions-plan.md
+- added: 2026-12-04
+- done: 2026-12-05
+
+Every module is a definition in items.json naming a code sub-type; the sim asks sub-types; mount types list what they accept; saves drop gone definitions.
+strong: changes two designer file formats and every place the sim reads a part by id.
 
 ## Q-123 · Bot runs: long player-bot runs started by hand, safe to stop, with a report · build
 - state: done

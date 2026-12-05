@@ -10,6 +10,7 @@
  * Its numbers are *guess*, kept together here.
  */
 import { TICK, type Ship, type Sim } from "../sim";
+import { hasSubtype } from "../fitting";
 
 /** The fastest the hull turns by hand, in radians a second. */
 export const TURN_RATE = 1;
@@ -242,8 +243,8 @@ export class KeyHands implements Hands {
       return;
     }
     const main = this.push(sim, ship, "main");
-    const reverse = ship.parts.has("reverse") ? this.push(sim, ship, "reverse") : 0;
-    const side = ship.parts.has("strafe") ? this.push(sim, ship, "side") : 0;
+    const reverse = hasSubtype(ship, "reverse") ? this.push(sim, ship, "reverse") : 0;
+    const side = hasSubtype(ship, "strafe") ? this.push(sim, ship, "side") : 0;
     // The time a brake needs before it pushes: none with a reverse thruster, the nose right round without.
     const turnFirst = reverse > 0 ? 0.3 : this.turnSeconds(sim, ship, Math.PI) + 0.5;
     const brake = reverse > 0 ? reverse : main;

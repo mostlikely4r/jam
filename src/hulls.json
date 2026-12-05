@@ -32,93 +32,63 @@
     "interior",
     "intake"
   ],
-  "partMounts": {
-    "reverse": [
-      "reverse thruster"
+  "mountAccepts": {
+    "large engine": [
+      "racerMain",
+      "landingMain"
     ],
-    "strafe": [
-      "strafe thruster"
+    "small engine": [
+      "floaterMain"
     ],
-    "gun2": [
-      "gun"
+    "turn thruster": [
+      "turnThrusters"
     ],
-    "tractor": [
-      "tractor"
+    "reverse thruster": [
+      "reverse"
     ],
-    "tractorAll": [
-      "tractor"
+    "strafe thruster": [
+      "strafe"
     ],
-    "clamp": [
-      "tractor"
+    "gun": [
+      "gun2",
+      "gun1"
     ],
     "turret": [
       "turret"
     ],
-    "bay": [
-      "cargo bay"
+    "tractor": [
+      "tractor",
+      "tractorAll",
+      "clamp"
     ],
-    "largeBay": [
-      "cargo bay"
+    "computer": [
+      "flightComputer",
+      "navComputer",
+      "combatComputer",
+      "commandComputer",
+      "basicComputer"
     ],
-    "smallBay": [
-      "cargo bay"
+    "cargo bay": [
+      "bay",
+      "largeBay",
+      "smallBay"
     ],
-    "smallTank": [
-      "fuel tank"
+    "fuel tank": [
+      "smallTank",
+      "mediumTank",
+      "largeTank",
+      "droneTank"
     ],
-    "mediumTank": [
-      "fuel tank"
+    "drone bay": [
+      "droneBay"
     ],
-    "largeTank": [
-      "fuel tank"
+    "cockpit": [
+      "cockpitKite",
+      "cockpitDome",
+      "cockpitVisor"
     ],
-    "droneBay": [
-      "drone bay"
-    ],
-    "droneTank": [
-      "fuel tank"
-    ],
-    "flightComputer": [
-      "computer"
-    ],
-    "navComputer": [
-      "computer"
-    ],
-    "combatComputer": [
-      "computer"
-    ],
-    "commandComputer": [
-      "computer"
-    ],
-    "gun1": [
-      "gun"
-    ],
-    "racerMain": [
-      "large engine"
-    ],
-    "landingMain": [
-      "large engine"
-    ],
-    "floaterMain": [
-      "small engine"
-    ],
-    "turnThrusters": [
-      "turn thruster"
-    ],
-    "basicComputer": [
-      "computer"
-    ],
-    "cockpitKite": [
-      "cockpit"
-    ],
-    "cockpitBar": [
-      "wide cockpit"
-    ],
-    "cockpitDome": [
-      "cockpit"
-    ],
-    "cockpitVisor": [
-      "cockpit"
+    "wide cockpit": [
+      "cockpitBar"
     ]
   },
   "decalParts": [
@@ -3436,7 +3406,6 @@
       "name": "Landing site"
     }
   },
-  "partStats": {},
   "partArt": {
     "largeTank": {
       "scaleX": 3

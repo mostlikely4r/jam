@@ -10,7 +10,7 @@ import { frameMountSpot } from "./frameParts";
 import { buyNow, sellsHulls, withoutAmmo } from "./testing";
 import { programDef, SHIPPED_PROGRAMS, useProgramsFile } from "./programs";
 import { roundTrip } from "./save";
-import { fullCharges, isOreItem } from "./items";
+import { fullCharges, isOreItem, itemsFileNow, useItemsFile } from "./items";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -282,10 +282,12 @@ describe("the computer", () => {
 describe("damage levels", () => {
   function withFile(change: () => void, body: () => void): void {
     const was = shipFileNow();
+    const items = itemsFileNow();
     try {
       change();
       body();
     } finally {
+      useItemsFile(items);
       useShipFile(was);
     }
   }
@@ -313,18 +315,18 @@ describe("damage levels", () => {
     expect(destroyed(at(1))).toBe(true);
   });
 
-  it("keeps a part's own thresholds in the ship file, and reads works and damaged by them", () => {
+  it("keeps a definition's own thresholds in its item, and reads works and damaged by them", () => {
     withFile(
       () => {
         partOfForTest("racerMain").damagedAt = 0.1;
         partOfForTest("racerMain").brokenAt = 0.8;
       },
       () => {
-        const file = shipFileNow();
-        expect(file.partStats!.racerMain).toEqual({ damagedAt: 0.1, brokenAt: 0.8 });
+        const file = itemsFileNow();
+        expect(file.items.find((item) => item.id === "racerMain")).toMatchObject({ damagedAt: 0.1, brokenAt: 0.8 });
         resetPartStats("racerMain");
         expect(brokenAt("racerMain")).toBe(DEFAULT_BROKEN_AT);
-        useShipFile(file);
+        useItemsFile(file);
         expect([damagedAt("racerMain"), brokenAt("racerMain")]).toEqual([0.1, 0.8]);
         expect(works(at(0.7))).toBe(true);
         expect(damaged(at(0.7))).toBe(true);
@@ -333,7 +335,7 @@ describe("damage levels", () => {
         expect(brokenAt("gun1")).toBe(DEFAULT_BROKEN_AT);
       },
     );
-    expect(shipFileNow().partStats!.racerMain).toBeUndefined();
+    expect(itemsFileNow().items.find((item) => item.id === "racerMain")?.brokenAt).toBeUndefined();
   });
 
   it("refuses damaged at above broken at, from the file and in the designer's check", () => {
@@ -343,13 +345,19 @@ describe("damage levels", () => {
     expect(validThresholds(-0.1, 0.5)).toBe(false);
     expect(validThresholds(0.2, 1.2)).toBe(false);
     const was = shipFileNow();
+    const items = itemsFileNow();
     try {
+      // A file from before definitions kept them in the ship file: still read, and still refused.
       useShipFile({ ...was, partStats: { ...was.partStats, racerMain: { damagedAt: 0.7, brokenAt: 0.4 } } });
       expect([damagedAt("racerMain"), brokenAt("racerMain")]).toEqual([DEFAULT_DAMAGED_AT, DEFAULT_BROKEN_AT]);
       // Broken at alone, under the default damaged at: refused too.
       useShipFile({ ...was, partStats: { ...was.partStats, racerMain: { brokenAt: 0.1 } } });
       expect(brokenAt("racerMain")).toBe(DEFAULT_BROKEN_AT);
+      // And an item that says so is refused the same way.
+      useItemsFile({ items: items.items.map((item) => (item.id === "racerMain" ? { ...item, damagedAt: 0.7, brokenAt: 0.4 } : item)) });
+      expect([damagedAt("racerMain"), brokenAt("racerMain")]).toEqual([DEFAULT_DAMAGED_AT, DEFAULT_BROKEN_AT]);
     } finally {
+      useItemsFile(items);
       useShipFile(was);
     }
   });
@@ -843,10 +851,12 @@ describe("hulls, defaults and decals", () => {
   /** Runs `body` with the ship file changed, and puts it back after. */
   function withFile(change: () => void, body: () => void): void {
     const was = shipFileNow();
+    const items = itemsFileNow();
     try {
       change();
       body();
     } finally {
+      useItemsFile(items);
       useShipFile(was);
     }
   }
@@ -1109,10 +1119,12 @@ describe("mounts as they draw in game", () => {
   /** Runs `body` with the ship file changed, and puts it back after. */
   function withFile(change: () => void, body: () => void): void {
     const was = shipFileNow();
+    const items = itemsFileNow();
     try {
       change();
       body();
     } finally {
+      useItemsFile(items);
       useShipFile(was);
     }
   }
@@ -1268,10 +1280,12 @@ describe("the stats of hulls and parts", () => {
   /** Runs `body` with the ship file changed, and puts it back after. */
   function withFile(change: () => void, body: () => void): void {
     const was = shipFileNow();
+    const items = itemsFileNow();
     try {
       change();
       body();
     } finally {
+      useItemsFile(items);
       useShipFile(was);
     }
   }
@@ -1326,22 +1340,21 @@ describe("the stats of hulls and parts", () => {
     );
   });
 
-  it("a part's edited stats carry in the ship file, and reset to the code's when it's thrown away", () => {
-    const coded = partOfForTest("bay").weight;
+  it("a definition's edited stats carry in its item, and reset to the shipped ones when it's thrown away", () => {
+    const shipped = partOfForTest("bay").weight;
     withFile(
-      () => (partOfForTest("bay").weight = coded + 0.5),
+      () => (partOfForTest("bay").weight = shipped + 0.5),
       () => {
-        expect(partOfForTest("bay").weight).toBe(coded + 0.5);
-        const file = shipFileNow();
-        expect(file.partStats!.bay).toEqual({ weight: coded + 0.5 });
-        // Putting the file in play keeps the change; resetting the part puts the code's back.
-        useShipFile(file);
-        expect(partOfForTest("bay").weight).toBe(coded + 0.5);
+        expect(partOfForTest("bay").weight).toBe(shipped + 0.5);
+        const file = itemsFileNow();
+        expect(file.items.find((item) => item.id === "bay")?.weight).toBe(shipped + 0.5);
+        // Putting the file in play keeps the change; resetting the definition puts the shipped one back.
+        useItemsFile(file);
+        expect(partOfForTest("bay").weight).toBe(shipped + 0.5);
         resetPartStats("bay");
-        expect(partOfForTest("bay").weight).toBe(coded);
-        expect(shipFileNow().partStats!.bay).toBeUndefined();
-        // What the parts' code ships is left alone until a stat is changed.
-        expect(shipFileNow().partStats).toEqual({});
+        expect(partOfForTest("bay").weight).toBe(shipped);
+        // The ship file keeps no stats of a definition's.
+        expect(shipFileNow().partStats?.bay).toBeUndefined();
       },
     );
   });
@@ -1393,7 +1406,7 @@ describe("the stats of hulls and parts", () => {
       useShipFile(edited);
       expect(partOfForTest("bay").price).toBe(price);
       expect(partOfForTest("bay").shape).toEqual({ w: 2, h: 3 });
-      expect(shipFileNow().partStats!.bay).toBeUndefined();
+      expect(shipFileNow().partStats?.bay).toBeUndefined();
     } finally {
       useShipFile(keep);
     }
@@ -2098,14 +2111,14 @@ describe("a hull draft from before the shipped file grew", () => {
     delete draft.hulls.pirateBase;
     delete draft.hullInfo?.station;
     draft.mountTypes = draft.mountTypes.filter((type: string) => type !== "dock" && type !== "berth");
-    delete draft.partMounts.gun1;
+    delete draft.mountAccepts.gun;
     draft.hulls.racer.edge = [[1, 0], [-1, 1], [-1, -1]];
     const { file, added } = topUpShipFile(draft, SHIPPED_SHIPS);
     expect(added.sort()).toEqual(["pirateBase", "station"]);
     expect(file.hulls.station).toEqual(SHIPPED_SHIPS.hulls.station);
     expect(file.hullInfo?.station).toEqual(SHIPPED_SHIPS.hullInfo?.station);
     expect(file.mountTypes).toEqual(expect.arrayContaining(["dock", "berth"]));
-    expect(file.partMounts.gun1).toEqual(SHIPPED_SHIPS.partMounts.gun1);
+    expect(file.mountAccepts!.gun).toEqual(SHIPPED_SHIPS.mountAccepts!.gun);
     // The draft's own edits stand, and the draft itself isn't changed.
     expect(file.hulls.racer.edge).toEqual([[1, 0], [-1, 1], [-1, -1]]);
     expect(draft.hulls.station).toBeUndefined();

@@ -654,7 +654,10 @@ describe("tow traffic", () => {
 
   /** Every upgrade a floater's list asks for, so it has nothing left to buy but the tow pair. */
   function boughtEverything(sim: Sim, pilot: Sim["traffic"][number]): void {
-    for (const id of TRAFFIC_BUY_ORDER.floater) buyNow(sim, pilot.ship, id);
+    for (const want of TRAFFIC_BUY_ORDER.floater) {
+      const id = sim.definitionFor(pilot.ship, want);
+      if (id) buyNow(sim, pilot.ship, id);
+    }
   }
 
   /** A tow ship with its clamp and program, ready to work. */

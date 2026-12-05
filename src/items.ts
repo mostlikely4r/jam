@@ -1,6 +1,7 @@
 import file from "./items.json";
 import { hasGlyph } from "./glyphs";
-import { forgetThing, PARTS, registerThing, volumeOf, type HullBlueprintId, type Part, type PartIcon, type PartId, type Shape } from "./parts";
+import { LEGACY_MODULES } from "./legacyParts";
+import { forgetThing, isSubtype, PARTS, partsChanged, registerThing, SUBTYPES, volumeOf, type BayGrid, type HullBlueprintId, type Part, type PartIcon, type PartId, type Shape, type SubtypeId } from "./parts";
 import { onProgramsChanged, PROGRAMS, registerTweaks, type ProgramDef, type ProgramTweak } from "./programs";
 import type { Tuning } from "./tuning";
 
@@ -10,11 +11,11 @@ import type { Tuning } from "./tuning";
  * price, a blueprint price, an icon, and a recipe for what it is made from. Set in the item
  * designer, kept in src/items.json, in the game at once.
  *
- * A module is an item and a part at once, with the same id: the item owns what shows and what it
- * costs (shape, volume, price, blueprint price, icon, description, recipe), and the module in
- * `PARTS` keeps what makes it a module (its kind, the mounts it fits, its stats, weight, tier and
- * wear). `partOf` answers for every item, so the bay, a locker and a base's store hold one
- * without knowing the difference.
+ * A module item is a module definition (`docs/module-definitions-plan.md`): it names its sub-type,
+ * the behaviour in code it has, and holds every stat it has, from what shows and what it costs to
+ * its weight, tier and its sub-type's own (a tank's fuel, a computer's CPU and RAM). The module in
+ * `PARTS` is built from it, with the same id. `partOf` answers for every item, so the bay, a
+ * locker and a base's store hold one without knowing the difference.
  *
  * A recipe has one shape for every item (`docs/recipes-factories-plan.md`): inputs, conditions,
  * what it yields and its time. Where it runs is its condition, the kind of factory part that may
@@ -138,7 +139,11 @@ export function droneHull(id: string): string | null {
   return item?.type === "drone" ? (item.hull ?? null) : null;
 }
 
-export interface ItemDef {
+/** The stats every module definition has beyond what any item has, and the ones its sub-type adds. */
+export const MODULE_STATS = ["short", "weight", "tier", "held", "builtIn", "set", "explosive", "damagedAt", "brokenAt", "power", "engine", "cpu", "ram", "bay", "tank", "drones"] as const;
+export type ModuleStat = (typeof MODULE_STATS)[number];
+
+export interface ItemDef extends Partial<Pick<Part, ModuleStat>> {
   id: string;
   name: string;
   type: ItemType;
@@ -164,6 +169,8 @@ export interface ItemDef {
   tweaks?: ProgramTweak[];
   /** A drone (`docs/drone-bay-plan.md`): the hull it launches as, from a drone bay. */
   hull?: string;
+  /** A module: the behaviour in code it has. Its stats are the rest of `MODULE_STATS`. */
+  subtype?: SubtypeId;
 }
 
 export interface ItemsFile {
@@ -214,8 +221,92 @@ function readIcon(raw: Partial<PartIcon> | undefined): PartIcon {
 
 /** The part a module item is: the module in `PARTS` that has this id. A module is the one item that is a part as well. */
 function modulePart(id: string): Part | undefined {
-  const part = PARTS.find((each) => each.id === id);
-  return part && part.kind !== "cockpit" ? part : undefined;
+  return PARTS.find((each) => each.id === id && each.subtype !== undefined);
+}
+
+/** Warned once each: a module item the file gives no sub-type, or one the code hasn't got. */
+const WARNED_MODULES = new Set<string>();
+
+/**
+ * A module item's sub-type: the one it names, or (an items file from before definitions) the one
+ * the code kept for its id. Null, with a warning, when it has neither: the item is skipped.
+ */
+function readSubtype(id: string, raw: unknown): SubtypeId | null {
+  if (typeof raw === "string" && isSubtype(raw)) return raw;
+  const legacy = LEGACY_MODULES[id]?.subtype;
+  if (legacy && raw === undefined) return legacy;
+  if (!WARNED_MODULES.has(id)) {
+    WARNED_MODULES.add(id);
+    console.warn(`jam: module "${id}" in src/items.json ${raw === undefined ? "names no sub-type" : `names a sub-type there is no code for ("${String(raw)}")`}; it's left out`);
+  }
+  return null;
+}
+
+/**
+ * A module item's stats, each the file's where it's valid, else (a file from before definitions)
+ * what the code kept for its id, else its sub-type's default. Only its sub-type's own stats are
+ * read: a tank has no CPU.
+ */
+function readModuleStats(id: string, subtype: SubtypeId, raw: Record<string, unknown>): Pick<ItemDef, ModuleStat> {
+  const legacy = (LEGACY_MODULES[id]?.subtype === subtype ? LEGACY_MODULES[id] : undefined) as Record<string, unknown> | undefined;
+  const base = SUBTYPES[subtype].defaults as Record<string, unknown>;
+  const own = new Set<string>(SUBTYPES[subtype].stats);
+  const pick = <T>(key: string, valid: (value: unknown) => value is T): T | undefined => {
+    for (const from of [raw, legacy, base]) if (from && valid(from[key])) return from[key];
+    return undefined;
+  };
+  const atLeast = (min: number) => (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= min;
+  const whole = (min: number) => (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= min;
+  const fraction = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+  const text = (value: unknown): value is string => typeof value === "string" && value !== "";
+  const flag = (value: unknown): value is boolean => typeof value === "boolean";
+  const tier = (value: unknown): value is 0 | 1 | 2 => value === 0 || value === 1 || value === 2;
+  const grid = (value: unknown): value is BayGrid => {
+    const bay = value as BayGrid | undefined;
+    return !!bay && whole(1)(bay.w) && whole(1)(bay.h) && !!bay.entry && whole(0)(bay.entry.x) && whole(0)(bay.entry.y);
+  };
+  const stats: Pick<ItemDef, ModuleStat> = { short: pick("short", text) ?? id, weight: pick("weight", atLeast(0)) ?? 0, tier: pick("tier", tier) ?? 0 };
+  if (pick("held", flag)) stats.held = true;
+  if (pick("builtIn", flag)) stats.builtIn = true;
+  const set = pick("set", whole(1));
+  if (set !== undefined) stats.set = set;
+  const explosive = pick("explosive", atLeast(0));
+  if (explosive !== undefined) stats.explosive = explosive;
+  // Damage levels go as a pair, and only if they make sense together.
+  const damagedAt = pick("damagedAt", fraction);
+  const brokenAt = pick("brokenAt", fraction);
+  if (damagedAt === undefined || brokenAt === undefined || damagedAt <= brokenAt) {
+    if (damagedAt !== undefined) stats.damagedAt = damagedAt;
+    if (brokenAt !== undefined) stats.brokenAt = brokenAt;
+  }
+  if (own.has("power")) {
+    const power = pick("power", (value): value is number => atLeast(0)(value) && (value as number) > 0);
+    if (power !== undefined) stats.power = power;
+  }
+  if (own.has("engine")) {
+    const engine = pick("engine", text);
+    if (engine !== undefined) stats.engine = engine;
+  }
+  if (own.has("cpu")) stats.cpu = pick("cpu", atLeast(0)) ?? 0;
+  if (own.has("ram")) stats.ram = pick("ram", atLeast(0)) ?? 0;
+  if (own.has("tank")) stats.tank = pick("tank", atLeast(0)) ?? 0;
+  if (own.has("drones")) stats.drones = pick("drones", whole(1)) ?? 1;
+  if (own.has("bay")) {
+    const bay = pick("bay", grid)!;
+    const size = whole(1)(bay.entry.size) ? bay.entry.size : 1;
+    stats.bay = { w: bay.w, h: bay.h, entry: { ...onGridEdge(bay.w, bay.h, bay.entry), ...(size > 1 ? { size } : {}) } };
+  }
+  return stats;
+}
+
+/** The cell on a grid's edge nearest to this one: where a bay's entry has to be. */
+export function onGridEdge(w: number, h: number, cell: { x: number; y: number }): { x: number; y: number } {
+  const x = Math.max(0, Math.min(w - 1, Math.round(cell.x)));
+  const y = Math.max(0, Math.min(h - 1, Math.round(cell.y)));
+  if (x === 0 || y === 0 || x === w - 1 || y === h - 1) return { x, y };
+  const gaps = [x, w - 1 - x, y, h - 1 - y];
+  const side = gaps.indexOf(Math.min(...gaps));
+  return side === 0 ? { x: 0, y } : side === 1 ? { x: w - 1, y } : side === 2 ? { x, y: 0 } : { x, y: h - 1 };
 }
 
 /**
@@ -313,9 +404,10 @@ function readItem(raw: Partial<ItemDef> | undefined, taken: Set<string>, known: 
   // A blueprint item is worked out from its module: a file's item can't be one.
   const type: ItemType = (ITEM_TYPES as readonly string[]).includes(raw.type as string) && raw.type !== "blueprint" ? (raw.type as ItemType) : "part";
   const id = raw.id;
-  if (type === "module") {
-    if (!modulePart(id)) return null;
-  } else if (PARTS.some((part) => part.id === id) || PROGRAMS.some((program) => program.id === id)) return null;
+  // Nothing takes a program's id or cockpit glass's; a module names the behaviour in code it has.
+  if (PROGRAMS.some((program) => program.id === id) || PARTS.some((part) => part.id === id && part.subtype === undefined)) return null;
+  const subtype = type === "module" ? readSubtype(id, raw.subtype) : null;
+  if (type === "module" && !subtype) return null;
   taken.add(id);
   const shape = raw.shape && cells(raw.shape.w) && cells(raw.shape.h) ? { w: raw.shape.w, h: raw.shape.h } : { w: 1, h: 1 };
   const volume = typeof raw.volume === "number" && Number.isFinite(raw.volume) && raw.volume > 0 ? raw.volume : undefined;
@@ -324,6 +416,7 @@ function readItem(raw: Partial<ItemDef> | undefined, taken: Set<string>, known: 
     id,
     name: typeof raw.name === "string" && raw.name ? raw.name : id,
     type,
+    ...(subtype ? { subtype, ...readModuleStats(id, subtype, raw as Record<string, unknown>) } : {}),
     description: typeof raw.description === "string" ? raw.description : "",
     shape,
     ...(volume !== undefined ? { volume } : {}),
@@ -378,25 +471,55 @@ function asPart(item: ItemDef): Part {
 }
 
 /**
- * Sits an item over the module it is: the item owns what shows and what the module costs, the
- * module keeps what makes it a module.
+ * The module a module item is: the item is the definition, so everything the module has comes
+ * from it, its type from its sub-type. An `into` from before is filled again rather than
+ * replaced, so anything holding it sees the change.
  */
-function applyToModule(part: Part, item: ItemDef): void {
-  part.label = item.name;
-  part.description = item.description;
-  part.price = item.price;
-  part.shape = { ...item.shape };
-  if (item.volume !== undefined) part.volume = item.volume;
-  else delete part.volume;
-  part.icon = { ...item.icon };
-  // What it uses up is the item's to say, so the designer can change it.
-  if (item.consumes) part.consumes = { ...item.consumes };
-  else delete part.consumes;
+function moduleOf(item: ItemDef, into: Part | undefined): Part {
+  const subtype = item.subtype!;
+  const part: Part = {
+    id: item.id,
+    kind: SUBTYPES[subtype].type,
+    subtype,
+    label: item.name,
+    short: item.short ?? item.id,
+    price: item.price,
+    weight: item.weight ?? 0,
+    description: item.description,
+    tier: item.tier ?? 0,
+    shape: { ...item.shape },
+    ...(item.volume !== undefined ? { volume: item.volume } : {}),
+    icon: { ...item.icon },
+    ...(item.consumes ? { consumes: { ...item.consumes } } : {}),
+  };
+  for (const key of MODULE_STATS) {
+    if (key === "short" || key === "weight" || key === "tier" || item[key] === undefined) continue;
+    const value = item[key];
+    Object.assign(part, { [key]: key === "bay" ? JSON.parse(JSON.stringify(value)) : value });
+  }
+  if (!into) return part;
+  for (const key of Object.keys(into)) delete (into as unknown as Record<string, unknown>)[key];
+  return Object.assign(into, part);
+}
+
+/**
+ * A module item with its stats as its module has them now: the parts page edits the module, so
+ * that is what the file keeps. Every stat goes into the file, so a copy is whole in itself.
+ */
+function withModuleStats(item: ItemDef): ItemDef {
+  const part = modulePart(item.id);
+  if (!part) return item;
+  const { subtype: _subtype, ...rest } = item;
+  for (const key of MODULE_STATS) delete (rest as Record<string, unknown>)[key];
+  const { id, name, type, ...after } = rest;
+  const stats: Partial<Pick<Part, ModuleStat>> = {};
+  for (const key of MODULE_STATS) if (part[key] !== undefined) Object.assign(stats, { [key]: part[key] });
+  return { id, name, type, subtype: part.subtype, ...stats, ...after };
 }
 
 /** Puts an items file into play: the items, and `partOf` answering for each of them. */
 export function useItemsFile(data: Partial<ItemsFile> | undefined): void {
-  for (const item of ITEMS) forgetThing(item.id as PartId);
+  for (const item of ITEMS) if (item.type !== "module") forgetThing(item.id as PartId);
   const taken = new Set<string>();
   const raw = Array.isArray(data?.items) ? data!.items : [];
   // A recipe may take in an item the file lists further down, so every id it names counts.
@@ -404,6 +527,12 @@ export function useItemsFile(data: Partial<ItemsFile> | undefined): void {
   const known = (id: string) => declared.has(id) || PARTS.some((part) => part.id === id);
   const items = raw.map((each) => readItem(each, taken, known)).filter((item): item is ItemDef => item !== null);
   ITEMS.splice(0, ITEMS.length, ...items);
+  // The module definitions are the module items, in the file's order, with cockpit glass after them.
+  const before = new Map(PARTS.filter((part) => part.subtype !== undefined).map((part) => [part.id, part]));
+  const modules = items.filter((item) => item.type === "module").map((item) => moduleOf(item, before.get(item.id)));
+  const glass = PARTS.filter((part) => part.subtype === undefined);
+  PARTS.splice(0, PARTS.length, ...modules, ...glass);
+  partsChanged([...before.keys()].filter((id) => !modules.some((part) => part.id === id)));
   itemsChanged();
 }
 
@@ -426,11 +555,7 @@ function itemsChanged(): void {
   ];
   BY_ID.clear();
   for (const item of allItems()) BY_ID.set(item.id, item);
-  for (const item of allItems()) {
-    const part = modulePart(item.id);
-    if (part) applyToModule(part, item);
-    else registerThing(asPart(item));
-  }
+  for (const item of allItems()) if (item.type !== "module") registerThing(asPart(item));
   RECIPES = allItems()
     .filter((item) => item.recipe)
     .map((item) => applied(item.id, item.recipe!));
@@ -445,7 +570,7 @@ function itemsChanged(): void {
 
 /** The items file as it is now, to save. */
 export function itemsFileNow(): ItemsFile {
-  return JSON.parse(JSON.stringify({ items: ITEMS })) as ItemsFile;
+  return JSON.parse(JSON.stringify({ items: ITEMS.map(withModuleStats) })) as ItemsFile;
 }
 
 /** The items file the game shipped with, as read. */
@@ -453,6 +578,20 @@ export const SHIPPED_ITEMS: ItemsFile = JSON.parse(JSON.stringify(file)) as Item
 useItemsFile(SHIPPED_ITEMS);
 // A program's blueprint item is worked out from the program: the program designer changing one changes it.
 onProgramsChanged(itemsChanged);
+
+/**
+ * Puts a definition's stats back as the shipped items file has them, or, for one it hasn't got (a
+ * copy), as its sub-type's defaults. What shows and what it costs are the Items page's, and stay.
+ */
+export function resetModuleStats(id: string): void {
+  const part = modulePart(id);
+  if (!part) return;
+  const shipped = SHIPPED_ITEMS.items.find((item) => item.id === id && item.type === "module");
+  const same = shipped && (shipped.subtype ?? LEGACY_MODULES[id]?.subtype) === part.subtype;
+  const stats = readModuleStats(id, part.subtype!, same ? (shipped as unknown as Record<string, unknown>) : {});
+  for (const key of MODULE_STATS) delete part[key];
+  Object.assign(part, JSON.parse(JSON.stringify(stats)));
+}
 
 /** The item with this id, if there is one. */
 export function itemDef(id: string): ItemDef | undefined {

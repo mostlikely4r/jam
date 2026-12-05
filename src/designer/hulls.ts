@@ -65,7 +65,10 @@ import {
   mountThrust,
   onEdge,
   onGrid,
-  PART_MOUNTS,
+  MOUNT_ACCEPTS,
+  acceptsChanged,
+  partMounts,
+  setAccepts,
   resetPartStats,
   brokenAt,
   damagedAt,
@@ -91,7 +94,7 @@ import {
   programsUse,
   type Budget,
 } from "../fitting";
-import { PART_KINDS, partOf, PARTS, SHIP_MODELS, type Part, type PartIcon, type PartId, type PartKind, type ShipModel, type ThrusterRole } from "../parts";
+import { PART_KINDS, partOf, PARTS, SHIP_MODELS, SUBTYPES, type Part, type PartIcon, type PartId, type PartKind, type ShipModel, type ThrusterRole } from "../parts";
 import { defaultFactory, defaultRecipeTime, FACTORY_KINDS, ITEMS, ITEM_TYPES, itemDef, itemsFileNow, SHIPPED_ITEMS, useItemsFile, type FactoryKind, type ItemDef, type ItemsFile, type ItemType } from "../items";
 import { PACKAGES, packageDef, PROGRAMS, PROGRAM_PARTS, programDef, programsFileNow, SHIPPED_PROGRAMS, useProgramsFile, needsMet, type ProgramDef, type ProgramPackage, type ProgramsFile } from "../programs";
 import type { GlyphId } from "../glyphs";
@@ -106,6 +109,7 @@ import { blinkOf, blinkStart, defaultShade, dragHandle, driveFields, driveOf, fa
 import { acrossOfSlider, clampMountScale, gridStep, SCALE_SLIDER_STEPS, scaleStep, sliderOfAcross } from "./blueprint";
 import { UndoStack } from "./undo";
 import { shippedWorld } from "./shipped";
+import { copyChoices, copyDefinition, copyName, deleteDefinition, renameDefinition, type CopySource } from "./definitions";
 import { stationSettings, walk } from "./world";
 import { FRAME_PART_KINDS, FRAME_PARTS, framePartRefusal, type FramePartKind } from "../frameParts";
 import { RoomEditor } from "./rooms";
@@ -160,7 +164,8 @@ const MIRROR_ROLE: Partial<Record<ThrusterRole, ThrusterRole>> = {
   thrusterStrafeRight: "thrusterStrafeLeft",
 };
 /** The parts that go on mounts (or show as decals), alphabetically by label: the parts page's order. */
-const FITTED = [...PARTS].sort((a, b) => byName(a.label, b.label));
+/** Every part there is, alphabetically: worked out each time, since definitions come and go. */
+const fitted = (): Part[] => [...PARTS].sort((a, b) => byName(a.label, b.label));
 /** The programs a hull's computer can come with, alphabetically. */
 const PROGRAM_LIST = [...PROGRAM_PARTS].sort((a, b) => byName(a.label, b.label));
 
@@ -247,7 +252,7 @@ function shownPart(mount: Mount): PartId | null {
   if (mount.decal) return null;
   const own = mount.default;
   if (own && mountTakes(mount, own)) return own;
-  return FITTED.find((part) => mountTakes(mount, part.id))?.id ?? null;
+  return fitted().find((part) => mountTakes(mount, part.id))?.id ?? null;
 }
 
 /** The CPU and RAM of a hull's own computer, and the most CPU and the most RAM of any computer it can mount. */
@@ -271,7 +276,7 @@ export class HullDesigner {
   private page: Page = "hulls";
   private model: ShipModel = "racer";
   private selected: MountId | null = "thrusterMain";
-  private part: PartId = FITTED[0].id;
+  private part: PartId = fitted()[0].id;
   private hover: MountId | null = null;
   /**
    * A frame mount's part: what a bare frame comes with on it (`src/frameParts.ts`). Every frame
@@ -417,6 +422,9 @@ export class HullDesigner {
         localStorage.removeItem(key);
         return null;
       };
+      // The items first: a definition copied in the draft has to be there before the hull file's lists and art name it.
+      const items = draftOf(ITEMS_DRAFT_KEY, itemsFileNow());
+      if (items) useItemsFile(JSON.parse(items));
       const draft = draftOf(DRAFT_KEY, shipFileNow());
       if (draft) {
         // One kept from before the shipped file grew gets what it's missing, or the game can't
@@ -425,8 +433,6 @@ export class HullDesigner {
         if (added.length > 0) console.warn(`jam: your hull draft predates ${added.join(", ")}; the shipped ones are put in`);
         useShipFile(file);
       }
-      const items = draftOf(ITEMS_DRAFT_KEY, itemsFileNow());
-      if (items) useItemsFile(JSON.parse(items));
       const programs = draftOf(PROGRAMS_DRAFT_KEY, programsFileNow());
       if (programs) useProgramsFile(JSON.parse(programs));
     } catch {
@@ -509,8 +515,8 @@ export class HullDesigner {
   /** Puts a snapshot back into play, all three files at once. */
   private restore(text: string): void {
     const { ships, items, programs } = JSON.parse(text) as { ships: ShipFile; items: Partial<ItemsFile>; programs: Partial<ProgramsFile> };
-    useShipFile(ships);
     useItemsFile(items);
+    useShipFile(ships);
     useProgramsFile(programs);
     this.writeDrafts();
     this.onMountsChanged();
@@ -901,12 +907,12 @@ export class HullDesigner {
     const file = this.section(
       "file",
       "File",
-      this.button("Save to src/hulls.json", () => void this.save()),
+      this.button("Save hulls and modules (src/hulls.json, src/items.json)", () => void this.save()),
       this.button("Save items to src/items.json", () => void this.saveFile("items")),
       this.button("Save programs to src/programs.json", () => void this.saveFile("programs")),
       this.button("Throw away changes", () => {
-        useShipFile(SHIPPED_SHIPS);
         useItemsFile(SHIPPED_ITEMS);
+        useShipFile(SHIPPED_SHIPS);
         useProgramsFile(SHIPPED_PROGRAMS);
         this.writeDrafts();
         if (!this.mount()) this.selected = this.mounts()[0]?.id ?? null;
@@ -1170,7 +1176,7 @@ export class HullDesigner {
       },
     );
     const takes = document.createElement("p");
-    const fitting = FITTED.filter((part) => mountTakes(mount, part.id));
+    const fitting = fitted().filter((part) => mountTakes(mount, part.id));
     const fits = fitting.map((part) => part.label);
     takes.textContent = mount.decal
       ? fits.length
@@ -1202,7 +1208,7 @@ export class HullDesigner {
     const insideParts: [string, string][] = droneBay
       ? ITEMS.filter((item) => item.type === "drone").map((item): [string, string] => [item.id, item.name])
       : inside
-        ? FITTED.filter((part) => mountTakes(inside, part.id)).map((part): [string, string] => [part.id, part.label])
+        ? fitted().filter((part) => mountTakes(inside, part.id)).map((part): [string, string] => [part.id, part.label])
         : [];
     const holds =
       insideParts.length === 0
@@ -1354,11 +1360,12 @@ export class HullDesigner {
 
   private partsPage(): HTMLElement[] {
     const intro = document.createElement("p");
-    intro.textContent = "Which mount types each part fits. It goes on any mount that supports one of them. The blueprint lights up the mounts it would go on.";
+    intro.textContent =
+      "Each module is a definition: its name, stats and art, on a sub-type whose behaviour is code. Copy one to make a new module; it works like the one it came from. The blueprint lights up the mounts it would go on.";
     const list = this.labelled(
       "Part",
       this.dropdown(
-        FITTED.map((each): [string, string] => [each.id, each.label + (isDecal(each.id) ? " (decal)" : "")]),
+        fitted().map((each): [string, string] => [each.id, each.label + (isDecal(each.id) ? " (decal)" : "")]),
         this.part,
         (value) => {
           this.part = value as PartId;
@@ -1368,7 +1375,7 @@ export class HullDesigner {
         },
       ),
     );
-    if (!FITTED.some((each) => each.id === this.part)) this.part = FITTED[0].id;
+    if (!fitted().some((each) => each.id === this.part)) this.part = fitted()[0].id;
     const part = partOf(this.part);
     const decal = document.createElement("label");
     const decalBox = document.createElement("input");
@@ -1383,14 +1390,11 @@ export class HullDesigner {
     });
     decal.style.color = "#cfd8e6";
     decal.append(decalBox, " Decal: looks only. It shows, at random, on decal mounts that fit it, and is never fitted or sold");
-    const fits = this.multi(
-      `fits:${part.id}`,
-      PART_MOUNTS[part.id] ?? [],
-      (type, on) => {
-        const now = PART_MOUNTS[part.id] ?? [];
-        PART_MOUNTS[part.id] = on ? withPick(now, type) : withoutPick(now, type);
-      },
-    );
+    const fits = document.createElement("p");
+    const takenBy = partMounts(part.id);
+    fits.textContent = takenBy.length
+      ? `Taken by mount types: ${takenBy.join(", ")}. Which definitions a type takes is set on the Mount types page.`
+      : "No mount type takes it yet: tick it on the Mount types page.";
     const where = document.createElement("p");
     const lines = hullList().map((model) => {
       const mounts = HULL_MOUNTS[model].filter((mount) => mountTakes(mount, part.id)).map((mount) => mount.name);
@@ -1413,7 +1417,7 @@ export class HullDesigner {
     );
 
     // The part's stats, editable: kept in src/hulls.json over the code's own values in parts.ts.
-    const stat = (key: "price" | "weight" | "cpu" | "ram" | "set" | "explosive", label: string, step: number) => {
+    const stat = (key: "price" | "weight" | "cpu" | "ram" | "set" | "explosive" | "tank" | "power", label: string, step: number) => {
       const input = document.createElement("input");
       input.type = "number";
       input.step = String(step);
@@ -1496,14 +1500,46 @@ export class HullDesigner {
     const wearRow = this.labelled("Draw it worn (looks only)", wearSlider);
     wearRow.append(wearValue);
     const statsNote = document.createElement("p");
-    statsNote.textContent = itemOwned(part.id)
-      ? "Kept in src/hulls.json, and in the game at once. This module's shape, price, blueprint price and icon are its item's: edit them on the Items page."
-      : "Kept in src/hulls.json over the parts' own values in parts.ts, and in the game at once.";
+    statsNote.textContent = part.subtype
+      ? "Kept in src/items.json with the module's item, and in the game at once. Its shape, blueprint price, icon and recipe are on the Items page."
+      : "Kept in src/hulls.json over the part's own values in parts.ts, and in the game at once.";
+    // A definition's name and price are its item's: edited here too, so a copy can be made whole on one page.
+    const definition = part.subtype !== undefined;
+    const itemField = (label: string, now: string, type: "text" | "number", set: (item: ItemDef, value: string) => boolean) => {
+      const input = document.createElement("input");
+      input.type = type;
+      if (type === "number") {
+        input.step = "10";
+        input.min = "0";
+      }
+      input.value = now;
+      input.addEventListener("change", () => {
+        const item = this.liveItem(part.id);
+        if (item && set(item, input.value)) this.itemsChanged();
+        else input.value = now;
+      });
+      return this.labelled(label, input);
+    };
+    const name = definition
+      ? itemField("Name", part.label, "text", (_item, value) => renameDefinition(part.id, value))
+      : null;
+    const price = definition
+      ? itemField("Price", String(part.price), "number", (item, value) => {
+          const credits = Number(value);
+          if (!Number.isFinite(credits) || credits < 0) return false;
+          item.price = credits;
+          return true;
+        })
+      : null;
     const stats = this.section(
       `stats:${part.id}`,
       "Stats",
-      ...(itemOwned(part.id) ? [] : [stat("price", "Price", 10)]),
+      ...(part.subtype ? [this.note(`Sub-type: ${SUBTYPES[part.subtype].name} (id ${part.id}). It works the way its sub-type does, with these numbers.`)] : []),
+      ...(name ? [name] : []),
+      ...(price ? [price] : itemOwned(part.id) ? [] : [stat("price", "Price", 10)]),
       stat("weight", "Weight", 0.01),
+      ...(part.tank !== undefined ? [stat("tank", "Fuel it holds", 1)] : []),
+      ...(part.power !== undefined ? [stat("power", "Power (the racer's full is 1)", 0.1)] : []),
       ...(!itemOwned(part.id) && part.shape !== undefined
         ? [cells("Cells it takes across", part.shape.w, 1, (value) => (part.shape!.w = value)), cells("Cells it takes down", part.shape.h, 1, (value) => (part.shape!.h = value))]
         : []),
@@ -1525,7 +1561,7 @@ export class HullDesigner {
       threshold("brokenAt", "Broken at (wear 0 to 1: stops working)", brokenAt(part.id)),
       wearRow,
       tier,
-      this.button("Back to coded stats", () => {
+      this.button(definition ? "Back to shipped stats" : "Back to coded stats", () => {
         resetPartStats(part.id);
         // The plan's own call: the art goes back with the stats.
         resetPartArt(part.id);
@@ -1535,7 +1571,8 @@ export class HullDesigner {
     );
     return [
       intro,
-      this.section("part", "Part", list, decal),
+      this.section("part", "Part", list, decal, ...(definition ? [this.button("Delete this module", () => this.deleteDefinitionNow(part.id), "danger")] : [])),
+      this.section("copy", "Copy a module", ...this.copyPicker()),
       stats,
       this.section(`art:${part.id}`, "Art", ...this.artEditor(part)),
       this.section("partshape", "Shapes drawn on it", ...this.shapesEditor()),
@@ -1543,6 +1580,73 @@ export class HullDesigner {
       this.section(`fits:${part.id}`, `${part.label} fits`, fits, set),
       this.section("goes", "Goes on", where, models),
     ];
+  }
+
+  /** Where the Copy picker stands: the definition or sub-type it copies, and the name it'll take. */
+  private copyFrom: string | null = null;
+  private copyAs = "";
+
+  /**
+   * Copy: pick a definition, or a sub-type's code defaults, and a name. The copy works like its
+   * source, takes its stats, art, recipe and mount lists, and is picked to edit at once.
+   */
+  private copyPicker(): HTMLElement[] {
+    const choices = copyChoices();
+    const own = choices.find((each) => "definition" in each.source && each.source.definition === this.part);
+    if (!choices.some((each) => each.value === this.copyFrom)) {
+      this.copyFrom = own?.value ?? choices[0]?.value ?? null;
+      this.copyAs = "";
+    }
+    const chosen = choices.find((each) => each.value === this.copyFrom);
+    if (!chosen) return [];
+    const from = this.labelled(
+      "Copy",
+      this.dropdown(
+        choices.map((each): [string, string] => [each.value, each.label]),
+        chosen.value,
+        (value) => {
+          this.copyFrom = value;
+          this.copyAs = "";
+          this.rebuild();
+        },
+      ),
+    );
+    const name = document.createElement("input");
+    name.type = "text";
+    name.value = this.copyAs || copyName(chosen.source);
+    name.addEventListener("input", () => (this.copyAs = name.value));
+    const go = this.button("Copy", () => {
+      const id = copyDefinition(chosen.source as CopySource, name.value || copyName(chosen.source));
+      this.part = id;
+      this.copyFrom = null;
+      this.copyAs = "";
+      this.shape = null;
+      this.itemsChanged();
+      this.onMountsChanged();
+    });
+    const note = this.note("No station sells a new module until one is given its blueprint in the system designer (O). Save writes src/items.json and src/hulls.json.");
+    return [from, this.labelled("Name", name), go, note];
+  }
+
+  /** Deletes the module on the parts page, or says where the files still name it. */
+  private deleteDefinitionNow(id: PartId): void {
+    const done = deleteDefinition(id, shippedWorld());
+    if ("refused" in done) {
+      this.status = `Can't delete ${partOf(id).label}: clear these first: ${done.refused.join("; ")}`;
+      this.rebuild();
+      return;
+    }
+    this.part = fitted()[0].id;
+    this.shape = null;
+    this.itemsChanged();
+    this.onMountsChanged();
+  }
+
+  /** A line of text for the panel. */
+  private note(text: string): HTMLParagraphElement {
+    const p = document.createElement("p");
+    p.textContent = text;
+    return p;
   }
 
   /**
@@ -2660,7 +2764,8 @@ export class HullDesigner {
 
   private typesPage(): HTMLElement[] {
     const intro = document.createElement("p");
-    intro.textContent = "The mount types mounts support and parts fit. Renaming one renames it everywhere; removing one takes it off every mount and part.";
+    intro.textContent =
+      "The mount types mounts support, each with the module definitions it accepts: an item fits a mount when its definition is on one of the mount's types' lists. Renaming one renames it everywhere; removing one takes it off every mount.";
     const rows: HTMLElement[] = [];
     for (const type of [...MOUNT_TYPES]) {
       const row = document.createElement("div");
@@ -2675,13 +2780,28 @@ export class HullDesigner {
         this.changed();
       });
       const used = hullList().reduce((sum, model) => sum + HULL_MOUNTS[model].filter((mount) => mount.types.includes(type)).length, 0);
-      const parts = FITTED.filter((part) => (PART_MOUNTS[part.id] ?? []).includes(type)).length;
+      const parts = (MOUNT_ACCEPTS[type] ?? []).length;
       const count = document.createElement("span");
       count.className = "dim";
       count.textContent = `${used} mounts, ${parts} parts`;
       count.style.color = "#6a7486";
       row.append(box, count, this.button("×", () => (this.removeType(type), this.changed()), "danger"));
       rows.push(row);
+      // What it accepts: every definition, grouped by type, with a box each.
+      const byType = fitted().sort((a, b) => byName(a.kind, b.kind) || byName(a.label, b.label));
+      rows.push(
+        this.section(
+          `accepts:${type}`,
+          `${type} accepts`,
+          this.multi(
+            `accepts:${type}`,
+            MOUNT_ACCEPTS[type] ?? [],
+            (id, on) => setAccepts(type, id as PartId, on),
+            byType.map((part): [string, string] => [part.id, `${part.kind} · ${part.label}${isDecal(part.id) ? " (decal)" : ""}`]),
+            "No parts yet.",
+          ),
+        ),
+      );
     }
     const addRow = document.createElement("div");
     addRow.className = "row";
@@ -2704,13 +2824,18 @@ export class HullDesigner {
   private renameType(from: string, to: string): void {
     MOUNT_TYPES[MOUNT_TYPES.indexOf(from)] = to;
     for (const model of hullList()) for (const mount of HULL_MOUNTS[model]) mount.types = mount.types.map((type) => (type === from ? to : type));
-    for (const part of FITTED) PART_MOUNTS[part.id] = (PART_MOUNTS[part.id] ?? []).map((type) => (type === from ? to : type));
+    if (MOUNT_ACCEPTS[from]) {
+      MOUNT_ACCEPTS[to] = MOUNT_ACCEPTS[from];
+      delete MOUNT_ACCEPTS[from];
+    }
+    acceptsChanged();
   }
 
   private removeType(type: string): void {
     MOUNT_TYPES.splice(MOUNT_TYPES.indexOf(type), 1);
     for (const model of hullList()) for (const mount of HULL_MOUNTS[model]) mount.types = mount.types.filter((each) => each !== type);
-    for (const part of FITTED) PART_MOUNTS[part.id] = (PART_MOUNTS[part.id] ?? []).filter((each) => each !== type);
+    delete MOUNT_ACCEPTS[type];
+    acceptsChanged();
   }
 
   private newId(): MountId {
@@ -2846,6 +2971,12 @@ export class HullDesigner {
       }
     } catch (error) {
       this.status = `Couldn't save: ${String(error)}`;
+    }
+    // The module definitions are the items: a hull file naming a copy needs the items file that has it.
+    if (this.status.startsWith("Saved")) {
+      const hulls = this.status;
+      await this.saveFile("items");
+      if (this.status.startsWith("Saved")) this.status = `${hulls} and src/items.json`;
     }
     this.rebuild();
   }
@@ -3995,7 +4126,7 @@ export class HullDesigner {
       // A turret is a circle with its gun on it: here the gun follows the pointer, so it turns.
       const [sx, sy] = this.toScreen(mount.x, mount.y);
       const aim = this.at ? Math.atan2(this.at[1] - sy, this.at[0] - sx) : facing(mount);
-      const gun = defaultInsideOf(mount)?.part ?? FITTED.find((each) => each.kind === "gun")?.id;
+      const gun = defaultInsideOf(mount)?.part ?? fitted().find((each) => each.kind === "gun")?.id;
       drawTurret(ctx, {
         x: mount.x * R,
         y: mount.y * R,

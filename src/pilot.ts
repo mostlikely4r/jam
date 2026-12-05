@@ -1,6 +1,6 @@
-import { computerBudget, fitPrograms, hullMaxReach, type MountId } from "./fitting";
+import { computerBudget, fitPrograms, hasSubtype, hullMaxReach, type MountId } from "./fitting";
 import { Drive, SETTLED_SHARE } from "./drive";
-import { DRONE_BUY_ORDER, isProgram, type PartId, type ShipModel } from "./parts";
+import { DRONE_BUY_ORDER, isProgram, type PartId, type ShipModel, type Want } from "./parts";
 import { pickOf } from "./programs";
 import { planRoute, type Route, type Vec } from "./route";
 import {
@@ -329,7 +329,7 @@ class ShipPilot {
     const aim = Math.atan2(dy - vy * flightTime, dx - vx * flightTime);
     const closing = (vx * dx + vy * dy) / distance;
     // A turret does the aiming, so the nose is free.
-    const turret = ship.parts.has("turret");
+    const turret = hasSubtype(ship, "turret");
     const nose = turret ? null : aim;
     if (turret) {
       ship.aim = { x: ship.x + Math.cos(aim) * distance, y: ship.y + Math.sin(aim) * distance };
@@ -479,7 +479,7 @@ class ShipPilot {
     hold: number | null,
   ): void {
     const { parts } = this.ship;
-    if (parts.has("retro") && parts.has("reverse") && parts.has("strafe")) {
+    if (parts.has("retro") && hasSubtype(this.ship, "reverse") && hasSubtype(this.ship, "strafe")) {
       this.ship.controls.retro = true;
       this.burning = false;
       this.thrusting = false;
@@ -942,7 +942,8 @@ export class DronePilot extends ShipPilot {
   /** What the drone is doing, in words for the display. */
   task = "starting";
   /** What it will buy with its earnings, in order. */
-  wishlist: PartId[] = DRONE_BUY_ORDER;
+  /** What it buys, in order: programs by id and modules by sub-type (`Sim.definitionFor`). */
+  wishlist: Want[] = DRONE_BUY_ORDER;
   /**
    * It turned tow ship: it buys Tow control and a clamp, then tows whole rocks home or carries
    * blocks out to a base's projects (`docs/clamp-tow-plan.md`, steps 3 and 4).
@@ -1204,7 +1205,7 @@ export class DronePilot extends ShipPilot {
     if (this.buys === "nothing") return false;
     if (this.buys === "drones") {
       if (ship.owner) return false;
-      const next = this.wishlist.slice(0, sim.tuning.droneParts).find((part) => sim.wouldUse(ship, part));
+      const next = sim.wantsToBuy(ship, this.wishlist.slice(0, sim.tuning.droneParts))[0];
       return next ? affords(next, 0) : ship.credits >= sim.tuning.dronePrice;
     }
     const keep = sim.bufferOf(ship);
@@ -1218,7 +1219,8 @@ export class DronePilot extends ShipPilot {
       this.considerTow(sim);
       if (this.towShip) {
         if (!ship.software.has("towControl")) return affords("towControl", keep);
-        return !sim.hasClamp(ship) && affords("clamp", keep);
+        const clamp = sim.definitionFor(ship, "clamp");
+        return !sim.hasClamp(ship) && clamp !== null && affords(clamp, keep);
       }
     }
     const wishes = sim.wishlistFor(ship);
@@ -1811,8 +1813,7 @@ export class DronePilot extends ShipPilot {
   private shopDrones(sim: Sim): void {
     const { ship } = this;
     if (ship.owner) return;
-    const allowed = this.wishlist.slice(0, sim.tuning.droneParts);
-    const next = allowed.find((part) => sim.wouldUse(ship, part));
+    const next = sim.wantsToBuy(ship, this.wishlist.slice(0, sim.tuning.droneParts))[0];
     if (next) sim.buyPart(ship, next);
     else sim.buyDrone(ship);
   }
@@ -1859,7 +1860,8 @@ export class DronePilot extends ShipPilot {
     if (!sim.stopAt(ship) || sim.wishlistFor(ship).length > 0 || this.towRolled) return false;
     this.towRolled = true;
     // Only from a shop that sells the pair, and on a hull whose mount takes the clamp.
-    if (!sim.unlocked("towControl") || !sim.canBuy(ship, "towControl") || !sim.canBuy(ship, "clamp")) return false;
+    const clamp = sim.definitionFor(ship, "clamp");
+    if (!sim.unlocked("towControl") || !sim.canBuy(ship, "towControl") || clamp === null || !sim.canBuy(ship, clamp)) return false;
     if (sim.towShareFull(ship) || sim.roll() >= sim.tuning.towShipChance) return false;
     this.towShip = true;
     return true;
@@ -1883,9 +1885,10 @@ export class DronePilot extends ShipPilot {
       return true;
     }
     if (!sim.hasClamp(ship)) {
-      if (!sim.canBuy(ship, "clamp") || !sim.unlocked("clamp")) return false;
-      if (!affords("clamp")) return true;
-      sim.buyPart(ship, "clamp");
+      const clamp = sim.definitionFor(ship, "clamp");
+      if (clamp === null || !sim.canBuy(ship, clamp) || !sim.unlocked(clamp)) return false;
+      if (!affords(clamp)) return true;
+      sim.buyPart(ship, clamp);
       return true;
     }
     return false;
@@ -2790,7 +2793,7 @@ export class ClickPilot extends ShipPilot {
   /** A plain click move on a hull with no side thrusters: the one that has to turn to brake. */
   private coastsIn(order: ClickOrder): boolean {
     const { ship } = this;
-    if (order.follow || !order.move || order.drifts || ship.parts.has("strafe")) return false;
+    if (order.follow || !order.move || order.drifts || hasSubtype(ship, "strafe")) return false;
     // Coasting in means the line to the spot stays a line, with the same motion carrying the
     // ship and everything around it. A deposit's ring swings it by itself, and a POI's carry
     // fades with distance, and either way that line turns as the ship comes in. The ease flies
@@ -2851,7 +2854,7 @@ export class ClickPilot extends ShipPilot {
     const off = Math.max(0, distance - slack);
     // Without side thrusters it eases in more gently and lands less exactly: slow enough
     // that the drift while it turns around to brake stays inside the landing circle.
-    const direct = this.ship.parts.has("strafe");
+    const direct = hasSubtype(this.ship, "strafe");
     const flip = this.flipSeconds(sim);
     const landing = direct ? SETTLED_DISTANCE : LANDING_TURNING;
     if (off < landing && Math.hypot(vx, vy) < LANDING_SPEED) order.landed = true;

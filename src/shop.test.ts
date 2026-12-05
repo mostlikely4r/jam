@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PARTS } from "./parts";
+// The module definitions are the items file's: read it before listing the parts.
+import "./items";
 import { PROGRAM_PARTS } from "./programs";
 import { canSupplyLine, partCategory, SHOP_CATEGORIES, shopCellState } from "./shop";
 

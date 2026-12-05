@@ -18,11 +18,11 @@ import { type Base, type Battery, type Deposit, DEPOSIT_REACH, PLAIN_ORE, type H
 import { blocksToGo, isBuilt } from "./construction";
 import { type DragStart, ORDER_RING, Renderer } from "./render";
 import { newsLines } from "./newsBoard";
-import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId } from "./parts";
+import { type BlueprintId, isGear, isProgram, isProject, PARTS, partOf, type Part, type PartIcon, type PartId, type SubtypeId } from "./parts";
 import { droneIds, fullCharges, hullBlueprintId, ITEMS, itemDef, itemsOf } from "./items";
 import { PACKAGES, PROGRAM_PARTS } from "./programs";
 import { MINDS } from "./minds";
-import { canLoad, devNoLimit, hullMax, setDevNoLimit, shortOf, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
+import { canLoad, devNoLimit, hasSubtype, hullMax, setDevNoLimit, shortOf, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
 import { drawVectorShip, hullPictureSpan } from "./shipArt";
 import { type ShipModel } from "./parts";
 import { blueprintIcon, iconEl } from "./icons";
@@ -496,14 +496,16 @@ function restart(): void {
  */
 type HelpLine = [key: string, what: string, shown?: () => boolean];
 const has = (id: Part["id"]) => () => sim.ship.parts.has(id);
+/** A help line that shows only while the ship has a working module of a sub-type. */
+const hasKind = (subtype: SubtypeId) => () => hasSubtype(sim.ship, subtype);
 const found = (place: string) => () => sim.discovered.has(place);
 const HELP: [string, HelpLine[]][] = [
   [
     "Flying",
     [
       ["W", "Thrust"],
-      ["S", "Thrust backward", has("reverse")],
-      ["A / D", "Strafe left and right", has("strafe")],
+      ["S", "Thrust backward", hasKind("reverse")],
+      ["A / D", "Strafe left and right", hasKind("strafe")],
       ["Q / E or arrows", "Rotate"],
       ["Shift + a flight key", "Ramp that thruster up gently, and back down when you let go"],
       ["X", "Retro on or off: holds you still against what you're near", has("retro")],
@@ -537,8 +539,8 @@ const HELP: [string, HelpLine[]][] = [
   [
     "The clamp",
     [
-      ["G", "Grab the nearest rock in reach that isn't drifting too fast, or let go of the one held", has("clamp")],
-      ["Let go near a station", "Its catch pulls the rock to the refinery pad beside it, and pays as it works", has("clamp")],
+      ["G", "Grab the nearest rock in reach that isn't drifting too fast, or let go of the one held", hasKind("clamp")],
+      ["Let go near a station", "Its catch pulls the rock to the refinery pad beside it, and pays as it works", hasKind("clamp")],
       ["Right click a station", "With a rock in the clamp and Tow control loaded, it flies the pair to the refinery pad and hands it over", has("towControl")],
     ],
   ],

@@ -1,8 +1,9 @@
 import { Chatter, type FaceKey, type Regular } from "./chatter";
-import { type BayGrid, type BlueprintId, isGear, isItem, isProgram, isProject, PARTS, partOf, PROJECTS, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type WantedId } from "./parts";
+import { type BayGrid, type BlueprintId, cheapestOf, definitionsOf, type Part, isGear, isItem, isProgram, isProject, isSubtype, PARTS, partOf, PROJECTS, subtypeOf, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type Want, type WantedId } from "./parts";
 import { droneHull, DRONE_TWEAKS, blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { computerBudget, fitPrograms, facing, hullEdge, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullDefaultDrones, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, droneTankCapacity, isDrone, type DroneAboard } from "./fitting";
+import { dropGone } from "./gone";
+import { hasSubtype, computerBudget, fitPrograms, facing, hullEdge, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullDefaultDrones, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, droneTankCapacity, isDrone, type DroneAboard } from "./fitting";
 import { ClickPilot, CollectorPilot, DRONE_THROW_REACH, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
@@ -601,7 +602,7 @@ const BLACK_MARKET_ACCELERATION = 60;
 const BLACK_MARKET_STAY = 60;
 const BLACK_MARKET_LOAD_RATE = 10;
 /** What pirates fit, in the order they buy it. */
-const PIRATE_PARTS: PartId[] = ["spinStabilizer", "reverse", "strafe", "retro"];
+const PIRATE_PARTS: Want[] = ["spinStabilizer", "reverse", "strafe", "retro"];
 
 /** Radians per second for a period in seconds. Zero or less stands still, as it always has here. */
 /** Burning this much faster than a body's burn speed glows as bright as it gets. */
@@ -2142,6 +2143,8 @@ export class Sim {
     // Nothing may end up owning itself: a save where something does is turned away, unread.
     const loop = ownerLoop(ownedIn(data.bases ?? [], data.deposits ?? [], data.batteries ?? []));
     if (loop) throw new Error(`Save refused: ${loop} ends up owning itself`);
+    // A module definition deleted since the save went with it: it's dropped wherever the save holds it, and logged.
+    dropGone(data);
     // A save's own tweaks go on top of these. An older save kept every value, stale defaults and
     // all, under `tuning`: that's left unread, and the tweaks in play stand.
     if (data.tweaks) applyTuning(this.tuning, data.tweaks);
@@ -3146,8 +3149,10 @@ export class Sim {
     );
     ship.faction = faction;
     ship.home = home;
-    fitPart(ship, "reverse");
-    fitPart(ship, "strafe");
+    for (const subtype of ["reverse", "strafe"] as const) {
+      const id = cheapestOf(subtype);
+      if (id) fitPart(ship, id);
+    }
     const pilot = new FighterPilot(ship);
     this.fighters.push(pilot);
     return pilot;
@@ -5835,8 +5840,38 @@ export class Sim {
   wishlistFor(ship: Ship): PartId[] {
     const goal = this.goalOf(ship);
     if (goal) return this.goalWishlist(ship, goal);
-    const tows = ship.parts.has("towControl") || ship.parts.has("clamp");
-    return [...(TRAFFIC_BUY_ORDER[ship.model] ?? []), ...(tows ? TOW_BUY_ORDER : [])].filter((id) => this.wouldUse(ship, id));
+    const tows = ship.parts.has("towControl") || hasSubtype(ship, "clamp");
+    return this.wantsToBuy(ship, [...(TRAFFIC_BUY_ORDER[ship.model] ?? []), ...(tows ? TOW_BUY_ORDER : [])]);
+  }
+
+  /**
+   * What a list of wants comes to for a ship, in order: each as the definition it would buy, and
+   * only what it would use. A sub-type it already holds a bought definition of (not a hull's own
+   * gear) is asked about that one, so a shop running out of one never turns a met want into another.
+   */
+  wantsToBuy(ship: Ship, wants: readonly Want[]): PartId[] {
+    const out: PartId[] = [];
+    for (const want of wants) {
+      const held = isSubtype(want) ? definitionsOf(want).find((part) => !part.builtIn && ship.parts.has(part.id)) : undefined;
+      const id = held?.id ?? this.definitionFor(ship, want);
+      if (id !== null && !out.includes(id) && this.wouldUse(ship, id)) out.push(id);
+    }
+    return out;
+  }
+
+  /**
+   * What a buyer wanting this takes (`docs/module-definitions-plan.md`): a program is itself; a
+   * sub-type the cheapest definition of it the shop serving the ship sells, else the cheapest there
+   * is. A hull's own gear (`builtIn`) only where the sub-type has nothing else. Null for a
+   * sub-type with no definitions left.
+   */
+  definitionFor(ship: Ship, want: Want): PartId | null {
+    if (isProgram(want) || !isSubtype(want)) return want;
+    const all = definitionsOf(want);
+    const pool = all.some((part) => !part.builtIn) ? all.filter((part) => !part.builtIn) : all;
+    if (pool.length === 0) return null;
+    const sold = pool.filter((part) => this.sellsHere(ship, part.id));
+    return (sold.length > 0 ? sold : pool).reduce((best, part) => (part.price < best.price ? part : best)).id;
   }
 
   /** A wingman's goal fit, or null: Its own list, or not a wingman at all. */
@@ -7476,7 +7511,10 @@ export class Sim {
     if (isProgram(id)) {
       if (on) {
         // Free testing: a computer big enough to run it, if this one hasn't the room.
-        if (fitPrograms([...ship.programs, id], computerBudget(ship)).dropped.length > 0) fitPart(ship, "commandComputer");
+        if (fitPrograms([...ship.programs, id], computerBudget(ship)).dropped.length > 0) {
+          const biggest = definitionsOf("computer").reduce<Part | null>((best, part) => (!best || (part.cpu ?? 0) + (part.ram ?? 0) > (best.cpu ?? 0) + (best.ram ?? 0) ? part : best), null);
+          if (biggest) fitPart(ship, biggest.id);
+        }
         this.giveProgram(ship, id);
       } else {
         ship.software.delete(id);
@@ -10552,7 +10590,7 @@ export class Sim {
   /** Whether a ship's tractor beam is working: fitted, and room in the bay for a piece of ore. */
   tractorOn(ship: Ship): boolean {
     // The usual hull has neither: this runs for every ship every tick, so it says no cheaply.
-    if (!ship.parts.has("tractor") && !ship.parts.has("tractorAll")) return false;
+    if (!hasSubtype(ship, "cone") && !hasSubtype(ship, "allRound")) return false;
     // A bay drone holds nothing itself: its beam is on while its owner has room for what it throws.
     if (ship.owner && this.isBayDrone(ship)) return this.cargoSpace(ship.owner) > 0 && tractorMounts(ship).length > 0;
     return (ship === this.ship ? this.intakeOpen(ship) : this.cargoSpace(ship) > 0) && tractorMounts(ship).length > 0;
@@ -10560,7 +10598,7 @@ export class Sim {
 
   /** How wide one tractor's beam catches, in degrees: the all-round tractor's all the way round. */
   tractorCone(tractor: PartId): number {
-    return tractor === "tractorAll" ? 360 : this.tuning.tractorCone;
+    return subtypeOf(tractor) === "allRound" ? 360 : this.tuning.tractorCone;
   }
 
   // Bay drones (`docs/drone-bay-plan.md`): gear that launches from a drone bay and works round its ship.
@@ -10581,7 +10619,7 @@ export class Sim {
 
   /** The drone bays a ship has working: each one's mount, its module and how many drones it carries. */
   droneBays(ship: Ship): { mount: Mount; module: Module; capacity: number }[] {
-    if (!ship.parts.has("droneBay")) return [];
+    if (!hasSubtype(ship, "droneBay")) return [];
     const bays: { mount: Mount; module: Module; capacity: number }[] = [];
     for (const mount of hullMounts(ship.model)) {
       const module = ship.fit[mount.id];
@@ -10939,19 +10977,21 @@ export class Sim {
    * drones of the first drone item. What was on the mount goes into the bay grid, or adrift.
    */
   devGiveDroneBay(ship: Ship = this.ship): string | null {
-    const mount = hullMounts(ship.model).find((each) => mountTakes(each, "droneBay"));
-    if (!mount) return `The ${hullName(ship.model).toLowerCase()} has no drone bay mount`;
+    const bays = definitionsOf("droneBay");
+    let bay: PartId | undefined;
+    const mount = hullMounts(ship.model).find((each) => (bay = bays.find((part) => mountTakes(each, part.id))?.id) !== undefined);
+    if (!mount || !bay) return `The ${hullName(ship.model).toLowerCase()} has no drone bay mount`;
     const drone = ITEMS.find((item) => item.type === "drone" && droneHull(item.id));
     if (!drone) return "No drone in the items file";
     const old = ship.fit[mount.id];
-    if (old?.part !== "droneBay") {
+    if (!old || subtypeOf(old.part) !== "droneBay") {
       if (old && this.dronesBusy(ship, mount.id)) return "That bay has drones out";
       if (old) {
         const spot = this.holdSpotFor(ship, old);
         if (spot) ship.hold.push(spot);
         else this.setAdrift(ship, old, 25);
       }
-      ship.fit[mount.id] = { part: "droneBay", wear: 0 };
+      ship.fit[mount.id] = { part: bay, wear: 0 };
       refresh(ship);
     }
     const id = drone.id as PartId;
@@ -10964,7 +11004,8 @@ export class Sim {
   /** The mount a ship's clamp sits on, if it has one that still works. */
   clampMount(ship: Ship): Mount | null {
     for (const mount of mountsOf(ship)) {
-      if (ship.fit[mount.id]?.part === "clamp" && works(ship.fit[mount.id])) return mount;
+      const module = ship.fit[mount.id];
+      if (module && subtypeOf(module.part) === "clamp" && works(module)) return mount;
     }
     return null;
   }
@@ -11837,7 +11878,7 @@ export class Sim {
    */
   private turnTurret(ship: Ship, dt: number): void {
     // Nothing to turn on a hull without one, which is most of them, every tick.
-    if (!ship.parts.has("turret")) return;
+    if (!hasSubtype(ship, "turret")) return;
     const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
     // Turret tracking turns them to the picked rock; with none, they follow the aim as ever.
     const aim = this.trackedRock(ship) ?? ship.aim;
@@ -12654,7 +12695,7 @@ export class Sim {
 
   /** The parts a pirate still lacks that would fit it, in the order the base buys them. */
   pirateWishlist(ship: Ship): PartId[] {
-    return PIRATE_PARTS.filter((id) => this.wouldUse(ship, id));
+    return this.wantsToBuy(ship, PIRATE_PARTS);
   }
 
   /**
@@ -13223,7 +13264,7 @@ export class Sim {
   /** One gun fires one shot, using up what it consumes. Returns the wait its own rate of fire sets. */
   private fireGun(ship: Ship, mount: Mount): number {
     const { tuning } = this;
-    const precise = ship.fit[mount.id]!.part === "gun2";
+    const precise = subtypeOf(ship.fit[mount.id]!.part) === "gun2";
     const module = ship.fit[mount.id]!;
     const uses = partOf(module.part).consumes;
     // The round comes from the gun's own box, never the bay (`docs/gun-box-plan.md`).
@@ -15010,7 +15051,7 @@ export class Sim {
 
   /** Whether a ship can't do its work out there, whatever its hull: it has no working gun. */
   crippled(ship: Ship): boolean {
-    return !ship.parts.has("gun1") && !ship.parts.has("gun2");
+    return !hasSubtype(ship, "gun1") && !hasSubtype(ship, "gun2");
   }
 
   private collectOre(ship: Ship, dt: number): void {

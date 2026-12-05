@@ -49,7 +49,7 @@ describe("glyphs and part icons", () => {
         // Resetting the part puts the code's own icon back, and the diff is gone.
         resetPartStats("cockpitKite");
         expect(partOf("cockpitKite").icon).toEqual(coded);
-        expect(shipFileNow().partStats!.cockpitKite).toBeUndefined();
+        expect(shipFileNow().partStats?.cockpitKite).toBeUndefined();
       },
     );
   });

@@ -1,7 +1,7 @@
-import { isProgram, partOf, PARTS, SHIP_MODELS, type Part, type PartIcon, type PartId, type ShipModel, type ThrusterRole } from "./parts";
+import { isProgram, partOf, PARTS, SHIP_MODELS, subtypeOf, type Part, type PartIcon, type PartId, type ShipModel, type SubtypeId, type ThrusterRole } from "./parts";
 import shipFile from "./hulls.json";
 import { hasGlyph } from "./glyphs";
-import { droneHull, itemDef, useHulls } from "./items";
+import { droneHull, itemDef, onGridEdge, resetModuleStats, useHulls } from "./items";
 import { programDef, type ProgramTweak, type TweakPicks } from "./programs";
 import type { Placed } from "./grid";
 import { TEMPLATES, useTemplates, type Template } from "./templates";
@@ -169,13 +169,19 @@ export function itemOwned(id: PartId): boolean {
  */
 export interface ShipFile {
   mountTypes: string[];
-  partMounts: Partial<Record<PartId, string[]>>;
+  /** Each mount type's list of the module definitions it accepts: an item fits a mount when its definition is on one of its types' lists. */
+  mountAccepts?: Record<string, PartId[]>;
+  /** A file from before definitions kept it the other way round: each part's mount types. Read, never written. */
+  partMounts?: Partial<Record<PartId, string[]>>;
   /** The parts flagged as decals: looks only, and only for decal mounts. */
   decalParts?: PartId[];
   /** Each hull, by name: a hull is just a name, and this is the list of them. */
   hulls: Record<string, Hull>;
   hullInfo?: Record<string, HullInfo>;
-  /** The part stats that differ from the code's own, changed on the parts page. */
+  /**
+   * A file from before definitions kept the stats that differed from the code's here: read and put
+   * on the definitions, never written. A definition's stats are its item's in src/items.json now.
+   */
   partStats?: Partial<Record<PartId, PartStats>>;
   /** How each part draws, where that differs from the code's own art on the parts page. */
   partArt?: Partial<Record<PartId, PartArt>>;
@@ -500,62 +506,64 @@ function readLoadouts(raw: unknown): Loadout[] {
 export const SHIPPED_SHIPS: ShipFile = JSON.parse(JSON.stringify(shipFile)) as ShipFile;
 
 /**
- * Each part's editable stats as the code in `parts.ts` ships them. A ship file's `partStats`
- * sit on top of these, so putting a file into play starts by putting them back.
+ * Cockpit glass's editable stats as the code in `parts.ts` ships them: glass isn't a module
+ * definition, so a ship file's `partStats` still sit on top of these for it.
  */
-const BASE_STATS = new Map(
-  PARTS.map((part) => [
+const GLASS_STATS = new Map(
+  PARTS.filter((part) => part.subtype === undefined).map((part) => [
     part.id,
     {
-      price: part.price,
       weight: part.weight,
       tier: part.tier,
       ...(part.shape !== undefined ? { shape: { ...part.shape } } : {}),
-      ...(part.bay !== undefined ? { bay: { ...part.bay, entry: { ...part.bay.entry } } } : {}),
-      ...(part.cpu !== undefined ? { cpu: part.cpu } : {}),
-      ...(part.ram !== undefined ? { ram: part.ram } : {}),
-      ...(part.drones !== undefined ? { drones: part.drones } : {}),
-      ...(part.set !== undefined ? { set: part.set } : {}),
-      ...(part.explosive !== undefined ? { explosive: part.explosive } : {}),
-      ...(part.damagedAt !== undefined ? { damagedAt: part.damagedAt } : {}),
-      ...(part.brokenAt !== undefined ? { brokenAt: part.brokenAt } : {}),
-      ...(part.icon !== undefined ? { icon: { ...part.icon } } : {}),
-    },
+      icon: { ...part.icon },
+    } as PartStats,
   ]),
 );
 
-/** Puts a part's editable stats back as the code ships them. */
+/**
+ * Puts a part's stats back: a definition's as the shipped items file has them, or, for one it
+ * hasn't got (a copy), as its sub-type's defaults; cockpit glass's as the code has them. A
+ * definition's shape, price and icon are its item's: the Items page owns those.
+ */
 export function resetPartStats(id: PartId): void {
   const part = PARTS.find((each) => each.id === id);
-  const base = BASE_STATS.get(id);
-  if (!part || !base || part.kind === "program") return;
-  for (const key of ["cpu", "ram", "drones", "set", "explosive", "damagedAt", "brokenAt"] as const) {
-    if (base[key] === undefined) delete part[key];
-    else part[key] = base[key];
-  }
-  if (base.bay) part.bay = { ...base.bay, entry: { ...base.bay.entry } };
-  else delete part.bay;
-  // A module's shape and icon are its item's: the item designer owns them.
-  if (!itemOwned(id)) {
-    if (base.shape) part.shape = { ...base.shape };
-    else delete part.shape;
-    part.icon = { ...base.icon! };
-  }
+  if (part?.subtype !== undefined) return resetModuleStats(id);
+  const base = GLASS_STATS.get(id);
+  if (!part || !base) return;
+  for (const key of ["set", "explosive", "damagedAt", "brokenAt"] as const) delete part[key];
+  if (base.shape) part.shape = { ...base.shape };
+  else delete part.shape;
+  part.icon = { ...base.icon! };
   part.weight = base.weight!;
   part.tier = base.tier!;
 }
 
-/** The cell on a grid's edge nearest to this one: where a bay's entry has to be. */
-export function onEdge(w: number, h: number, cell: { x: number; y: number }): { x: number; y: number } {
-  const x = Math.max(0, Math.min(w - 1, Math.round(cell.x)));
-  const y = Math.max(0, Math.min(h - 1, Math.round(cell.y)));
-  if (x === 0 || y === 0 || x === w - 1 || y === h - 1) return { x, y };
-  const gaps = [x, w - 1 - x, y, h - 1 - y];
-  const side = gaps.indexOf(Math.min(...gaps));
-  return side === 0 ? { x: 0, y } : side === 1 ? { x: w - 1, y } : side === 2 ? { x, y: 0 } : { x, y: h - 1 };
+/** Cockpit glass's stats that differ from the code's own, to keep in the ship file. Definitions keep theirs in the items file. */
+function partStatsNow(): NonNullable<ShipFile["partStats"]> {
+  const out: NonNullable<ShipFile["partStats"]> = {};
+  for (const part of PARTS) {
+    const base = GLASS_STATS.get(part.id);
+    if (part.subtype !== undefined || !base) continue;
+    const diff: PartStats = {};
+    for (const key of ["weight", "set", "explosive", "damagedAt", "brokenAt"] as const) {
+      if (part[key] !== base[key]) diff[key] = part[key];
+    }
+    if (part.shape && JSON.stringify(part.shape) !== JSON.stringify(base.shape)) diff.shape = { ...part.shape };
+    if (JSON.stringify(part.icon) !== JSON.stringify(base.icon)) diff.icon = { ...part.icon };
+    if (part.tier !== base.tier) diff.tier = part.tier;
+    if (Object.keys(diff).length > 0) out[part.id] = diff;
+  }
+  return out;
 }
 
-/** Sits a file's stats for a part over the code's own, skipping anything invalid. */
+/** The cell on a grid's edge nearest to this one: where a bay's entry has to be. */
+export const onEdge = onGridEdge;
+
+/**
+ * Sits a file's stats for a part over its own, skipping anything invalid: cockpit glass's over
+ * the code's, and a definition's (from a file from before definitions) over its item's.
+ */
 function applyPartStats(id: PartId, stats: PartStats): void {
   const part = PARTS.find((each) => each.id === id);
   if (!part || part.kind === "program") return;
@@ -566,20 +574,20 @@ function applyPartStats(id: PartId, stats: PartStats): void {
   applyThresholds(part, stats);
   // A drone bay holds a whole number of drones, one at least.
   if (part.drones !== undefined && stats.drones !== undefined && Number.isInteger(stats.drones) && stats.drones >= 1) part.drones = stats.drones;
+  const cells = (value: unknown, min: number) => typeof value === "number" && Number.isInteger(value) && value >= min;
+  const bay = stats.bay;
+  if (part.bay && bay && cells(bay.w, 1) && cells(bay.h, 1) && bay.entry && cells(bay.entry.x, 0) && cells(bay.entry.y, 0)) {
+    const size = cells(bay.entry.size, 1) ? (bay.entry.size as number) : 1;
+    part.bay = { w: bay.w, h: bay.h, entry: { ...onEdge(bay.w, bay.h, bay.entry), ...(size > 1 ? { size } : {}) } };
+  }
   // A module's shape and icon are its item's: the item designer owns them.
   if (itemOwned(id)) {
     if (stats.set !== undefined && Number.isFinite(stats.set) && stats.set >= 1) part.set = Math.round(stats.set);
     if (stats.tier === 0 || stats.tier === 1 || stats.tier === 2) part.tier = stats.tier;
     return;
   }
-  const cells = (value: unknown, min: number) => typeof value === "number" && Number.isInteger(value) && value >= min;
   const shape = stats.shape;
   if (shape && cells(shape.w, 1) && cells(shape.h, 1)) part.shape = { w: shape.w, h: shape.h };
-  const bay = stats.bay;
-  if (bay && cells(bay.w, 1) && cells(bay.h, 1) && bay.entry && cells(bay.entry.x, 0) && cells(bay.entry.y, 0)) {
-    const size = cells(bay.entry.size, 1) ? (bay.entry.size as number) : 1;
-    part.bay = { w: bay.w, h: bay.h, entry: { ...onEdge(bay.w, bay.h, bay.entry), ...(size > 1 ? { size } : {}) } };
-  }
   if (stats.tier === 0 || stats.tier === 1 || stats.tier === 2) part.tier = stats.tier;
   if (stats.set !== undefined && Number.isFinite(stats.set) && stats.set >= 1) part.set = Math.round(stats.set);
   applyIcon(part, stats.icon);
@@ -602,28 +610,6 @@ function applyIcon(part: Part, icon: PartIcon | undefined): void {
   if (!colour(icon.primary) || !colour(icon.secondary) || !colour(icon.border)) return;
   const mark = typeof icon.mark === "string" ? icon.mark : "";
   part.icon = { glyph: icon.glyph, primary: icon.primary, secondary: icon.secondary, border: icon.border, ...(mark ? { mark } : {}) };
-}
-
-/** The part stats that differ from the code's own, to keep in the ship file. */
-function partStatsNow(): NonNullable<ShipFile["partStats"]> {
-  const out: NonNullable<ShipFile["partStats"]> = {};
-  for (const part of PARTS) {
-    if (part.kind === "program") continue;
-    const base = BASE_STATS.get(part.id)!;
-    const diff: PartStats = {};
-    for (const key of ["weight", "cpu", "ram", "drones", "set", "explosive", "damagedAt", "brokenAt"] as const) {
-      if (part[key] !== base[key]) diff[key] = part[key];
-    }
-    // A module's shape and icon are its item's: they aren't the ship file's to keep.
-    if (!itemOwned(part.id)) {
-      if (part.shape && JSON.stringify(part.shape) !== JSON.stringify(base.shape)) diff.shape = { ...part.shape };
-      if (part.icon && JSON.stringify(part.icon) !== JSON.stringify(base.icon)) diff.icon = { ...part.icon };
-    }
-    if (part.bay && JSON.stringify(part.bay) !== JSON.stringify(base.bay)) diff.bay = { ...part.bay, entry: { ...part.bay.entry } };
-    if (part.tier !== base.tier) diff.tier = part.tier;
-    if (Object.keys(diff).length > 0) out[part.id] = diff;
-  }
-  return out;
 }
 
 /**
@@ -685,8 +671,61 @@ function partArtNow(): NonNullable<ShipFile["partArt"]> {
 
 /** The mount types there are. Changed in place by the hull designer. */
 export const MOUNT_TYPES: string[] = [];
-/** The mount types each part fits. Changed in place by the hull designer. */
-export const PART_MOUNTS: Partial<Record<PartId, string[]>> = {};
+/**
+ * Each mount type's list of the definitions it accepts (`docs/module-definitions-plan.md`). Changed
+ * in place by the hull designer, through `setAccepts` and the rest, which keep `partMounts` in step.
+ */
+export const MOUNT_ACCEPTS: Record<string, PartId[]> = {};
+/** The mount types each definition fits, worked out from `MOUNT_ACCEPTS`: rebuilt when it changes. */
+let FITS: Map<PartId, string[]> | null = null;
+
+/** Call after changing `MOUNT_ACCEPTS` by hand. */
+export function acceptsChanged(): void {
+  FITS = null;
+}
+
+/** Puts a definition on a mount type's list, or takes it off. */
+export function setAccepts(type: string, id: PartId, on: boolean): void {
+  const list = (MOUNT_ACCEPTS[type] ??= []);
+  const at = list.indexOf(id);
+  if (on && at < 0) list.push(id);
+  if (!on && at >= 0) list.splice(at, 1);
+  acceptsChanged();
+}
+
+/** A copy goes on every list its source is on (`docs/module-definitions-plan.md`). */
+export function acceptLike(id: PartId, source: PartId): void {
+  for (const list of Object.values(MOUNT_ACCEPTS)) if (list.includes(source) && !list.includes(id)) list.push(id);
+  acceptsChanged();
+}
+
+/** Takes a definition off every list: it's gone. */
+export function acceptNowhere(id: PartId): void {
+  for (const list of Object.values(MOUNT_ACCEPTS)) {
+    const at = list.indexOf(id);
+    if (at >= 0) list.splice(at, 1);
+  }
+  acceptsChanged();
+}
+
+/**
+ * The accepted lists a file holds: its `mountAccepts`, or, from a file from before definitions,
+ * its `partMounts` turned round, each type listing the parts in the order the file named them.
+ */
+export function readAccepts(file: Pick<ShipFile, "mountAccepts" | "partMounts">): Record<string, PartId[]> {
+  const out: Record<string, PartId[]> = {};
+  if (file.mountAccepts && typeof file.mountAccepts === "object") {
+    for (const [type, list] of Object.entries(file.mountAccepts)) out[type] = [...new Set(strings(list))];
+    return out;
+  }
+  for (const [id, types] of Object.entries(file.partMounts ?? {})) {
+    for (const type of strings(types)) {
+      const list = (out[type] ??= []);
+      if (!list.includes(id)) list.push(id);
+    }
+  }
+  return out;
+}
 /** The parts flagged as decals: looks only, and only for decal mounts. Changed in place by the hull designer. */
 export const DECAL_PARTS: PartId[] = [];
 /** Each hull's mounts, by hull name. The arrays are changed in place, so everything holding them sees it. */
@@ -1070,12 +1109,12 @@ function readEdge(raw: unknown, model: string): HullPoint[] {
  */
 export function useShipFile(file: ShipFile): void {
   MOUNT_TYPES.splice(0, MOUNT_TYPES.length, ...strings(file.mountTypes));
-  for (const part of PARTS) {
-    if (part.kind === "program") continue;
-    PART_MOUNTS[part.id] = strings(file.partMounts?.[part.id]);
-  }
-  // The parts' stats start as the code has them, then the file's sit on top.
-  for (const part of PARTS) resetPartStats(part.id);
+  for (const type of Object.keys(MOUNT_ACCEPTS)) delete MOUNT_ACCEPTS[type];
+  Object.assign(MOUNT_ACCEPTS, readAccepts(file));
+  acceptsChanged();
+  // Cockpit glass starts as the code has it, then the file's stats sit on top. A definition's are its
+  // item's; a file from before definitions kept the ones that differed from the code's here, and they go on its item.
+  for (const id of GLASS_STATS.keys()) resetPartStats(id);
   for (const [id, stats] of Object.entries(file.partStats ?? {}) as [PartId, PartStats][]) applyPartStats(id, stats);
   // The same for how they draw.
   for (const id of Object.keys(PART_ART) as PartId[]) delete PART_ART[id];
@@ -1124,7 +1163,9 @@ export function topUpShipFile(draft: ShipFile, shipped: ShipFile): { file: ShipF
   const file = JSON.parse(JSON.stringify(draft)) as ShipFile;
   const missing = <T>(have: T[], from: T[]) => from.filter((each) => !have.includes(each));
   file.mountTypes = [...strings(file.mountTypes), ...missing(strings(file.mountTypes), strings(shipped.mountTypes))];
-  file.partMounts = { ...JSON.parse(JSON.stringify(shipped.partMounts ?? {})), ...(file.partMounts ?? {}) };
+  // The shipped mount types' lists it hasn't got go in; the ones it has stay as they are.
+  file.mountAccepts = { ...readAccepts(shipped), ...readAccepts(file) };
+  delete file.partMounts;
   file.hulls ??= {};
   const added = Object.keys(shipped.hulls ?? {}).filter((model) => !(model in file.hulls));
   for (const model of added) {
@@ -1144,7 +1185,7 @@ export function shipFileNow(): ShipFile {
   const hulls: Record<string, Hull> = {};
   for (const model of SHIP_MODELS) hulls[model] = { edge: HULL_EDGE[model] ?? [], shapes: HULL_SHAPES[model] ?? [], mounts: HULL_MOUNTS[model] ?? [] };
   return JSON.parse(
-    JSON.stringify({ mountTypes: MOUNT_TYPES, partMounts: PART_MOUNTS, decalParts: DECAL_PARTS, hulls, hullInfo: HULL_INFO, partStats: partStatsNow(), partArt: partArtNow(), ...(TEMPLATES.length > 0 ? { templates: TEMPLATES } : {}) }),
+    JSON.stringify({ mountTypes: MOUNT_TYPES, mountAccepts: acceptsNow(), decalParts: DECAL_PARTS, hulls, hullInfo: HULL_INFO, ...glassStats(), partArt: partArtNow(), ...(TEMPLATES.length > 0 ? { templates: TEMPLATES } : {}) }),
   ) as ShipFile;
 }
 
@@ -1219,9 +1260,26 @@ export function mountOf(model: ShipModel, id: MountId): Mount | undefined {
   return hullMounts(model).find((mount) => mount.id === id);
 }
 
-/** The mount types a part fits. */
+/** Cockpit glass's edited stats, kept in the ship file only when there are some. */
+function glassStats(): Pick<ShipFile, "partStats"> {
+  const stats = partStatsNow();
+  return Object.keys(stats).length > 0 ? { partStats: stats } : {};
+}
+
+/** The accepted lists as they are now, to save: one per mount type, in the types' order, without the empty ones. */
+function acceptsNow(): Record<string, PartId[]> {
+  const out: Record<string, PartId[]> = {};
+  for (const type of MOUNT_TYPES) if ((MOUNT_ACCEPTS[type] ?? []).length > 0) out[type] = [...MOUNT_ACCEPTS[type]];
+  return out;
+}
+
+/** The mount types a definition fits: those whose list has it. */
 export function partMounts(id: PartId): string[] {
-  return PART_MOUNTS[id] ?? [];
+  if (!FITS) {
+    FITS = new Map();
+    for (const [type, list] of Object.entries(MOUNT_ACCEPTS)) for (const each of list) FITS.set(each, [...(FITS.get(each) ?? []), type]);
+  }
+  return FITS.get(id) ?? [];
 }
 
 /** Whether a part can go on a mount: they share a mount type, and both are decals or neither is. */
@@ -1452,7 +1510,7 @@ export function mountsOf(ship: Fitting & { model: ShipModel }): Mount[] {
 export function tractorMounts(ship: Fitting & { model: ShipModel }): { mount: Mount; module: Module }[] {
   return mountsOf(ship).flatMap((mount) => {
     const module = ship.fit[mount.id];
-    return works(module) && partOf(module.part).kind === "tractor" && module.part !== "clamp" ? [{ mount, module }] : [];
+    return works(module) && partOf(module.part).kind === "tractor" && subtypeOf(module.part) !== "clamp" ? [{ mount, module }] : [];
   });
 }
 
@@ -1614,6 +1672,15 @@ export function mountsFor(ship: Fitting & { model: ShipModel }, id: PartId): Mou
   if (ids.length < set) return [];
   const chosen = new Set(ids.slice(0, set));
   return mounts.map((mount) => mount.id).filter((mount) => chosen.has(mount));
+}
+
+/**
+ * Whether a ship has a working module of this sub-type (`docs/module-definitions-plan.md`): the
+ * sim asks this, never for a definition by id, so a copy of Gun 1 fires like Gun 1.
+ */
+export function hasSubtype(ship: Pick<Fitting, "parts">, subtype: SubtypeId): boolean {
+  for (const id of ship.parts) if (subtypeOf(id) === subtype) return true;
+  return false;
 }
 
 /** Whether the ship has the part on, or (a program) owns it, working or not. */

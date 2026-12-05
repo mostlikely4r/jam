@@ -3,10 +3,13 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-70 · Starter system: stations that won't buy, miners that move, ships that pay
 - from: Q-119
 - plan: docs/starter-system-plan.md
 - added: 2026-12-05
+- passed: 2026-12-05
 
 `npm run dev` with `?dev`. Dock at a station, Tab, **Refusal and rebuilds**: **Fill this station** (or **Empty its
 account**). Undock, mine, and point at the station: its tooltip says "Not buying ore". Dock with ore: "Not buying ore"
@@ -15,8 +18,6 @@ load to the next station that buys when the fuel is worth it, else fill their ho
 ship** destroys the nearest miner or defender: it comes back from its station and its credits drop by the rebuild
 (the Flow page's **Debt** table shows who is below zero). Go below zero yourself: fuel, ammo and repairs still come,
 the shop's cells say "In debt".
-
-## Passed
 
 ## P-69 · Hull designer: copy a module, retune it, delete it
 - from: Q-122

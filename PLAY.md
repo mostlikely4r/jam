@@ -16,18 +16,19 @@ ship** destroys the nearest miner or defender: it comes back from its station an
 (the Flow page's **Debt** table shows who is below zero). Go below zero yourself: fuel, ammo and repairs still come,
 the shop's cells say "In debt".
 
+## Passed
+
 ## P-69 · Hull designer: copy a module, retune it, delete it
 - from: Q-122
 - plan: docs/module-definitions-plan.md
 - added: 2026-12-05
+- passed: 2026-12-05
 
 `npm run dev` with `?dev`, open the hull designer (H), parts page. Pick **Large fuel tank**, **Copy**, name it "Big
 tank", set its fuel to twice the large tank's, its price higher, Save. In the system designer (O) give your home
 station its blueprint. Dock, buy **Big tank**, drag it onto a fuel tank mount: the fuel gauge's top grows by the new
 amount. Then copy **Gun 1** as "Advanced blaster" with a higher price, buy it, fit it, and shoot a rock: it fires like
 Gun 1. Delete one the files still name (a hull's default, say): it is refused, with where it is named.
-
-## Passed
 
 ## P-66 · Flow view: try prices on the loop, and watch the surplus turn
 - from: Q-114

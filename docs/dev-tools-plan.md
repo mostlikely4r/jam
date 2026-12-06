@@ -2,7 +2,8 @@
 
 Written 2026-11-25, from two inbox notes (I-7, I-16) the user wrote while testing hulls and parts.
 Both are tools for the user as designer and tester, not for players: the tab menu's Parts group
-and the hull designer. Both are built (2026-11-25), as noted under each.
+and the hull designer. Both are built (2026-11-25), as noted under each. A third came from the
+play test of P-71 and P-72 (2026-12-06).
 
 ## 1. The tab menu's Parts group (I-7) (*built* 2026-11-25)
 
@@ -78,13 +79,32 @@ field's placeholder and the fallback. A copy of a hull drops the name, so two hu
 one: a copy shows its id's words until it's renamed. No shipped hull has a name, so nothing
 reads differently until one is given one.
 
+## 3. A rock to try a gun on (P-72) (*built* 2026-12-06)
+
+*Decided* (the play test of P-71 and P-72): trying a beam meant flying the field until a rock
+came into view. The fields are about 400 units between rocks and a rock is a speck at the default
+zoom, which made the slow part of the test the hunting, not the gun.
+
+- `Sim.devNearRock(beside = 150)` (`src/sim.ts`): the player's ship at rest `beside` off the
+  nearest rock's hull, nose on it, standing off on the side it already stood on so it doesn't
+  come in through a second rock. As "To the ring, worn" does, it cancels a click course, lets go
+  of a towed rock and clears the dock. Returns whether there was a rock to stand by.
+- The tab menu's **Feature test tools** gets a **Rocks** group with **Next to a rock**, which
+  says "150 off a rock, nose on it: hold fire".
+- The gap is the button's, not a slider: a test wants a rock to sit by, not a dial. 150 is three
+  quarters of a turret laser's 202 and a third of Gun 2's 1210, so both can be tried from it.
+- Checked in `src/devtools.test.ts`: the gap from the rock's centre (`radius + SHIP_RADIUS + 150`),
+  the side it stood on, the nose pointing at it, the ship at rest, and the word when the field has
+  no rock.
+
 ## How we'll know
 
 - The checks above, `npm test` and `npm run build` (the editor-boundary check in the build covers
   the designer's imports).
 - **Try it:** open the tab menu, Parts: give yourself Auto-mine, switch to another hull, tick "Fit
   anywhere" and move a part from the bay onto a mount far from any station. Then, in the designer,
-  rename a hull: the new name shows in the designer's list, the shop and the start menu.
+  rename a hull: the new name shows in the designer's list, the shop and the start menu. Under
+  **Rocks**, **Next to a rock** puts you 150 off one to fire at.
 
 ## Needs first
 

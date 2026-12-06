@@ -4,7 +4,7 @@ import { withoutAmmo } from "./testing";
 import { copyHull, HULL_INFO, HULL_MOUNTS, hullName, shipFileNow, useShipFile } from "./fitting";
 import { SHIP_MODELS } from "./parts";
 import { DEFAULTS } from "./tuning";
-import { Sim } from "./sim";
+import { Sim, SHIP_RADIUS } from "./sim";
 
 // The dev panel's tools, `docs/dev-tools-plan.md` (Q-28, S-62): programs and a hull switch in the
 // tab menu, fitting in flight, and a hull's name in the hull designer.
@@ -205,5 +205,30 @@ describe("marking the nearest hauler wanted (the dev button)", () => {
   it("says nothing with no traffic in the world", () => {
     const sim = homeSim(1, { ...WORLD });
     expect(sim.devMarkWanted()).toBeNull();
+  });
+});
+
+describe("a rock to try a gun on (the dev button)", () => {
+  it("stands the ship 150 off the nearest rock's surface, on the side it was on, nose on it", () => {
+    const sim = flight();
+    const { ship } = sim;
+    // One rock to the ship's right, one far behind it: the near one is the one it goes to.
+    const near = sim.makeRock(1, ship.x + 3000, ship.y + 40, 0, 0);
+    const far = sim.makeRock(1, ship.x - 9000, ship.y, 0, 0);
+    sim.rocks.push(near, far);
+    expect(sim.devNearRock()).toBe(true);
+    expect(Math.hypot(ship.x - near.x, ship.y - near.y)).toBeCloseTo(near.radius + SHIP_RADIUS + 150, 6);
+    // Where it stood, from the rock: to the left of it, facing it, at rest.
+    expect(ship.x).toBeLessThan(near.x);
+    expect(ship.angle).toBeCloseTo(Math.atan2(near.y - ship.y, near.x - ship.x), 6);
+    expect([ship.vx, ship.vy, ship.spin]).toEqual([0, 0, 0]);
+    // The far rock is left alone: the ship is still nearer the one it stood beside.
+    expect(Math.hypot(ship.x - near.x, ship.y - near.y)).toBeLessThan(Math.hypot(ship.x - far.x, ship.y - far.y));
+  });
+
+  it("says so when the field has no rock", () => {
+    const sim = flight();
+    sim.rocks.length = 0;
+    expect(sim.devNearRock()).toBe(false);
   });
 });

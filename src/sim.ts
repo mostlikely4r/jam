@@ -7960,6 +7960,34 @@ export class Sim {
   }
 
   /**
+   * For the dev panel ("Next to a rock", `docs/dev-tools-plan.md` step 3): the player's ship at
+   * rest `beside` off the hull of the nearest rock, facing it, so a beam or a shot can be tried
+   * without flying the field to find one. It stands off on the side it already stood on, so it
+   * doesn't cross the field to the far side of the rock. Rocks held by a clamp or a catch don't
+   * count. Returns whether a rock was placed by.
+   */
+  devNearRock(beside = 150): boolean {
+    const ship = this.ship;
+    let near: Rock | null = null;
+    for (const rock of this.rocks) {
+      if (rock.held) continue;
+      if (!near || Math.hypot(rock.x - ship.x, rock.y - ship.y) < Math.hypot(near.x - ship.x, near.y - ship.y)) near = rock;
+    }
+    if (!near) return false;
+    this.clickPilot.cancel();
+    if (ship.tow) this.letGoTow(ship);
+    ship.dock = null;
+    // Where the ship already stood, measured from the rock: a hull of clear space to the surface.
+    const away = Math.atan2(ship.y - near.y, ship.x - near.x);
+    const gap = near.radius + SHIP_RADIUS + beside;
+    const x = near.x + Math.cos(away) * gap;
+    const y = near.y + Math.sin(away) * gap;
+    const facing = Math.atan2(near.y - y, near.x - x);
+    Object.assign(ship, { x, y, px: x, py: y, vx: 0, vy: 0, spin: 0, angle: facing, prevAngle: facing });
+    return true;
+  }
+
+  /**
    * For the dev panel ("Above the Moon", `docs/landing-plan.md`, step 1): the player's ship at rest
    * `height` above a body's surface, above its landing site if it has one or else on the side that
    * faces the body's parent, so the pull takes it down. Bodies go by name in the sim, not by the designer's id. Returns whether there is one.

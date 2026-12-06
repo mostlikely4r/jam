@@ -2163,6 +2163,18 @@ function buildTestTools(): void {
     });
     body.append(devRow(rich, home), said);
   }
+
+  {
+    // A rock to try a gun on (`docs/dev-tools-plan.md`, step 3): the field's rocks are hundreds of
+    // units apart, and hunting one by eye at default zoom is the slow part of trying a beam.
+    const body = section("Rocks");
+    const said = document.createElement("p");
+    const near = devButton("Next to a rock", () => {
+      said.textContent = sim.devNearRock() ? "150 off a rock, nose on it: hold fire" : "No rock in this field";
+    });
+    near.title = "Your ship at rest 150 off the nearest rock's surface, facing it";
+    body.append(near, said);
+  }
 }
 
 /** What the ship's motion is measured against, for the status line. */

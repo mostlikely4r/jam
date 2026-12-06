@@ -9,8 +9,9 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - added: 2026-12-06
 
 `npm run dev` with `?dev`, a floater with a turret. In the dev panel (Tab), pick Laser beside **Put on** and press it.
-Float up to a rock and hold fire, then try it with auto targeting and auto-mine. Expect a red beam, ore drifting loose
-as it cuts, and no ammo used. Judge: is 200 a pleasant distance or a chore? Is it worth having beside Gun 2?
+Float up to a rock (Tab, **Rocks**, **Next to a rock** puts you 150 off one) and hold fire, then try it with auto
+targeting and auto-mine. Expect a red beam, ore drifting loose as it cuts, and no ammo used. Judge: is 200 a pleasant
+distance or a chore? Is it worth having beside Gun 2?
 
 ## P-71 · Starter system: your pod flies, NPC pods go home, ships from spawn points
 - from: Q-120

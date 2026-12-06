@@ -144,6 +144,12 @@ export const DEFAULTS = {
   /** A drag from the destination nudges its drift by this share of what the same drag would set. */
   nudgeShare: 0.25,
   gun2ShotsPerSecond: 2,
+  /** The laser's beam bites this many times a second (`docs/laser-plan.md`). */
+  laserBites: 4,
+  /** One bite, as a share of a Gun 2 hit: on a rock, on a ship and in its chance to free ore. */
+  laserBite: 0.25,
+  /** The laser's reach, as a share of the guns'. */
+  laserRange: 0.5,
   preciseChance: 0.25,
   turretTurnSpeed: 150,
   turretRange: 0.3333,
@@ -686,6 +692,9 @@ export const GROUPS: Group[] = [
       { key: "nudgeShare", label: "Nudge from the destination: share of a full drag", min: 0.05, max: 1, step: 0.05 },
       { key: "gun2ShotsPerSecond", label: "Gun 2 shots per second", min: 0.5, max: 7, step: 0.5 },
       { key: "preciseChance", label: "Gun 2 chance a hit frees ore", min: 0, max: 1, step: 0.05 },
+      { key: "laserBites", label: "Laser bites per second", min: 1, max: 20, step: 1 },
+      { key: "laserBite", label: "Laser bite: share of a Gun 2 hit", min: 0.05, max: 1, step: 0.05 },
+      { key: "laserRange", label: "Laser share of the gun range", min: 0.1, max: 1, step: 0.05 },
       { key: "turretTurnSpeed", label: "Turret turn speed (degrees per second)", min: 30, max: 720, step: 10 },
       { key: "turretRange", label: "Turret share of the gun's range", min: 0.1, max: 1, step: 0.05 },
       { key: "tractorRange", label: "Tractor range", min: 50, max: 1500, step: 25 },

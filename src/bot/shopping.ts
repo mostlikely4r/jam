@@ -57,6 +57,7 @@ export const USE_MARKS: Partial<Record<Want, UseMark>> = {
   // Modules by sub-type (`docs/module-definitions-plan.md`), so a copy is as much use as its source.
   gun1: { use: "breaks rocks" },
   gun2: { use: "breaks rocks" },
+  laser: { use: "breaks rocks" },
   turret: { use: "turns to its aim, so the hull needn't", need: "aiming" },
   cone: { use: "pulls in loose ore ahead", need: "ore lost" },
   allRound: { use: "pulls in loose ore all round", need: "ore lost" },

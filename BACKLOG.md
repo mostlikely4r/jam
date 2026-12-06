@@ -1316,7 +1316,7 @@ To bring to the design session (Q-112):
 - *Decided:* the hole pays carbon 10, silicon 14, iron 18, nickel 30. First numbers, to adjust if they look off.
 
 ## S-114 · Red crystals and the laser
-- status: specced
+- status: building
 - plan: docs/laser-plan.md
 - area: World
 

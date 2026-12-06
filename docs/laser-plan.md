@@ -1,6 +1,6 @@
 # Laser and red crystals plan
 
-*2026-12-02. Not built yet. Backlog S-114, first piece of S-113 (the growing starter system).*
+*2026-12-02. Slice 1 built 2026-12-06 (Q-104); slices 2 and 3 not yet. Backlog S-114, first piece of S-113 (the growing starter system).*
 
 ## Why
 
@@ -76,7 +76,7 @@ fields.
 
 ### Slice 1: the laser by itself
 
-**1. One place for a gun's numbers.** A new `src/guns.ts` answers, for a gun part and whether it's in a
+**1. One place for a gun's numbers.** *Built.* A new `src/guns.ts` answers, for a gun part and whether it's in a
 turret: shot or beam, its reach, how often it fires, what a hit takes from a rock and from a ship, and
 whether it frees ore as it hits. Gun 1 and Gun 2 answer exactly what they do today, from the same
 tuning. Then every reader asks it instead of doing its own sum:
@@ -89,7 +89,7 @@ tuning. Then every reader asks it instead of doing its own sum:
 
 Nothing changes in play at this point, and the tests that were there pass untouched.
 
-**2. The beam.**
+**2. The beam.** *Built.*
 
 - The part `laser` (kind gun, no `consumes`): its id in `src/parts.ts`, its item in `src/items.json`, and
   its mounts in `src/hulls.json`, the same as Gun 2's. Shape 1×2, price 1,500, blueprint price 1,125, its
@@ -113,19 +113,42 @@ Nothing changes in play at this point, and the tests that were there pass untouc
   bright red line with a soft edge and sparks at the end. A quiet hum in `src/audio.ts` while the player's
   is lit, not a shot sound four times a second.
 
-**3. The AI at short range.** In `ShipPilot.attack` the pilot stands off at 300 and starts shooting up to
+**3. The AI at short range.** *Built.* In `ShipPilot.attack` the pilot stands off at 300 and starts shooting up to
 150 further out. For a ship whose longest reach is a beam's, it stands off at the smaller of 300 and 0.6 of
 the reach, starts within 0.3 of the reach beyond that (never more than 150), and measures "in range" to
 the rock's surface. Ships with today's guns fly as today. If Q-100 is built by then, it has its own idea
 of "a little inside the gun's reach": give it the number from `src/guns.ts`.
 
-**4. The lab.** Add the laser to the guns in `src/profile/lab-run.ts` (`docs/mining-lab-plan.md`), run it in
+**4. The lab.** *Built.* Add the laser to the guns in `src/profile/lab-run.ts` (`docs/mining-lab-plan.md`), run it in
 the background, and put the laser's rows beside the guns' in the reply.
 
 **Dev tool:** the dev panel's Parts group (Tab with `?dev`) puts any part on. Check the laser is listed
 there; if it isn't, add it.
 
 **Stop here for the user to try.**
+
+**What slice 1 changed from the plan** (2026-12-06):
+
+- Module definitions became data after this plan was written (Q-122), so the laser is a new sub-type
+  `laser` in `src/parts.ts` with its definition in `src/items.json`, and the `gun` mount type accepts it
+  in `src/hulls.json`. No station sells it yet: it's on nobody's unlocked list.
+- The Parts group in the dev panel is sliders, not a way to fit a part, so the tool is a new **Put on**
+  row in the dev panel's top tools, beside **Add to bay**: any module, free, onto a mount that takes it.
+- `src/guns.ts` has `gunOf` (one mount's gun) and `pilotGun` (the longest reaching gun a pilot flies
+  by). Pilots keep their old turret rule: a ship with a turret judges every gun at turret reach. A
+  fighter's reach still ignores the turret, as `FighterPilot.fight` always did. The player bot asks the
+  same `pilotGun`, and its shopping list counts the laser as breaking rocks.
+- Shots keep the damage the tuning gives them (`shotDamage`), as `gunOf` says for Gun 1 and Gun 2. A
+  shot still wears the module nearest where it was the tick before it struck, as before; a bite wears
+  the one nearest where it lands.
+- Its recipe for now is 75 part A in 900 seconds, not 20: the items file's rule makes a part-A-only recipe
+  follow the price (1,500 ÷ 20 credits a part). Step 12 replaces it with 20 part A and 10 crystals, and
+  that step then has to square the rule.
+- The AI-designed layout ai-quill sells every module at its yard by its recipe, so it sells the laser
+  now: its saved file was made again (`npm run layout -- ai-quill --save ai-quill`). The shipped world
+  sells it nowhere.
+- Bites, like shots, are counted in whole ticks, so a rate that doesn't divide the tick rate comes out a
+  little under: 4 a second is exact.
 
 ### Slice 2: crystals and wandering
 

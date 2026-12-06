@@ -54,9 +54,9 @@ const DEFAULTS = {
 
 function fitAll(sim: Sim): Sim {
   sim.tuning.partWeightScale = 0;
-  // Gun 2 replaces the gun rather than adding to it, so the shooting tests keep the first one.
+  // Any other gun replaces the gun rather than adding to it, so the shooting tests keep the first one.
   for (const part of [...PARTS, ...PROGRAM_PARTS]) {
-    if (part.builtIn || part.id === "gun2" || part.id === "tractor" || part.id === "tractorAll") continue;
+    if (part.builtIn || part.kind === "gun" || part.id === "tractor" || part.id === "tractorAll") continue;
     // The turret only fits the floater's gun mount.
     if (part.id !== "turret") sim.devSet(sim.ship, part.id, true);
   }

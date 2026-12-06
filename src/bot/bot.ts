@@ -13,6 +13,7 @@
  * `step(sim)` is called once per tick, before `sim.step()`, where the game reads its own input.
  */
 import { computerBudget, fitPrograms, hasSubtype, programsUse, works, type Module, type MountId } from "../fitting";
+import { pilotGun } from "../guns";
 import { isOreItem } from "../items";
 import { compileRole, mindsFileNow, newMind, PLAYER_ACTIONS, PLAYER_TRIGGERS, SHIPPED_MINDS, think, type CompiledRole, type Mind, type MindsFile, type Vocabulary } from "../minds";
 import { isProgram, partOf, shapeOf, type PartId } from "../parts";
@@ -1995,7 +1996,8 @@ export class Bot {
     const { ship, now } = sim;
     const distance = Math.hypot(rock.x - ship.x, rock.y - ship.y);
     // Where the rock will be when a shot gets there, less the way the ship carries its own shots.
-    const flight = distance / sim.tuning.shotSpeed;
+    // A beam hits where it points, so it leads by nothing.
+    const flight = distance / pilotGun(sim.tuning, ship).speed;
     const aimX = rock.x + (rock.vx - ship.vx) * flight;
     const aimY = rock.y + (rock.vy - ship.vy) * flight;
     this.aimAt(sim, aimX, aimY);
@@ -2042,10 +2044,9 @@ export class Bot {
     return Math.min(rock.radius + FIRE_CLOSE, this.reach(sim) * 0.8);
   }
 
-  /** How far its guns reach, which the turret cuts to a third of. */
+  /** How far its longest reaching gun carries, which the turret cuts to a third of (`src/guns.ts`). */
   private reach(sim: Sim): number {
-    const { tuning } = sim;
-    return tuning.shotSpeed * tuning.shotLife * (hasSubtype(sim.ship, "turret") ? tuning.turretRange : 1);
+    return pilotGun(sim.tuning, sim.ship).reach;
   }
 
   // Stations: the ring to sell and be served in, the dock to shop at.

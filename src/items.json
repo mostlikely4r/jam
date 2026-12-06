@@ -302,6 +302,41 @@
       }
     },
     {
+      "id": "laser",
+      "name": "Laser",
+      "type": "module",
+      "subtype": "laser",
+      "short": "laser",
+      "weight": 0.05,
+      "tier": 0,
+      "description": "A slow, short beam that never runs dry. Frees ore that stays with the rock",
+      "shape": {
+        "w": 1,
+        "h": 2
+      },
+      "price": 1500,
+      "blueprintPrice": 1125,
+      "icon": {
+        "glyph": "gun",
+        "primary": "#5a6272",
+        "secondary": "#ff6a6a",
+        "border": "#e88a8a",
+        "mark": "L"
+      },
+      "recipe": {
+        "inputs": [
+          {
+            "item": "partA",
+            "n": 75
+          }
+        ],
+        "conditions": {
+          "factory": "workshop"
+        },
+        "time": 900
+      }
+    },
+    {
       "id": "tractor",
       "name": "Tractor beam",
       "type": "module",

@@ -416,6 +416,28 @@ describe("drone", () => {
       expect(turned).toBeGreaterThan(0.3);
     }, 60000);
 
+    it("traffic with only a laser in its turret fills its hold", async () => {
+      const sim = homeSim(1, {
+        ...SOLO,
+        testDrones: 0,
+        trafficFloaters: 1,
+        rockCount: 60,
+        fieldRadius: 1200,
+        trafficBuffer: 1e9,
+      });
+      const { ship } = sim.traffic[0];
+      sim.devSet(ship, "turret", true);
+      for (const [mount, module] of Object.entries(ship.fit)) if (module && partOf(module.part).kind === "gun") delete ship.fit[mount];
+      sim.devSet(ship, "laser", true);
+      const guns = Object.values(ship.fit).filter((module) => module && partOf(module.part).kind === "gun");
+      expect(guns.map((module) => module!.part)).toEqual(["laser"]);
+      let most = 0;
+      await run(sim, 420, () => {
+        most = Math.max(most, sim.oreIn(ship));
+      });
+      expect(ship.trips > 0 || most >= LOAD).toBe(true);
+    }, 90000);
+
     it("doesn't count against the player's drone limit", async () => {
       const sim = homeSim(1, { ...SOLO, testDrones: 0, trafficRacers: 2, droneLimit: 1, rockCount: 0 });
       placeInDock(sim, sim.ship);

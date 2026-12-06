@@ -8,6 +8,7 @@ export class Audio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private engine: GainNode | null = null;
+  private hum: GainNode | null = null;
   private noise: AudioBuffer | null = null;
 
   /** Browsers only allow audio to start after a key press or click. */
@@ -37,6 +38,24 @@ export class Audio {
     this.engine.gain.value = 0;
     source.connect(filter).connect(this.engine).connect(this.master);
     source.start();
+
+    // The laser's quiet hum: a low buzz, faded in while the player's beam is lit.
+    const buzz = ctx.createOscillator();
+    buzz.type = "sawtooth";
+    buzz.frequency.value = 96;
+    const soft = ctx.createBiquadFilter();
+    soft.type = "lowpass";
+    soft.frequency.value = 700;
+    this.hum = ctx.createGain();
+    this.hum.gain.value = 0;
+    buzz.connect(soft).connect(this.hum).connect(this.master);
+    buzz.start();
+  }
+
+  /** The laser's hum, on while the player's beam is lit: a shot sound four times a second would grate. */
+  setBeam(active: boolean): void {
+    if (!this.ctx || !this.hum) return;
+    this.hum.gain.setTargetAtTime(active ? 0.07 : 0, this.ctx.currentTime, 0.05);
   }
 
   /** Where music plugs in: under the master gain, so volume and Mute cover it. Null before `start`. */

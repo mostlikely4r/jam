@@ -51,7 +51,8 @@
     ],
     "gun": [
       "gun2",
-      "gun1"
+      "gun1",
+      "laser"
     ],
     "turret": [
       "turret"

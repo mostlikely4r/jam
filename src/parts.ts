@@ -150,7 +150,7 @@ const COCKPIT_COLORS: PartIcon = { glyph: "kite", primary: "#2b4a74", secondary:
  * blaster" are two definitions of the `gun1` sub-type. The sim asks about sub-types, never about
  * definitions: "has a working `gun1` module", not "has the part `gun1`".
  */
-export const SUBTYPE_IDS = ["main", "reverse", "strafe", "turn", "gun1", "gun2", "turret", "cone", "allRound", "clamp", "computer", "bay", "tank", "droneBay"] as const;
+export const SUBTYPE_IDS = ["main", "reverse", "strafe", "turn", "gun1", "gun2", "laser", "turret", "cone", "allRound", "clamp", "computer", "bay", "tank", "droneBay"] as const;
 export type SubtypeId = (typeof SUBTYPE_IDS)[number];
 
 /** The stats a sub-type adds to the ones every definition has: a tank's fuel, a bay's grid, a computer's CPU and RAM. */
@@ -248,6 +248,22 @@ export const SUBTYPES: Record<SubtypeId, Subtype> = {
       tier: 0,
       icon: { ...GUN_COLORS, glyph: "gun", mark: "2" },
       consumes: { item: "ammo", each: 1 },
+    },
+  },
+  laser: {
+    id: "laser",
+    type: "gun",
+    name: "Laser: a short beam, no ammo",
+    stats: [],
+    defaults: {
+      shape: { w: 1, h: 2 },
+      label: "Laser",
+      short: "laser",
+      price: 1500,
+      weight: 0.05,
+      description: "A slow, short beam that never runs dry. Frees ore that stays with the rock",
+      tier: 0,
+      icon: { ...GUN_COLORS, glyph: "gun", mark: "L" },
     },
   },
   turret: {

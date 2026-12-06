@@ -1917,6 +1917,17 @@ function buildEveryday(): void {
   add.title = "Any item in the game, free, into your bay";
   body.append(devRow(add, pick));
 
+  // Any module, free, straight onto a mount that takes it: the laser to try, among them (`docs/laser-plan.md`).
+  const modulePick = document.createElement("select");
+  for (const part of PARTS) if (part.subtype) modulePick.append(new Option(part.label, part.id));
+  const putOn = devButton("Put on", () => {
+    const id = modulePick.value as PartId;
+    sim.devSet(sim.ship, id, true);
+    said.textContent = owns(sim.ship, id) ? `${partOf(id).label} is on` : `No mount on the ${hullName(sim.ship.model).toLowerCase()} takes a ${partOf(id).label.toLowerCase()}`;
+  });
+  putOn.title = "Any module, free, onto a mount that takes it: whatever was there goes";
+  body.append(devRow(putOn, modulePick));
+
   // Any program, free: loaded if the computer has the room, owned either way.
   const programPick = document.createElement("select");
   for (const part of PROGRAM_PARTS) programPick.append(new Option(part.label, part.id));
@@ -2638,6 +2649,7 @@ function frame(now: number): void {
   updateMusic(paused || !inGame, seconds);
   sim.events.length = 0;
   audio.setThrust(!paused && sim.ship.firing.size > 0);
+  audio.setBeam(!paused && sim.beams.some((beam) => beam.from === sim.ship));
   updateShop();
   updateDockPad();
   inventory().update();

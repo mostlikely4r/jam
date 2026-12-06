@@ -14,17 +14,6 @@ Carbon, silicon, iron, nickel; six parts; two new stations; recipes by family; s
 Stops for the user to play.
 strong: touches the save format and removes part A as the stations' currency.
 
-## Q-104 · Laser, slice 1: the laser by itself · build
-- state: queued
-- who: strong
-- backlog: S-114
-- plan: docs/laser-plan.md
-- added: 2026-12-02
-- after: Q-103
-
-A gun's numbers in one place, the beam, and AI pilots that know its reach. Stops for the user to play.
-strong: rewires the firing code every gun and pilot shares.
-
 ## Q-105 · Laser, slice 2: red crystals and wandering traffic · build
 - state: queued
 - who: strong
@@ -132,6 +121,18 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-104 · Laser, slice 1: the laser by itself · build
+- state: done
+- who: strong
+- backlog: S-114
+- plan: docs/laser-plan.md
+- added: 2026-12-02
+- after: Q-103
+- done: 2026-12-06
+
+A gun's numbers in one place, the beam, and AI pilots that know its reach. Stops for the user to play.
+strong: rewires the firing code every gun and pilot shares.
 
 ## Q-120 · Starter system, steps 9–11: spawn points and escape pods · build
 - state: done

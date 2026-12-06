@@ -3,6 +3,7 @@ import { type BayGrid, type BlueprintId, cheapestOf, definitionsOf, type Part, i
 import { droneHull, DRONE_TWEAKS, blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
 import { dropGone } from "./gone";
+import { gunOf, type Gun } from "./guns";
 import { hasSubtype, computerBudget, fitPrograms, facing, hullEdge, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullDefaultDrones, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, droneTankCapacity, isDrone, type DroneAboard } from "./fitting";
 import { ClickPilot, CollectorPilot, DRONE_THROW_REACH, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
@@ -1542,6 +1543,23 @@ export interface Pointer {
   reading: PoiReading;
 }
 
+/**
+ * A laser's beam, lit this tick (`docs/laser-plan.md`): from its muzzle to where it stops, with
+ * where its ship was, so the renderer can carry it along with the ship between ticks.
+ */
+export interface Beam {
+  from: Ship;
+  mount: MountId;
+  x: number;
+  y: number;
+  ex: number;
+  ey: number;
+  shipX: number;
+  shipY: number;
+  /** It stopped on something, rather than running out at its reach. */
+  hit: boolean;
+}
+
 export interface Shot extends Body {
   life: number;
   /** Fired by gun 2, so it may be a precision hit. */
@@ -2035,6 +2053,8 @@ export class Sim {
   /** Where each body is this tick. */
   private bodySpots: { body: SolidBody; x: number; y: number; vx: number; vy: number }[] = [];
   shots: Shot[] = [];
+  /** The beams lit this tick, for the renderer: worked out afresh every tick, never saved. */
+  beams: Beam[] = [];
   /** Loose ore: what the tractor pulls and any ship takes by touching it. */
   ores: Loose[] = [];
   /** Parts and modules adrift: picked up only by flying through them. */
@@ -8120,6 +8140,7 @@ export class Sim {
     this.upkeepTargets(pilots);
     this.autoTarget([this.ship, ...pilots.map((pilot) => pilot.ship)], dt);
     this.moveShots(dt);
+    this.beams = [];
     lap?.("shots");
     this.fireShots(this.ship);
     this.collectOre(this.ship, dt);
@@ -13378,7 +13399,8 @@ export class Sim {
         const x = shot.x + shot.vx * dt * hitT;
         const y = shot.y + shot.vy * dt * hitT;
         this.events.push({ type: "hit", x, y });
-        this.shootShip(hitShip, shot);
+        // Where the shot was, not where it struck, picks the module it wears: as it always has.
+        this.shootShip(hitShip, shot.from, shot.x, shot.y, this.tuning.shotDamage);
         continue;
       }
 
@@ -13386,11 +13408,7 @@ export class Sim {
         const x = shot.x + shot.vx * dt * hitT;
         const y = shot.y + shot.vy * dt * hitT;
         this.events.push({ type: "hit", x, y });
-        hit.hp -= 1;
-        if (shot.precise && this.random() < this.tuning.preciseChance) {
-          this.releaseOre(x, y, hit, shot.from);
-        }
-        if (hit.hp <= 0) this.breakRock(hit, shot.from, !shot.precise);
+        this.hitRock(hit, x, y, shot.from, 1, shot.precise, this.tuning.preciseChance);
         continue;
       }
 
@@ -13401,20 +13419,32 @@ export class Sim {
     this.shots = remaining;
   }
 
-  /** A ship in the dock is safe: shots pass through. Anywhere else, hits do damage. */
-  private shootShip(ship: Ship, shot: Shot): void {
+  /**
+   * A hit on a rock, from a shot or a beam's bite: it takes `take` from the rock's hp, a precise
+   * hit may free ore where it landed, and a rock it breaks flings ore only when it isn't precise.
+   */
+  private hitRock(rock: Rock, x: number, y: number, from: Ship, take: number, precise: boolean, frees: number): void {
+    rock.hp -= take;
+    if (precise && this.random() < frees) this.releaseOre(x, y, rock, from);
+    if (rock.hp <= 0) this.breakRock(rock, from, !precise);
+  }
+
+  /**
+   * A hit on a ship, from a shot or a beam's bite, `from` the ship that fired, at (x, y). A ship in
+   * the dock is safe: hits pass through. Anywhere else they do damage, and the law hears of it.
+   */
+  private shootShip(ship: Ship, from: Ship, x: number, y: number, damage: number): void {
     if (this.safeAtDock(ship)) return;
-    const damage = this.tuning.shotDamage;
     ship.hull -= damage;
     ship.damageTaken += damage;
-    this.damageModule(ship, shot.x - ship.x, shot.y - ship.y, damage);
-    ship.shotFrom = { x: shot.from.x, y: shot.from.y };
+    this.damageModule(ship, x - ship.x, y - ship.y, damage);
+    ship.shotFrom = { x: from.x, y: from.y };
     this.distress = { ship, age: 0 };
-    if (this.tuning.chatter && !this.isBayDrone(ship)) this.chatter.shot(this, ship, shot.from);
-    this.judgeHit(ship, shot.from);
+    if (this.tuning.chatter && !this.isBayDrone(ship)) this.chatter.shot(this, ship, from);
+    this.judgeHit(ship, from);
     const player = ship === this.ship;
     this.events.push({ type: "impact", x: ship.x, y: ship.y, damage, player });
-    if (ship.hull <= 0 && shot.from.faction === "pirate") {
+    if (ship.hull <= 0 && from.faction === "pirate") {
       ship.pirateKilledAt = this.clock;
       ship.pirateKilledIn = this.miningFieldAt(ship.x, ship.y).id;
     }
@@ -13577,6 +13607,8 @@ export class Sim {
     // A gun that's out of what it consumes doesn't fire: it's undamaged, only dry.
     const guns = working.filter((mount) => this.hasRounds(ship, mount));
     if (ship.controls.fire) {
+      // A beam keeps its own wait and never shares Space's: a Gun 2 beside it doesn't slow it.
+      for (const mount of guns) if (this.gunAt(ship, mount).beam) this.burnBeam(ship, mount);
       if (ship.cooldown > 0) return;
       if (guns.length === 0) {
         // A dry click, no more often than the gun would fire.
@@ -13585,7 +13617,7 @@ export class Sim {
         return;
       }
       // A gun reloading has rounds coming, so it gives no dry click: it only waits.
-      const ready = guns.filter((mount) => this.gunReady(ship, mount));
+      const ready = guns.filter((mount) => !this.gunAt(ship, mount).beam && this.gunReady(ship, mount));
       if (ready.length === 0) return;
       let wait = 0;
       for (const mount of ready) if (this.gunReady(ship, mount)) wait = Math.max(wait, this.fireGun(ship, mount));
@@ -13610,7 +13642,6 @@ export class Sim {
    * how far it carries against the ship.
    */
   private gunLine(ship: Ship, mount: Mount): { x: number; y: number; angle: number; reach: number; turret: boolean } {
-    const { tuning } = this;
     const turret = isTurretGun(mount.id);
     const aim = (turret ? ship.turretAngles[mount.id] : undefined) ?? facing(mount);
     const angle = ship.angle + aim;
@@ -13621,15 +13652,72 @@ export class Sim {
       x: ship.x + cos * (SHIP_RADIUS + 4) - sin * aside,
       y: ship.y + sin * (SHIP_RADIUS + 4) + cos * aside,
       angle,
-      reach: tuning.shotSpeed * tuning.shotLife * (turret ? tuning.turretRange : 1),
+      reach: this.gunAt(ship, mount).reach,
       turret,
     };
+  }
+
+  /** The numbers of the gun on a mount (`src/guns.ts`), a turret's cut to its reach included. */
+  gunAt(ship: Ship, mount: Mount): Gun {
+    const module = ship.fit[mount.id];
+    return gunOf(this.tuning, module ? subtypeOf(module.part) : undefined, isTurretGun(mount.id));
+  }
+
+  /**
+   * A beam lit this tick: it hits where it points, the nearest of rock, ship and station on its
+   * line within its reach, by the rules shots follow. It bites whenever its own wait is over, and
+   * is kept in `beams` for the renderer either way.
+   */
+  private burnBeam(ship: Ship, mount: Mount): void {
+    const gun = this.gunAt(ship, mount);
+    const line = this.gunLine(ship, mount);
+    const mx = Math.cos(line.angle) * line.reach;
+    const my = Math.sin(line.angle) * line.reach;
+    let t = 1;
+    let rock: Rock | null = null;
+    let target: Ship | null = null;
+    for (const dock of this.docks) {
+      const from = this.toStationAxes(line.x - dock.x, line.y - dock.y, dock);
+      const move = this.toStationAxes(mx, my, dock);
+      const { outline, reach } = stationOutline((dock as FrameBody).frame);
+      if (sweepCircle(from.x, from.y, move.x, move.y, reach) === null) continue;
+      const hit = sweepOutline(outline, from.x, from.y, move.x, move.y, 0);
+      if (hit && hit.t < t) t = hit.t;
+    }
+    for (const each of this.rocks) {
+      // A rock in a clamp or a catch is nobody's to shoot at, as for shots.
+      if (each.held) continue;
+      const at = sweepCircle(line.x - each.x, line.y - each.y, mx, my, each.radius);
+      if (at !== null && at < t) {
+        t = at;
+        rock = each;
+        target = null;
+      }
+    }
+    for (const each of this.ships) {
+      if (each === ship || this.sameSide(ship, each)) continue;
+      const at = sweepCircle(line.x - each.x, line.y - each.y, mx, my, shipReach(each, line.x - each.x, line.y - each.y));
+      if (at !== null && at < t) {
+        t = at;
+        rock = null;
+        target = each;
+      }
+    }
+    const x = line.x + mx * t;
+    const y = line.y + my * t;
+    this.beams.push({ from: ship, mount: mount.id, x: line.x, y: line.y, ex: x, ey: y, shipX: ship.x, shipY: ship.y, hit: t < 1 });
+    if ((ship.gunCooldowns.get(mount.id) ?? 0) > 0) return;
+    ship.gunCooldowns.set(mount.id, 1 / gun.perSecond);
+    ship.shotAgo.set(mount.id, 0);
+    if (target) this.shootShip(target, ship, x, y, gun.ship);
+    else if (rock) this.hitRock(rock, x, y, ship, gun.rock, gun.precise, gun.frees);
   }
 
   /** One gun fires one shot, using up what it consumes. Returns the wait its own rate of fire sets. */
   private fireGun(ship: Ship, mount: Mount): number {
     const { tuning } = this;
-    const precise = subtypeOf(ship.fit[mount.id]!.part) === "gun2";
+    const gun = this.gunAt(ship, mount);
+    const precise = gun.precise;
     const module = ship.fit[mount.id]!;
     const uses = partOf(module.part).consumes;
     // The round comes from the gun's own box, never the bay (`docs/gun-box-plan.md`).
@@ -13650,7 +13738,7 @@ export class Sim {
     });
     this.events.push({ type: "shot", x: line.x, y: line.y });
     ship.shotAgo.set(mount.id, 0);
-    return 1 / (precise ? tuning.gun2ShotsPerSecond : tuning.shotsPerSecond);
+    return 1 / gun.perSecond;
   }
 
   /** The auto-mine program running on a ship: II rules when both are, and Targeting must be loaded. */
@@ -13689,10 +13777,17 @@ export class Sim {
     const rocks = this.minable(ship, program);
     if (rocks.length === 0) return;
     for (const mount of guns) {
-      if ((ship.gunCooldowns.get(mount.id) ?? 0) > 0) continue;
+      const beam = this.gunAt(ship, mount).beam;
+      // A beam stays lit while it's on a rock, biting on its own wait; it never holds Space's.
+      if (!beam && (ship.gunCooldowns.get(mount.id) ?? 0) > 0) continue;
       if (pickOf(ship.tweaks, program, "fires", mount.id) !== "on") continue;
       const line = this.gunLine(ship, mount);
-      if (!rocks.some((rock) => this.likelyHit(ship, line, rock, program === "autoMine2"))) continue;
+      // A beam has no flight time to lead: it hits where it points.
+      if (!rocks.some((rock) => this.likelyHit(ship, line, rock, program === "autoMine2" && !beam))) continue;
+      if (beam) {
+        this.burnBeam(ship, mount);
+        continue;
+      }
       // An earlier gun this tick may have fired the last round, or this one is reloading.
       if (!this.gunReady(ship, mount)) continue;
       const wait = this.fireGun(ship, mount);
@@ -13745,8 +13840,12 @@ export class Sim {
     const program = this.autoMineOf(ship);
     const rocks = program ? this.minable(ship, program) : ship.targets.filter(isRock);
     if (rocks.length === 0) return null;
-    const { tuning } = this;
-    const reach = tuning.shotSpeed * tuning.shotLife * tuning.turretRange;
+    // The reach of the turrets' guns: with several, the longest.
+    let reach = 0;
+    for (const mount of mountsOf(ship)) {
+      const module = ship.fit[mount.id];
+      if (isTurretGun(mount.id) && module && partOf(module.part).kind === "gun") reach = Math.max(reach, this.gunAt(ship, mount).reach);
+    }
     return rocks.find((rock) => Math.hypot(rock.x - ship.x, rock.y - ship.y) - rock.radius <= reach) ?? rocks[0];
   }
 
@@ -15449,7 +15548,9 @@ export class Sim {
 
   /** Whether a ship can't do its work out there, whatever its hull: it has no working gun. */
   crippled(ship: Ship): boolean {
-    return !hasSubtype(ship, "gun1") && !hasSubtype(ship, "gun2");
+    // Crippled is no working gun of any kind: `parts` holds only what works.
+    for (const id of ship.parts) if (partOf(id)?.kind === "gun") return false;
+    return true;
   }
 
   private collectOre(ship: Ship, dt: number): void {

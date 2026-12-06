@@ -1,4 +1,5 @@
 import { computerBudget, fitPrograms, hasSubtype, hullMaxReach, type MountId } from "./fitting";
+import { pilotGun } from "./guns";
 import { Drive, SETTLED_SHARE } from "./drive";
 import { DRONE_BUY_ORDER, isProgram, type PartId, type ShipModel, type Want } from "./parts";
 import { pickOf } from "./programs";
@@ -318,14 +319,19 @@ class ShipPilot {
     const dy = rock.y - ship.y;
     const distance = Math.hypot(dx, dy);
     const clearance = distance - rock.radius;
+    // A ship whose longest reach is a beam's stands in closer, within that reach (`docs/laser-plan.md`, step 3).
+    const gun = pilotGun(tuning, ship);
+    const standOff = gun.beam ? Math.min(FIRING_DISTANCE, gun.reach * 0.6) : FIRING_DISTANCE;
+    const startsAt = gun.beam ? Math.min(150, gun.reach * 0.3) : 150;
 
-    if (clearance > FIRING_DISTANCE + 150) {
-      this.flyTo(sim, rock, rock.radius + FIRING_DISTANCE, 0, rock);
+    if (clearance > standOff + startsAt) {
+      this.flyTo(sim, rock, rock.radius + standOff, 0, rock);
       return "to rock";
     }
 
     const { vx, vy } = this.relativeVelocity(rock);
-    const flightTime = distance / tuning.shotSpeed;
+    // A beam hits where it points: no flight time to lead.
+    const flightTime = distance / gun.speed;
     const aim = Math.atan2(dy - vy * flightTime, dx - vx * flightTime);
     const closing = (vx * dx + vy * dy) / distance;
     // A turret does the aiming, so the nose is free.
@@ -353,8 +359,9 @@ class ShipPilot {
     const off = turret ? sim.turretOff(ship, aim - ship.angle) : Math.abs(wrapAngle(aim - ship.angle));
     const spread = Math.atan2(rock.radius * 0.7, distance);
     const aimed = off < spread;
-    const range = tuning.shotSpeed * tuning.shotLife * (turret ? tuning.turretRange : 1);
-    const inRange = distance < range * 0.9;
+    const range = gun.reach;
+    // A beam's reach is measured to the rock's surface: it bites the moment it touches.
+    const inRange = (gun.beam ? clearance : distance) < range * 0.9;
     const steady = turret || !this.burning || this.correctingDirectly;
     // Never through another ship: one on the line out to the rock's far side holds the gun
     // (`docs/wanted-plan.md`, step 3). A turret reads its own line.
@@ -3356,12 +3363,14 @@ export class FighterPilot extends ShipPilot {
     const dy = target.y - ship.y;
     const distance = Math.hypot(dx, dy) || 1;
     const { vx, vy } = this.relativeVelocity(target);
-    const flightTime = distance / tuning.shotSpeed;
+    // Its longest reaching gun, as the gun sits on the hull: a fighter's guns face the nose.
+    const gun = pilotGun(tuning, ship, false);
+    const flightTime = distance / gun.speed;
     const lead = Math.atan2(dy - vy * flightTime, dx - vx * flightTime);
     // The gun owns the nose once the turn onto its lead is done by the time it can fire: inside its
     // reach, less the ground it closes while coming round. Farther out the nose is the drive's, for
     // the approach or the run away.
-    const reach = tuning.shotSpeed * tuning.shotLife * 0.9;
+    const reach = gun.reach * 0.9;
     const closing = Math.max(0, -(dx * vx + dy * vy) / distance);
     const turn = this.drive.turnTime(sim, Math.abs(wrapAngle(lead - ship.angle)));
     this.look = distance < reach - (Number.isFinite(turn) ? closing * turn : 0) ? lead : null;

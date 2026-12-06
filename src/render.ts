@@ -1357,6 +1357,46 @@ export class Renderer {
       ctx.lineTo(x - (shot.vx / speed) * 14, y - (shot.vy / speed) * 14);
     }
     ctx.stroke();
+    this.drawBeams(sim, alpha);
+  }
+
+  /**
+   * The lasers lit this tick (`docs/laser-plan.md`): a thin bright red line with a soft edge, carried
+   * along with its ship between ticks, and sparks where it bites.
+   */
+  private drawBeams(sim: Sim, alpha: number): void {
+    if (sim.beams.length === 0) return;
+    const { ctx } = this;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (const beam of sim.beams) {
+      const { from } = beam;
+      const ox = lerp(from.px, from.x, alpha) - beam.shipX;
+      const oy = lerp(from.py, from.y, alpha) - beam.shipY;
+      const x = beam.x + ox;
+      const y = beam.y + oy;
+      const ex = beam.ex + ox;
+      const ey = beam.ey + oy;
+      for (const [width, colour] of [
+        [7, "rgba(255, 60, 60, 0.12)"],
+        [3.5, "rgba(255, 70, 70, 0.35)"],
+        [1.4, "#ffd0d0"],
+      ] as const) {
+        ctx.strokeStyle = colour;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      }
+      if (!beam.hit) continue;
+      ctx.fillStyle = "rgba(255, 190, 140, 0.95)";
+      for (let i = 0; i < 4; i++) {
+        if (Math.random() < 0.4) continue;
+        ctx.fillRect(ex + (Math.random() - 0.5) * 10, ey + (Math.random() - 0.5) * 10, 1.6, 1.6);
+      }
+    }
+    ctx.restore();
   }
 
   private updateParticles(seconds: number): void {

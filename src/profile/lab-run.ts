@@ -23,7 +23,7 @@ const only = args.find((arg) => arg.startsWith("--only="))?.slice(7) ?? "";
 const LOG = "docs/lab-log.md";
 
 /** Gun, turret and tractor as the shop names them, so a row reads like a fit you could buy. */
-const GUNS: PartId[] = ["gun1", "gun2"];
+const GUNS: PartId[] = ["gun1", "gun2", "laser"];
 const TRACTORS: (PartId | null)[] = [null, "tractor", "tractorAll"];
 
 /** One fit's name, the way it reads in the table and in `--only`. */

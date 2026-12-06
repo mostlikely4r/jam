@@ -1090,7 +1090,8 @@ let dockPadState = "";
  * nothing to say.
  */
 function updateDockPad(): void {
-  const dock = sim.ship.dock?.out ? null : sim.ship.dock;
+  // No pad to talk about until the pod is in and there's a ship again.
+  const dock = sim.down || sim.ship.dock?.out ? null : sim.ship.dock;
   const asking = sim.dockAsking();
   const place = sim.linePlace();
   const { autoDockFee, launchFee } = tuning;
@@ -2109,7 +2110,10 @@ function buildTestTools(): void {
       const name = sim.devWreckNearest();
       said.textContent = name ? `${name} wrecked` : "No traffic or defender to wreck";
     });
-    body.append(devRow(fill, empty), wreck, said);
+    const me = devButton("Wreck my ship", () => {
+      said.textContent = sim.devWreckMe() ? "Your pod is out" : "Undock first";
+    });
+    body.append(devRow(fill, empty), devRow(wreck, me), said);
   }
 
   {

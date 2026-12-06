@@ -77,7 +77,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   touchBodies: { out: "in view only", far: "Record routes never touch a body." },
   burnDown: {
     out: "in view only",
-    far: "Only flown ships go critical (from flown hits), and a critical one is never made a record, so it explodes flown. The player's pod flies by the clock wherever it is.",
+    far: "Only flown ships go critical (from flown hits), and a critical one is never made a record, so it explodes flown. The player's pod is flown wherever it is, as the camera rides it. An NPC's pod is flown in view and a trip record out of it (`moveNpcPods`): placed along a straight line to its station by the clock, in at the time a flown one would take (`podFlightSeconds`).",
   },
   burnOreOnBodies: { out: "in view only", far: "Only loose ore burns, and loose ore out of view doesn't move." },
   upkeepTargets: { out: "everywhere", note: "Only the player picks targets for now, and the player's ship is always flown." },
@@ -177,6 +177,7 @@ export const IN_VIEW: Record<string, string> = {
   moveOres: "Loose ore and loot on screen aren't forgotten, however far from POIs and ships.",
   scoopsLoose: "An AI ship on screen gets what it scoops as loose blocks and stops now and then to pack them; out of view it places at once (`docs/cargo-bays-plan.md`, step 3).",
   moveBlackMarket: "The black market doesn't appear at its lane's far end while that is on screen, and leaving, flies on until it's off it.",
+  moveNpcPods: "An NPC's escape pod on screen is flown; off it, a record placed along a straight line by the clock, flown again once it comes back on screen.",
 };
 
 /** Calls in the step that aren't world systems at all. */

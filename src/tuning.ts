@@ -463,8 +463,10 @@ export const DEFAULTS = {
   criticalSeconds: 2.5,
   /** After a wreck, the pod flies to a shipyard and you pick a bare hull or a rebuild. Off: a bare hull, at once. */
   askHull: true,
-  /** How fast the player's escape pod flies itself to a shipyard. */
+  /** The top speed of the player's escape pod, flying itself to a shipyard. */
   podSpeed: 1500,
+  /** The pod's push and brake, as a share of a bare racer's main thrust: never below 1. */
+  podThrust: 1,
   /** How long a full rebuild takes, and how much longer for each part beyond the bare hull. */
   rebuildSeconds: 20,
   rebuildSecondsPerPart: 4,

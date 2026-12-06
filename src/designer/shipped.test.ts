@@ -1,10 +1,11 @@
 import { describe, expect, it, afterEach } from "vitest";
-import { Sim, bodyAt } from "../sim";
+import { Sim, bodyAt, orbitsAt } from "../sim";
 import { DEFAULTS } from "../tuning";
 import { mountOf, pruneDefaultInside, SHIPPED_SHIPS, shipFileNow, useShipFile } from "../fitting";
 import { SHIP_MODELS } from "../parts";
 import file from "./world.json";
-import { applyTo, lanesFor, shipMarks, useLayout, type GameLink } from "./link";
+import { applyTo, lanesFor, shipMarks, spawnPointsFor, useLayout, type GameLink } from "./link";
+import { templateOf } from "../templates";
 import { shippedWorld } from "./shipped";
 import { parseWorld } from "./world";
 
@@ -42,6 +43,19 @@ describe("the shipped world", () => {
     expect(clearance(sim)).toBeGreaterThan(0);
   });
 
+  it("names a template there at every spawn point, and sets each by a station", () => {
+    const sim = new Sim(1, { ...DEFAULTS });
+    useLayout(shippedWorld(), linkTo(sim));
+    sim.reset(2);
+    for (const point of spawnPointsFor(shippedWorld())) {
+      expect(templateOf(point.template), `${point.name}'s template`).toBeDefined();
+      const at = orbitsAt(point.orbits, sim.now);
+      const base = sim.nearestBase(at.x, at.y);
+      const dock = sim.dockPoint(false, base.body);
+      // By a station: its home, the base its ships keep to, is near enough to see it from there.
+      expect(Math.hypot(dock.x - at.x, dock.y - at.y), `${point.name} from ${sim.baseName(base.id)}`).toBeLessThan(20000);
+    }
+  });
 });
 
 describe("the shipped hulls", () => {

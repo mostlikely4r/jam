@@ -50,7 +50,7 @@ import { FLIGHTS, tripBetween } from "./trips";
 import { isProgram, type PartId, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { multiSelect, withoutPick, withPick } from "./multiselect";
-import { TEMPLATE_ROLE_NAMES, TEMPLATES } from "../templates";
+import { SPAWN_JOB_NAMES, spawnJob, TEMPLATE_ROLE_NAMES, TEMPLATES, templateOf } from "../templates";
 import { RoomEditor } from "./rooms";
 import { interiorPart, ownsInterior, placeOf, setOwnInterior, worldLayoutProblems } from "./interiors";
 
@@ -1277,6 +1277,13 @@ Layouts: ${layouts.join(", ")}`, "");
 
   /** A spawn point's own settings: which template, how many ships, their side, and whether they keep to it. */
   private spawnPointFields(node: WorldNode): HTMLElement[] {
+    // What its ships will do: the side wins for defenders and pirates, the template's role decides the rest.
+    const job = document.createElement("p");
+    const showJob = () => {
+      const made = templateOf(node.template);
+      job.textContent = made ? `Makes ${SPAWN_JOB_NAMES[spawnJob(made.role, node.faction)]}` : "Makes nothing: no template";
+    };
+    showJob();
     const template = document.createElement("select");
     template.append(new Option("(none: makes no ships)", "", false, node.template === ""));
     for (const each of TEMPLATES) template.append(new Option(`${each.name}: ${TEMPLATE_ROLE_NAMES[each.role]}`, each.id, false, each.id === node.template));
@@ -1286,13 +1293,15 @@ Layouts: ${layouts.join(", ")}`, "");
     }
     template.addEventListener("change", () => {
       node.template = template.value;
+      showJob();
       this.changed();
     });
-    const sides: Record<SpawnFaction, string> = { none: "none: a fighter keeps its role's side", pirate: "pirate", defender: "defender" };
+    const sides: Record<SpawnFaction, string> = { none: "none: the template's role decides", pirate: "pirate: makes pirates, whatever the template", defender: "defender: makes defenders, whatever the template" };
     const faction = document.createElement("select");
     for (const value of SPAWN_FACTIONS) faction.append(new Option(sides[value], value, false, value === node.faction));
     faction.addEventListener("change", () => {
       node.faction = faction.value as SpawnFaction;
+      showJob();
       this.changed();
     });
     const locked = document.createElement("label");
@@ -1309,6 +1318,7 @@ Layouts: ${layouts.join(", ")}`, "");
       this.labelled("Template", template),
       this.number(node, "ships", "Ships", (v) => `${Math.max(0, Math.floor(v))} at a new game`),
       this.labelled("Side", faction),
+      job,
       locked,
     ];
   }

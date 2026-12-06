@@ -17,6 +17,22 @@ export const TEMPLATE_ROLE_NAMES: Record<TemplateRole, string> = {
   drone: "Drone",
 };
 
+/**
+ * What a spawn point's ships do (`docs/starter-system-plan.md`, step 11): the point's side wins for
+ * defenders and pirates, whatever the template's role; on no side, the template's role decides.
+ */
+export function spawnJob(role: TemplateRole, side: "none" | "pirate" | "defender"): TemplateRole {
+  return side === "none" ? role : side;
+}
+
+/** A job as the designer shows it beside a spawn point. */
+export const SPAWN_JOB_NAMES: Record<TemplateRole, string> = {
+  cargo: "cargo traffic: miners that live by the player's rules",
+  pirate: "pirates",
+  defender: "defenders",
+  drone: "drones",
+};
+
 /** One hull in a template's pool, and how often it's picked against the others. */
 export interface PoolHull {
   model: string;

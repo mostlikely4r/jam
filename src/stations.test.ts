@@ -280,12 +280,20 @@ describe("a second base's own defence", () => {
     const { ship } = sim.traffic[0];
     ship.x = outpost.x + 2000;
     ship.y = outpost.y;
-    (sim as unknown as { removeShip(ship: Ship): void }).removeShip(ship);
-    expect(second.lostTraffic.map((lost) => lost.model)).toEqual(["racer"]);
+    // Its home is the second base: its pod flies there (`docs/starter-system-plan.md`, step 10).
+    ship.home = second.id;
+    (sim as unknown as { wreckShip(ship: Ship, now: boolean): void }).wreckShip(ship, true);
+    expect(sim.pods.map((pod) => pod.base)).toEqual([second.id]);
+    expect(second.lostTraffic).toEqual([]);
+    // The rebuild comes the tick its pod is in.
+    let firstParts = sim.partA(first);
+    let secondParts = sim.partA(second);
+    for (let i = 0; i < 120 * 300 && sim.pods.length > 0; i++) {
+      firstParts = sim.partA(first);
+      secondParts = sim.partA(second);
+      sim.step();
+    }
     expect(first.lostTraffic).toEqual([]);
-    const firstParts = sim.partA(first);
-    const secondParts = sim.partA(second);
-    sim.step();
     expect(sim.traffic.length).toBe(1);
     expect(sim.partA(second)).toBeLessThan(secondParts);
     expect(sim.partA(first)).toBe(firstParts);
@@ -573,5 +581,100 @@ describe("the news board", () => {
     expect(words(into.ship.news)[0].item).toBe("tractorAll");
     // Goods prices, with what the base buys at, keep too.
     expect(into.bases[1].board.filter(isGoodsReport)).toEqual(sim.bases[1].board.filter(isGoodsReport));
+  });
+});
+
+describe("escape pods (`docs/starter-system-plan.md`, step 10)", () => {
+  type Wrecks = { wreckShip(ship: Ship, now: boolean): void };
+
+  /** A defender of the outpost's, wrecked by the home station, far from its own. */
+  function lostByTheWrongStation(): { sim: Sim; outpost: Poi } {
+    const made = world({ defenders: 1 });
+    const { sim } = made;
+    const defender = sim.fighters.find((pilot) => pilot.ship.faction === "defender" && pilot.ship.home === sim.bases[1].id)!.ship;
+    defender.post = "a post";
+    defender.credits = 900;
+    const by = sim.dockPoint(false, sim.bases[0].body);
+    defender.x = defender.px = by.x + 600;
+    defender.y = defender.py = by.y;
+    (sim as unknown as Wrecks).wreckShip(defender, true);
+    return made;
+  }
+
+  const outposts = (sim: Sim) => sim.fighters.filter((pilot) => pilot.ship.faction === "defender" && pilot.ship.home === sim.bases[1].id);
+
+  it("a lost defender's pod flies to its home, not the nearest station, and it's rebuilt there once it's in, not before", () => {
+    const { sim, outpost } = lostByTheWrongStation();
+    expect(sim.pods.map((pod) => pod.base)).toEqual([sim.bases[1].id]);
+    expect(sim.pods[0].lost).toMatchObject({ defender: true, credits: 900, post: "a post" });
+    let steps = 0;
+    for (; steps < Math.round(600 / TICK) && sim.pods.length > 0; steps++) {
+      expect(outposts(sim)).toHaveLength(0);
+      sim.step();
+    }
+    expect(sim.pods).toEqual([]);
+    const [rebuilt] = outposts(sim);
+    expect(rebuilt.ship.post).toBe("a post");
+    expect(rebuilt.ship.credits).toBe(900 - sim.tuning.defenderPrice);
+    expect(sim.dockedAt(rebuilt.ship)).toBe(outpost);
+    // Over a hundred thousand units: not there in a moment.
+    expect(steps * TICK).toBeGreaterThan(30);
+  });
+
+  it("out of view a pod is a trip record, in by the clock at the time a flown one would take", () => {
+    const { sim } = lostByTheWrongStation();
+    const pod = sim.pods[0];
+    for (let i = 0; i < Math.round(5 / TICK) && !pod.record; i++) sim.step();
+    const record = pod.record!;
+    expect(record).toBeDefined();
+    const dock = sim.dockPoint(false, sim.bases[1].body);
+    const distance = Math.hypot(dock.x - record.fromX, dock.y - record.fromY);
+    expect(record.arrive - record.start).toBeCloseTo(sim.podFlightSeconds(distance, pod.accel), 0);
+    while (sim.pods.length > 0) sim.step();
+    expect(Math.abs(sim.now - record.arrive)).toBeLessThan(2 * TICK);
+  });
+
+  it("in view a pod is flown, at speed, all the way in", () => {
+    const { sim } = lostByTheWrongStation();
+    sim.setView({ x: 0, y: 0, reach: 1e9 });
+    const pod = sim.pods[0];
+    let fastest = 0;
+    for (let i = 0; i < Math.round(600 / TICK) && sim.pods.length > 0; i++) {
+      sim.step();
+      expect(pod.record).toBeUndefined();
+      fastest = Math.max(fastest, Math.hypot(pod.vx, pod.vy));
+    }
+    expect(sim.pods).toEqual([]);
+    expect(fastest).toBeGreaterThan(sim.tuning.podSpeed * 0.9);
+    expect(outposts(sim)).toHaveLength(1);
+  });
+
+  it("a lost lane hauler's lane waits for its pod before it counts down to a new one", () => {
+    const { sim } = world({ haulers: true });
+    sim.setLanes([{ id: "l1", from: sim.bases[0].id, to: sim.bases[1].id, haulers: 1 }]);
+    sim.step();
+    const [hauler] = sim.laneHaulers;
+    const by = sim.dockPoint(false, sim.bases[1].body);
+    hauler.ship.x = hauler.ship.px = by.x + 3000;
+    hauler.ship.y = hauler.ship.py = by.y;
+    sim.devWreckHauler(hauler);
+    expect(sim.pods.map((pod) => pod.base)).toEqual([sim.bases[0].id]);
+    expect(sim.laneLost).toHaveLength(1);
+    for (let i = 0; i < Math.round(30 / TICK); i++) sim.step();
+    // On the way, the wait is no time on the clock.
+    expect(sim.laneLost[0].at - sim.now).toBeGreaterThan(1e9);
+    expect(sim.laneHaulers).toHaveLength(0);
+    while (sim.pods.length > 0) sim.step();
+    expect(sim.laneLost[0].at).toBeCloseTo(sim.now + sim.tuning.laneRespawn, 0);
+  });
+
+  it("pods on their way keep through a save", () => {
+    const { sim } = lostByTheWrongStation();
+    for (let i = 0; i < Math.round(3 / TICK); i++) sim.step();
+    const { sim: into } = world({ defenders: 1 });
+    roundTrip(sim, into);
+    expect(into.pods).toEqual(sim.pods);
+    while (into.pods.length > 0) into.step();
+    expect(outposts(into)).toHaveLength(1);
   });
 });

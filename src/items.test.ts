@@ -755,11 +755,16 @@ describe("part A", () => {
     const base = sim.bases[0];
     // A lost defender is rebuilt on its own (`docs/starter-system-plan.md`, step 7).
     const defender = sim.fighters.find((pilot) => pilot.ship.faction === "defender" && pilot.ship.home === base.id)!.ship;
-    (sim as unknown as { removeShip(ship: Ship): void }).removeShip(defender);
-    await run(sim, 1);
+    (sim as unknown as { wreckShip(ship: Ship, now: boolean): void }).wreckShip(defender, true);
+    // Its pod flies home first (`docs/starter-system-plan.md`, step 10), and the rebuild comes the tick it's in.
+    let before = sim.partA(base);
+    for (let i = 0; i < 120 * 300 && sim.pods.length > 0; i++) {
+      before = sim.partA(base);
+      sim.step();
+    }
     expect(sim.fighters.some((pilot) => pilot.ship.faction === "defender" && pilot.ship.home === base.id)).toBe(true);
     // 500 credits of parts is 25 parts A, spent whole.
-    expect(sim.partA(base)).toBe(5);
+    expect(before - sim.partA(base)).toBe(25);
   });
 
   it("is what a drone is bought with", async () => {

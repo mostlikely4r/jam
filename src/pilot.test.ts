@@ -2495,6 +2495,13 @@ describe("pirate and defender", () => {
       return arena({ trafficRacers: 1, rebuildCost: 300, ...extra });
     }
 
+    /** Every NPC pod flies in to its station (`docs/starter-system-plan.md`, step 10), then a tick for the rebuild. */
+    function podsIn(sim: Sim): void {
+      for (let i = 0; i < Math.round(300 / TICK) && sim.pods.length > 0; i++) sim.step();
+      expect(sim.pods).toEqual([]);
+      sim.step();
+    }
+
     async function wreck(sim: Sim, ship: Sim["ship"]): Promise<void> {
       pin(ship, 0, 0);
       ship.hull = 1;
@@ -2513,14 +2520,21 @@ describe("pirate and defender", () => {
       for (const piece of sim.ores) expect(Math.hypot(piece.x, piece.y)).toBeLessThan(100);
     });
 
-    it("traffic that can pay is rebuilt and charged", async () => {
+    it("traffic that can pay is rebuilt and charged, once its pod is home and not before", async () => {
       const sim = traffic();
       const { ship } = sim.traffic[0];
       ship.credits = sim.hullPrice(ship.model) + 200;
       await wreck(sim, ship);
+      // Its pod is on the way: nothing is rebuilt yet.
+      expect(sim.traffic.length).toBe(0);
+      expect(sim.pods).toHaveLength(1);
+      expect(sim.pods[0].base).toBe(ship.home ?? sim.nearestBase(ship.x, ship.y, true).id);
+      podsIn(sim);
       expect(sim.traffic.length).toBe(1);
-      expect(ship.credits).toBe(200);
-      expect(ship.hull).toBe(MAX_HULL);
+      const rebuilt = sim.traffic[0].ship;
+      expect(rebuilt.credits).toBe(200);
+      expect(rebuilt.hull).toBe(MAX_HULL);
+      expect(sim.isDocked(rebuilt)).toBe(true);
     });
 
     it("a rebuilt traffic ship spends the yard's parts A, as any service does", async () => {
@@ -2530,6 +2544,7 @@ describe("pirate and defender", () => {
       const before = sim.partA(yard);
       ship.credits = sim.hullPrice(ship.model);
       await wreck(sim, ship);
+      podsIn(sim);
       expect(sim.traffic.length).toBe(1);
       // The hull's worth in parts A, at 20 credits of service a part.
       expect(before - sim.partA(yard)).toBe(Math.floor(sim.hullPrice(ship.model) / 20));
@@ -2543,8 +2558,9 @@ describe("pirate and defender", () => {
       const before = yard.account.credits;
       ship.credits = 100;
       await wreck(sim, ship);
+      podsIn(sim);
       expect(sim.traffic.length).toBe(1);
-      expect(ship.credits).toBe(100 - sim.hullPrice(ship.model));
+      expect(sim.traffic[0].ship.credits).toBe(100 - sim.hullPrice(ship.model));
       expect(yard.account.credits).toBe(before + sim.hullPrice(ship.model));
     });
 
@@ -2760,6 +2776,7 @@ describe("pirate and defender", () => {
         sim.step();
         expect(sim.fighters.length).toBe(0);
         await wreck(sim, sim.traffic[0].ship);
+        podsIn(sim);
         await run(sim, 1);
         expect(sim.fighters.length).toBe(0);
         expect(sim.traffic.length).toBe(1);
@@ -2770,6 +2787,7 @@ describe("pirate and defender", () => {
         sim.step();
         expect(sim.fighters.length).toBe(1);
         await wreck(sim, sim.traffic[0].ship);
+        podsIn(sim);
         await run(sim, 1);
         expect(sim.fighters.length).toBe(1);
         expect(sim.traffic.length).toBe(2);
@@ -2782,6 +2800,9 @@ describe("pirate and defender", () => {
         defender.credits = 200;
         const before = sim.bases[0].account.credits;
         await wreck(sim, defender);
+        // Its pod is on the way home: no defender yet.
+        expect(sim.fighters.filter((pilot) => pilot.ship.faction === "defender")).toHaveLength(0);
+        podsIn(sim);
         await run(sim, 1);
         expect(sim.traffic.length).toBe(1);
         const rebuilt = sim.fighters.filter((pilot) => pilot.ship.faction === "defender").map((pilot) => pilot.ship);
@@ -2796,8 +2817,9 @@ describe("pirate and defender", () => {
         const { ship } = sim.traffic[0];
         ship.credits = 1000;
         await wreck(sim, ship);
+        podsIn(sim);
         expect(sim.traffic.length).toBe(0);
-        expect(sim.bases[0].lostTraffic).toEqual([{ model: "racer", credits: 1000 }]);
+        expect(sim.bases[0].lostTraffic.map(({ model, credits }) => ({ model, credits }))).toEqual([{ model: "racer", credits: 1000 }]);
         sim.ship.hull = 1;
         shoot(sim, sim.ship, { ...sim.ship });
         await run(sim, 0.2);
@@ -2812,7 +2834,7 @@ describe("pirate and defender", () => {
         expect(sim.hullPrice("racer")).toBe(1400);
         sim.traffic[0].ship.credits = 100;
         await wreck(sim, sim.traffic[0].ship);
-        sim.step();
+        podsIn(sim);
         expect(sim.fighters.length).toBe(0);
         expect(sim.traffic.length).toBe(0);
 

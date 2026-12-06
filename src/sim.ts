@@ -7,7 +7,7 @@ import { hasSubtype, computerBudget, fitPrograms, facing, hullEdge, wearLevel, f
 import { ClickPilot, CollectorPilot, DRONE_THROW_REACH, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
-import { pickHull, templateOf, type TemplateRole } from "./templates";
+import { pickHull, spawnJob, templateOf, type TemplateRole } from "./templates";
 import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
 import { frameMountSpot, HULL_UNIT, partOn, partSpot, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
 import { checkInterior, interiorCells, interiorRoute, interiorSpots, interiorThroats, interiorWalls, type InteriorPlace, type InteriorSpots, type Point, type Room, type RoomKind, type Wall } from "./interior";
@@ -1251,6 +1251,10 @@ export interface LostShip {
   model: ShipModel;
   credits: number;
   defender?: boolean;
+  /** The spawn point it keeps to, if any: a rebuilt defender patrols it again (`docs/starter-system-plan.md`, step 11). */
+  post?: string;
+  /** The field it worked, if it kept to one: the rebuilt miner goes back to it. */
+  field?: string;
 }
 
 /** A lost ship as saved, old or new. */
@@ -1673,30 +1677,51 @@ function offNose(ship: Ship, target: Targetable): number {
 }
 
 /**
- * The player's ship is gone: its pod flies itself to the nearest shipyard, then the player
- * picks a bare hull or a rebuild of what they had, which takes a while.
+ * An escape pod's flight (`docs/starter-system-plan.md`, steps 9 and 10). It first drifts clear of
+ * the wreck at `vx, vy`, the push dying away, until `depart`; then it flies itself to a dock, a
+ * real flight at `accel` (at least a racer's), with `vx, vy` its speed.
  */
-export interface Down {
-  stage: "pod" | "choosing" | "rebuilding";
-  /** The base with the shipyard the pod is making for. */
-  base: string;
-  /**
-   * The pod's route and timing, laid out like a trip record's. It first drifts clear of the
-   * ship at `vx, vy` (dying away) until `depart`, while the ship goes up and the view watches;
-   * the route is laid out from wherever it has drifted to.
-   */
+export interface PodFlight {
   launched: number;
   vx: number;
   vy: number;
-  path: { x: number; y: number }[];
+  /** Where the dock was last tick, to know how fast it's moving. */
   aim: { x: number; y: number };
   depart: number;
-  arrive: number;
+  /** Whether it has set out for the dock: the drift is over. */
+  flying: boolean;
+  /** Its push and its brake, a speed change a second. */
+  accel: number;
   /** Where the pod is now, and was last tick. */
   x: number;
   y: number;
   px: number;
   py: number;
+}
+
+/**
+ * A lost NPC's pod, flying to its home station (`docs/starter-system-plan.md`, step 10): the rebuild
+ * waits for it there. It isn't shot at and carries nothing but who was aboard.
+ */
+export interface NpcPod extends PodFlight {
+  /** The station it's making for: the ship's home, where it's rebuilt. */
+  base: string;
+  /** The ship to rebuild once it's in, or null for a lane hauler, which its lane replaces. */
+  lost: LostShip | null;
+  /** A lane hauler's lane, waiting on this pod to be in before it counts down to a new hauler. */
+  lane?: string;
+  /** Out of view, a trip record: from where it left view, at `start`, in at `arrive` by the clock. */
+  record?: { fromX: number; fromY: number; start: number; arrive: number };
+}
+
+/**
+ * The player's ship is gone: its pod flies itself to the nearest shipyard, then the player
+ * picks a bare hull or a rebuild of what they had, which takes a while.
+ */
+export interface Down extends PodFlight {
+  stage: "pod" | "choosing" | "rebuilding";
+  /** The base with the shipyard the pod is making for. */
+  base: string;
   /** The ship as it was fitted when it went critical, for a rebuild. */
   lost: Partial<Record<MountId, PartId>>;
   /** Whether the ship has gone up yet. Until then it's still out there, tumbling. */
@@ -1982,6 +2007,8 @@ export class Sim {
   laneHaulers: LanePilot[] = [];
   /** Lane haulers lost, waiting to be replaced: their lane, and when on the clock. */
   laneLost: { lane: string; at: number }[] = [];
+  /** NPC escape pods on their way home (`docs/starter-system-plan.md`, step 10). */
+  pods: NpcPod[] = [];
   /** What each lane's haulers moved at each end, by when, over the last hour (`LANE_LOG_SECONDS`): the dev chart's line widths. */
   laneLog: { lane: string; at: number; moved: number }[] = [];
   /** Times a lane's haulers have come in to an end, the first at spawn: for the warm start. Not saved. */
@@ -2110,6 +2137,7 @@ export class Sim {
         rescuing: each.rescuing,
       })),
       laneLost: this.laneLost,
+      pods: this.pods,
       laneLog: this.laneLog,
       regulars: this.regulars,
 
@@ -2252,6 +2280,8 @@ export class Sim {
       if (owner && !this.stowDrone(owner, each.mount, each.aboard)) this.droneBays(owner).some((bay) => this.stowDrone(owner, bay.mount.id, each.aboard));
     }
     this.laneLost = data.laneLost ?? [];
+    // A save from before NPC pods has none in flight.
+    this.pods = data.pods ?? [];
     this.laneLog = data.laneLog ?? [];
     // A save from before regulars kept them (version 18): chatter settles them afresh, as strangers.
     this.regulars = data.regulars ?? null;
@@ -2414,10 +2444,14 @@ export class Sim {
     if (this.pirateBase) {
       for (let i = 0; i < this.tuning.pirates; i++) this.addFighter(this.pirateBase.x, this.pirateBase.y, "pirate");
     }
-    for (const base of this.bases) this.addDefenders(base);
+    // A world with spawn points gets every station's ships from them (`docs/starter-system-plan.md`,
+    // step 11); one with none, as a test's small world, from the tuning's counts.
+    const fromPoints = this.spawnPoints.length > 0;
+    if (!fromPoints) for (const base of this.bases) this.addDefenders(base);
     this.traffic = [];
     this.laneHaulers = [];
     this.laneLost = [];
+    this.pods = [];
     this.laneLog = [];
     this.laneArrivals = new Map();
     this.flowCounts = { tradeRuns: 0, laneWaits: 0 };
@@ -2432,7 +2466,7 @@ export class Sim {
     for (const extra of this.extraFields) this.layExtraField(extra);
     // Every base's traffic starts at work deep in the field by it, well out of the player's
     // sight, so the world shows itself bit by bit: first on the radio, then in person.
-    if (this.extraFields.length > 0) {
+    if (this.extraFields.length > 0 && !fromPoints) {
       for (const base of this.bases) {
         if (!this.fieldsShips(base)) continue;
         const { poi, radius } = this.baseField(base);
@@ -2539,20 +2573,19 @@ export class Sim {
         if (model === null) break;
         const dir = this.random() * Math.PI * 2;
         const dist = point.radius * 0.6 * Math.sqrt(this.random());
-        this.spawnShip(template.role, model, point, at.x + Math.cos(dir) * dist, at.y + Math.sin(dir) * dist);
+        this.spawnShip(spawnJob(template.role, point.faction), model, point, at.x + Math.cos(dir) * dist, at.y + Math.sin(dir) * dist);
       }
     }
   }
 
-  /** One ship from a spawn point, flown as its role is today. */
+  /** One ship from a spawn point, flown as its job is today (`spawnJob`: the point's side, else the template's role). */
   private spawnShip(role: TemplateRole, model: ShipModel, point: SpawnPointSpec, x: number, y: number): void {
     const at = orbitsAt(point.orbits, this.clock);
     // Home locked: it keeps the base by the point, and a fighter its patrol round it. Otherwise
     // its home is the nearest base wherever it is, as the player's is.
     const home = point.homeLocked ? this.nearestBase(at.x, at.y).id : null;
     if (role === "pirate" || role === "defender") {
-      const faction: Faction = point.faction === "none" ? role : point.faction;
-      const pilot = this.addFighter(x, y, faction, faction === "defender" ? home : null, model);
+      const pilot = this.addFighter(x, y, role, role === "defender" ? home : null, model);
       if (point.homeLocked) pilot.ship.post = point.id;
       return;
     }
@@ -3888,7 +3921,8 @@ export class Sim {
     ship.wanted = false;
     // Rebuilt at a station with an interior: on a pad there, not in its box.
     const base = ship.faction === "pirate" ? null : this.baseOf(yard);
-    if (base) this.dockInside(ship, base);
+    // The player's pod is still on its way: nothing waits on a pad until it's in.
+    if (base && !(ship === this.ship && this.down)) this.dockInside(ship, base);
   }
 
   /** Every part adds weight, which divides all of the ship's thrust. A towed rock adds all of its own. */
@@ -4850,7 +4884,10 @@ export class Sim {
   private loseLaneHauler(hauler: LanePilot): void {
     this.dropCargo(hauler);
     this.laneHaulers = this.laneHaulers.filter((each) => each !== hauler);
-    this.laneLost.push({ lane: hauler.lane, at: this.clock + this.tuning.laneRespawn });
+    // Its pod makes for its lane's first end; the lane counts down to a new one once it's in.
+    const home = this.homeBaseOf(hauler.ship);
+    this.laneLost.push({ lane: hauler.lane, at: POD_PENDING });
+    this.launchNpcPod(hauler.ship, home, null, hauler.lane);
     if (this.distress?.ship === hauler.ship) this.distress = null;
   }
 
@@ -4916,6 +4953,16 @@ export class Sim {
     const name = this.chatter.nameOf(this, nearest);
     this.wreckShip(nearest, true);
     return name;
+  }
+
+  /**
+   * For the dev panel (`docs/starter-system-plan.md`, step 9): the player's hull gives out where it
+   * is, to watch the pod, as a pirate would do it. Not while docked, or with a pod already out.
+   */
+  devWreckMe(): boolean {
+    if (this.down || this.ship.dock || this.ship.critical > 0) return false;
+    this.wreckShip(this.ship);
+    return true;
   }
 
   /** The traffic ship nearest the player, or null with no traffic in the world. */
@@ -7698,7 +7745,8 @@ export class Sim {
     for (const pilot of this.traffic) if (!pilot.ship.owner) rows.miner.push(pilot.ship.credits);
     for (const pilot of this.laneHaulers) rows.hauler.push(pilot.ship.credits);
     for (const pilot of this.fighters) if (pilot.ship.faction === "defender") rows.defender.push(pilot.ship.credits);
-    for (const base of this.bases) for (const lost of base.lostTraffic) (lost.defender ? rows.defender : rows.miner).push(lost.credits);
+    const waiting = [...this.bases.flatMap((base) => base.lostTraffic), ...this.pods.flatMap((pod) => (pod.lost ? [pod.lost] : []))];
+    for (const lost of waiting) (lost.defender ? rows.defender : rows.miner).push(lost.credits);
     return (Object.keys(rows) as (keyof typeof rows)[]).map((role) => {
       const below = rows[role].filter((credits) => credits < 0);
       return { role, ships: rows[role].length, inDebt: below.length, debt: -below.reduce((sum, credits) => sum + credits, 0) };
@@ -12506,6 +12554,7 @@ export class Sim {
       if (ship.critical <= 0) this.explode(ship);
     }
     this.movePod();
+    this.moveNpcPods();
   }
 
   /**
@@ -12560,18 +12609,31 @@ export class Sim {
       this.respawn(ship);
       return;
     }
-    // A defender waits for its home station to rebuild it, in its own turn (`spendBaseParts`).
+    // A defender's pod makes for its home, which rebuilds it in its own turn (`spendBaseParts`).
     if (ship.faction === "defender") {
+      if (this.fighters.some((pilot) => pilot.ship === ship)) this.launchNpcPod(ship, this.homeBaseOf(ship), this.lostOf(ship, true));
       this.removeShip(ship);
       return;
     }
-    // Rebuilt at the nearest base with a shipyard, which is paid out of the ship's own account, into
-    // debt if need be, and spends its parts (`docs/starter-system-plan.md`, step 7). Short of parts,
-    // it waits there in line for them; with no shipyard anywhere, it's gone.
+    // Traffic's pod makes for its home, or the nearest yard if home builds no ships; once it's in, the
+    // rebuild is paid out of the ship's own account, into debt if need be, as the parts come
+    // (`docs/starter-system-plan.md`, steps 7 and 10). With no shipyard anywhere, it's gone.
+    const isTraffic = this.traffic.some((pilot) => pilot.ship === ship);
+    if (isTraffic && !ship.owner) {
+      const home = ship.home !== null ? this.bases.find((base) => base.id === ship.home) : undefined;
+      const yard = home && this.hasShipyard(home.body) ? home : this.nearestBase(ship.x, ship.y, true);
+      if (this.hasShipyard(yard.body)) this.launchNpcPod(ship, yard, this.lostOf(ship, false));
+      this.removeShip(ship);
+      return;
+    }
+    // Anything else (a ship the player owns, a test drone) is rebuilt at the nearest yard at once,
+    // paid out of its account, into debt if need be, but never the player's on its own. Short of
+    // parts, or the player's money, it waits there in line; with no shipyard anywhere, it's gone.
     const yard = this.nearestBase(ship.x, ship.y, true);
-    // A ship the player owns is paid for out of the player's account: never into debt on its own.
     const owned = ship.owner !== null;
     if (!this.hasShipyard(yard.body) || (cost > 0 && (!this.hasStockFor(cost, yard) || (owned && account.credits < cost)))) {
+      // One the player owned comes back as the station's own traffic, with nothing of the player's account.
+      if (isTraffic) yard.lostTraffic.push({ model: ship.model, credits: 0 });
       this.removeShip(ship);
       return;
     }
@@ -12614,7 +12676,7 @@ export class Sim {
 
   /**
    * The player's pod pops out sideways as the ship goes critical, drifts clear while it goes
-   * up, then sets out for the nearest shipyard, round whatever's in the way.
+   * up, then flies itself to the nearest shipyard, round whatever's in the way.
    */
   private launchPod(ship: Ship): void {
     const base = this.nearestBase(ship.x, ship.y, true);
@@ -12627,10 +12689,10 @@ export class Sim {
       launched: this.clock,
       vx: ship.vx * 0.5 + Math.cos(side) * POD_EJECT_SPEED,
       vy: ship.vy * 0.5 + Math.sin(side) * POD_EJECT_SPEED,
-      path: [],
-      aim: { x: 0, y: 0 },
-      depart: this.clock + Math.max(0, this.tuning.criticalSeconds) + POD_DRIFT_SECONDS,
-      arrive: 0,
+      aim: this.dockPoint(false, base.body),
+      depart: this.clock + POD_DRIFT_SECONDS,
+      flying: false,
+      accel: this.podAccel(),
       x: ship.x,
       y: ship.y,
       px: ship.x,
@@ -12642,31 +12704,73 @@ export class Sim {
     };
   }
 
-  /** Lays out the pod's route from where it has drifted to, and when it gets in. */
+  /** The pod's push: a bare racer's main thrust, as its pilot would fly it, or more with `podThrust`. */
+  private podAccel(): number {
+    const racer = { ...newFitting("racer"), model: "racer", tow: null } as unknown as Ship;
+    return this.tuning.thrust * this.shipResponse(racer) * Math.max(1, this.tuning.podThrust);
+  }
+
   /** The yard the pod is bound for: the one it set out for, or if that's gone, the nearest with a shipyard. */
   private podBase(down: Down): Base {
     return this.bases.find((each) => each.id === down.base) ?? this.nearestBase(down.x, down.y, true);
   }
 
-  private planPod(down: Down): void {
-    const base = this.podBase(down);
-    const end = this.dockPoint(false, base.body);
-    const path = [{ x: down.x, y: down.y }];
-    for (let i = 0; i < 6; i++) {
-      const at = path[path.length - 1];
-      const corner = this.cornerToward(at.x, at.y, end.x, end.y);
-      if (!corner) break;
-      path.push(corner);
-    }
-    path.push(end);
-    let length = 0;
-    for (let i = 1; i < path.length; i++) length += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
-    down.path = path;
-    down.aim = { ...end };
-    down.arrive = Math.max(this.clock, down.depart) + Math.max(POD_MIN_FLIGHT_SECONDS, length / Math.max(1, this.tuning.podSpeed));
+  /** Where the camera rides while the player has no ship: on the pod, from the tick it pops out. */
+  get podView(): { x: number; y: number; px: number; py: number; vx: number; vy: number } | null {
+    const down = this.down;
+    if (!down) return null;
+    // In the dock the pod sits still.
+    const still = down.stage !== "pod";
+    return { x: down.x, y: down.y, px: down.px, py: down.py, vx: still ? 0 : down.vx, vy: still ? 0 : down.vy };
   }
 
-  /** Flies the pod along its route by the clock, and keeps the player's lost ship parked at the yard meanwhile. */
+  /**
+   * One tick of the pod's flight: it steers for the next corner round whatever's in the way, or
+   * for the dock, matching the dock's own motion and braking in time to stop there.
+   */
+  private flyPod(down: PodFlight, dock: { x: number; y: number }): boolean {
+    const dockVx = (dock.x - down.aim.x) / TICK;
+    const dockVy = (dock.y - down.aim.y) / TICK;
+    down.aim = { ...dock };
+    const corner = this.cornerToward(down.x, down.y, dock.x, dock.y);
+    const target = corner ?? dock;
+    const dx = target.x - down.x;
+    const dy = target.y - down.y;
+    const dist = Math.hypot(dx, dy);
+    if (!corner && dist < POD_DOCK_RADIUS) {
+      down.x = dock.x;
+      down.y = dock.y;
+      down.vx = dockVx;
+      down.vy = dockVy;
+      return true;
+    }
+    const top = Math.max(1, this.tuning.podSpeed);
+    // Toward the dock it brakes in time; round a corner it keeps going.
+    const speed = corner ? top : Math.min(top, Math.sqrt(2 * down.accel * Math.max(0, dist - POD_DOCK_RADIUS * 0.5)) * POD_BRAKE_SHARE);
+    const wantX = (dx / Math.max(1e-6, dist)) * speed + (corner ? 0 : dockVx);
+    const wantY = (dy / Math.max(1e-6, dist)) * speed + (corner ? 0 : dockVy);
+    const changeX = wantX - down.vx;
+    const changeY = wantY - down.vy;
+    const change = Math.hypot(changeX, changeY);
+    const most = down.accel * TICK;
+    const share = change > most ? most / change : 1;
+    down.vx += changeX * share;
+    down.vy += changeY * share;
+    down.x += down.vx * TICK;
+    down.y += down.vy * TICK;
+    return false;
+  }
+
+  /** A pod drifting clear of its wreck, the push dying away. */
+  private driftPod(pod: PodFlight): void {
+    const keep = Math.exp(-TICK / POD_DRIFT_EASE);
+    pod.vx *= keep;
+    pod.vy *= keep;
+    pod.x += pod.vx * TICK;
+    pod.y += pod.vy * TICK;
+  }
+
+  /** Flies the pod, and keeps the player's lost ship parked at the yard meanwhile. */
   private movePod(): void {
     const down = this.down;
     if (!down) return;
@@ -12674,23 +12778,15 @@ export class Sim {
     const dock = this.dockPoint(false, base.body);
     down.px = down.x;
     down.py = down.y;
-    if (down.stage === "pod" && down.path.length === 0 && (this.clock < down.depart || !down.exploded)) {
-      // Drifting clear of the wreck, the push dying away.
-      const fade = Math.exp(-(this.clock - down.launched) / POD_DRIFT_EASE);
-      down.x += down.vx * fade * TICK;
-      down.y += down.vy * fade * TICK;
-    } else if (down.stage === "pod") {
-      if (down.path.length === 0) {
-        down.depart = this.clock;
-        this.planPod(down);
+    if (down.stage === "pod" && !down.flying) {
+      // Drifting clear of the wreck until the ship has gone up.
+      this.driftPod(down);
+      if (down.exploded && this.clock >= down.depart) {
+        down.flying = true;
+        down.aim = { ...dock };
       }
-      // Eases out of the drift and into the dock, cruising between.
-      const raw = Math.min(1, (this.clock - down.depart) / Math.max(TICK, down.arrive - down.depart));
-      const share = raw * raw * (3 - 2 * raw);
-      const at = alongPath(down.path, share);
-      down.x = at.x + share * (dock.x - down.aim.x);
-      down.y = at.y + share * (dock.y - down.aim.y);
-      if (raw >= 1) down.stage = "choosing";
+    } else if (down.stage === "pod") {
+      if (this.flyPod(down, dock)) down.stage = "choosing";
     } else {
       down.x = dock.x;
       down.y = dock.y;
@@ -12814,15 +12910,112 @@ export class Sim {
     return { vx: ship.vx + Math.cos(dir) * kick, vy: ship.vy + Math.sin(dir) * kick };
   }
 
-  private removeShip(ship: Ship): void {
-    // Lost traffic waits at the base that would have rebuilt it, a defender at its home, each with
-    // its own account: the rebuild comes off it (`docs/starter-system-plan.md`, step 7).
-    if (this.traffic.some((pilot) => pilot.ship === ship)) {
-      // One the player owned comes back as the station's own traffic, with nothing of the player's account.
-      this.nearestBase(ship.x, ship.y, true).lostTraffic.push({ model: ship.model, credits: ship.owner ? 0 : ship.credits });
-    } else if (ship.faction === "defender" && this.fighters.some((pilot) => pilot.ship === ship)) {
-      this.homeBaseOf(ship).lostTraffic.push({ model: ship.model, credits: ship.credits, defender: true });
+  /** Who was aboard a lost ship, for its rebuild: its hull, its account, and where it kept to. */
+  private lostOf(ship: Ship, defender: boolean): LostShip {
+    const lost: LostShip = { model: ship.model, credits: ship.credits };
+    if (defender) lost.defender = true;
+    if (ship.post !== undefined) lost.post = ship.post;
+    const working = this.traffic.find((pilot) => pilot.ship === ship)?.working;
+    if (working) lost.field = working;
+    return lost;
+  }
+
+  /**
+   * A lost NPC's pod pops out of the wreck and makes for `base` (`docs/starter-system-plan.md`, step
+   * 10): flown in view, a trip record by the clock out of it (`moveNpcPods`).
+   */
+  private launchNpcPod(ship: Ship, base: Base, lost: LostShip | null, lane?: string): void {
+    const side = this.random() * Math.PI * 2;
+    const pod: NpcPod = {
+      base: base.id,
+      lost,
+      launched: this.clock,
+      vx: ship.vx * 0.5 + Math.cos(side) * POD_EJECT_SPEED,
+      vy: ship.vy * 0.5 + Math.sin(side) * POD_EJECT_SPEED,
+      aim: this.dockPoint(false, base.body),
+      depart: this.clock + POD_DRIFT_SECONDS,
+      flying: false,
+      accel: this.podAccel(),
+      x: ship.x,
+      y: ship.y,
+      px: ship.x,
+      py: ship.y,
+    };
+    if (lane !== undefined) pod.lane = lane;
+    this.pods.push(pod);
+  }
+
+  /**
+   * Every NPC pod one tick on: drifting clear, then flown to its station in view, or placed along a
+   * straight line by the clock out of it, as a trip record is. In, its ship waits there for its rebuild.
+   */
+  private moveNpcPods(): void {
+    if (this.pods.length === 0) return;
+    const kept: NpcPod[] = [];
+    for (const pod of this.pods) {
+      const base = this.bases.find((each) => each.id === pod.base);
+      // Its station is gone from the layout: the pod goes with it.
+      if (!base) continue;
+      const dock = this.dockPoint(false, base.body);
+      pod.px = pod.x;
+      pod.py = pod.y;
+      let arrived = false;
+      if (!pod.flying) {
+        this.driftPod(pod);
+        if (this.clock >= pod.depart) {
+          pod.flying = true;
+          pod.aim = { ...dock };
+        }
+      } else if (pod.record) {
+        const { fromX, fromY, start, arrive } = pod.record;
+        const share = Math.min(1, (this.clock - start) / Math.max(TICK, arrive - start));
+        pod.x = fromX + (dock.x - fromX) * share;
+        pod.y = fromY + (dock.y - fromY) * share;
+        pod.aim = { ...dock };
+        arrived = share >= 1;
+        // Come into view, it's flown again, at the speed it was making.
+        if (!arrived && this.inView(pod.x, pod.y)) {
+          const seconds = Math.max(TICK, arrive - start);
+          pod.vx = (dock.x - fromX) / seconds;
+          pod.vy = (dock.y - fromY) / seconds;
+          delete pod.record;
+        }
+      } else if (!this.inView(pod.x, pod.y)) {
+        const distance = Math.hypot(dock.x - pod.x, dock.y - pod.y);
+        pod.record = { fromX: pod.x, fromY: pod.y, start: this.clock, arrive: this.clock + this.podFlightSeconds(distance, pod.accel) };
+        pod.vx = pod.vy = 0;
+      } else arrived = this.flyPod(pod, dock);
+      if (arrived) this.podIn(pod, base);
+      else kept.push(pod);
     }
+    this.pods = kept;
+  }
+
+  /** An NPC pod is in: its ship joins the line for a rebuild, or its lane starts counting down to a new hauler. */
+  private podIn(pod: NpcPod, base: Base): void {
+    const { lost } = pod;
+    // Traffic whose yard has the parts is rebuilt at once, as it always was when lost; a defender,
+    // or traffic short of parts, waits in line for them (`spendBaseParts`).
+    const cost = lost ? this.hullPrice(lost.model) : 0;
+    if (lost && !lost.defender && base.lostTraffic.length === 0 && (cost <= 0 || this.hasStockFor(cost, base))) this.rebuildLost(base, lost, cost);
+    else if (lost) base.lostTraffic.push(lost);
+    if (pod.lane !== undefined) {
+      const waiting = this.laneLost.find((lost) => lost.lane === pod.lane && lost.at === POD_PENDING);
+      if (waiting) waiting.at = this.clock + this.tuning.laneRespawn;
+    }
+  }
+
+  /**
+   * How long a pod takes over a distance flown at its best, as a trip record times it: speeding up
+   * half way and braking the rest, or cruising between at the pod's top speed.
+   */
+  podFlightSeconds(distance: number, accel: number): number {
+    const top = Math.max(1, this.tuning.podSpeed);
+    const a = Math.max(1, accel);
+    return distance <= (top * top) / a ? 2 * Math.sqrt(distance / a) : distance / top + top / a;
+  }
+
+  private removeShip(ship: Ship): void {
     const others = (pilots: DronePilot[]) => pilots.filter((pilot) => pilot.ship !== ship);
     this.drones = others(this.drones);
     this.traffic = others(this.traffic);
@@ -13092,15 +13285,23 @@ export class Sim {
     const cost = lost.defender ? tuning.defenderPrice : this.hullPrice(lost.model);
     if (spare < this.stockFor(cost)) return;
     base.lostTraffic.shift();
+    this.rebuildLost(base, lost, cost);
+  }
+
+  /** A lost ship comes back from its station's dock, on its old account, which pays the rebuild. */
+  private rebuildLost(base: Base, lost: LostShip, cost: number): void {
     const dock = this.dockPoint(false, base.body);
     const account = { credits: lost.credits };
     if (lost.defender) {
       const ship = this.addFighter(dock.x, dock.y, "defender", base.id, lost.model).ship;
+      if (lost.post !== undefined) ship.post = lost.post;
       this.chargeRebuild(ship, account, cost, base);
       this.dockInside(ship, base);
       if (this.tuning.chatter) this.chatter.defenderLaunched(this, base.body);
     } else {
-      const ship = this.addTraffic(dock.x, dock.y, lost.model, base.id).ship;
+      const pilot = this.addTraffic(dock.x, dock.y, lost.model, base.id);
+      if (lost.field !== undefined) pilot.working = lost.field;
+      const { ship } = pilot;
       this.chargeRebuild(ship, account, cost, base);
       this.dockInside(ship, base);
       if (this.tuning.chatter) this.chatter.trafficReplaced(this, ship, base.body);
@@ -15512,27 +15713,18 @@ export class Sim {
  * has gone up (about the wreck watch), and how fast that drift dies away.
  */
 const POD_EJECT_SPEED = 90;
-const POD_DRIFT_SECONDS = 2.6;
+const POD_DRIFT_SECONDS = 1;
 const POD_DRIFT_EASE = 2;
 /** How long a piece waits at a bay's mouth before the clog is said over the ship. */
 const CLOG_NOTE_SECONDS = 0.5;
 /** The shortest flight to the yard, so there's always a ride to watch. */
-const POD_MIN_FLIGHT_SECONDS = 6;
+/** Within this of the dock, the pod is in. */
+const POD_DOCK_RADIUS = 40;
+/** How much of the speed it could still brake from the pod flies at: a margin for the dock moving. */
+const POD_BRAKE_SHARE = 0.85;
+/** A lost lane hauler's wait while its pod is still on the way: never on the clock. */
+const POD_PENDING = Number.MAX_SAFE_INTEGER;
 
-/** The point a share of the way along a path of straight pieces. */
-function alongPath(path: { x: number; y: number }[], share: number): { x: number; y: number } {
-  let length = 0;
-  for (let i = 1; i < path.length; i++) length += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
-  let left = share * length;
-  for (let i = 1; i < path.length; i++) {
-    const piece = Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
-    if (left <= piece && piece > 0) {
-      return { x: path[i - 1].x + ((path[i].x - path[i - 1].x) * left) / piece, y: path[i - 1].y + ((path[i].y - path[i - 1].y) * left) / piece };
-    }
-    left -= piece;
-  }
-  return path[path.length - 1];
-}
 
 /** How many cells a module takes on a grid. */
 function cellCount(module: Module): number {

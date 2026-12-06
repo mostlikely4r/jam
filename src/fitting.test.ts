@@ -576,22 +576,45 @@ describe("critical, the pod and the yard", () => {
     expect(sim.ship.critical).toBe(0);
   });
 
-  it("the pod pops out and drifts clear while the ship goes up, and is still flying once the wreck's been watched", () => {
+  it("the view rides the pod from the tick it pops out, and nothing waits on a pad until it's in", () => {
+    const sim = outThere();
+    wreck(sim);
+    const view = sim.podView!;
+    expect(view).not.toBeNull();
+    expect(Math.hypot(view.x - sim.down!.x, view.y - sim.down!.y)).toBe(0);
+    for (let i = 0; i < 120 * 60 && sim.down?.stage === "pod"; i++) {
+      sim.step();
+      expect(sim.ship.dock).toBeNull();
+    }
+    expect(sim.down?.stage).toBe("choosing");
+    expect(sim.ship.dock).toBeNull();
+  });
+
+  it("the pod drifts clear while the ship goes up, then flies itself in about the time a racer would take", () => {
     const sim = outThere();
     const { x, y } = sim.ship;
     wreck(sim);
-    // Ship critical, then the wreck watch: the pod is out there to be seen, a little way off.
-    for (let i = 0; i < 120 * (sim.tuning.criticalSeconds + 2.6); i++) sim.step();
+    for (let i = 0; i < 120 * 60 && !sim.down?.flying; i++) sim.step();
     const down = sim.down!;
     expect(down.exploded).toBe(true);
-    expect(down.stage).toBe("pod");
     const off = Math.hypot(down.x - x, down.y - y);
-    expect(off).toBeGreaterThan(50);
+    expect(off).toBeGreaterThan(20);
     expect(off).toBeLessThan(1500);
-    // Then it sets out, and the flight takes long enough to watch.
-    for (let i = 0; i < 120 * 4; i++) sim.step();
-    expect(sim.down?.stage).toBe("pod");
-    expect(sim.down!.path.length).toBeGreaterThan(1);
+    // A real flight: it speeds up, and the speed shows.
+    const dock = sim.dockPoint(false, sim.bases[0].body);
+    const distance = Math.hypot(dock.x - down.x, dock.y - down.y);
+    const start = sim.now;
+    let fastest = 0;
+    for (let i = 0; i < 120 * 60 && sim.down?.stage === "pod"; i++) {
+      sim.step();
+      fastest = Math.max(fastest, Math.hypot(sim.podView!.vx, sim.podView!.vy));
+    }
+    expect(sim.down?.stage).toBe("choosing");
+    expect(fastest).toBeGreaterThan(100);
+    // A racer's best: speeding up half way, braking the rest, with no top speed.
+    const racer = 2 * Math.sqrt(distance / down.accel);
+    expect(sim.now - start).toBeLessThan(racer * 1.6 + 1);
+    expect(down.accel).toBeGreaterThan(0);
   });
 
   it("what came through whole is left drifting; destroyed parts are gone; programs stay with the pilot", () => {

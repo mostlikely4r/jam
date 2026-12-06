@@ -36,7 +36,7 @@ import {
   type PoiReading,
   type Ship,
   type SimEvent,
-  type Down,
+  type PodFlight,
   type Targetable,
   type CloudSpec,
 } from "./sim";
@@ -343,7 +343,8 @@ export class Renderer {
           this.burst(event.x, event.y, 50, "#ffb36b", 320, 1, 3);
           if (event.player) {
             this.flash = 0.7;
-            this.wreck = { x: event.x, y: event.y, age: 0 };
+            // With a pod out the view is already riding it: no wreck to watch, no fade.
+            if (!this.sim?.down) this.wreck = { x: event.x, y: event.y, age: 0 };
           }
           break;
         case "shot":
@@ -397,8 +398,8 @@ export class Renderer {
     if (this.wreck) this.wreck.age += frameSeconds;
     if (this.wreck && this.wreck.age > WRECK_WATCH_SECONDS + WRECK_FADE_SECONDS * 2) this.wreck = null;
     const onWreck = this.wreck !== null && this.wreck.age < WRECK_WATCH_SECONDS + WRECK_FADE_SECONDS;
-    // Once the wreck has been watched, the view rides with the escape pod until there's a new ship.
-    const pod = sim.down?.exploded ? sim.down : null;
+    // The view rides with the escape pod from the tick it pops out until there's a new ship.
+    const pod = sim.podView;
     const podX = pod ? lerp(pod.px, pod.x, alpha) : 0;
     const podY = pod ? lerp(pod.py, pod.y, alpha) : 0;
     const camX = onWreck ? this.wreck!.x : pod ? podX : shipX + ship.vx * tuning.lookahead;
@@ -410,7 +411,8 @@ export class Renderer {
     ctx.fillStyle = "#05070d";
     ctx.fillRect(0, 0, width, height);
     this.drawStars(width, height, dpr);
-    this.drawDust(ship, camX, camY, scale, width, height, dpr, alpha, onWreck);
+    // Riding the pod, the dust streams past at the pod's speed.
+    this.drawDust(ship, camX, camY, scale, width, height, dpr, alpha, onWreck ? null : pod ?? ship);
 
     ctx.setTransform(scale, 0, 0, scale, width / 2 - camX * scale, height / 2 - camY * scale);
     const halfW = width / 2 / scale + 80;
@@ -475,6 +477,8 @@ export class Renderer {
     this.drawNote(sim, shipX, shipY);
     this.drawFuelCall(sim, shipX, shipY);
     if (sim.down && sim.down.stage === "pod") this.drawPod(sim.down, alpha);
+    // Lost NPCs' pods on their way home; one out of view is a record, and isn't drawn.
+    for (const pod of sim.pods) if (!pod.record && visible(pod.x, pod.y, 20)) this.drawPod(pod, alpha, false);
     // The front layer goes over every ship, which is the whole point of it: it hides things.
     this.drawClouds(sim, alpha, "front", visible);
     this.drawRelative(sim, alpha);
@@ -520,14 +524,14 @@ export class Renderer {
    * and on the move it streams past at the ship's own speed. Wraps round the screen, so
    * there's always the same amount whatever the zoom.
    */
-  private drawDust(ship: Ship, camX: number, camY: number, scale: number, width: number, height: number, dpr: number, alpha: number, onWreck: boolean): void {
+  private drawDust(ship: Ship, camX: number, camY: number, scale: number, width: number, height: number, dpr: number, alpha: number, moving: { vx: number; vy: number } | null): void {
     const { ctx } = this;
     // Where the camera is in the carried frame: the world position less all the carrying.
     const offX = camX - lerp(ship.prevCarriedX, ship.carriedX, alpha);
     const offY = camY - lerp(ship.prevCarriedY, ship.carriedY, alpha);
     // Watching the wreck the camera holds still, and so does the dust.
-    const vx = onWreck ? 0 : ship.vx;
-    const vy = onWreck ? 0 : ship.vy;
+    const vx = moving?.vx ?? 0;
+    const vy = moving?.vy ?? 0;
     ctx.lineCap = "round";
     for (const mote of this.motes) {
       const x = mod(mote.x * width - offX * scale * mote.depth, width);
@@ -1720,20 +1724,24 @@ export class Renderer {
     return capacity > 0 ? ship.fuel / capacity : 0;
   }
 
-  /** The escape pod: a small capsule with a blinking light, flying itself to a shipyard. */
-  private drawPod(down: Down, alpha: number): void {
+  /**
+   * An escape pod: a small capsule with a blinking light, flying itself to a shipyard. The player's
+   * keeps the way it last moved; an NPC's (`sim.pods`) points the way it's going.
+   */
+  private drawPod(down: PodFlight, alpha: number, player = true): void {
     const { ctx } = this;
     const x = lerp(down.px, down.x, alpha);
     const y = lerp(down.py, down.y, alpha);
     const dx = down.x - down.px;
     const dy = down.y - down.py;
     const moving = Math.hypot(dx, dy) > 0.01;
-    if (moving) this.podAngle = Math.atan2(dy, dx);
-    const cruising = down.path.length > 0;
+    if (moving && player) this.podAngle = Math.atan2(dy, dx);
+    const angle = player ? this.podAngle : Math.atan2(down.vy, down.vx);
+    const cruising = down.flying;
     const now = performance.now();
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(this.podAngle);
+    ctx.rotate(angle);
     if (cruising) {
       const flicker = 0.8 + Math.random() * 0.4;
       ctx.fillStyle = "rgba(255, 170, 80, 0.9)";

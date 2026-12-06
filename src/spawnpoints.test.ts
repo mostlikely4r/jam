@@ -8,7 +8,7 @@ import { applyTo, layoutFor, linkedNodes } from "./designer/link";
 import { shippedWorld } from "./designer/shipped";
 import { makeChild } from "./designer/world";
 import { TICK, type Sim, type SpawnPointSpec } from "./sim";
-import type { Template } from "./templates";
+import { spawnJob, type Template } from "./templates";
 
 // AI hulls step 1 (`docs/ai-hulls-plan.md`): spawn points make their ships at a new game, from a
 // template's pool, on the point's side, keeping to the point when its home is locked.
@@ -126,19 +126,64 @@ describe("a spawn point at a new game", () => {
   it("makes cargo ships as traffic: locked keeps the base and field by the point, unlocked the nearest wherever it is", () => {
     withTemplates({ id: "haulers", name: "Haulers", role: "cargo", hulls: [{ model: "floater", weight: 1 }] }, { id: "drones", name: "Drones", role: "drone", hulls: [{ model: "drone", weight: 1 }] });
     const sim = newGame((sim) => [
-      pointAt(sim.field.x + 3000, sim.field.y, { id: "a:0", template: "haulers", faction: "pirate", ships: 3 }),
-      pointAt(sim.field.x + 3000, sim.field.y, { id: "b:0", template: "haulers", homeLocked: false, ships: 2 }),
-      pointAt(sim.field.x + 3000, sim.field.y, { id: "c:0", template: "drones", ships: 1 }),
+      pointAt(sim.field.x + 3000, sim.field.y, { id: "a:0", template: "haulers", faction: "none", ships: 3 }),
+      pointAt(sim.field.x + 3000, sim.field.y, { id: "b:0", template: "haulers", faction: "none", homeLocked: false, ships: 2 }),
+      pointAt(sim.field.x + 3000, sim.field.y, { id: "c:0", template: "drones", faction: "none", ships: 1 }),
     ]);
     expect(sim.traffic).toHaveLength(5);
     expect(sim.drones).toHaveLength(1);
     expect(sim.fighters).toHaveLength(0);
     const base = sim.nearestBase(sim.field.x + 3000, sim.field.y).id;
     expect(sim.traffic.map((pilot) => pilot.ship.home)).toEqual([base, base, base, null, null]);
-    // Cargo flies on no side yet, whatever the point says.
+    // Cargo flies on no side.
     expect(sim.traffic.every((pilot) => pilot.ship.faction === null && pilot.ship.model === "floater")).toBe(true);
     expect(sim.drones[0].ship.model).toBe("drone");
     expect(sim.drones[0].ship.home).toBe(base);
+  });
+});
+
+describe("the side and the role (`docs/starter-system-plan.md`, step 11)", () => {
+  const traffic: Template = { id: "traffic", name: "Traffic", role: "cargo", hulls: [{ model: "floater", weight: 1 }] };
+
+  it("a point on a side makes fighters of that side from a cargo template; on none, the template's role decides", () => {
+    withTemplates(traffic);
+    const sim = newGame((sim) => [
+      pointAt(sim.field.x + 20000, sim.field.y, { id: "a:0", template: "traffic", faction: "defender", ships: 2 }),
+      pointAt(sim.field.x - 20000, sim.field.y, { id: "b:0", template: "traffic", faction: "pirate", ships: 1 }),
+      pointAt(sim.field.x + 3000, sim.field.y, { id: "c:0", template: "traffic", faction: "none", ships: 3 }),
+    ]);
+    expect(sim.fighters.map((pilot) => pilot.ship.faction).sort()).toEqual(["defender", "defender", "pirate"]);
+    expect(sim.fighters.every((pilot) => pilot.ship.model === "floater")).toBe(true);
+    expect(sim.traffic).toHaveLength(3);
+    expect(spawnJob("cargo", "defender")).toBe("defender");
+    expect(spawnJob("defender", "none")).toBe("defender");
+    expect(spawnJob("cargo", "none")).toBe("cargo");
+  });
+
+  it("a world with spawn points gets no ships from the tuning's counts; one without, as before", () => {
+    withTemplates(traffic);
+    const counts = { ...QUIET, trafficRacers: 1, trafficFloaters: 1, defenders: 1 };
+    const without = homeSim(3, counts);
+    without.reset(3);
+    expect(without.traffic.length + without.fighters.length).toBeGreaterThan(0);
+    const sim = homeSim(3, counts);
+    sim.spawnPoints = [pointAt(sim.field.x + 3000, sim.field.y, { template: "traffic", faction: "none", ships: 1 })];
+    sim.reset(3);
+    expect(sim.traffic).toHaveLength(1);
+    expect(sim.fighters).toHaveLength(0);
+  });
+
+  it("a lost ship from a point comes back keeping to it", () => {
+    withTemplates(raiders, { id: "guards", name: "Guards", role: "defender", hulls: [{ model: "racer", weight: 1 }] });
+    const sim = newGame((sim) => [pointAt(sim.field.x + 3000, sim.field.y, { id: "g:0", template: "guards", faction: "none", ships: 1 })]);
+    const [guard] = sim.fighters;
+    // Parts to rebuild it with.
+    for (const base of sim.bases) base.stock.set("partA" as PartId, 5000);
+    (sim as unknown as { wreckShip(ship: unknown, now: boolean): void }).wreckShip(guard.ship, true);
+    for (let i = 0; i < Math.round(600 / TICK) && !sim.fighters.some((pilot) => pilot.ship.faction === "defender"); i++) sim.step();
+    const back = sim.fighters.find((pilot) => pilot.ship.faction === "defender")!;
+    expect(back.ship.post).toBe("g:0");
+    expect(back.ship.home).toBe(guard.ship.home);
   });
 });
 

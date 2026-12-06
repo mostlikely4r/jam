@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-120 · Starter system, steps 9–11: spawn points and escape pods · build
-- state: queued
-- who: strong
-- backlog: S-113
-- plan: docs/starter-system-plan.md
-- added: 2026-12-04
-- after: Q-119
-
-The player pod fixes from play, NPC pods to their home station, every NPC from spawn points, the side and role rule.
-Stops for the user to play.
-strong: the pod becomes a real flight and NPC losses travel, in view and as records.
-
 ## Q-121 · Starter system, steps 12–17: four ores, six parts, six stations · build
 - state: queued
 - who: strong
@@ -144,6 +132,19 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-120 · Starter system, steps 9–11: spawn points and escape pods · build
+- state: done
+- who: strong
+- backlog: S-113
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+- after: Q-119
+- done: 2026-12-06
+
+The player pod fixes from play, NPC pods to their home station, every NPC from spawn points, the side and role rule.
+Stops for the user to play.
+strong: the pod becomes a real flight and NPC losses travel, in view and as records.
 
 ## Q-119 · Starter system, steps 5–8: refusing ore, miners that move, ships that pay · build
 - state: done

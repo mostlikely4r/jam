@@ -3,6 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-71 · Starter system: your pod flies, NPC pods go home, ships from spawn points
+- from: Q-120
+- plan: docs/starter-system-plan.md
+- added: 2026-12-06
+
+`npm run dev`, fly a racer into a pirate (or with `?dev`, Tab, **Refusal and rebuilds**, **Wreck my ship**, undocked).
+Expect the camera on your pod at once, no fade, a quick flight with speed dust, and no launch prompt until the pod is
+in and you've picked a hull. With `?dev`, **Wreck nearest ship** on a miner or defender: its pod flies to its home
+station (on screen you see it; off screen it goes by the clock) and the ship launches from there once the pod is in.
+In the system designer (O), each station's field has a "miners" and a "defenders" spawn point; the side box says what
+it makes.
+
 ## Passed
 
 ## P-70 · Starter system: stations that won't buy, miners that move, ships that pay

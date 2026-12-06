@@ -1,7 +1,7 @@
 # Starter system plan: prices from the hole, ships that pay their way, four ores
 
 *2026-12-04. Out of the starter system talks (Q-112, backlog S-113), the first on 2026-12-03 and the price
-talk on 2026-12-04. Slice 1 (steps 1–4) built 2026-12-04 (Q-118); slice 2 (steps 5–8) built 2026-12-05 (Q-119); slices 3–4 not yet. How materials grow after
+talk on 2026-12-04. Slice 1 (steps 1–4) built 2026-12-04 (Q-118); slice 2 (steps 5–8) built 2026-12-05 (Q-119); slice 3 (steps 9–11) built 2026-12-06 (Q-120); slice 4 not yet. How materials grow after
 this is in `docs/materials-guide.md`.*
 
 ## Why
@@ -238,17 +238,38 @@ ore stays. Watch its miners on the Flow page and the map go to the next station 
 
 ### Slice 3: spawn points and escape pods
 
-9. **The player's pod** (*decided*, from play). Today (`Sim.launchPod`, `Sim.movePod`, `Sim.planPod`):
+9. *Built.* **The player's pod** (*decided*, from play). Today (`Sim.launchPod`, `Sim.movePod`, `Sim.planPod`):
    - **Camera:** it goes to the pod the moment the pod appears, with no fade.
    - **Flight:** after the explosion the pod flies to its station with at least the racer's acceleration and
      braking, as a real flight with proper speed dust, not a route timed by the clock (`podSpeed`,
      `POD_MIN_FLIGHT_SECONDS`).
    - **Prompts:** no ship or landing-pad prompt (today the launch prompt, 10 credits) until the pod is in.
-10. **NPC pods.** A destroyed miner, hauler or defender launches the same pod. Today an NPC loss only joins the
+   - *As built:* the camera rides `Sim.podView` from the tick the pod pops out; with a pod there is no wreck
+     watch and no fade (the flash and the burst stay). The pod drifts clear for a second
+     (`POD_DRIFT_SECONDS`) and until the ship has gone up, then flies itself (`Sim.flyPod`): it steers for
+     the next corner round a body (`cornerToward`) or for the dock, matching the dock's motion, braking in
+     time, at a bare racer's main thrust (`podAccel`, a new tuning `podThrust` as a multiplier of at least 1)
+     up to `podSpeed` as its top speed; within 40 units it is in. The speed dust streams at the pod's speed.
+     The route timed by the clock (`POD_MIN_FLIGHT_SECONDS`, the path) is gone. The prompt came from the lost
+     ship being docked on a pad at once: it now waits undocked until the pod is in (`respawn`), and the dock
+     pad readout is hidden while there is a pod.
+10. *Built.* **NPC pods.** A destroyed miner, hauler or defender launches the same pod. Today an NPC loss only joins the
     nearest station's `lostTraffic` (`src/sim.ts`, where a ship is lost). *Proposal:* the pod goes to the ship's
     home station, and the rebuild (step 7) starts when the pod is in. A pod is not shot at and carries nothing.
     Out of view a pod is a trip record that arrives by the clock.
-11. **Spawn points for every NPC.** Every station's ships come from spawn points in `src/designer/world.json`, one
+    - *As built:* `Sim.pods` (`NpcPod`, saved; an old save has none). A lost miner's pod makes for its home
+      if that has a shipyard, else the nearest yard; a defender's for its home; a lane hauler's for its lane's
+      first end. The pod carries the `LostShip` (hull, credits, and now its spawn point `post` and worked
+      `field`, so the rebuilt ship keeps to them). It drifts a second, then is flown with the player's pod's
+      flight in view, and out of view is a record placed along a straight line by the clock, in after
+      `podFlightSeconds` (a flown pod's best time, speeding up and braking, or cruising at `podSpeed`); a
+      record that comes into view is flown again (`moveNpcPods`, in `IN_VIEW`). In: a miner whose station
+      has the parts is rebuilt at once, as slice 2 did at the moment of loss; otherwise, and a defender
+      always, it waits in `lostTraffic` for `spendBaseParts`. A lane hauler's lane waits (`laneLost` at
+      `POD_PENDING`) and counts down `laneRespawn` from when its pod is in. A ship the player owns, and a
+      test drone, are still rebuilt at the nearest yard at once, with no pod. Pods are drawn like the
+      player's, pointing the way they go; nothing targets them.
+11. *Built.* **Spawn points for every NPC.** Every station's ships come from spawn points in `src/designer/world.json`, one
     per role by each of the six stations (haulers by the stations on lanes). This retires the start code that
     gives every station with a shop `trafficRacers`, `trafficFloaters` and `defenders` from the tuning
     (`Sim.fieldsShips` and the traffic start in `src/sim.ts`). A spawn point's ships keep that station as home
@@ -257,6 +278,16 @@ ore stays. Watch its miners on the Flow page and the map go to the next station 
       though its spawn point said defenders): the spawn point's side wins for defenders and pirates, and the
       template's role decides the rest. The designer shows the resulting job beside the spawn point.
     - The counts are first numbers, set in the designer; *proposal:* about as many miners per station as today.
+    - *As built:* the shipped world has two spawn points at the centre of the field of each of the four
+      stations with a shop (the Moon's two, Planet base, Ringside; the Moon port, a hole, fields nobody):
+      "miners" (the Traffic template, 2 ships, no side) and "defenders" (a new **Defenders** template in
+      `src/hulls.json`, racers, 1 ship, side defender), both home locked, so their home is the station by
+      the field. A world with any spawn point gets no ships from `trafficRacers`, `trafficFloaters` and
+      `defenders`; a world with none (the tests' small worlds, the demo) still does, so the tuning keys stay.
+      **Haulers stay on their lanes** (each lane's `haulers` count): a spawn point has no lane to give
+      them. `spawnJob` (`src/templates.ts`) is the side-and-role rule, read by the sim and by the designer,
+      which shows "Makes …" under the side. A home-locked defender patrols its point, so the shipped
+      defenders now patrol their station's field rather than round the station.
 
 **How we'll know:** tests on a small world: an NPC destroyed launches a pod that reaches its home and the ship
 comes back from there; nothing is rebuilt before the pod arrives; a spawn point with side `defender` and a cargo
@@ -267,6 +298,9 @@ a template there and sits by a station.
 **Try it:** `npm run dev`, fly a racer into a pirate. Expect the camera on your pod at once, a quick flight with
 speed dust, and the launch prompt only at the station. With `?dev`, **Wreck nearest ship** on a miner: its pod
 flies home and the miner launches from there later.
+
+*As built:* a dev button **Wreck my ship** (dev panel, **Refusal and rebuilds**, undocked) gives the hull out where
+you are, to watch the pod without a pirate.
 
 **Stop here for the user to try.**
 
@@ -354,4 +388,7 @@ Planet to the Moon shops and coils and circuits come in from Planet II.
   still rebuilt at the nearest yard, not its home (step 10 moves that); a wingman the player owns is still rebuilt
   only while the player can pay, never into debt on its own; docking stays free to a ship that can't pay its fee,
   rather than charged into debt. For the user's look (P-70) before slice 3.
+- **Slice 3's open ends** (2026-12-06): lane haulers still come from their lanes, not spawn points; a ship the
+  player owns is still rebuilt at once with no pod; the tuning's ship counts still start a world with no spawn
+  points; pods aren't on the map or the Flow page. For the user's look before slice 4.
 - **Bot runs as a standing test** (Q-111): after slice 4.

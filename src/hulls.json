@@ -3692,6 +3692,17 @@
           "weight": 0.1
         }
       ]
+    },
+    {
+      "id": "defenders",
+      "name": "Defenders",
+      "role": "defender",
+      "hulls": [
+        {
+          "model": "racer",
+          "weight": 1
+        }
+      ]
     }
   ]
 }

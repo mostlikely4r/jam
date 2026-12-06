@@ -3,16 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-72 · Laser: a short red beam that never runs dry
-- from: Q-104
-- plan: docs/laser-plan.md
-- added: 2026-12-06
-
-`npm run dev` with `?dev`, a floater with a turret. In the dev panel (Tab), pick Laser beside **Put on** and press it.
-Float up to a rock (Tab, **Rocks**, **Next to a rock** puts you 150 off one) and hold fire, then try it with auto
-targeting and auto-mine. Expect a red beam, ore drifting loose as it cuts, and no ammo used. Judge: is 200 a pleasant
-distance or a chore? Is it worth having beside Gun 2?
-
 ## P-71 · Starter system: your pod flies, NPC pods go home, ships from spawn points
 - from: Q-120
 - plan: docs/starter-system-plan.md
@@ -26,6 +16,17 @@ In the system designer (O), each station's field has a "miners" and a "defenders
 it makes.
 
 ## Passed
+
+## P-72 · Laser: a short red beam that never runs dry
+- from: Q-104
+- plan: docs/laser-plan.md
+- added: 2026-12-06
+- passed: 2026-12-06
+
+`npm run dev` with `?dev`, a floater with a turret. In the dev panel (Tab), pick Laser beside **Put on** and press it.
+Float up to a rock (Tab, **Rocks**, **Next to a rock** puts you 150 off one) and hold fire, then try it with auto
+targeting and auto-mine. Expect a red beam, ore drifting loose as it cuts, and no ammo used. Judge: is 200 a pleasant
+distance or a chore? Is it worth having beside Gun 2?
 
 ## P-70 · Starter system: stations that won't buy, miners that move, ships that pay
 - from: Q-119

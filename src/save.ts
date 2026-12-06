@@ -4,7 +4,7 @@ import type { Sim } from "./sim";
  * Bump this whenever what a save holds changes shape, so an old save is turned away
  * rather than loaded into a world it no longer fits.
  */
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 /**
  * The oldest save that still loads: `Sim.restore` reads saves from here on into today's shape.
  * Version 11 kept a project's parts and funding loose on it, before construction was generic.
@@ -44,6 +44,8 @@ export const SAVE_VERSION = 29;
  * Version 28 had only the player on pads (`docs/docking-plan.md`, step 4): its AI ships hold none and
  * line up once they ask for a dock, and a player saved in a station's old dock box loads undocked
  * beside it.
+ * Version 29 had ore B, part A and part B (`docs/starter-system-plan.md`, step 17): whoever held them
+ * is paid their worth (`cashRetired`), and a station's carry of part A is dropped.
  */
 export const OLDEST_SAVE = 11;
 

@@ -496,12 +496,15 @@ export const DEFAULTS = {
   pirateRetreats: true,
   stationStartCredits: 300,
   stationStartOre: 40,
-  stationStartParts: 40,
-  /** The station buys parts A from haulers up to this many: every service it sells uses them. */
-  stationPartsTarget: 100,
-  /** Credits of service one part A pays for. */
-  serviceCreditsPerPart: 20,
-  stationReserveParts: 20,
+  /** Of each part its services and its workshop use, what a station starts with. */
+  stationStartParts: 10,
+  /**
+   * The station buys each part its services use (a block's: carbon fibre and steel) from haulers
+   * up to this many: repairs, rebuilds, hulls and projects take them, by the block's recipe.
+   */
+  stationPartsTarget: 40,
+  /** Of each part its services use, what a station keeps back from rebuilds and projects, for repairs. */
+  stationReserveParts: 5,
   defenderPrice: 500,
 
   testDrones: 0,
@@ -821,10 +824,9 @@ export const GROUPS: Group[] = [
       { key: "blackMarketCapacity", label: "Black market hold", min: 0, max: 1000, step: 10 },
       { key: "stationStartCredits", label: "Station starting balance (on restart)", min: 0, max: 5000, step: 100 },
       { key: "stationStartOre", label: "Station starting ore (on restart)", min: 0, max: 500, step: 10 },
-      { key: "stationStartParts", label: "Station starting part A (on restart)", min: 0, max: 500, step: 10 },
-      { key: "stationPartsTarget", label: "Part A the station buys up to", min: 0, max: 1000, step: 10 },
-      { key: "serviceCreditsPerPart", label: "Credits of service per part used", min: 1, max: 100, step: 1 },
-      { key: "stationReserveParts", label: "Parts the station keeps for repairs", min: 0, max: 200, step: 5 },
+      { key: "stationStartParts", label: "Station starting stock of each part it uses (on restart)", min: 0, max: 500, step: 5 },
+      { key: "stationPartsTarget", label: "Each service part (block's) the station buys up to", min: 0, max: 1000, step: 10 },
+      { key: "stationReserveParts", label: "Of each service part, what the station keeps for repairs", min: 0, max: 200, step: 1 },
       { key: "defenderPrice", label: "Credits of parts in a new defender", min: 0, max: 5000, step: 50 },
     ],
     switches: [{ key: "pirateRetreats", label: "Hurt pirates retreat to repair" }],

@@ -2,7 +2,7 @@ import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, cheapestOf, definitionsOf, type Part, isGear, isItem, isProgram, isProject, isSubtype, PARTS, partOf, PROJECTS, subtypeOf, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type Want, type WantedId } from "./parts";
 import { droneHull, DRONE_TWEAKS, blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
-import { dropGone } from "./gone";
+import { cashRetired, dropGone } from "./gone";
 import { gunOf, type Gun } from "./guns";
 import { hasSubtype, computerBudget, fitPrograms, facing, hullEdge, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullDefaultDrones, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, droneTankCapacity, isDrone, type DroneAboard } from "./fitting";
 import { ClickPilot, CollectorPilot, DRONE_THROW_REACH, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
@@ -150,11 +150,13 @@ const POINTER_SCREENS = 2;
 /** The items that are ore, until items have a type flag of their own (docs/items-plan.md). */
 /** Plain ore, the item every rock gives: what the tuning's credits-per-ore used to be. */
 export const PLAIN_ORE = "ore" as PartId;
-/** Part A: what every service and every module's recipe uses. */
-const PART_A = "partA" as PartId;
-/** The construction block, an item made from part A (`docs/recipes-factories-plan.md`, step 6). */
+/**
+ * The construction block (`docs/recipes-factories-plan.md`, step 6). Its recipe is also the stuff of
+ * hulls and of any service that mends or makes nothing with a recipe of its own
+ * (`docs/starter-system-plan.md`, step 16): carbon fibre and steel.
+ */
 const BLOCK = "block" as PartId;
-/** Parts A in a block when the items file gives the block no recipe: what a block always held. */
+/** Parts in a block when the items file gives the block no recipe. */
 const DEFAULT_BLOCK_PARTS = 10;
 /** How far back the lane log keeps what lane haulers moved: an hour, for the dev chart's line widths. */
 const LANE_LOG_SECONDS = 3600;
@@ -527,7 +529,7 @@ export interface Rock extends Body {
 }
 
 /**
- * A construction block: a square crate of part A a base makes for a project still being built,
+ * A construction block: a square crate of parts a base makes for a project still being built,
  * and pays a carrier to take out to the site (`docs/clamp-tow-plan.md`, step 4). Not an item:
  * it never goes in a bay. Carried in a clamp, it's a body like a rock; broken, it's gone.
  */
@@ -1178,12 +1180,12 @@ export interface Base {
   /** Ore it holds, by item: what miners sold it, for its factory or a lane hauler. */
   ore: Map<PartId, number>;
   /**
-   * Service it has charged out that hasn't added up to a whole part A yet: a hull point's worth of
-   * a repair is a fraction of one, so the fraction waits here until it is a part. Part A itself is
-   * counted in `stock`, like every other item.
+   * Service it has charged out that hasn't added up to a whole part yet, by part: a hull point's
+   * worth of a repair is a fraction of a carbon fibre, so the fraction waits here until it is a
+   * part. The parts themselves are counted in `stock`, like every other item.
    */
-  partCarry: number;
-  /** Whole modules and parts in its store, ready to sell or use: what ships sold it, and its parts A. */
+  partCarry: Map<PartId, number>;
+  /** Whole modules and parts in its store, ready to sell or use: what ships sold it, and the parts its services use. */
   stock: Map<PartId, number>;
   /** Its ships lost, waiting for it to rebuild them, each with its own account (`LostShip`). */
   lostTraffic: LostShip[];
@@ -2210,7 +2212,10 @@ export class Sim {
     // Nothing may end up owning itself: a save where something does is turned away, unread.
     const loop = ownerLoop(ownedIn(data.bases ?? [], data.deposits ?? [], data.batteries ?? []));
     if (loop) throw new Error(`Save refused: ${loop} ends up owning itself`);
-    // A module definition deleted since the save went with it: it's dropped wherever the save holds it, and logged.
+    // Goods retired since the save (ore B, part A, part B, version 29 and older) are paid out at
+    // their worth to whoever held them; then, like a module definition deleted since the save,
+    // they're dropped wherever the save holds them, and logged.
+    const retiredPaid = cashRetired(data);
     dropGone(data);
     // A save's own tweaks go on top of these. An older save kept every value, stale defaults and
     // all, under `tuning`: that's left unread, and the tweaks in play stand.
@@ -2361,6 +2366,8 @@ export class Sim {
     this.chatter = new Chatter(this.randomState.a);
     this.grudges = new WeakMap();
     this.events = [];
+    // Said once, over your ship: what your retired goods fetched.
+    if (retiredPaid > 0) this.events.push({ type: "bayNote", x: this.ship.x, y: this.ship.y, text: `Retired goods sold: +${Math.round(retiredPaid)} credits` });
     // Another world, on another clock: a meter that's on starts over.
     if (this.flowMeter) this.meterFlow();
   }
@@ -2774,8 +2781,8 @@ export class Sim {
     const stock = new Map(
       shop.items.filter((each) => each.n > 0 && itemDef(each.item) !== undefined).map((each) => [each.item as PartId, Math.floor(each.n)]),
     );
-    // And its parts A, which every service and every module's recipe uses.
-    if (tuning.stationStartParts > 0) this.addTo(stock, PART_A, tuning.stationStartParts);
+    // And the parts its services and its workshop use, `stationStartParts` of each.
+    if (tuning.stationStartParts > 0) for (const id of this.partsUsed(shop.unlocked)) this.addTo(stock, id, tuning.stationStartParts);
     // The modules it starts out selling: their blueprint items, in its storage.
     for (const id of shop.unlocked) if (itemDef(id)?.type === "module") this.addTo(stock, blueprintItemId(id) as PartId, 1);
     // And the programs and hulls it starts out selling: their blueprint items too. No shop, none.
@@ -2788,7 +2795,7 @@ export class Sim {
       owner: "stations",
       account: { credits: tuning.stationStartCredits },
       ore: new Map<PartId, number>(tuning.stationStartOre > 0 ? [[PLAIN_ORE, tuning.stationStartOre]] : []),
-      partCarry: 0,
+      partCarry: new Map(),
       stock,
       lostTraffic: [],
       blueprints: new Set<BlueprintId>(shop.unlocked.filter((id) => itemDef(id)?.type !== "module")),
@@ -2835,7 +2842,8 @@ export class Sim {
     Object.assign(base, {
       account: saved.account ?? base.account,
       ore: saved.ore ?? base.ore,
-      partCarry: saved.partCarry ?? 0,
+      // A save from before the parts (version 29 and older) held one number, of part A: it's dropped.
+      partCarry: saved.partCarry instanceof Map ? saved.partCarry : new Map(),
       stock: saved.stock ?? new Map(),
       lostTraffic: (saved.lostTraffic ?? []).map(lostShip),
       blueprints: saved.blueprints ?? base.blueprints,
@@ -3618,21 +3626,52 @@ export class Sim {
     return this.price(SHIP, STATION, PLAIN_ORE);
   }
 
-  /** The parts A a base holds. */
-  partA(base: Base): number {
-    return this.stockOf(base, PART_A);
+  /**
+   * The parts a station's services use (`docs/starter-system-plan.md`, step 16): what a block is
+   * made from, the stuff of hulls, rebuilds, repairs and projects. Read from the block's recipe.
+   */
+  serviceItems(): PartId[] {
+    return (recipeFor(BLOCK)?.inputs ?? []).map((each) => each.item as PartId);
+  }
+
+  /** The parts a station with these on its shop's list uses: its services', and what its workshop makes them from. */
+  private partsUsed(unlocked: readonly string[]): PartId[] {
+    const out = new Set<PartId>(this.serviceItems());
+    for (const recipe of recipesFor("workshop")) {
+      if (!unlocked.includes(recipe.makes)) continue;
+      for (const each of recipe.inputs) if (!isOreItem(each.item)) out.add(each.item as PartId);
+    }
+    return [...out];
+  }
+
+  /** The parts a base's services use that it holds, counted together: what its art shows piled up. */
+  partsHeld(base: Base): number {
+    return this.serviceItems().reduce((sum, id) => sum + this.stockOf(base, id), 0);
   }
 
   /**
-   * Whether a base asks for a part: every part the recipe of a module it sells takes in, and part
-   * A, which its repairs and projects use. It asks while it holds fewer than its target.
+   * The most of a part one run of a recipe its workshop may run takes in: a station keeps at least
+   * that many, so the dearest thing it sells can be made.
+   */
+  private workshopNeed(base: Base, id: PartId): number {
+    let most = 0;
+    for (const recipe of recipesFor("workshop")) {
+      if (!this.unlocked(recipe.makes as PartId, base)) continue;
+      for (const each of recipe.inputs) if (each.item === id) most = Math.max(most, each.n);
+    }
+    return most;
+  }
+
+  /**
+   * Whether a base asks for a part: every part the recipe of a module it sells takes in, and the
+   * parts its repairs and projects use. It asks while it holds fewer than its target.
    */
   needsItem(base: Base, id: PartId): boolean {
     // Fuel, with fuel on, at a station that doesn't make its own: up to its stock target.
     if (id === FUEL && this.tuning.fuel) return !this.makesFuel(base) && this.stockOf(base, FUEL) < this.tuning.fuelStationTarget;
-    if (id === PART_A) return this.partA(base) < this.tuning.stationPartsTarget;
-    if (this.stockOf(base, id) >= this.tuning.itemTarget) return false;
-    return recipesFor("workshop").some((recipe) => recipe.inputs.some((each) => each.item === id) && this.unlocked(recipe.makes as PartId, base));
+    if (this.serviceItems().includes(id) && this.stockOf(base, id) < this.tuning.stationPartsTarget) return true;
+    const need = this.workshopNeed(base, id);
+    return need > 0 && this.stockOf(base, id) < Math.max(this.tuning.itemTarget, need);
   }
 
   /** Whether a base has a factory that takes ore in: an ore → parts factory, asked by what its recipes take, not by name. */
@@ -4070,13 +4109,19 @@ export class Sim {
     return {};
   }
 
-  /** The most one of an ore brings in at a station, by the recipes its factories run that take it in: what one run makes at worth, less the other inputs at worth, per ore. Undefined when it makes nothing from it. */
+  /**
+   * The most one of an ore brings in at a station, by the recipes its factories run that take it
+   * in: what one run makes at worth, less the other inputs at worth, per ore. A factory made to
+   * stock runs only what it has a target for: a Moon station making carbon fibre doesn't value its
+   * carbon at what steel would bring. Undefined when it makes nothing from it.
+   */
   private oreMakes(base: Base, id: PartId): number | undefined {
     let best: number | undefined;
     for (const factory of base.factories) {
       const data = this.factoryData(base, factory);
       if (!data || data.kind === "hole") continue;
       for (const recipe of recipesFor(data.kind)) {
+        if (data.mode === "stock" && targetOf(data, recipe.makes) <= 0) continue;
         const takes = recipe.inputs.find((each) => each.item === id);
         if (!takes) continue;
         const others = recipe.inputs.reduce((sum, each) => (each === takes ? sum : sum + this.worth(each.item as PartId) * each.n), 0);
@@ -4326,20 +4371,20 @@ export class Sim {
 
   /**
    * How many of a good a station wants to hold, for its quote: ore where its trade point buys it
-   * (`oreTarget`), part A (`stationPartsTarget`), fuel where it doesn't make its own, with fuel on,
-   * the inputs its workshop's unlocked recipes take (`itemTarget`), and what its to-stock factories
+   * (`oreTarget`), the parts its services use (`stationPartsTarget`), fuel where it doesn't make its
+   * own, with fuel on, the inputs its workshop's unlocked recipes take (`itemTarget`, or one run of
+   * the recipe that takes the most), and what its to-stock factories
    * keep. The largest that applies; none, and it doesn't buy the good.
    */
   goodsTarget(base: Base, id: PartId): number {
     const { tuning } = this;
     let target = 0;
     if (isOreItem(id) && trades(base.body, "buys", id)) target = tuning.oreTarget;
-    if (id === PART_A) target = Math.max(target, tuning.stationPartsTarget);
+    if (this.serviceItems().includes(id)) target = Math.max(target, tuning.stationPartsTarget);
     if (id === FUEL && tuning.fuel && !this.makesFuel(base)) target = Math.max(target, this.fuelTarget(base));
     if (this.consumedItem(id)) target = Math.max(target, tuning.ammoTarget);
-    if (recipesFor("workshop").some((recipe) => recipe.inputs.some((each) => each.item === id) && this.unlocked(recipe.makes as PartId, base))) {
-      target = Math.max(target, tuning.itemTarget);
-    }
+    const need = this.workshopNeed(base, id);
+    if (need > 0) target = Math.max(target, tuning.itemTarget, need);
     for (const factory of base.factories) {
       const data = this.factoryData(base, factory);
       if (!data || data.mode !== "stock" || !recipesFor(data.kind).some((recipe) => recipe.makes === id)) continue;
@@ -5028,7 +5073,7 @@ export class Sim {
     }
   }
 
-  // Blocks: a base's projects are carried out to the site as crates of part A (step 4 of the
+  // Blocks: a base's projects are carried out to the site as crates of parts (step 4 of the
   // clamp-tow plan).
 
   /** Where a station's block pad is, in the world: on its dock side, off the dock's own line. */
@@ -5037,17 +5082,19 @@ export class Sim {
   }
 
   /**
-   * The parts A in one construction block: what the block item's recipe takes in
+   * The parts in one construction block, counted together: what the block item's recipe takes in
    * (`docs/recipes-factories-plan.md`, step 6). A project's parts are carried in blocks of this many.
    */
   blockSize(): number {
     const recipe = recipeFor(BLOCK);
-    return Math.max(1, recipe?.inputs.find((each) => each.item === PART_A)?.n ?? DEFAULT_BLOCK_PARTS);
+    return Math.max(1, recipe ? recipe.inputs.reduce((sum, each) => sum + each.n, 0) : DEFAULT_BLOCK_PARTS);
   }
 
-  /** What a block is worth: the part A in it, at part A's price. A job's deposit. */
+  /** What a block is worth: the parts in it, each at its price. A job's deposit. */
   blockDeposit(): number {
-    return this.price(STATION, SHIP, PART_A, this.blockSize());
+    const recipe = recipeFor(BLOCK);
+    if (!recipe) return this.price(STATION, SHIP, BLOCK);
+    return recipe.inputs.reduce((sum, each) => sum + this.price(STATION, SHIP, each.item as PartId, each.n), 0);
   }
 
   /**
@@ -5058,8 +5105,8 @@ export class Sim {
   private makeBlockFor(base: Base): boolean {
     const recipe = recipeFor(BLOCK);
     if (!recipe || !this.factoryFor(base, recipe.conditions.factory)) return false;
-    const reserve = (id: string) => (id === PART_A ? this.tuning.stationReserveParts - base.partCarry : 0);
-    if (!recipe.inputs.every((each) => this.stockOf(base, each.item as PartId) - reserve(each.item) >= each.n)) return false;
+    const reserve = (id: PartId) => (this.serviceItems().includes(id) ? this.tuning.stationReserveParts - (base.partCarry.get(id) ?? 0) : 0);
+    if (!recipe.inputs.every((each) => this.stockOf(base, each.item as PartId) - reserve(each.item as PartId) >= each.n)) return false;
     for (const each of recipe.inputs) {
       this.addTo(base.stock, each.item as PartId, -each.n, "blocks");
       this.flow(each.item as PartId, -each.n);
@@ -5571,10 +5618,10 @@ export class Sim {
       if (battery.id !== "stationGuards" || isBuilt(battery.build)) continue;
       const base = this.projectBase(battery);
       if (!base) continue;
-      const spare = this.partA(base) + base.partCarry - stationReserveParts;
-      const used = Math.min(depositBuildRate * dt, spare, battery.build.left);
+      // Its parts go in as they'd go into blocks, a block's recipe at a time, short of the reserve.
+      const used = Math.min(depositBuildRate * dt, this.spareBlocks(base, stationReserveParts) * this.blockSize(), battery.build.left);
       if (used <= 0) continue;
-      this.spendPartA(base, used, "construction");
+      this.spendParts(base, this.blockParts(used), "construction");
       if (!addParts(battery.build, used)) continue;
       this.finishBattery(battery);
     }
@@ -6149,13 +6196,13 @@ export class Sim {
 
   /**
    * Whether a base can supply a part: a set's worth from its store, or made from its parts. A
-   * module's recipe is what it costs the station; anything with no recipe is paid for out of its
-   * parts A by what it sells for.
+   * module's recipe is what it costs the station; anything else is paid for out of the parts of
+   * its own recipe (ammo's steel), or a block's with none, by what it sells for.
    */
   canSupply(base: Base, id: PartId): boolean {
     if (this.stockOf(base, id) >= (partOf(id).set ?? 1)) return true;
     if (this.saleRecipe(id)) return this.hasInputsFor(base, id);
-    return this.hasStockFor(this.partPrice(id, base), base);
+    return this.hasStockFor(this.partPrice(id, base), base, id);
   }
 
   /** The recipe a station runs to make a module or a drone when it sells one that isn't in its store as a whole: its own. */
@@ -6217,7 +6264,7 @@ export class Sim {
       this.flow(id, made);
       this.meterFactory(base, id, made);
       if (made > count) this.addTo(base.stock, id, made - count, "factory");
-    } else this.spendPartA(base, this.stockFor(price), buyer);
+    } else this.spendParts(base, this.serviceParts(price, id), buyer);
   }
 
   /**
@@ -6515,9 +6562,11 @@ export class Sim {
     return out;
   }
 
-  /** How long a workshop works on a hull at speed 1: 12 s for each part A its frame's worth spends, as a module takes for each it's made from. */
+  /** How long a workshop works on a hull at speed 1: the block's recipe time for each block's worth its frame is. */
   hullWorkTime(model: ShipModel): number {
-    return 12 * this.stockFor(this.worth({ frame: model }));
+    const block = this.worth(BLOCK);
+    const time = recipeFor(BLOCK)?.time ?? 0;
+    return block > 0 ? (time * this.worth({ frame: model })) / block : 0;
   }
 
   /**
@@ -6559,7 +6608,7 @@ export class Sim {
       seller.credits += value;
       base.account.credits -= value;
       this.meterSale(seller, module.part, 1, -value, base);
-    } else this.chargeForService(seller, -value, base, module.part);
+    } else this.chargeForService(seller, -value, base, module.part, module.part);
   }
 
   /** The player's locker at a base, made empty at its free size the first time it's needed. */
@@ -6688,7 +6737,7 @@ export class Sim {
       items: locker ? [...locker.items] : [],
       credits: account.credits,
       baseCredits: base?.account.credits ?? 0,
-      partCarry: base?.partCarry ?? 0,
+      partCarry: new Map(base?.partCarry ?? []),
       stock: base ? new Map(base.stock) : new Map<PartId, number>(),
       // Fitting in flight can spill a module into space before the change is refused: it goes back.
       loot: this.loot.length,
@@ -7698,45 +7747,91 @@ export class Sim {
     return drone;
   }
 
-  /** The stock a service worth this many credits uses up: the station's parts, or a pirate base's ore. */
-  stockFor(credits: number): number {
-    const { serviceCreditsPerPart } = this.tuning;
-    return serviceCreditsPerPart > 0 ? credits / serviceCreditsPerPart : 0;
+  /**
+   * The parts a service worth this many credits uses up (`docs/starter-system-plan.md`, step 16):
+   * shares of the recipe of what it makes or mends, `about`, by that thing's worth. Anything with
+   * no recipe that takes something in, a hull, a hull point or a drone, uses a block's: carbon
+   * fibre and steel, the stuff of hulls and projects. Negative credits give them back.
+   */
+  serviceParts(credits: number, about?: string): Map<PartId, number> {
+    const own = about !== undefined ? recipeFor(about) : undefined;
+    const recipe = own && own.inputs.length > 0 ? own : recipeFor(BLOCK);
+    const out = new Map<PartId, number>();
+    if (!recipe || credits === 0) return out;
+    const made = (recipe === own ? about : BLOCK) as PartId;
+    const worth = this.worth(made) * (recipe.yields ?? 1);
+    if (!(worth > 0)) return out;
+    for (const each of recipe.inputs) out.set(each.item as PartId, (out.get(each.item as PartId) ?? 0) + (each.n * credits) / worth);
+    return out;
   }
 
-  /** Whether the base serving a ship (where it's docked, or the first) has the parts for a service. */
-  hasPartsFor(credits: number, ship: Ship = this.ship): boolean {
-    return this.hasStockFor(credits, this.serviceBase(ship));
+  /** A block's parts, scaled to this many counted together (`blockSize` is one block): what a project uses as it builds. */
+  private blockParts(parts: number): Map<PartId, number> {
+    const recipe = recipeFor(BLOCK);
+    const out = new Map<PartId, number>();
+    if (!recipe) return out;
+    for (const each of recipe.inputs) out.set(each.item as PartId, (out.get(each.item as PartId) ?? 0) + (each.n * parts) / this.blockSize());
+    return out;
   }
 
-  private hasStockFor(credits: number, base: Base): boolean {
-    return this.partA(base) + base.partCarry >= this.stockFor(credits);
+  /** How many blocks' worth of its services' parts a base can spare, keeping `reserve` of each. */
+  private spareBlocks(base: Base, reserve: number): number {
+    const recipe = recipeFor(BLOCK);
+    if (!recipe || recipe.inputs.length === 0) return 0;
+    const each = recipe.inputs.map((input) => (this.stockOf(base, input.item as PartId) + (base.partCarry.get(input.item as PartId) ?? 0) - reserve) / input.n);
+    return Math.max(0, Math.min(...each));
+  }
+
+  /** Whether a base holds these parts, keeping `reserve` of each besides. */
+  private holdsParts(base: Base, parts: Map<PartId, number>, reserve = 0): boolean {
+    for (const [id, n] of parts) {
+      if (n > 0 && this.stockOf(base, id) + (base.partCarry.get(id) ?? 0) - reserve < n - 1e-9) return false;
+    }
+    return true;
+  }
+
+  /** The parts counted together a service worth this many credits uses up: how long a workshop works on it. */
+  partCount(credits: number, about?: string): number {
+    let sum = 0;
+    for (const n of this.serviceParts(credits, about).values()) sum += n;
+    return sum;
+  }
+
+  /** Whether the base serving a ship (where it's docked, or the first) has the parts for a service worth this much, of `about`. */
+  hasPartsFor(credits: number, ship: Ship = this.ship, about?: string): boolean {
+    return this.hasStockFor(credits, this.serviceBase(ship), about);
+  }
+
+  private hasStockFor(credits: number, base: Base, about?: string): boolean {
+    return this.holdsParts(base, this.serviceParts(credits, about));
   }
 
   /**
-   * Takes whole parts A for a service, or gives them back when a sale hands credits back. What
-   * doesn't add up to a whole part waits in the base's carry, so the rates stay what they were.
+   * Takes whole parts for a service, or gives them back when a sale hands credits back. What
+   * doesn't add up to a whole part waits in the base's carry, by part, so the rates stay what they were.
    */
-  private spendPartA(base: Base, parts: number, who: StockWho = null): void {
-    if (parts === 0) return;
-    const total = base.partCarry + parts;
-    const whole = total >= 0 ? Math.floor(total + 1e-9) : -Math.floor(-total + 1e-9);
-    if (whole === 0) {
-      base.partCarry = total;
-      return;
+  private spendParts(base: Base, parts: Map<PartId, number>, who: StockWho = null): void {
+    for (const [id, n] of parts) {
+      if (n === 0) continue;
+      const carry = base.partCarry.get(id) ?? 0;
+      const total = carry + n;
+      const whole = total >= 0 ? Math.floor(total + 1e-9) : -Math.floor(-total + 1e-9);
+      let left = total;
+      if (whole > 0) {
+        // The store stops at empty.
+        const spend = Math.min(whole, this.stockOf(base, id));
+        if (spend > 0) this.addTo(base.stock, id, -spend, who);
+        this.meterGone(base, id, spend);
+        left = total - spend;
+      } else if (whole < 0) {
+        this.addTo(base.stock, id, -whole, who);
+        this.meterGone(base, id, whole);
+        left = total - whole;
+      }
+      left = Math.max(-1, Math.min(1, left));
+      if (left === 0) base.partCarry.delete(id);
+      else base.partCarry.set(id, left);
     }
-    if (whole > 0) {
-      // The store stops at empty, as the parts number did.
-      const spend = Math.min(whole, this.partA(base));
-      if (spend > 0) this.addTo(base.stock, PART_A, -spend, who);
-      this.meterGone(base, PART_A, spend);
-      base.partCarry = total - spend;
-    } else {
-      this.addTo(base.stock, PART_A, -whole, who);
-      this.meterGone(base, PART_A, whole);
-      base.partCarry = total - whole;
-    }
-    base.partCarry = Math.max(-1, Math.min(1, base.partCarry));
   }
 
   /** A buyer pays the base, and nothing else: what a program, a hull or a rebuild costs. */
@@ -7746,12 +7841,15 @@ export class Sim {
     this.meterSale(buyer, "service", 1, credits, base);
   }
 
-  /** The buyer pays the base, and the service comes out of its parts A, which stop at empty. `what` is the service's name in the flow meter. */
-  private chargeForService(buyer: { credits: number }, credits: number, base: Base, what: string = "service"): void {
+  /**
+   * The buyer pays the base, and the service comes out of its parts, which stop at empty: those of
+   * the recipe of `about`, what it mends or makes, or a block's. `what` is the service's name in the flow meter.
+   */
+  private chargeForService(buyer: { credits: number }, credits: number, base: Base, what: string = "service", about?: string): void {
     buyer.credits -= credits;
     base.account.credits += credits;
     this.meterSale(buyer, what, 1, credits, base);
-    this.spendPartA(base, this.stockFor(credits), buyer);
+    this.spendParts(base, this.serviceParts(credits, about), buyer);
   }
 
   /**
@@ -13330,9 +13428,8 @@ export class Sim {
     const { tuning } = this;
     const lost = base.lostTraffic[0];
     if (!lost) return;
-    const spare = this.partA(base) + base.partCarry - tuning.stationReserveParts;
     const cost = lost.defender ? tuning.defenderPrice : this.hullPrice(lost.model);
-    if (spare < this.stockFor(cost)) return;
+    if (!this.holdsParts(base, this.serviceParts(cost), tuning.stationReserveParts)) return;
     base.lostTraffic.shift();
     this.rebuildLost(base, lost, cost);
   }
@@ -14386,31 +14483,32 @@ export class Sim {
     // A station repairs with a repair part; pirates are patched up at their base as they always were.
     if (ship.faction !== "pirate" && !hasPart(this.serviceBase(ship).body, "repair")) return false;
     const next = this.nextRepair(ship);
-    return next !== null && this.canPayFor(ship, next.cost, next.stocked);
+    return next !== null && this.canPayFor(ship, next.cost, next.stocked, next.about);
   }
 
   /**
    * What the dock fixes next: the hull a point at a time, then worn modules a point at a
-   * time, then destroyed ones replaced whole. Each step and what it costs.
+   * time, then destroyed ones replaced whole. Each step, what it costs, and the module it mends,
+   * whose recipe's parts it uses (a hull point uses a block's).
    */
-  private nextRepair(ship: Ship): { mount: MountId | null; cost: number; stocked?: boolean } | null {
+  private nextRepair(ship: Ship): { mount: MountId | null; cost: number; stocked?: boolean; about?: PartId } | null {
     const { repairCost } = this.tuning;
     if (ship.hull < hullMax(ship.model)) return { mount: null, cost: repairCost };
-    let replace: { mount: MountId; cost: number; stocked: boolean } | null = null;
+    let replace: { mount: MountId; cost: number; stocked: boolean; about: PartId } | null = null;
     const base = this.serviceBase(ship);
     for (const [mount, module] of Object.entries(ship.fit) as [MountId, Module | undefined][]) {
       if (!module || module.wear <= 0) continue;
-      if (module.wear < 1) return { mount, cost: repairCost };
+      if (module.wear < 1) return { mount, cost: repairCost, about: module.part };
       const stocked = ship.faction !== "pirate" && this.stockOf(base, module.part) > 0;
-      replace ??= { mount, cost: this.price(STATION, SHIP, module.part), stocked };
+      replace ??= { mount, cost: this.price(STATION, SHIP, module.part), stocked, about: module.part };
     }
     return replace;
   }
 
-  /** Whether the ship can pay for a service, and its dock has the parts for it. */
-  private canPayFor(ship: Ship, cost: number, stocked = false): boolean {
+  /** Whether the ship can pay for a service, and its dock has the parts for it: those of `about`'s recipe, or a block's. */
+  private canPayFor(ship: Ship, cost: number, stocked = false, about?: string): boolean {
     if (ship.faction === "pirate") return this.pirateCredits >= cost;
-    if (!stocked && !this.hasPartsFor(cost, ship)) return false;
+    if (!stocked && !this.hasPartsFor(cost, ship, about)) return false;
     // Repairs are a dock's service: anyone but a pirate gets them on credit, into debt (step 8).
     return true;
   }
@@ -15501,7 +15599,7 @@ export class Sim {
       }
       if (ship.faction === "pirate") this.pirateCredits -= next.cost;
       else if (next.stocked) this.supply(this.accountOf(ship), ship.fit[next.mount!]!.part, this.serviceBase(ship), 1);
-      else this.chargeForService(this.accountOf(ship), next.cost, this.serviceBase(ship), "repair");
+      else this.chargeForService(this.accountOf(ship), next.cost, this.serviceBase(ship), "repair", next.about);
       ship.upkeep += next.cost;
     }
   }

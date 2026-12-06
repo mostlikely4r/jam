@@ -6,7 +6,7 @@
  * can't dock, store or trade.
  *
  * Construction is "N parts, in blocks of `blockParts`": a block is an item whose recipe says how
- * many parts A it holds (`docs/recipes-factories-plan.md`, step 6), made by its station's workshop.
+ * many parts it holds (`docs/recipes-factories-plan.md`, step 6), made by its station's workshop.
  */
 
 export interface Construction {
@@ -54,7 +54,7 @@ export function placeBlock(build: Construction, blockParts: number): number {
   return pay;
 }
 
-/** Builds parts straight in, as a station does its own turrets from its parts A. Answers whether that finished it. */
+/** Builds parts straight in, as a station does its own turrets from its parts. Answers whether that finished it. */
 export function addParts(build: Construction, parts: number): boolean {
   const used = Math.min(parts, build.left);
   build.left -= used;

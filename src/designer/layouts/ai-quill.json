@@ -175,7 +175,7 @@
             "spawns": [],
             "drops": [
               {
-                "item": "oreB",
+                "item": "nickel",
                 "chance": 0.25
               }
             ],
@@ -421,8 +421,12 @@
                         ],
                         "items": [
                           {
-                            "item": "partB",
+                            "item": "magnetCoil",
                             "n": 40
+                          },
+                          {
+                            "item": "circuit",
+                            "n": 20
                           },
                           {
                             "item": "ammo",

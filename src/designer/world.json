@@ -117,6 +117,12 @@
                     "carryFull": 2000,
                     "carryNone": 8000,
                     "spawns": [],
+                    "drops": [
+                      {
+                        "item": "silicon",
+                        "chance": 0.2
+                      }
+                    ],
                     "count": 1,
                     "angleVariance": 0,
                     "orbitVariance": 0,
@@ -210,6 +216,15 @@
                                 "n": 30
                               }
                             ]
+                          },
+                          "factory": {
+                            "part": "factory",
+                            "kind": "ore",
+                            "speed": 1,
+                            "mode": "stock",
+                            "targets": {
+                              "carbonFibre": 100
+                            }
                           }
                         },
                         "count": 1,
@@ -399,6 +414,12 @@
                     "carryFull": 2000,
                     "carryNone": 8000,
                     "spawns": [],
+                    "drops": [
+                      {
+                        "item": "silicon",
+                        "chance": 0.2
+                      }
+                    ],
                     "count": 1,
                     "angleVariance": 0,
                     "orbitVariance": 0,
@@ -541,6 +562,15 @@
                               "hull:floaterCopy",
                               "hull:hauler"
                             ]
+                          },
+                          "factory": {
+                            "part": "factory",
+                            "kind": "ore",
+                            "speed": 1,
+                            "mode": "stock",
+                            "targets": {
+                              "siliconCarbide": 100
+                            }
                           }
                         },
                         "count": 1,
@@ -631,6 +661,12 @@
                     "carryFull": 2000,
                     "carryNone": 8000,
                     "spawns": [],
+                    "drops": [
+                      {
+                        "item": "silicon",
+                        "chance": 0.2
+                      }
+                    ],
                     "count": 1,
                     "angleVariance": 0,
                     "orbitVariance": 0,
@@ -721,6 +757,16 @@
             "carryFull": 2000,
             "carryNone": 8000,
             "spawns": [],
+            "drops": [
+              {
+                "item": "silicon",
+                "chance": 0.25
+              },
+              {
+                "item": "iron",
+                "chance": 0.12
+              }
+            ],
             "count": 1,
             "angleVariance": 0,
             "orbitVariance": 0,
@@ -802,10 +848,6 @@
                     ],
                     "items": [
                       {
-                        "item": "partB",
-                        "n": 3
-                      },
-                      {
                         "item": "ammo",
                         "n": 30
                       }
@@ -817,8 +859,7 @@
                     "speed": 1,
                     "mode": "stock",
                     "targets": {
-                      "partA": 200,
-                      "partB": 20
+                      "steel": 100
                     }
                   },
                   "factory2": {
@@ -899,6 +940,163 @@
                 "orbitPhase": 0,
                 "spinPeriod": 0,
                 "children": []
+              },
+              {
+                "id": "n92",
+                "name": "Planet yard",
+                "kind": "station",
+                "frame": "station",
+                "radius": 300,
+                "surface": "none",
+                "pull": 0,
+                "pullFull": 0,
+                "pullAccel": 0,
+                "atmosphere": 0,
+                "burnSpeed": 0,
+                "rocks": 0,
+                "rockDrift": 0,
+                "rockInflow": 0,
+                "carryFull": 2000,
+                "carryNone": 6000,
+                "spawns": [],
+                "parts": {
+                  "storage": {
+                    "part": "storage",
+                    "cells": 1200
+                  },
+                  "shop": {
+                    "part": "shop",
+                    "unlocked": [
+                      "reverse",
+                      "strafe",
+                      "gun2",
+                      "tractor",
+                      "clamp",
+                      "turret",
+                      "bay",
+                      "largeBay",
+                      "smallBay",
+                      "smallTank",
+                      "mediumTank",
+                      "largeTank",
+                      "flightComputer",
+                      "navComputer",
+                      "combatComputer",
+                      "commandComputer",
+                      "gun1",
+                      "racerMain",
+                      "floaterMain",
+                      "turnThrusters",
+                      "basicComputer"
+                    ],
+                    "wanted": [
+                      "reverse",
+                      "strafe",
+                      "gun2",
+                      "tractor",
+                      "clamp",
+                      "turret",
+                      "bay",
+                      "largeBay",
+                      "smallBay",
+                      "smallTank",
+                      "mediumTank",
+                      "largeTank",
+                      "flightComputer",
+                      "navComputer",
+                      "combatComputer",
+                      "commandComputer",
+                      "gun1",
+                      "racerMain",
+                      "floaterMain",
+                      "turnThrusters",
+                      "basicComputer"
+                    ],
+                    "items": [
+                      {
+                        "item": "ammo",
+                        "n": 30
+                      }
+                    ]
+                  },
+                  "factory": {
+                    "part": "factory",
+                    "kind": "ore",
+                    "speed": 1,
+                    "mode": "stock",
+                    "targets": {
+                      "siliconWafer": 100
+                    }
+                  }
+                },
+                "count": 1,
+                "angleVariance": 0,
+                "orbitVariance": 0,
+                "orbitRadius": 8100,
+                "orbitPeriod": 928,
+                "orbitPhase": 180,
+                "spinPeriod": 420,
+                "children": []
+              },
+              {
+                "id": "n93",
+                "name": "Planet yard miners",
+                "kind": "spawn point",
+                "radius": 3000,
+                "surface": "none",
+                "pull": 0,
+                "pullFull": 0,
+                "pullAccel": 0,
+                "atmosphere": 0,
+                "burnSpeed": 0,
+                "rocks": 0,
+                "rockDrift": 0,
+                "rockInflow": 0,
+                "carryFull": 0,
+                "carryNone": 0,
+                "spawns": [],
+                "template": "Defneders",
+                "ships": 2,
+                "faction": "none",
+                "homeLocked": true,
+                "count": 1,
+                "angleVariance": 0,
+                "orbitVariance": 0,
+                "orbitRadius": 0,
+                "orbitPeriod": 0,
+                "orbitPhase": 0,
+                "spinPeriod": 0,
+                "children": []
+              },
+              {
+                "id": "n94",
+                "name": "Planet yard defenders",
+                "kind": "spawn point",
+                "radius": 3000,
+                "surface": "none",
+                "pull": 0,
+                "pullFull": 0,
+                "pullAccel": 0,
+                "atmosphere": 0,
+                "burnSpeed": 0,
+                "rocks": 0,
+                "rockDrift": 0,
+                "rockInflow": 0,
+                "carryFull": 0,
+                "carryNone": 0,
+                "spawns": [],
+                "template": "defenders",
+                "ships": 1,
+                "faction": "defender",
+                "homeLocked": true,
+                "count": 1,
+                "angleVariance": 0,
+                "orbitVariance": 0,
+                "orbitRadius": 0,
+                "orbitPeriod": 0,
+                "orbitPhase": 0,
+                "spinPeriod": 0,
+                "children": []
               }
             ]
           },
@@ -944,6 +1142,16 @@
                 "carryFull": 2000,
                 "carryNone": 8000,
                 "spawns": [],
+                "drops": [
+                  {
+                    "item": "iron",
+                    "chance": 0.25
+                  },
+                  {
+                    "item": "nickel",
+                    "chance": 0.1
+                  }
+                ],
                 "count": 4,
                 "angleVariance": 0,
                 "orbitVariance": 0,
@@ -951,7 +1159,165 @@
                 "orbitPeriod": -5200,
                 "orbitPhase": 45,
                 "spinPeriod": 0,
-                "children": []
+                "children": [
+                  {
+                    "id": "n95",
+                    "name": "Innerside",
+                    "kind": "station",
+                    "frame": "station",
+                    "radius": 300,
+                    "surface": "none",
+                    "pull": 0,
+                    "pullFull": 0,
+                    "pullAccel": 0,
+                    "atmosphere": 0,
+                    "burnSpeed": 0,
+                    "rocks": 0,
+                    "rockDrift": 0,
+                    "rockInflow": 0,
+                    "carryFull": 2000,
+                    "carryNone": 6000,
+                    "spawns": [],
+                    "parts": {
+                      "storage": {
+                        "part": "storage",
+                        "cells": 1200
+                      },
+                      "shop": {
+                        "part": "shop",
+                        "unlocked": [
+                          "reverse",
+                          "strafe",
+                          "gun2",
+                          "tractor",
+                          "clamp",
+                          "turret",
+                          "bay",
+                          "largeBay",
+                          "smallBay",
+                          "smallTank",
+                          "mediumTank",
+                          "largeTank",
+                          "flightComputer",
+                          "navComputer",
+                          "combatComputer",
+                          "commandComputer",
+                          "gun1",
+                          "racerMain",
+                          "floaterMain",
+                          "turnThrusters",
+                          "basicComputer"
+                        ],
+                        "wanted": [
+                          "reverse",
+                          "strafe",
+                          "gun2",
+                          "tractor",
+                          "clamp",
+                          "turret",
+                          "bay",
+                          "largeBay",
+                          "smallBay",
+                          "smallTank",
+                          "mediumTank",
+                          "largeTank",
+                          "flightComputer",
+                          "navComputer",
+                          "combatComputer",
+                          "commandComputer",
+                          "gun1",
+                          "racerMain",
+                          "floaterMain",
+                          "turnThrusters",
+                          "basicComputer"
+                        ],
+                        "items": [
+                          {
+                            "item": "ammo",
+                            "n": 30
+                          }
+                        ]
+                      },
+                      "factory": {
+                        "part": "factory",
+                        "kind": "ore",
+                        "speed": 1,
+                        "mode": "stock",
+                        "targets": {
+                          "circuit": 100
+                        }
+                      }
+                    },
+                    "count": 1,
+                    "angleVariance": 0,
+                    "orbitVariance": 0,
+                    "orbitRadius": 8100,
+                    "orbitPeriod": 928,
+                    "orbitPhase": 270,
+                    "spinPeriod": 420,
+                    "children": []
+                  },
+                  {
+                    "id": "n96",
+                    "name": "Innerside miners",
+                    "kind": "spawn point",
+                    "radius": 3000,
+                    "surface": "none",
+                    "pull": 0,
+                    "pullFull": 0,
+                    "pullAccel": 0,
+                    "atmosphere": 0,
+                    "burnSpeed": 0,
+                    "rocks": 0,
+                    "rockDrift": 0,
+                    "rockInflow": 0,
+                    "carryFull": 0,
+                    "carryNone": 0,
+                    "spawns": [],
+                    "template": "Defneders",
+                    "ships": 2,
+                    "faction": "none",
+                    "homeLocked": true,
+                    "count": 1,
+                    "angleVariance": 0,
+                    "orbitVariance": 0,
+                    "orbitRadius": 0,
+                    "orbitPeriod": 0,
+                    "orbitPhase": 0,
+                    "spinPeriod": 0,
+                    "children": []
+                  },
+                  {
+                    "id": "n97",
+                    "name": "Innerside defenders",
+                    "kind": "spawn point",
+                    "radius": 3000,
+                    "surface": "none",
+                    "pull": 0,
+                    "pullFull": 0,
+                    "pullAccel": 0,
+                    "atmosphere": 0,
+                    "burnSpeed": 0,
+                    "rocks": 0,
+                    "rockDrift": 0,
+                    "rockInflow": 0,
+                    "carryFull": 0,
+                    "carryNone": 0,
+                    "spawns": [],
+                    "template": "defenders",
+                    "ships": 1,
+                    "faction": "defender",
+                    "homeLocked": true,
+                    "count": 1,
+                    "angleVariance": 0,
+                    "orbitVariance": 0,
+                    "orbitRadius": 0,
+                    "orbitPeriod": 0,
+                    "orbitPhase": 0,
+                    "spinPeriod": 0,
+                    "children": []
+                  }
+                ]
               },
               {
                 "id": "n32",
@@ -970,6 +1336,16 @@
                 "carryFull": 2000,
                 "carryNone": 8000,
                 "spawns": [],
+                "drops": [
+                  {
+                    "item": "iron",
+                    "chance": 0.25
+                  },
+                  {
+                    "item": "nickel",
+                    "chance": 0.1
+                  }
+                ],
                 "count": 6,
                 "angleVariance": 0,
                 "orbitVariance": 0,
@@ -977,7 +1353,174 @@
                 "orbitPeriod": 9800,
                 "orbitPhase": 45,
                 "spinPeriod": 0,
-                "children": []
+                "children": [
+                  {
+                    "id": "n24",
+                    "name": "Ringside",
+                    "kind": "station",
+                    "frame": "station",
+                    "radius": 300,
+                    "surface": "none",
+                    "pull": 0,
+                    "pullFull": 0,
+                    "pullAccel": 0,
+                    "atmosphere": 0,
+                    "burnSpeed": 0,
+                    "rocks": 0,
+                    "rockDrift": 0,
+                    "rockInflow": 0,
+                    "carryFull": 2000,
+                    "carryNone": 6000,
+                    "spawns": [],
+                    "parts": {
+                      "storage": {
+                        "part": "storage",
+                        "cells": 1200
+                      },
+                      "shop": {
+                        "part": "shop",
+                        "unlocked": [
+                          "reverse",
+                          "strafe",
+                          "gun2",
+                          "tractor",
+                          "clamp",
+                          "turret",
+                          "bay",
+                          "largeBay",
+                          "smallBay",
+                          "smallTank",
+                          "mediumTank",
+                          "largeTank",
+                          "flightComputer",
+                          "navComputer",
+                          "combatComputer",
+                          "commandComputer",
+                          "gun1",
+                          "racerMain",
+                          "floaterMain",
+                          "turnThrusters",
+                          "basicComputer"
+                        ],
+                        "wanted": [
+                          "reverse",
+                          "strafe",
+                          "gun2",
+                          "tractor",
+                          "clamp",
+                          "turret",
+                          "bay",
+                          "largeBay",
+                          "smallBay",
+                          "smallTank",
+                          "mediumTank",
+                          "largeTank",
+                          "flightComputer",
+                          "navComputer",
+                          "combatComputer",
+                          "commandComputer",
+                          "gun1",
+                          "racerMain",
+                          "floaterMain",
+                          "turnThrusters",
+                          "basicComputer"
+                        ],
+                        "items": [
+                          {
+                            "item": "ammo",
+                            "n": 30
+                          }
+                        ]
+                      },
+                      "factory": {
+                        "part": "factory",
+                        "kind": "ore",
+                        "speed": 1,
+                        "mode": "stock",
+                        "targets": {
+                          "magnetCoil": 100
+                        }
+                      },
+                      "factory2": {
+                        "part": "factory",
+                        "kind": "ammo",
+                        "speed": 1,
+                        "mode": "stock",
+                        "targets": {
+                          "ammo": 40
+                        }
+                      }
+                    },
+                    "count": 1,
+                    "angleVariance": 0,
+                    "orbitVariance": 0,
+                    "orbitRadius": 8100,
+                    "orbitPeriod": 928,
+                    "orbitPhase": 90,
+                    "spinPeriod": 420,
+                    "children": []
+                  },
+                  {
+                    "id": "n90",
+                    "name": "Ringside miners",
+                    "kind": "spawn point",
+                    "radius": 3000,
+                    "surface": "none",
+                    "pull": 0,
+                    "pullFull": 0,
+                    "pullAccel": 0,
+                    "atmosphere": 0,
+                    "burnSpeed": 0,
+                    "rocks": 0,
+                    "rockDrift": 0,
+                    "rockInflow": 0,
+                    "carryFull": 0,
+                    "carryNone": 0,
+                    "spawns": [],
+                    "template": "Defneders",
+                    "ships": 2,
+                    "faction": "none",
+                    "homeLocked": true,
+                    "count": 1,
+                    "angleVariance": 0,
+                    "orbitVariance": 0,
+                    "orbitRadius": 0,
+                    "orbitPeriod": 0,
+                    "orbitPhase": 0,
+                    "spinPeriod": 0,
+                    "children": []
+                  },
+                  {
+                    "id": "n91",
+                    "name": "Ringside defenders",
+                    "kind": "spawn point",
+                    "radius": 3000,
+                    "surface": "none",
+                    "pull": 0,
+                    "pullFull": 0,
+                    "pullAccel": 0,
+                    "atmosphere": 0,
+                    "burnSpeed": 0,
+                    "rocks": 0,
+                    "rockDrift": 0,
+                    "rockInflow": 0,
+                    "carryFull": 0,
+                    "carryNone": 0,
+                    "spawns": [],
+                    "template": "defenders",
+                    "ships": 1,
+                    "faction": "defender",
+                    "homeLocked": true,
+                    "count": 1,
+                    "angleVariance": 0,
+                    "orbitVariance": 0,
+                    "orbitRadius": 0,
+                    "orbitPeriod": 0,
+                    "orbitPhase": 0,
+                    "spinPeriod": 0,
+                    "children": []
+                  }
+                ]
               }
             ]
           }
@@ -1872,7 +2415,7 @@
             "spawns": [],
             "drops": [
               {
-                "item": "oreB",
+                "item": "nickel",
                 "chance": 0.2
               }
             ],
@@ -1960,175 +2503,7 @@
                 "orbitPeriod": 5600,
                 "orbitPhase": 0,
                 "spinPeriod": 0,
-                "children": [
-                  {
-                    "id": "n24",
-                    "name": "Ringside",
-                    "kind": "station",
-                    "frame": "station",
-                    "radius": 300,
-                    "surface": "none",
-                    "pull": 0,
-                    "pullFull": 0,
-                    "pullAccel": 0,
-                    "atmosphere": 0,
-                    "burnSpeed": 0,
-                    "rocks": 0,
-                    "rockDrift": 0,
-                    "rockInflow": 0,
-                    "carryFull": 2000,
-                    "carryNone": 6000,
-                    "spawns": [],
-                    "parts": {
-                      "storage": {
-                        "part": "storage",
-                        "cells": 1200
-                      },
-                      "shop": {
-                        "part": "shop",
-                        "unlocked": [
-                          "reverse",
-                          "strafe",
-                          "gun2",
-                          "tractor",
-                          "clamp",
-                          "turret",
-                          "bay",
-                          "largeBay",
-                          "smallBay",
-                          "smallTank",
-                          "mediumTank",
-                          "largeTank",
-                          "flightComputer",
-                          "navComputer",
-                          "combatComputer",
-                          "commandComputer",
-                          "gun1",
-                          "racerMain",
-                          "floaterMain",
-                          "turnThrusters",
-                          "basicComputer"
-                        ],
-                        "wanted": [
-                          "reverse",
-                          "strafe",
-                          "gun2",
-                          "tractor",
-                          "clamp",
-                          "turret",
-                          "bay",
-                          "largeBay",
-                          "smallBay",
-                          "smallTank",
-                          "mediumTank",
-                          "largeTank",
-                          "flightComputer",
-                          "navComputer",
-                          "combatComputer",
-                          "commandComputer",
-                          "gun1",
-                          "racerMain",
-                          "floaterMain",
-                          "turnThrusters",
-                          "basicComputer"
-                        ],
-                        "items": [
-                          {
-                            "item": "ammo",
-                            "n": 30
-                          }
-                        ]
-                      },
-                      "factory": {
-                        "part": "factory",
-                        "kind": "ore",
-                        "speed": 1,
-                        "mode": "stock",
-                        "targets": {
-                          "partA": 200,
-                          "partB": 20
-                        }
-                      },
-                      "factory2": {
-                        "part": "factory",
-                        "kind": "ammo",
-                        "speed": 1,
-                        "mode": "stock",
-                        "targets": {
-                          "ammo": 40
-                        }
-                      }
-                    },
-                    "count": 1,
-                    "angleVariance": 0,
-                    "orbitVariance": 0,
-                    "orbitRadius": 8100,
-                    "orbitPeriod": 928,
-                    "orbitPhase": 90,
-                    "spinPeriod": 420,
-                    "children": []
-                  },
-                  {
-                    "id": "n90",
-                    "name": "Ringside miners",
-                    "kind": "spawn point",
-                    "radius": 3000,
-                    "surface": "none",
-                    "pull": 0,
-                    "pullFull": 0,
-                    "pullAccel": 0,
-                    "atmosphere": 0,
-                    "burnSpeed": 0,
-                    "rocks": 0,
-                    "rockDrift": 0,
-                    "rockInflow": 0,
-                    "carryFull": 0,
-                    "carryNone": 0,
-                    "spawns": [],
-                    "template": "Defneders",
-                    "ships": 2,
-                    "faction": "none",
-                    "homeLocked": true,
-                    "count": 1,
-                    "angleVariance": 0,
-                    "orbitVariance": 0,
-                    "orbitRadius": 0,
-                    "orbitPeriod": 0,
-                    "orbitPhase": 0,
-                    "spinPeriod": 0,
-                    "children": []
-                  },
-                  {
-                    "id": "n91",
-                    "name": "Ringside defenders",
-                    "kind": "spawn point",
-                    "radius": 3000,
-                    "surface": "none",
-                    "pull": 0,
-                    "pullFull": 0,
-                    "pullAccel": 0,
-                    "atmosphere": 0,
-                    "burnSpeed": 0,
-                    "rocks": 0,
-                    "rockDrift": 0,
-                    "rockInflow": 0,
-                    "carryFull": 0,
-                    "carryNone": 0,
-                    "spawns": [],
-                    "template": "defenders",
-                    "ships": 1,
-                    "faction": "defender",
-                    "homeLocked": true,
-                    "count": 1,
-                    "angleVariance": 0,
-                    "orbitVariance": 0,
-                    "orbitRadius": 0,
-                    "orbitPeriod": 0,
-                    "orbitPhase": 0,
-                    "spinPeriod": 0,
-                    "children": []
-                  }
-                ]
+                "children": []
               }
             ]
           },
@@ -2857,6 +3232,36 @@
       "id": "l6",
       "from": "n83:0",
       "to": "n7:0",
+      "haulers": 1
+    },
+    {
+      "id": "l7",
+      "from": "n24:0",
+      "to": "n81:0",
+      "haulers": 1
+    },
+    {
+      "id": "l8",
+      "from": "n92:0",
+      "to": "n81:0",
+      "haulers": 1
+    },
+    {
+      "id": "l9",
+      "from": "n95:0",
+      "to": "n81:0",
+      "haulers": 1
+    },
+    {
+      "id": "l10",
+      "from": "n95:0",
+      "to": "n92:0",
+      "haulers": 1
+    },
+    {
+      "id": "l11",
+      "from": "n92:0",
+      "to": "n83:0",
       "haulers": 1
     }
   ]

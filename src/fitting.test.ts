@@ -10,7 +10,7 @@ import { frameMountSpot } from "./frameParts";
 import { buyNow, sellsHulls, withoutAmmo } from "./testing";
 import { programDef, SHIPPED_PROGRAMS, useProgramsFile } from "./programs";
 import { roundTrip } from "./save";
-import { fullCharges, isOreItem, itemsFileNow, useItemsFile } from "./items";
+import { fullCharges, isOreItem, itemDef, itemsFileNow, recipeFor, useItemsFile } from "./items";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -471,11 +471,12 @@ describe("items as counted things", () => {
     buyNow(sim, ship, "reverse");
     expect(sim.sellPart(ship, "reverse")).toBe(true);
     expect(sim.stockOf(base, "reverse")).toBe(1);
-    const parts = sim.partA(base);
+    const inputs = recipeFor("reverse")!.inputs.map((each) => each.item as PartId);
+    const parts = inputs.map((id) => sim.stockOf(base, id));
     expect(buyNow(sim, ship, "reverse")).toBe(true);
     expect(sim.stockOf(base, "reverse")).toBe(0);
-    // Sold from the store at once: its stock of parts A is what a made one costs, not the whole price.
-    expect(sim.partA(base)).toBe(parts);
+    // Sold from the store at once: none of the parts a made one costs are taken.
+    expect(inputs.map((id) => sim.stockOf(base, id))).toEqual(parts);
   });
 
   it("modules ride in the bay and take room from the ore", () => {
@@ -664,7 +665,9 @@ describe("critical, the pod and the yard", () => {
     const sim = outThere();
     wreck(sim);
     for (let i = 0; i < 120 * 60 && sim.down?.stage !== "choosing"; i++) sim.step();
-    sim.bases[0].stock.delete("partA");
+    // No parts at all: nothing can be made.
+    const { stock } = sim.bases[0];
+    for (const id of [...stock.keys()]) if (itemDef(id)?.type === "part") stock.delete(id);
     expect(sim.rebuildOffer().missing.length).toBeGreaterThan(0);
     expect(sim.chooseHull(true)).toBe(false);
   });
@@ -1923,17 +1926,17 @@ describe("buying, WoW style", () => {
     expect(sim.buyRefused).toBeNull();
   });
 
-  it("sells a program at a station with no parts A at all, where a drone is out of reach", () => {
+  it("sells a program at a station with none of its services' parts, where a drone is out of reach", () => {
     const sim = docked("racer");
     const { ship } = sim;
     const base = sim.baseAt()!;
     // Nothing for a service to spend: a program costs the station none of this.
-    base.stock.set("partA" as PartId, 0);
-    base.partCarry = 0;
+    for (const id of sim.serviceItems()) base.stock.set(id, 0);
+    base.partCarry = new Map();
     expect(sim.hasPartsFor(sim.tuning.dronePrice)).toBe(false);
     expect(buyNow(sim, ship, "spinStabilizer")).toBe(true);
     expect(ship.software.has("spinStabilizer")).toBe(true);
-    expect(sim.partA(base)).toBe(0);
+    expect(sim.serviceItems().map((id) => sim.stockOf(base, id))).toEqual(sim.serviceItems().map(() => 0));
     expect(ship.credits).toBe(10000 - sim.partPrice("spinStabilizer"));
     expect(sim.buyDrone(ship)).toBeNull();
   });

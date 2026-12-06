@@ -44,8 +44,8 @@ function docked(credits = 10000, extra: Partial<typeof WORLD> = {}): Sim {
   return sim;
 }
 
-const PRICED = ["gun1", "gun2", "turnThrusters", "bay", "smallTank", "flightComputer", "partA", "fuel", "spinStabilizer", "autoMine"] as PartId[];
-const ORES = ["ore", "oreB"] as PartId[];
+const PRICED = ["gun1", "gun2", "turnThrusters", "bay", "smallTank", "flightComputer", "steel", "fuel", "spinStabilizer", "autoMine"] as PartId[];
+const ORES = ["ore", "nickel"] as PartId[];
 
 /** What the parts a hull comes with are worth, one module on each mount. */
 function ownParts(sim: Sim, model: ShipModel): number {
@@ -88,9 +88,9 @@ describe("worth and the default rule", () => {
       expect(sim.price(PIRATES, SHIP, id)).toBe(DEFAULTS.depositSells);
       expect(sim.price(PIRATES, MARKET, id)).toBe(Math.round(partOf(id).price * DEFAULTS.blackMarketShare));
     }
-    // With no market named, a station buys part A from a lane hauler at its buy share, and one station sells to another in full.
-    expect(sim.price(HAULER, STATION, "partA" as PartId)).toBe(Math.round(partOf("partA").price * DEFAULTS.stationBuyShare));
-    expect(sim.price(STATION, STATION, "partA" as PartId, 3)).toBe(3 * partOf("partA").price);
+    // With no market named, a station buys steel from a lane hauler at its buy share, and one station sells to another in full.
+    expect(sim.price(HAULER, STATION, "steel" as PartId)).toBe(Math.round(partOf("steel").price * DEFAULTS.stationBuyShare));
+    expect(sim.price(STATION, STATION, "steel" as PartId, 3)).toBe(3 * partOf("steel").price);
   });
 
   it("a program's blueprint stays three quarters of what it sells for", () => {

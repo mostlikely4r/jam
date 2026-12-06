@@ -14,7 +14,7 @@ import { DEFAULTS } from "./tuning";
 
 const ORE = "ore" as PartId;
 const FUEL = "fuel" as PartId;
-const PART_A = "partA" as PartId;
+const PART_A = "carbonFibre" as PartId;
 const STATION: Actor = { kind: "station", id: "a" };
 
 const WORLD = {

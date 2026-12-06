@@ -101,7 +101,7 @@ export interface Recipe {
 
 /**
  * A recipe's time when the file gives none: a module takes 12 s for each item it takes in (a
- * gun 1, 5 part A, is a minute of work, 3 s at a workshop's speed 20), a part 2 s for each it makes.
+ * gun 1 worth 5 inputs is a minute of work, 3 s at a workshop's speed 20), a part 2 s for each it makes.
  */
 export function defaultRecipeTime(type: ItemType, inputs: Ingredient[], yields: number): number {
   if (type === "module") return 12 * inputs.reduce((sum, each) => sum + each.n, 0);

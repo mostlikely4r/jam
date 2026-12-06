@@ -4,7 +4,9 @@ import { DEFAULTS } from "../tuning";
 import { mountOf, pruneDefaultInside, SHIPPED_SHIPS, shipFileNow, useShipFile } from "../fitting";
 import { SHIP_MODELS } from "../parts";
 import file from "./world.json";
-import { applyTo, lanesFor, shipMarks, spawnPointsFor, useLayout, type GameLink } from "./link";
+import { applyTo, fieldsFor, lanesFor, shipMarks, spawnPointsFor, stationsFor, useLayout, type GameLink } from "./link";
+import { isOreItem, itemDef, recipesFor, type FactoryKind } from "../items";
+import { resolveParts } from "../frameParts";
 import { templateOf } from "../templates";
 import { shippedWorld } from "./shipped";
 import { parseWorld } from "./world";
@@ -55,6 +57,36 @@ describe("the shipped world", () => {
       // By a station: its home, the base its ships keep to, is near enough to see it from there.
       expect(Math.hypot(dock.x - at.x, dock.y - at.y), `${point.name} from ${sim.baseName(base.id)}`).toBeLessThan(20000);
     }
+  });
+
+  it("drops only ores the items file has, in every field", () => {
+    for (const field of fieldsFor(shippedWorld())) {
+      for (const drop of field.drops ?? []) {
+        expect(itemDef(drop.item), `${field.name} drops ${drop.item}`).toBeDefined();
+        expect(isOreItem(drop.item), `${field.name} drops ${drop.item}`).toBe(true);
+      }
+    }
+  });
+
+  it("gives every station's factory targets it has a recipe for, and starts its shop with items there are", () => {
+    let factories = 0;
+    for (const station of stationsFor(shippedWorld())) {
+      const parts = resolveParts(station.frame ?? "station", station.parts);
+      for (const part of parts) {
+        if (part.kind === "factory") {
+          factories++;
+          const made = recipesFor(part.data.kind as FactoryKind).map((recipe) => recipe.makes);
+          for (const id of Object.keys(part.data.targets ?? {})) {
+            // A hole's targets may name a type (`blueprint`); any other names an item its kind makes.
+            if (part.data.kind === "hole" && itemDef(id) === undefined) continue;
+            expect(made, `${station.name}'s ${part.mount} makes ${id}`).toContain(id);
+          }
+        }
+        if (part.kind === "shop") for (const each of part.data.items ?? []) expect(itemDef(each.item), `${station.name} starts with ${each.item}`).toBeDefined();
+      }
+    }
+    // Read at all: the frames' own workshops count.
+    expect(factories).toBeGreaterThan(0);
   });
 });
 

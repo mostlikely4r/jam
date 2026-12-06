@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canLoad, hullMax, refresh } from "../fitting";
 import { homeSim, type Home } from "../home";
 import { partOf, type PartId } from "../parts";
+import { recipeFor } from "../items";
 import { ClickPilot } from "../pilot";
 import { onBody, ringOf, SHIP_RADIUS, STATION_HALF, TICK, type Loose, type Rock, type Ship, type Sim } from "../sim";
 import { DEFAULTS, type Tuning } from "../tuning";
@@ -325,9 +326,10 @@ describe("a module that stops working", () => {
     wear(sim, "gun", 1);
     // Repairs come on credit (`docs/starter-system-plan.md`, step 8): it's a dock with no parts that can't.
     const gun = sim.ship.fit.gun!.part;
+    // None in store, and none of what it's made from: a broken gun is replaced from its own recipe.
     for (const base of sim.bases) {
       base.stock.set(gun, 0);
-      base.stock.set("partA" as PartId, 0);
+      for (const each of recipeFor(gun)!.inputs) base.stock.set(each.item as PartId, 0);
     }
     const bot = new Bot({ plan: FLOATER_JOURNEY, log: new BotLog() });
     play(sim, bot, 2);

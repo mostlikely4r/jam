@@ -695,7 +695,7 @@ export class Renderer {
       zone: zone && { x: zone.x, y: zone.y, size: zone.size, inUse: sim.dockedAt() === station },
       berths: this.berthLooks(sim, base),
       ore: sim.oreCount(base.ore),
-      parts: sim.partA(base),
+      parts: sim.partsHeld(base),
       half: STATION_HALF,
       // Its fuel stock against its target: it drains as ships fill up and the hauler is late.
       tank: sim.tuning.fuel ? sim.fuelShare(base) : null,

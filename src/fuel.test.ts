@@ -430,7 +430,9 @@ describe("the supply chain: real stock", () => {
     expect(hauler.ship.fuel).toBeCloseTo(sim.fuelMax(hauler.ship), 6);
     expect(sim.stockOf(home, FUEL)).toBeGreaterThanOrEqual(50 + brought - sim.fuelMax(hauler.ship));
     expect(hauler.items.get(FUEL) ?? 0).toBe(0);
-    expect(hauler.ship.credits).toBeGreaterThan(DEFAULTS.laneStartCredits);
+    // It made money on the fuel: what it holds now, counting what it paid for any load it took on for the way back.
+    const load = [...hauler.items.keys()].reduce((sum, id) => sum + (hauler.paid.get(id) ?? 0), 0);
+    expect(hauler.ship.credits + load).toBeGreaterThan(DEFAULTS.laneStartCredits);
     // A full station asks for none, and the port never does.
     home.stock.set(FUEL, 200);
     expect(sim.needsItem(home, FUEL)).toBe(false);

@@ -178,7 +178,7 @@ describe("the side and the role (`docs/starter-system-plan.md`, step 11)", () =>
     const sim = newGame((sim) => [pointAt(sim.field.x + 3000, sim.field.y, { id: "g:0", template: "guards", faction: "none", ships: 1 })]);
     const [guard] = sim.fighters;
     // Parts to rebuild it with.
-    for (const base of sim.bases) base.stock.set("partA" as PartId, 5000);
+    for (const base of sim.bases) for (const id of sim.serviceItems()) base.stock.set(id, 5000);
     (sim as unknown as { wreckShip(ship: unknown, now: boolean): void }).wreckShip(guard.ship, true);
     for (let i = 0; i < Math.round(600 / TICK) && !sim.fighters.some((pilot) => pilot.ship.faction === "defender"); i++) sim.step();
     const back = sim.fighters.find((pilot) => pilot.ship.faction === "defender")!;

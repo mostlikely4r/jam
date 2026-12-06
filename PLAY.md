@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-73 · Starter system: four ores, six parts, six stations
+- from: Q-121
+- plan: docs/starter-system-plan.md
+- added: 2026-12-06
+
+`npm run dev`, start at the Moon, mine: your hold shows carbon and some silicon. Sell at the Moon station, buy
+Gun 2, then fly to Planet II with a tractor and mine nickel (Ringside now sits on its outer ring, Innerside on the
+inner one, Planet yard in the Planet's field). On `?dev` Flow, watch steel go from the Planet to the Moon shops and
+coils and circuits come in from Planet II. Load an old save: a word over your ship says what its retired goods sold
+for.
+
 ## Passed
 
 ## P-71 · Starter system: your pod flies, NPC pods go home, ships from spawn points

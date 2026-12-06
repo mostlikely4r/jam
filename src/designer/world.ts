@@ -383,14 +383,14 @@ export interface StationSettings {
   guardCount: number;
   guardArc: number;
   guardDistance: number;
-  /** Whether it makes part A and part B from ore, to stock, for itself and the stations whose haulers come to it. */
+  /** Whether it makes parts from ore, to stock, for itself and the stations whose haulers come to it. */
   oreFactory: boolean;
   /** How fast its hole makes what it makes, or null for a station with no hole. */
   holeRate: number | null;
 }
 
-/** What an ore factory a station is given in the designer starts as: to stock, keeping part A and part B in hand. */
-export const ORE_FACTORY = { kind: "ore", speed: 1, mode: "stock", targets: { partA: 200, partB: 20 } } as const;
+/** What an ore factory a station is given in the designer starts as: to stock, keeping carbon fibre, the plain part, in hand. */
+export const ORE_FACTORY = { kind: "ore", speed: 1, mode: "stock", targets: { carbonFibre: 100 } } as const;
 
 /** A station's first factory of a kind, as fitted at its place. */
 function factoryOf(parts: readonly FramePart[], kind: string): FramePart<"factory"> | undefined {

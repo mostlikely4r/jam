@@ -743,7 +743,7 @@ export function devCard(sim: Sim, base: Base): DevCard | null {
       continue;
     }
     // A good's target is the one its quote reads; anything else, what it holds.
-    const target = targets.get(id) ?? (sim.goodsTarget(base, id) || (isOreItem(id) ? held : id === "partA" ? sim.tuning.stationPartsTarget : sim.tuning.itemTarget));
+    const target = targets.get(id) ?? (sim.goodsTarget(base, id) || (isOreItem(id) ? held : sim.tuning.itemTarget));
     const row: DevCard["storage"][number] = { label: label(id), held: Math.floor(held), target };
     if (isGood(id)) row.quote = Math.round(sim.quote(base, id));
     storage.push(row);

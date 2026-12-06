@@ -222,7 +222,8 @@ describe("the shipped start", () => {
     // The world has run: the base that sells the all-round tractor has put up word of it.
     expect(sim.bases.some((base) => base.board.some((report) => report.item === "tractorAll"))).toBe(true);
     for (let i = 0; i < Math.round(5 / TICK); i++) sim.step();
-  });
+    // It runs the whole shipped world, which grows with the file: more than the default five seconds.
+  }, 20000);
 });
 
 describe("a save from before each turret had its own gun mount", () => {

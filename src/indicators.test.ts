@@ -227,7 +227,7 @@ describe("ore news", () => {
     carryNone: Infinity,
     rotationPeriod: 0,
     orbits: [{ radius: 4000, period: 0, phase: 0, sign: 1 }],
-    drops: [{ item: "oreB", chance: 0.5 }],
+    drops: [{ item: "nickel", chance: 0.5 }],
   };
 
   /** The indicator world with one traffic ship, and a field that drops ore. */
@@ -266,7 +266,7 @@ describe("ore news", () => {
     const { base, ship } = sale(sim);
     // The board's goods prices aside (`docs/lanes-prices-plan.md`, step 4): only ore news here.
     const oreNews = () => base.board.filter((report) => !isGoodsReport(report));
-    expect(oreNews().map((report) => [report.item, report.field])).toEqual([["oreB", ORE_FIELD.id]]);
+    expect(oreNews().map((report) => [report.item, report.field])).toEqual([["nickel", ORE_FIELD.id]]);
     // The same ore from the same field is one line however often it comes in.
     sale(sim);
     expect(base.board.filter((report) => report.field === ORE_FIELD.id)).toHaveLength(1);

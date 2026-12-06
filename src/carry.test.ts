@@ -14,7 +14,7 @@ import { DEFAULTS } from "./tuning";
 
 const ORE = "ore" as PartId;
 const FUEL = "fuel" as PartId;
-const PART_A = "partA" as PartId;
+const FIBRE = "carbonFibre" as PartId;
 
 const WORLD = {
   ...DEFAULTS,
@@ -77,10 +77,10 @@ describe("a recipe's output count", () => {
   it("makes that many in a run, and one without it", () => {
     const file = JSON.parse(JSON.stringify(keep)) as ItemsFile;
     const ammo = file.items.find((item) => item.id === "ammo")!;
-    ammo.recipe = { inputs: [{ item: "partA", n: 1 }], conditions: { factory: "ammo" }, yields: 4, time: 5 };
+    ammo.recipe = { inputs: [{ item: "steel", n: 1 }], conditions: { factory: "ammo" }, yields: 4, time: 5 };
     useItemsFile(file);
     expect(recipeFor("ammo")!.yields).toBe(4);
-    const counts = new Map<string, number>([["partA", 1]]);
+    const counts = new Map<string, number>([["steel", 1]]);
     const held: FactoryStore = {
       held: (id) => counts.get(id) ?? 0,
       take: (id, n) => void counts.set(id, (counts.get(id) ?? 0) - n),
@@ -93,7 +93,7 @@ describe("a recipe's output count", () => {
     tickFactory(factory, data, 0, held, () => {});
     tickFactory(factory, data, 5.01, held, () => {});
     expect(counts.get("ammo")).toBe(4);
-    expect(counts.get("partA")).toBe(0);
+    expect(counts.get("steel")).toBe(0);
     // Without a count, one.
     delete ammo.recipe.yields;
     useItemsFile(file);
@@ -146,9 +146,9 @@ describe("prices from the hole", () => {
   it("pays no more for an ore than the part it makes from it brings in, and only its floor for ore it makes nothing from", () => {
     const { sim, home } = world();
     home.ore.clear();
-    const recipe = recipeFor(PART_A)!;
+    const recipe = recipeFor(FIBRE)!;
     const n = recipe.inputs.find((each) => each.item === ORE)!.n;
-    const cap = (sim.worth(PART_A) * (recipe.yields ?? 1)) / n;
+    const cap = (sim.worth(FIBRE) * (recipe.yields ?? 1)) / n;
     // Empty, the quote is twice the worth; the cap holds it down unless it's above that.
     expect(sim.price(SHIP, sim.at(home), ORE, 100)).toBe(Math.round(Math.min(cap, sim.worth(ORE) * DEFAULTS.quoteEmpty) * 100));
     const plain = world({ factory: false });

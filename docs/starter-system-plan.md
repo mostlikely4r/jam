@@ -1,7 +1,7 @@
 # Starter system plan: prices from the hole, ships that pay their way, four ores
 
 *2026-12-04. Out of the starter system talks (Q-112, backlog S-113), the first on 2026-12-03 and the price
-talk on 2026-12-04. Slice 1 (steps 1–4) built 2026-12-04 (Q-118); slice 2 (steps 5–8) built 2026-12-05 (Q-119); slice 3 (steps 9–11) built 2026-12-06 (Q-120); slice 4 not yet. How materials grow after
+talk on 2026-12-04. Slice 1 (steps 1–4) built 2026-12-04 (Q-118); slice 2 (steps 5–8) built 2026-12-05 (Q-119); slice 3 (steps 9–11) built 2026-12-06 (Q-120); slice 4 (steps 12–17) built 2026-12-06 (Q-121). How materials grow after
 this is in `docs/materials-guide.md`.*
 
 ## Why
@@ -306,12 +306,16 @@ you are, to watch the pod without a pirate.
 
 ### Slice 4: the world
 
-12. **Ores as data.** The item `ore` becomes **Carbon** (name and description; its id stays `ore`, so
+12. *Built.* **Ores as data.** The item `ore` becomes **Carbon** (name and description; its id stays `ore`, so
     `PLAIN_ORE`, saves and every field's default drop keep working). New ore items: silicon, iron, nickel, with
     hole prices 14, 18, 30 (carbon 10). A field's mix is its `drops` list (`{ item, chance }`, which ore B uses
     today), set on the starter fields: Moon fields silicon; Planet field silicon and iron; Planet II rings iron and
     nickel, the rarer one at a lower chance. Ore B retires from the starter system.
-13. **Six parts.** New part items, each with its recipe (*proposal* for the numbers, worth about 1.6 times the
+    - *As built:* `ore` is named Carbon; `silicon`, `iron` and `nickel` are new ore items. Drops: the Moon's
+      three fields silicon 0.2; the Planet field silicon 0.25 and iron 0.12; both of Planet II's rings iron
+      0.25 and nickel 0.1. Ore B is gone from the items file altogether, so Bulwark's far ring and the layout
+      recipes (`src/designer/recipes.ts`, `ai-quill.json`) drop nickel where they dropped ore B.
+13. *Built.* **Six parts.** New part items, each with its recipe (*proposal* for the numbers, worth about 1.6 times the
     ore in it, as part A is today):
 
     | Part | Recipe | Worth |
@@ -324,24 +328,65 @@ you are, to watch the pod without a pirate.
     | Magnet coil | 1 iron + 1 nickel | 77 |
 
     Part A and part B retire.
-14. **Six stations.** Two new stations, one at the Planet and one at Planet II, so there are two at each of the
+    - *As built:* as the table, ids `carbonFibre`, `siliconWafer`, `siliconCarbide`, `steel`, `circuit`,
+      `magnetCoil`, made by the ore factory kind. Part A and part B are gone from the items file.
+14. *Built.* **Six stations.** Two new stations, one at the Planet and one at Planet II, so there are two at each of the
     Moon, the Planet and Planet II besides the Moon port. Each station's factory makes one part (its factory
     `targets`): Moon carbon fibre and silicon carbide; Planet steel and silicon wafer; Planet II magnet coil and
     circuit. Lanes join every station to its hole, and the haulers carry parts between bodies. Each gets its spawn
     points (step 11). Placing the new stations is the user's in the designer; *proposal:* each by a field of its
     body, Planet II's on the inner ring.
-15. **Products from the six parts.** Each module family's recipe (the table in `docs/materials-guide.md`): about
+    - *Found while building:* Planet II had no station. Ringside sat at Ferrum, Bulwark's moon. *Decided*
+      (2026-12-06): Ringside moves to Planet II's outer ring with its spawn points, and the two new stations
+      go one at the Planet and one on Planet II's inner ring. Bulwark and Ferrum keep their fields, with no
+      station.
+    - *As built:* **Planet yard** (Planet field, opposite Planet base) and **Innerside** (Planet II's inner
+      ring), copies of Ringside's shape, each with a miners and a defenders spawn point. Each station's ore
+      factory makes its one part to stock (target 100): Moon `Station` carbon fibre, the other Moon station
+      silicon carbide, Planet base steel, Planet yard silicon wafer, Ringside magnet coil, Innerside circuit.
+      Planet base and Ringside keep their ammo factories. Lanes, one hauler each: the old six, plus Ringside,
+      Planet yard and Innerside to the Moon port, Innerside to Planet yard (silicon for circuits), and Planet
+      yard to the second Moon station. A station sits on a counted ring's first copy, as stations on fields do.
+      The positions are first places: move them in the designer.
+    - *As built:* a station's ore cap (step 3) now reads only the recipes its factory has a target for: with
+      one part a station, the Moon's carbon-fibre station valued carbon at what steel would bring, since its
+      ore factory could run steel's recipe.
+15. *Built.* **Products from the six parts.** Each module family's recipe (the table in `docs/materials-guide.md`): about
     two thirds of the module's worth in its main part and a third in the second, with the inputs worth about 80%
     of the module, so it adds value. Ammo: 1 steel, `out: 10` at worth 5 (*proposal*: with steel at 45, four
     boxes would lose value; ten keep a box at 5 and the recipe above water). Hulls: carbon fibre and steel.
     *Proposal:* a project block from steel and carbon fibre.
-16. **Shops make what they sell.** A sale takes the module's recipe parts out of the station's stock; a module
+    - *As built:* the recipes were worked out by the family table: for each module, the smallest run
+      (`yields`) whose inputs, two thirds of the worth in the main part and a third in the second, rounded to
+      whole parts and at least one of each, come to at most 90% of what it makes. Most make one; the small bay
+      and the basic computer make two a run, the collector three and the drone tank four, so a cheap item
+      never takes a whole circuit or steel. Inputs come out at 70–90% of worth. The laser sits with the guns
+      until crystals come (laser slice 2). Ammo is 1 steel into 10. The block is 5 carbon fibre and 1 steel,
+      and a hull is made of blocks' worth (step 16). A test checks every recipe adds value at worth.
+16. *Built.* **Shops make what they sell.** A sale takes the module's recipe parts out of the station's stock; a module
     whose parts are short shows as not in stock in that shop only. Part A as the station's one currency for
     services goes: `Sim.partA`, `stockFor`, `spendPartA` and `stationPartsTarget` read the recipe of what is made
     or mended instead. *Proposal:* a repair spends a share of the module's recipe parts, by the wear mended; a
     rebuild spends the hull's recipe.
-17. **Saves.** `SAVE_VERSION` goes up. A save holding retired items (ore B, part A, part B) loads them as their
+    - *As built:* the shop already made a module from its recipe at the moment of sale (the workshop every
+      station frame carries), so this step was the services. `Sim.serviceParts(credits, about)` is the one
+      rule: a service spends the recipe of what it mends or makes, scaled by its credits over that thing's
+      worth; anything with no recipe of its own (a hull point, a rebuild, a hull, a drone, the station's own
+      turrets) spends the block's recipe, carbon fibre and steel. A repaired or replaced module spends its own
+      recipe, a module broken down for its parts gives its recipe back, and ammo with none in store comes out
+      of its own steel. A base's fractional carry is now one per part (`partCarry`). The tuning keys keep their
+      names with a per-part meaning: `stationStartParts` (now 10) of each part a station's services and
+      workshop use, `stationPartsTarget` (now 40) of each service part, `stationReserveParts` (now 5) of each
+      service part held back from rebuilds and projects. `serviceCreditsPerPart` is gone. A station also keeps
+      at least one run of the dearest recipe its workshop may run of each part, so the command computer's 19
+      circuits can be held. A hull takes the block's recipe time for each block's worth.
+17. *Built.* **Saves.** `SAVE_VERSION` goes up. A save holding retired items (ore B, part A, part B) loads them as their
     worth in credits to whoever held them, and says so once.
+    - *As built:* `SAVE_VERSION` 30. `cashRetired` (`src/gone.ts`) runs before `dropGone` on load and pays,
+      at each good's last worth (ore B 30, part A 16, part B 90): a ship for its bay, the player for its
+      lockers, a station for its stock and ore store, a lane hauler for its load, the pirate base for its ore.
+      Loose ones belong to nobody and go. A `Retired goods sold: +N credits` note floats over the player's
+      ship once, and the console logs the total.
 
 **How we'll know:** the Flow page and `npm run flow` over three game hours, seeds 2 and 3: no station with an
 empty part for long, the hole's surplus above zero, miners' average credits rising, every recipe green. Tests on a
@@ -391,4 +436,9 @@ Planet to the Moon shops and coils and circuits come in from Planet II.
 - **Slice 3's open ends** (2026-12-06): lane haulers still come from their lanes, not spawn points; a ship the
   player owns is still rebuilt at once with no pod; the tuning's ship counts still start a world with no spawn
   points; pods aren't on the map or the Flow page. For the user's look before slice 4.
+- **Slice 4's open ends** (2026-12-06): the new stations' places, names and the lanes between bodies are
+  first picks for the user to move in the designer; Bulwark and Ferrum have no station now; recipes and part
+  prices are the first numbers, to judge on the Flow page; services and hulls spend the block's recipe as
+  the hull family, with no recipe per hull; the stations' parts targets (`stationPartsTarget`,
+  `stationReserveParts`, `stationStartParts`) were retuned by guess, not measured.
 - **Bot runs as a standing test** (Q-111): after slice 4.

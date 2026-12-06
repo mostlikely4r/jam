@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { homeFields, homeSim, homeStations } from "./home";
 import { DEFAULTS } from "./tuning";
-import { blueprintItemId, moduleIds } from "./items";
+import { blueprintItemId, moduleIds, recipeFor } from "./items";
 import { roundTrip } from "./save";
 import { type FieldSpec, isGoodsReport, MAX_HULL, type Poi, type Report, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { placeParts } from "./frameParts";
-import { buyNow, withOreFactory, breathe, breatheNow } from "./testing";
+import { buyNow, PLAIN_PART, withPlainBlock, withOreFactory, breathe, breatheNow } from "./testing";
 
 type Loose = Parameters<typeof placeParts>[0];
 /** A spec with a station's settings named one by one, as they were before they were parts on its frame. */
@@ -21,6 +21,11 @@ function withParts(spec: Partial<StationSpec> & Loose): Partial<StationSpec> {
 Object.assign(DEFAULTS, { criticalSeconds: 0, askHull: false });
 
 afterEach(breathe);
+
+// A service's parts here are the plain block's carbon fibre, 20 credits a part (`withPlainBlock`).
+let restoreItems = () => {};
+beforeAll(() => (restoreItems = withPlainBlock()));
+afterAll(() => restoreItems());
 
 const WORLD = {
   ...DEFAULTS,
@@ -117,17 +122,17 @@ describe("a second base", () => {
     dockAt(sim, ship, outpost);
     sim.setOre(ship, 5);
     ship.hull = 50;
-    const before = { ore: sim.oreCount(first.ore), parts: sim.partA(first), credits: first.account.credits };
+    const before = { ore: sim.oreCount(first.ore), parts: sim.stockOf(first, PLAIN_PART), credits: first.account.credits };
     const secondOre = sim.oreCount(second.ore);
-    const secondParts = sim.partA(second);
+    const secondParts = sim.stockOf(second, PLAIN_PART);
     await run(sim, 20);
     expect(sim.dockedAt(ship)).toBe(outpost);
     expect(sim.oreIn(ship)).toBe(0);
     expect(ship.earned).toBe(5 * sim.plainOrePrice());
     expect(sim.oreCount(second.ore)).toBe(secondOre + 5);
     expect(ship.hull).toBeGreaterThan(50);
-    expect(sim.partA(second)).toBeLessThan(secondParts);
-    expect({ ore: sim.oreCount(first.ore), parts: sim.partA(first), credits: first.account.credits }).toEqual(before);
+    expect(sim.stockOf(second, PLAIN_PART)).toBeLessThan(secondParts);
+    expect({ ore: sim.oreCount(first.ore), parts: sim.stockOf(first, PLAIN_PART), credits: first.account.credits }).toEqual(before);
   });
 
   it("has a shop of its own, which sells from its own parts", async () => {
@@ -138,12 +143,12 @@ describe("a second base", () => {
     dockAt(sim, ship, outpost);
     expect(sim.atShop(ship)).toBe(true);
     expect(sim.baseAt(ship)).toBe(second);
-    const firstParts = sim.partA(first);
+    const firstParts = sim.stockOf(first, PLAIN_PART);
     expect(buyNow(sim, ship, "strafe")).toBe(true);
-    expect(sim.partA(second)).toBeLessThan(sim.tuning.stationStartParts);
-    expect(sim.partA(first)).toBe(firstParts);
+    expect(sim.stockOf(second, PLAIN_PART)).toBeLessThan(sim.tuning.stationStartParts);
+    expect(sim.stockOf(first, PLAIN_PART)).toBe(firstParts);
     // Out of parts there means out of parts there, whatever the first base holds.
-    second.stock.set("partA", 0);
+    second.stock.set(PLAIN_PART, 0);
     expect(buyNow(sim, ship, "reverse")).toBe(false);
     dockAt(sim, ship, sim.station);
     expect(buyNow(sim, ship, "reverse")).toBe(true);
@@ -286,17 +291,17 @@ describe("a second base's own defence", () => {
     expect(sim.pods.map((pod) => pod.base)).toEqual([second.id]);
     expect(second.lostTraffic).toEqual([]);
     // The rebuild comes the tick its pod is in.
-    let firstParts = sim.partA(first);
-    let secondParts = sim.partA(second);
+    let firstParts = sim.stockOf(first, PLAIN_PART);
+    let secondParts = sim.stockOf(second, PLAIN_PART);
     for (let i = 0; i < 120 * 300 && sim.pods.length > 0; i++) {
-      firstParts = sim.partA(first);
-      secondParts = sim.partA(second);
+      firstParts = sim.stockOf(first, PLAIN_PART);
+      secondParts = sim.stockOf(second, PLAIN_PART);
       sim.step();
     }
     expect(first.lostTraffic).toEqual([]);
     expect(sim.traffic.length).toBe(1);
-    expect(sim.partA(second)).toBeLessThan(secondParts);
-    expect(sim.partA(first)).toBe(firstParts);
+    expect(sim.stockOf(second, PLAIN_PART)).toBeLessThan(secondParts);
+    expect(sim.stockOf(first, PLAIN_PART)).toBe(firstParts);
     expect(sim.dockedAt(sim.traffic[0].ship)).toBe(outpost);
   });
 
@@ -313,8 +318,8 @@ describe("a second base's own defence", () => {
 
 describe("blueprints per base", () => {
   it("sells a held part only where its blueprint is held, even when shops need no blueprints", async () => {
-    // The all-round tractor is made from one part B (src/items.json): the outpost starts with it.
-    const { sim, outpost } = world({}, { unlocked: moduleIds(), items: [{ item: "partB", n: 1 }] });
+    // The outpost starts with the all-round tractor's parts, whatever its recipe is.
+    const { sim, outpost } = world({}, { unlocked: moduleIds(), items: recipeFor("tractorAll")!.inputs });
     const { ship } = sim;
     ship.credits = 100000;
     expect(buyNow(sim, ship, "tractorAll")).toBe(false);

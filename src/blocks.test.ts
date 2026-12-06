@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { homeSim } from "./home";
+import { itemsFileNow, useItemsFile, type ItemsFile } from "./items";
+import { type PartId } from "./parts";
 import { isBlock } from "./sim";
 import { finishConstruction, isBuilt, startConstruction } from "./construction";
 import { OLDEST_SAVE, roundTrip } from "./save";
@@ -8,6 +10,19 @@ import { type Block, dockOf, hasPart, Sim, TICK, trades, working } from "./sim";
 import { breathe, breatheNow } from "./testing";
 
 afterEach(breathe);
+
+/**
+ * This file's own block: ten carbon fibre, one part so the counts read plainly. What the shipped
+ * block is made of is the items file's business; how blocks are made and carried is this file's.
+ */
+const FIBRE = "carbonFibre" as PartId;
+const shipped = itemsFileNow();
+beforeAll(() => {
+  const file = JSON.parse(JSON.stringify(shipped)) as ItemsFile;
+  file.items.find((item) => item.id === "block")!.recipe!.inputs = [{ item: FIBRE, n: 10 }];
+  useItemsFile(file);
+});
+afterAll(() => useItemsFile(shipped));
 
 /** A still world: no traffic or pirates, no rocks, and a station with parts to spare. */
 const WORLD = {
@@ -81,19 +96,19 @@ async function carry(sim: Sim, base = sim.bases[0]): Promise<Block> {
 }
 
 describe("construction blocks", () => {
-  it("are made at the station's pad from spare part A, never past the reserve or the two it holds", async () => {
+  it("are made at the station's pad from spare parts, never past the reserve or the two it holds", async () => {
     const sim = await building({ depositParts: 50 });
     const base = sim.bases[0];
     expect(sim.deposits).toHaveLength(1);
     // Spare parts make blocks, up to the pad's room and the project's need.
     expect(base.blocks).toHaveLength(2);
-    expect(sim.partA(base)).toBe(1000 - 20);
+    expect(sim.stockOf(base, FIBRE)).toBe(1000 - 20);
     await run(sim, 5);
     expect(base.blocks).toHaveLength(2);
     // Parts held back for repairs make no block.
     const short = await building({ stationStartParts: 25, stationReserveParts: 20 });
     expect(short.bases[0].blocks).toHaveLength(0);
-    expect(short.partA(short.bases[0])).toBe(25);
+    expect(short.stockOf(short.bases[0], FIBRE)).toBe(25);
   });
 
   it("takes the deposit when a job is taken, and pays it back with the project's share when placed", async () => {
@@ -217,10 +232,10 @@ describe("construction blocks", () => {
     dock(sim);
     sim.ship.credits = 100000;
     expect(sim.fundBlueprint(sim.ship, "stationGuards")).toBe(true);
-    const before = sim.partA(base);
+    const before = sim.stockOf(base, FIBRE);
     await run(sim, 3);
     expect(sim.unlocked("stationGuards")).toBe(true);
-    expect(sim.partA(base)).toBeCloseTo(before - 10, 6);
+    expect(sim.stockOf(base, FIBRE)).toBeCloseTo(before - 10, 6);
     expect(base.blocks.every((job) => job.site === sim.deposits[0])).toBe(true);
   });
 

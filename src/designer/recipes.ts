@@ -162,7 +162,7 @@ function quill(world: World): string[] {
     programs: ["spinStabilizer", "meters", "clickMove", "clickTurn", "targeting", "relativeLines", "starmap"],
   });
 
-  const stillwater = add(planet, "field", "Stillwater", { orbitRadius: 110000, orbitPeriod: kepler(110000), orbitPhase: 140, spinPeriod: 2400, rocks: 420, drops: [{ item: "oreB", chance: 0.25 }] });
+  const stillwater = add(planet, "field", "Stillwater", { orbitRadius: 110000, orbitPeriod: kepler(110000), orbitPhase: 140, spinPeriod: 2400, rocks: 420, drops: [{ item: "nickel", chance: 0.25 }] });
   add(stillwater, "cloud", "Stillwater haze", {
     orbitRadius: 0,
     orbitPeriod: 0,
@@ -195,7 +195,8 @@ function quill(world: World): string[] {
     programs: automation as PartId[],
     hulls: ["floaterCopy", "floater", "racer"],
     items: [
-      { item: "partB", n: 40 },
+      { item: "magnetCoil", n: 40 },
+      { item: "circuit", n: 20 },
       { item: "ammo", n: 40 },
     ],
   });
@@ -233,7 +234,7 @@ export const RECIPES: Record<string, Recipe> = {
           continue;
         }
         changeStation(station, { oreFactory: true });
-        lines.push(`${name} makes part A and part B from ore, to stock`);
+        lines.push(`${name} makes parts from ore, to stock`);
       }
       const name = "Moon port";
       removeNamed(world, name);
@@ -393,8 +394,8 @@ export const RECIPES: Record<string, Recipe> = {
         spinPeriod: 300,
         spawns: [],
       });
-      // The one station that sells the all-round tractor, and the only one with part B to make it from.
-      changeStation(base, { shipyard: true, unlocked: EVERY_MODULE, wanted: EVERY_MODULE_BUT_360, items: [{ item: "partB", n: 3 }] });
+      // The one station that sells the all-round tractor, and the only one with the coils and circuits to make it from.
+      changeStation(base, { shipyard: true, unlocked: EVERY_MODULE, wanted: EVERY_MODULE_BUT_360, items: [{ item: "magnetCoil", n: 4 }, { item: "circuit", n: 2 }] });
       field.children.push(base);
       const span = tripSpan(world, home, base);
       const clear = closestApproach(world, planet, base);
@@ -445,7 +446,7 @@ export const RECIPES: Record<string, Recipe> = {
       // The giant: a wall forty thousand across that traps a Floater, two ring fields, and a moon with a base.
       const bulwark = add(star, "planet", "Bulwark", { radius: 40000, orbitRadius: 3600000, orbitPhase: 250, pull: 100000, pullFull: 52000, pullAccel: 150, atmosphere: 46000, burnSpeed: 260 });
       // Its rocks drop ore B as well as plain ore: the one far field of the items plan.
-      add(bulwark, "field", "Bulwark inner ring", { orbitRadius: 112000, orbitPeriod: 9000, orbitPhase: 10, rocks: 600, drops: [{ item: "oreB", chance: 0.2 }] });
+      add(bulwark, "field", "Bulwark inner ring", { orbitRadius: 112000, orbitPeriod: 9000, orbitPhase: 10, rocks: 600, drops: [{ item: "nickel", chance: 0.2 }] });
       add(bulwark, "field", "Bulwark outer ring", { orbitRadius: 128000, orbitPeriod: 11000, orbitPhase: 190, rocks: 600 });
       const ferrum = add(bulwark, "moon", "Ferrum", { radius: 3500, orbitRadius: 300000, orbitPeriod: 21000, orbitPhase: 120 });
       const shoals = add(ferrum, "field", "Ferrum shoals", { orbitRadius: 22000, orbitPeriod: 5600, orbitPhase: 0 });

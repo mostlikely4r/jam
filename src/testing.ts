@@ -4,7 +4,7 @@
  * order over at once. A test of the wait itself calls `buyPart` and steps the sim.
  */
 import { ORE_FACTORY } from "./designer/world";
-import { blueprintItemId, hullBlueprintFor, hullBlueprintId } from "./items";
+import { blueprintItemId, hullBlueprintFor, hullBlueprintId, itemsFileNow, useItemsFile, type ItemsFile } from "./items";
 import { PARTS, type PartId, type ShipModel } from "./parts";
 import type { Base, Sim, StationSpec } from "./sim";
 
@@ -58,10 +58,13 @@ export function buyHullNow(sim: Sim, ...args: Parameters<Sim["buyHull"]>): boole
 
 /**
  * A station spec with an ore factory on its frame's empty factory mount, as the designer's toggle
- * fits one: a supplier for other stations' haulers (`docs/recipes-factories-plan.md`, step 5).
+ * fits one: a supplier for other stations' haulers (`docs/recipes-factories-plan.md`, step 5). With
+ * `targets`, it keeps those instead of the designer's default.
  */
-export function withOreFactory<T extends StationSpec>(spec: T): T {
-  return { ...spec, parts: { ...spec.parts, factory: { part: "factory", ...JSON.parse(JSON.stringify(ORE_FACTORY)) } } };
+export function withOreFactory<T extends StationSpec>(spec: T, targets?: Record<string, number>): T {
+  const data = JSON.parse(JSON.stringify(ORE_FACTORY));
+  if (targets) data.targets = targets;
+  return { ...spec, parts: { ...spec.parts, factory: { part: "factory", ...data } } };
 }
 
 /**
@@ -103,3 +106,19 @@ export async function breatheNow(tick: number): Promise<void> {
  * `docs/parity-log.md`, in the background, as `npm run parity` does.
  */
 export const LONG = Boolean(process.env.JAM_LONG);
+
+/** The one part of `withPlainBlock`'s block. */
+export const PLAIN_PART = "carbonFibre" as PartId;
+
+/**
+ * For a test that counts a service's parts: the block, whose recipe every repair, rebuild, hull
+ * and project spends (`docs/starter-system-plan.md`, step 16), made of eight carbon fibre alone,
+ * so a service of 20 credits is one part, as part A once was. Answers the undo.
+ */
+export function withPlainBlock(): () => void {
+  const keep = itemsFileNow();
+  const file = JSON.parse(JSON.stringify(keep)) as ItemsFile;
+  file.items.find((item) => item.id === "block")!.recipe!.inputs = [{ item: PLAIN_PART, n: 8 }];
+  useItemsFile(file);
+  return () => useItemsFile(keep);
+}

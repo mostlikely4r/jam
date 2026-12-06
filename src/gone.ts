@@ -74,6 +74,69 @@ function cleanGoal(goal: SavedGoal | null | undefined, gone: Counts): void {
 }
 
 /**
+ * Goods retired from the items file, each with its worth when it went (`docs/starter-system-plan.md`,
+ * step 17): ore B, part A and part B gave way to the four ores and six parts. A save that holds any
+ * pays whoever held them their worth before `dropGone` takes them out.
+ */
+export const RETIRED_WORTH: Readonly<Record<string, number>> = { oreB: 30, partA: 16, partB: 90 };
+
+/** What a held list of retired goods is worth, counting each held thing once. */
+function retiredIn(ids: Iterable<[string, number]>): number {
+  let worth = 0;
+  for (const [id, n] of ids) if (!isKnown(id as PartId) && RETIRED_WORTH[id] !== undefined && n > 0) worth += RETIRED_WORTH[id]! * n;
+  return worth;
+}
+
+/** The retired goods in a ship's bay, as id and count pairs. */
+function heldIn(ship: SavedShip | null | undefined): [string, number][] {
+  return Array.isArray(ship?.hold) ? ship!.hold.map((item) => [item.module.part, 1]) : [];
+}
+
+/** The retired goods in a count map (a station's stock or ore, a hauler's load). */
+function countedIn(map: unknown): [string, number][] {
+  return map instanceof Map ? ([...map.entries()] as [string, number][]).filter(([, n]) => typeof n === "number") : [];
+}
+
+/**
+ * Pays every holder of a retired good its worth, in place, before `dropGone` takes the goods out:
+ * a ship from its bay into its credits (the player's locker into the player's), a station from its
+ * stock and ore store into its account, a hauler from its load, the pirate base from its ore. Loose
+ * ones belong to nobody and simply go. Logs one line, and answers what the player was paid.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function cashRetired(data: any, log: (line: string) => void = (line) => console.warn(line)): number {
+  if (!data || typeof data !== "object") return 0;
+  let total = 0;
+  const pay = (holder: { credits?: number } | null | undefined, worth: number): number => {
+    if (!holder || worth <= 0) return 0;
+    holder.credits = (holder.credits ?? 0) + worth;
+    total += worth;
+    return worth;
+  };
+  let player = pay(data.ship, retiredIn(heldIn(data.ship)));
+  if (data.lockers instanceof Map) {
+    for (const locker of data.lockers.values() as Iterable<{ items?: { module: { part: PartId } }[] }>) {
+      if (Array.isArray(locker?.items)) player += pay(data.ship, retiredIn(locker.items.map((item) => [item.module.part, 1])));
+    }
+  }
+  for (const pilot of [...(data.drones ?? []), ...(data.traffic ?? [])]) pay(pilot.ship, retiredIn(heldIn(pilot.ship)));
+  for (const ship of data.fighters ?? []) pay(ship, retiredIn(heldIn(ship)));
+  for (const hauler of data.laneHaulers ?? []) pay(hauler.ship, retiredIn([...heldIn(hauler.ship), ...countedIn(hauler.items)]));
+  for (const base of data.bases ?? []) pay(base.account, retiredIn([...countedIn(base.stock), ...countedIn(base.ore)]));
+  const pirate = retiredIn(countedIn(data.pirateOre));
+  if (pirate > 0 && typeof data.pirateCredits === "number") {
+    data.pirateCredits += pirate;
+    total += pirate;
+  }
+  // The stores and loads keep no count of a retired good past here: `dropGone` takes them out, and the ore stores here.
+  for (const base of data.bases ?? []) cleanCounts(base.ore, new Map());
+  cleanCounts(data.pirateOre, new Map());
+  if (Array.isArray(data.ores)) data.ores = data.ores.filter((drop: { item?: PartId }) => drop.item === undefined || isKnown(drop.item));
+  if (total > 0) log(`save: retired goods (ore B, part A, part B) paid out at their worth, ${total} credits in all, ${player} to you`);
+  return player;
+}
+
+/**
  * Drops every definition a save names that isn't there any more, in place, and logs each id once
  * with how many went. Answers the counts, by id.
  */

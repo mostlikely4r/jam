@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { devCard } from "./chart";
 import { MOON_PORT_PARTS } from "./designer/recipes";
 import { placeParts } from "./frameParts";
@@ -11,7 +11,7 @@ import { SHIP, worth } from "./pricing";
 import { roundTrip } from "./save";
 import { type Base, type FieldSpec, isGoodsReport, type Poi, type Report, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { type LanePilot } from "./pilot";
-import { withOreFactory, breathe, breatheNow } from "./testing";
+import { PLAIN_PART, withOreFactory, withPlainBlock, breathe, breatheNow } from "./testing";
 import { DEFAULTS } from "./tuning";
 
 // Recipes and factories, slice 2 (`docs/recipes-factories-plan.md`, steps 3-6): blueprints as
@@ -20,8 +20,13 @@ import { DEFAULTS } from "./tuning";
 
 afterEach(breathe);
 
+// A service's parts here are the plain block's carbon fibre (`withPlainBlock`): one part, as part A was.
+let restoreItems = () => {};
+beforeAll(() => (restoreItems = withPlainBlock()));
+afterAll(() => restoreItems());
+
 const PLAIN = "ore" as PartId;
-const PART_A = "partA" as PartId;
+const PART_A = PLAIN_PART;
 
 const WORLD = {
   ...DEFAULTS,
@@ -631,12 +636,13 @@ describe("lane haulers", () => {
   it("a save with the hub's counts puts them in an ore factory's storage", async () => {
     const { sim } = world();
     const snapshot = sim.snapshot() as unknown as { hub: Map<PartId, number> };
-    snapshot.hub = new Map([[PART_A, 5], ["partB" as PartId, 2]]);
+    snapshot.hub = new Map([[PART_A, 5], ["magnetCoil" as PartId, 2]]);
     const before = sim.bases[1].stock.get(PART_A) ?? 0;
+    const coils = sim.bases[1].stock.get("magnetCoil" as PartId) ?? 0;
     const { sim: old } = world();
     old.restore(snapshot);
     expect(old.bases[1].stock.get(PART_A)).toBe(before + 5);
-    expect(old.bases[1].stock.get("partB" as PartId)).toBe(2);
+    expect(old.bases[1].stock.get("magnetCoil" as PartId)).toBe(coils + 2);
   });
 
   // Out of view (`docs/lanes-prices-plan.md`, step 5): a lane hauler is a `lane` trip record.
@@ -817,7 +823,7 @@ describe("traders", () => {
 
 describe("blocks as items", () => {
   it("are as big as the block item's recipe says, and made by the workshop out of the parts it holds", async () => {
-    expect(itemDef("block")!.recipe!.inputs).toEqual([{ item: "partA", n: 10 }]);
+    expect(itemDef("block")!.recipe!.inputs).toEqual([{ item: PART_A, n: 8 }]);
     const keep = itemsFileNow();
     const edited = JSON.parse(JSON.stringify(keep)) as ItemsFile;
     edited.items.find((item) => item.id === "block")!.recipe!.inputs[0].n = 7;

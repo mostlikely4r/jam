@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-121 · Starter system, steps 12–17: four ores, six parts, six stations · build
-- state: queued
-- who: strong
-- backlog: S-113
-- plan: docs/starter-system-plan.md
-- added: 2026-12-04
-- after: Q-120
-
-Carbon, silicon, iron, nickel; six parts; two new stations; recipes by family; shops make what they sell; old saves load.
-Stops for the user to play.
-strong: touches the save format and removes part A as the stations' currency.
-
 ## Q-105 · Laser, slice 2: red crystals and wandering traffic · build
 - state: queued
 - who: strong
@@ -121,6 +109,19 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-121 · Starter system, steps 12–17: four ores, six parts, six stations · build
+- state: done
+- who: strong
+- backlog: S-113
+- plan: docs/starter-system-plan.md
+- added: 2026-12-04
+- after: Q-120
+- done: 2026-12-06
+
+Carbon, silicon, iron, nickel; six parts; two new stations; recipes by family; shops make what they sell; old saves load.
+Stops for the user to play.
+strong: touches the save format and removes part A as the stations' currency.
 
 ## Q-104 · Laser, slice 1: the laser by itself · build
 - state: done

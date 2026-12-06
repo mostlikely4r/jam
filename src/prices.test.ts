@@ -25,7 +25,7 @@ const WORLD = {
   haulers: false,
 };
 
-const PART_A = "partA" as PartId;
+const PART_A = "steel" as PartId;
 const ORE = "ore" as PartId;
 
 function dock(sim: Sim, ship: Ship): void {
@@ -59,20 +59,20 @@ describe("the swing", () => {
   });
 
   it("a quote is worth times the factor; a fixed market's is worth, whatever it holds", () => {
-    const worth = partOf("partA").price;
-    expect(quote(market({ partA: 0 }, { partA: 10 }), PART_A, DEFAULTS)).toBe(worth * 2);
-    expect(quote(market({ partA: 20 }, { partA: 10 }), PART_A, DEFAULTS)).toBe(worth * 0.5);
-    expect(quote(market({ partA: 0 }, { partA: 10 }, true), PART_A, DEFAULTS)).toBe(worth);
-    expect(quote(market({ partA: 500 }, {}, true), PART_A, DEFAULTS)).toBe(worth);
+    const worth = partOf("steel").price;
+    expect(quote(market({ steel: 0 }, { steel: 10 }), PART_A, DEFAULTS)).toBe(worth * 2);
+    expect(quote(market({ steel: 20 }, { steel: 10 }), PART_A, DEFAULTS)).toBe(worth * 0.5);
+    expect(quote(market({ steel: 0 }, { steel: 10 }, true), PART_A, DEFAULTS)).toBe(worth);
+    expect(quote(market({ steel: 500 }, {}, true), PART_A, DEFAULTS)).toBe(worth);
     // A market buys only what it has a target for; a fixed one buys anything.
-    expect(buysGood(market({}, { partA: 10 }), PART_A)).toBe(true);
+    expect(buysGood(market({}, { steel: 10 }), PART_A)).toBe(true);
     expect(buysGood(market({}, {}), PART_A)).toBe(false);
     expect(buysGood(market({}, {}, true), PART_A)).toBe(true);
   });
 });
 
 describe("a station's quotes", () => {
-  it("sell at the quote and buy at the quote times the buy share; part A costs more when the station is low", () => {
+  it("sell at the quote and buy at the quote times the buy share; a part costs more when the station is low", () => {
     const sim = homeSim(1, WORLD);
     const base = sim.bases[0];
     const target = sim.goodsTarget(base, PART_A);

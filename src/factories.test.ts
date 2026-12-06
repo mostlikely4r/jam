@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { devCard } from "./chart";
 import { lacking, newFactory, pickStockJob, targetOf, tickFactory, type FactoryData, type FactoryJob, type FactoryStore } from "./factories";
 import { homeSim } from "./home";
-import { BLUEPRINT_TIME, blueprintItemId, itemDef, itemsFileNow, recipeFor, recipesFor, useItemsFile, type ItemsFile } from "./items";
+import { BLUEPRINT_TIME, blueprintItemId, defaultRecipeTime, itemDef, itemsFileNow, recipeFor, recipesFor, useItemsFile, type ItemsFile } from "./items";
 import { HULL_INFO } from "./fitting";
-import { type PartId } from "./parts";
+import { partOf, type PartId } from "./parts";
 import { roundTrip } from "./save";
 import { type Base, type Sim, TICK } from "./sim";
 import { buyNow, sellsHulls, withoutAmmo, breatheNow } from "./testing";
@@ -23,60 +23,60 @@ function store(start: Record<string, number>, room = Infinity): FactoryStore & {
     take: (id, n) => counts.set(id, (counts.get(id) ?? 0) - n),
     put: (id, n) => counts.set(id, (counts.get(id) ?? 0) + n),
     fits: (_id, n) => used() + n <= room,
-    label: (id) => (id === "ore" ? "Ore" : id === "oreB" ? "Ore B" : id),
+    label: (id) => (id === "ore" ? "Ore" : id === "silicon" ? "Silicon" : id),
   };
 }
 
-const ORE_FACTORY: FactoryData = { kind: "ore", speed: 2, mode: "stock", targets: { partA: 10, partB: 2 } };
+const ORE_FACTORY: FactoryData = { kind: "ore", speed: 2, mode: "stock", targets: { carbonFibre: 10, siliconWafer: 2 } };
 
 describe("a factory made to stock", () => {
   it("runs a recipe in its time over its speed, taking the inputs when it starts and putting the output in storage", async () => {
     const factory = newFactory("m");
     // Read from the recipe, so the test holds whatever the shipped file asks for.
-    const { time, inputs } = recipeFor("partA")!;
+    const { time, inputs } = recipeFor("carbonFibre")!;
     const n = inputs[0].n;
-    const held = store({ ore: 2 * n, oreB: 0 });
+    const held = store({ ore: 2 * n, silicon: 0 });
     tickFactory(factory, ORE_FACTORY, 0, held, () => {});
     // Started: the inputs are gone, nothing is made yet.
-    expect(factory.state).toEqual({ is: "working", makes: "partA" });
+    expect(factory.state).toEqual({ is: "working", makes: "carbonFibre" });
     expect(held.held("ore")).toBe(n);
-    expect(held.held("partA")).toBe(0);
+    expect(held.held("carbonFibre")).toBe(0);
     tickFactory(factory, ORE_FACTORY, time / ORE_FACTORY.speed - 0.01, held, () => {});
-    expect(held.held("partA")).toBe(0);
+    expect(held.held("carbonFibre")).toBe(0);
     tickFactory(factory, ORE_FACTORY, 0.02, held, () => {});
-    expect(held.held("partA")).toBe(1);
+    expect(held.held("carbonFibre")).toBe(1);
     // And the next run started in the time left.
     expect(held.held("ore")).toBe(0);
   });
 
   it("makes the output furthest below its target, as a share of the target", async () => {
-    // Part A at 5 of 10 is half full; part B at 0 of 2 is empty, so part B comes first.
-    const pick = pickStockJob(ORE_FACTORY, store({ ore: 10, oreB: 10, partA: 5, partB: 0 }));
-    expect(pick && "job" in pick ? pick.job.makes : null).toBe("partB");
-    // Part B at 1 of 2 is half, part A at 2 of 10 a fifth: part A.
-    const next = pickStockJob(ORE_FACTORY, store({ ore: 10, oreB: 10, partA: 2, partB: 1 }));
-    expect(next && "job" in next ? next.job.makes : null).toBe("partA");
+    // Carbon fibre at 5 of 10 is half full; silicon wafer at 0 of 2 is empty, so silicon wafer comes first.
+    const pick = pickStockJob(ORE_FACTORY, store({ ore: 10, silicon: 10, carbonFibre: 5, siliconWafer: 0 }));
+    expect(pick && "job" in pick ? pick.job.makes : null).toBe("siliconWafer");
+    // Silicon wafer at 1 of 2 is half, carbon fibre at 2 of 10 a fifth: carbon fibre.
+    const next = pickStockJob(ORE_FACTORY, store({ ore: 10, silicon: 10, carbonFibre: 2, siliconWafer: 1 }));
+    expect(next && "job" in next ? next.job.makes : null).toBe("carbonFibre");
   });
 
   it("makes another below its target when the furthest below can't be made", async () => {
-    const pick = pickStockJob(ORE_FACTORY, store({ ore: 10, oreB: 0, partA: 5, partB: 0 }));
-    expect(pick && "job" in pick ? pick.job.makes : null).toBe("partA");
+    const pick = pickStockJob(ORE_FACTORY, store({ ore: 10, silicon: 0, carbonFibre: 5, siliconWafer: 0 }));
+    expect(pick && "job" in pick ? pick.job.makes : null).toBe("carbonFibre");
   });
 
   it("waits, naming the input it lacks, and is idle with nothing below target", async () => {
     const factory = newFactory("m");
-    // Part B, at none of its 2, is furthest below: it waits on that one.
-    tickFactory(factory, ORE_FACTORY, 1, store({ ore: 1, oreB: 0, partA: 5 }), () => {});
-    expect(factory.state).toEqual({ is: "waiting", makes: "partB", on: ["2 Ore B"] });
+    // Silicon wafer, at none of its 2, is furthest below: it waits on that one.
+    tickFactory(factory, ORE_FACTORY, 1, store({ ore: 1, silicon: 0, carbonFibre: 5 }), () => {});
+    expect(factory.state).toEqual({ is: "waiting", makes: "siliconWafer", on: ["1 Silicon"] });
     expect(factory.job).toBeNull();
-    tickFactory(factory, ORE_FACTORY, 1, store({ partA: 10, partB: 2 }), () => {});
+    tickFactory(factory, ORE_FACTORY, 1, store({ carbonFibre: 10, siliconWafer: 2 }), () => {});
     expect(factory.state).toEqual({ is: "idle" });
   });
 
   it("waits for room in storage", async () => {
     const factory = newFactory("m");
-    tickFactory(factory, { ...ORE_FACTORY, targets: { partA: 10 } }, 1, store({ ore: 2 }, 2), () => {});
-    expect(factory.state).toEqual({ is: "waiting", makes: "partA", on: ["room in storage"] });
+    tickFactory(factory, { ...ORE_FACTORY, targets: { carbonFibre: 10 } }, 1, store({ ore: 2 }, 2), () => {});
+    expect(factory.state).toEqual({ is: "waiting", makes: "carbonFibre", on: ["room in storage"] });
   });
 
   it("works through its orders before anything of its own", async () => {
@@ -84,7 +84,7 @@ describe("a factory made to stock", () => {
     const order: FactoryJob = { makes: "x", yields: 1, left: 4, total: 4, order: { kind: "hull", model: "floater", from: "racer", net: 0 } };
     factory.queue.push(order);
     const done: FactoryJob[] = [];
-    const n = recipeFor("partA")!.inputs[0].n;
+    const n = recipeFor("carbonFibre")!.inputs[0].n;
     const held = store({ ore: n });
     tickFactory(factory, ORE_FACTORY, 1, held, (job) => done.push(job));
     expect(held.held("ore")).toBe(n);
@@ -155,11 +155,11 @@ describe("blueprints and holes", () => {
 
   it("waits on a module's blueprint, naming it, and not on it once it's held", async () => {
     const recipe = recipeFor("gun1")!;
-    const n = recipe.inputs[0].n;
-    expect(lacking(recipe, store({ partA: n }))).toEqual([`the ${blueprintItemId("gun1")}`]);
-    expect(lacking(recipe, store({ partA: n, [blueprintItemId("gun1")]: 1 }))).toEqual([]);
+    const inputs = Object.fromEntries(recipe.inputs.map((each) => [each.item, each.n]));
+    expect(lacking(recipe, store(inputs))).toEqual([`the ${blueprintItemId("gun1")}`]);
+    expect(lacking(recipe, store({ ...inputs, [blueprintItemId("gun1")]: 1 }))).toEqual([]);
     // Held, never used up: a run leaves it where it was.
-    const held = store({ partA: n, [blueprintItemId("gun1")]: 1 });
+    const held = store({ ...inputs, [blueprintItemId("gun1")]: 1 });
     const pick = pickStockJob({ kind: "workshop", speed: 1, mode: "stock", targets: { gun1: 1 } }, held);
     expect(pick && "job" in pick ? pick.job.makes : null).toBe("gun1");
     expect(held.held(blueprintItemId("gun1"))).toBe(1);
@@ -169,7 +169,7 @@ describe("blueprints and holes", () => {
     expect(targetOf(HOLE, "fuel")).toBe(3);
     expect(targetOf(HOLE, blueprintItemId("gun1"))).toBe(0);
     expect(targetOf({ ...HOLE, targets: {} }, "fuel")).toBe(Infinity);
-    expect(targetOf({ kind: "ore", speed: 1, mode: "stock" }, "partA")).toBe(0);
+    expect(targetOf({ kind: "ore", speed: 1, mode: "stock" }, "carbonFibre")).toBe(0);
   });
 
   it("makes its goods from nothing at its rate, into storage, up to its target", async () => {
@@ -207,12 +207,13 @@ describe("the workshop", () => {
     const { sim, base } = await docked();
     const { ship } = sim;
     delete ship.fit.gun;
-    const parts = sim.partA(base);
+    const inputs = recipeFor("gun1")!.inputs;
+    const before = inputs.map((each) => sim.stockOf(base, each.item as PartId));
     const credits = ship.credits;
     expect(sim.buyPart(ship, "gun1")).toBe(true);
     // Paid for, its parts taken, and on order: not on the ship yet.
     expect(ship.credits).toBe(credits - sim.partPrice("gun1"));
-    expect(sim.partA(base)).toBe(parts - 5);
+    expect(inputs.map((each) => sim.stockOf(base, each.item as PartId))).toEqual(before.map((n, i) => n - inputs[i].n));
     expect(ship.fit.gun).toBeUndefined();
     const seconds = buildTime(sim, base, "gun1");
     expect(seconds).toBeCloseTo(3);
@@ -229,9 +230,11 @@ describe("the workshop", () => {
 
   it("refuses with the words it always did when the station is short of parts", async () => {
     const { sim, base } = await docked();
-    base.stock.set("partA" as PartId, 3);
+    // Short of the main part of its recipe: the words name what's missing and how many.
+    const main = recipeFor("gun2")!.inputs[0];
+    base.stock.set(main.item as PartId, main.n - 1);
     expect(sim.buyPart(sim.ship, "gun2")).toBe(false);
-    expect(sim.buyRefused).toBe("The station needs 13 Part A to make it");
+    expect(sim.buyRefused).toBe(`The station needs ${main.n} ${partOf(main.item as PartId).label} to make it`);
     expect(sim.ordersAt(base)).toEqual([]);
   });
 
@@ -351,7 +354,9 @@ describe("the workshop", () => {
     const card = devCard(sim, base)!;
     expect(card.factories[0]).toMatchObject({ text: "Workshop ×20: making Gun 1", state: "working" });
     expect(card.factories[0].progress).toBeGreaterThan(0.2);
-    expect(card.storage.find((item) => item.label === "Part A")).toMatchObject({ label: "Part A", held: sim.partA(base), target: WORLD.stationPartsTarget });
+    // A part its services use keeps the services' target.
+    const fibre = "carbonFibre" as PartId;
+    expect(card.storage.find((item) => item.label === partOf(fibre).label)).toMatchObject({ held: sim.stockOf(base, fibre), target: WORLD.stationPartsTarget });
     await run(sim, 3);
     expect(devCard(sim, base)!.factories[0].state).toBe("idle");
   });
@@ -363,15 +368,16 @@ describe("recipes in an older file", () => {
 
   it("read `from` as the inputs, and take the time and the factory from the item's type", async () => {
     const old = JSON.parse(JSON.stringify(keep)) as ItemsFile;
-    const partA = keep.items.find((item) => item.id === "partA")!.recipe!.inputs;
+    const fibre = keep.items.find((item) => item.id === "carbonFibre")!.recipe!.inputs;
+    const gun = keep.items.find((item) => item.id === "gun1")!.recipe!.inputs;
     for (const item of old.items) {
       if (!item.recipe) continue;
       const { inputs } = item.recipe;
       item.recipe = { from: inputs } as never;
     }
     useItemsFile(old);
-    expect(recipeFor("gun1")).toEqual({ makes: "gun1", inputs: [{ item: "partA", n: 5 }], conditions: { factory: "workshop", blueprint: "blueprint:gun1" }, time: 60 });
-    expect(recipeFor("partA")).toEqual({ makes: "partA", inputs: partA, conditions: { factory: "ore" }, time: 2 });
+    expect(recipeFor("gun1")).toEqual({ makes: "gun1", inputs: gun, conditions: { factory: "workshop", blueprint: "blueprint:gun1" }, time: defaultRecipeTime("module", gun, 1) });
+    expect(recipeFor("carbonFibre")).toEqual({ makes: "carbonFibre", inputs: fibre, conditions: { factory: "ore" }, time: 2 });
   });
 });
 

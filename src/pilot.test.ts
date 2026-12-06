@@ -2,13 +2,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { HOME, type Home, homeSim } from "./home";
 import { APPROACH, BOUGHT, familiarity, HEADING_BACK, MEETING_WINDOW, OUTBOUND, THANKS, voiceLines, type LineKind } from "./chatter";
 import { PARTS, partOf, type PartId } from "./parts";
-import { blueprintItemId, moduleIds } from "./items";
+import { blueprintItemId, moduleIds, recipeFor } from "./items";
 import { DEFAULTS } from "./tuning";
 import { MAX_HULL, PLAIN_ORE, SHIP_RADIUS, STATION_HALF, Sim, TICK, type Loose } from "./sim";
 import { ClickPilot } from "./pilot";
 import { partOf as partInfo } from "./parts";
 import { frameMountSpot } from "./frameParts";
-import { buyNow, gunsFireFreely, withSupplier, breathe, breatheNow } from "./testing";
+import { buyNow, gunsFireFreely, PLAIN_PART, withPlainBlock, withSupplier, breathe, breatheNow } from "./testing";
 
 /** Where the station frame's dock sits from its middle, along its own axis. */
 const DOCK_OFFSET = frameMountSpot("station", "dock")!.x;
@@ -53,6 +53,11 @@ function bought(ship: { parts: Set<import("./parts").PartId> }): string[] {
  * `testing.ts`); this one clears what a short run leaves between tests.
  */
 afterEach(breathe);
+
+// A service's parts here are the plain block's carbon fibre, 20 credits a part (`withPlainBlock`).
+let restoreItems = () => {};
+beforeAll(() => (restoreItems = withPlainBlock()));
+afterAll(() => restoreItems());
 
 /** One drone that stays bare unless a test says otherwise. */
 const SOLO = {
@@ -1839,7 +1844,8 @@ describe("pirate and defender", () => {
       }
 
       it("once funded it's carried out in blocks, and only opens when the last one is placed", async () => {
-        const sim = projectWorld({ floaterStart: true });
+        // A deposit of one block's parts, so one block carries it out.
+        const sim = projectWorld({ floaterStart: true, depositParts: 8 });
         sim.ship.credits = 2000;
         sim.fundBlueprint(sim.ship, "deposit");
         expect(sim.ship.credits).toBe(1000);
@@ -1848,16 +1854,16 @@ describe("pirate and defender", () => {
         expect(sim.bases[0].blueprintsOrdered.has("deposit")).toBe(true);
         expect(sim.blueprintQueue(sim.bases[0])).not.toContain("deposit");
         const deposit = sim.deposits[0];
-        const partsBefore = sim.partA(sim.bases[0]);
+        const partsBefore = sim.stockOf(sim.bases[0], PLAIN_PART);
         await run(sim, 1);
         // A block waits at the pad, made from the station's parts: the deposit isn't built yet.
         expect(sim.bases[0].blocks).toHaveLength(1);
-        expect(sim.partA(sim.bases[0])).toBeCloseTo(partsBefore - sim.blockSize(), 6);
+        expect(sim.stockOf(sim.bases[0], PLAIN_PART)).toBeCloseTo(partsBefore - sim.blockSize(), 6);
         expect(sim.unlocked("deposit")).toBe(false);
         carryBlock(sim, deposit);
         expect(sim.unlocked("deposit")).toBe(true);
         expect(sim.bases[0].blueprintsOrdered.has("deposit")).toBe(false);
-        expect(deposit.build.used).toBeCloseTo(10, 6);
+        expect(deposit.build.used).toBeCloseTo(sim.blockSize(), 6);
       });
 
       it("doesn't carry anything until it opens", async () => {
@@ -1879,10 +1885,10 @@ describe("pirate and defender", () => {
         sim.fundBlueprint(sim.ship, "deposit");
         await run(sim, 20);
         // Five spare past the reserve is no block: nothing has left the station's stock.
-        expect(sim.partA(sim.bases[0])).toBeCloseTo(25, 6);
+        expect(sim.stockOf(sim.bases[0], PLAIN_PART)).toBeCloseTo(25, 6);
         expect(sim.bases[0].blocks).toHaveLength(0);
         expect(sim.deposits[0].build.left).toBeCloseTo(50, 6);
-        sim.bases[0].stock.set("partA", 100);
+        sim.bases[0].stock.set(PLAIN_PART, 100);
         await run(sim, 1);
         expect(sim.bases[0].blocks.length).toBeGreaterThan(0);
         expect(sim.unlocked("deposit")).toBe(false);
@@ -2183,7 +2189,7 @@ describe("pirate and defender", () => {
         expect(sim.unlocked("stationGuards")).toBe(false);
         expect(sim.bases[0].blueprintsOrdered.has("stationGuards")).toBe(true);
         expect(sim.inGuardRange(sim.station.x, sim.station.y)).toBe(false);
-        const before = sim.partA(sim.bases[0]);
+        const before = sim.stockOf(sim.bases[0], PLAIN_PART);
         for (let i = 0; i < Math.round(3 / TICK); i++) {
           placeInDock(sim, sim.ship);
           sim.step();
@@ -2191,7 +2197,7 @@ describe("pirate and defender", () => {
         }
         expect(sim.unlocked("stationGuards")).toBe(true);
         expect(sim.bases[0].blueprintsOrdered.has("stationGuards")).toBe(false);
-        expect(sim.partA(sim.bases[0])).toBeCloseTo(before - 10, 6);
+        expect(sim.stockOf(sim.bases[0], PLAIN_PART)).toBeCloseTo(before - 10, 6);
         expect(sim.batteries[0].guns).toHaveLength(4);
         expect(sim.inGuardRange(sim.station.x, sim.station.y)).toBe(true);
       });
@@ -2563,13 +2569,13 @@ describe("pirate and defender", () => {
       const sim = traffic();
       const { ship } = sim.traffic[0];
       const yard = sim.nearestBase(ship.x, ship.y, true);
-      const before = sim.partA(yard);
+      const before = sim.stockOf(yard, PLAIN_PART);
       ship.credits = sim.hullPrice(ship.model);
       await wreck(sim, ship);
       podsIn(sim);
       expect(sim.traffic.length).toBe(1);
       // The hull's worth in parts A, at 20 credits of service a part.
-      expect(before - sim.partA(yard)).toBe(Math.floor(sim.hullPrice(ship.model) / 20));
+      expect(before - sim.stockOf(yard, PLAIN_PART)).toBe(Math.floor(sim.hullPrice(ship.model) / 20));
     });
 
     it("traffic that can't pay is rebuilt all the same, into debt", async () => {
@@ -2590,7 +2596,7 @@ describe("pirate and defender", () => {
       const sim = traffic();
       const { ship } = sim.traffic[0];
       // A yard with no parts: the ship waits there to be rebuilt, gone from the world meanwhile.
-      for (const base of sim.bases) base.stock.set("partA" as PartId, 0);
+      for (const base of sim.bases) base.stock.set(PLAIN_PART, 0);
       sim.chatter.nameOf(sim, ship);
       const [gus] = sim.regulars!;
       expect(gus.ship).toBe(ship);
@@ -2699,7 +2705,7 @@ describe("pirate and defender", () => {
       expect(sim.canRepair(pilot.ship)).toBe(true);
       await run(sim, 0.5);
       expect(sim.pirateCredits).toBeLessThan(2);
-      expect(sim.partA(sim.bases[0])).toBe(7);
+      expect(sim.stockOf(sim.bases[0], PLAIN_PART)).toBe(7);
     });
 
     it("a pirate with nothing to hunt mines rocks and takes the ore to its base", async () => {
@@ -2745,7 +2751,7 @@ describe("pirate and defender", () => {
       }
       expect(sim.oreCount(sim.pirateOre)).toBe(1);
       expect(ship.credits).toBe(0);
-      expect(sim.partA(sim.bases[0])).toBe(SOLO.stationStartParts);
+      expect(sim.stockOf(sim.bases[0], PLAIN_PART)).toBe(SOLO.stationStartParts);
       expect(sim.bases[0].account.credits).toBe(DEFAULTS.stationStartCredits);
     }, 30000);
 
@@ -2847,7 +2853,7 @@ describe("pirate and defender", () => {
         await run(sim, 0.2);
         expect(sim.ship.wrecks).toBe(1);
         expect(sim.ship.credits).toBe(-sim.hullPrice(sim.ship.model));
-        expect(sim.partA(sim.bases[0])).toBe(0);
+        expect(sim.stockOf(sim.bases[0], PLAIN_PART)).toBe(0);
       });
 
       it("parts bring the lost traffic back, and the ship pays for it into debt", async () => {
@@ -2861,17 +2867,17 @@ describe("pirate and defender", () => {
         expect(sim.traffic.length).toBe(0);
 
         // Not enough beyond the reserve: it waits.
-        sim.bases[0].stock.set("partA", 45);
+        sim.bases[0].stock.set(PLAIN_PART, 45);
         sim.step();
         expect(sim.traffic.length).toBe(0);
 
         const before = sim.bases[0].account.credits;
-        sim.bases[0].stock.set("partA", 90);
+        sim.bases[0].stock.set(PLAIN_PART, 90);
         sim.step();
         expect(sim.traffic.map((pilot) => pilot.ship.model)).toEqual(["racer"]);
         expect(sim.isDocked(sim.traffic[0].ship)).toBe(true);
         expect(sim.bases[0].lostTraffic).toEqual([]);
-        expect(sim.partA(sim.bases[0])).toBe(20);
+        expect(sim.stockOf(sim.bases[0], PLAIN_PART)).toBe(20);
         expect(sim.traffic[0].ship.credits).toBe(100 - 1400);
         expect(sim.bases[0].account.credits).toBe(before + 1400);
         // The fighters are none the more for it: no defender from nothing.
@@ -2891,7 +2897,7 @@ describe("pirate and defender", () => {
         });
         // The parts come from a station that has them, over a lane.
         withSupplier(sim);
-        sim.stockItem(sim.bases[1], "partA" as PartId, 500);
+        sim.stockItem(sim.bases[1], PLAIN_PART, 500);
         await wreck(sim, sim.traffic[0].ship);
         placeInDock(sim, sim.ship);
         await run(sim, 3, () => placeInDock(sim, sim.ship));
@@ -2912,7 +2918,7 @@ describe("pirate and defender", () => {
         expect(sim.ship.hull).toBeGreaterThanOrEqual(59);
         expect(sim.ship.hull).toBeLessThanOrEqual(60);
         expect(sim.canRepair(sim.ship)).toBe(false);
-        sim.bases[0].stock.set("partA", 100);
+        sim.bases[0].stock.set(PLAIN_PART, 100);
         await run(sim, 2, () => placeInDock(sim, sim.ship));
         expect(sim.ship.hull).toBe(100);
       });
@@ -2922,13 +2928,13 @@ describe("pirate and defender", () => {
         placeInDock(sim, sim.ship);
         sim.ship.credits = 10000;
         const id = "reverse";
-        expect(buyNow(sim, sim.ship, id)).toBe(false);
-        const ore = sim.stockFor(sim.partPrice(id));
-        sim.bases[0].stock.set("partA", ore);
+        // Its recipe's parts, exactly: the sale takes them all.
+        const inputs = recipeFor(id)!.inputs;
+        for (const each of inputs) sim.bases[0].stock.set(each.item as PartId, each.n);
         expect(buyNow(sim, sim.ship, id)).toBe(true);
-        expect(sim.partA(sim.bases[0])).toBe(0);
+        for (const each of inputs) expect(sim.stockOf(sim.bases[0], each.item as PartId)).toBe(0);
         expect(sim.sellPart(sim.ship, id)).toBe(true);
-        expect(sim.partA(sim.bases[0])).toBe(0);
+        for (const each of inputs) expect(sim.stockOf(sim.bases[0], each.item as PartId)).toBe(0);
         expect(sim.stockOf(sim.bases[0], id)).toBe(1);
       });
 
@@ -2951,7 +2957,7 @@ describe("pirate and defender", () => {
       pin(prey, pirate.x + 500, pirate.y);
       sim.setOre(prey, 2);
       // Its yard has no parts, so it isn't rebuilt at once: the kill is plain to see.
-      for (const base of sim.bases) base.stock.set("partA" as PartId, 0);
+      for (const base of sim.bases) base.stock.set(PLAIN_PART, 0);
       for (let i = 0; i < Math.round(30 / TICK) && sim.traffic.length > 0; i++) sim.step();
       expect(sim.traffic.length).toBe(0);
       await run(sim, 2);

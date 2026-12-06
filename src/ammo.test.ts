@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { devCard } from "./chart";
 import { placeParts } from "./frameParts";
 import { homeSim, homeStations } from "./home";
-import { fullCharges, recipeFor } from "./items";
+import { fullCharges, itemDef, recipeFor } from "./items";
 import { partOf, type PartId } from "./parts";
 import { roundTrip } from "./save";
 import { SHIP } from "./pricing";
@@ -399,12 +399,14 @@ describe("the bay's settings and the dock", () => {
 });
 
 describe("where ammo comes from", () => {
-  it("is made from part A by an ammo factory into its station's storage, and every station keeps a target", async () => {
+  it("is made from parts by an ammo factory into its station's storage, and every station keeps a target", async () => {
     const sim = homeSim(1, { ...QUIET });
     const home = sim.bases[0];
     expect(sim.goodsTarget(home, AMMO)).toBe(DEFAULTS.ammoTarget);
     const recipe = recipeFor(AMMO);
-    expect(recipe?.inputs).toEqual([{ item: "partA", n: 1 }]);
+    // What it's made from is the items file's to say (steel, today): only that it's made of parts.
+    expect(recipe?.inputs.length).toBeGreaterThan(0);
+    for (const each of recipe?.inputs ?? []) expect(itemDef(each.item)?.type).toBe("part");
     expect(recipe?.conditions.factory).toBe("ammo");
   });
 
@@ -683,8 +685,8 @@ describe("no ammo at the dock", () => {
   it("takes a trade run first, and keeps its home", async () => {
     // Quotes from stock, so a glut and a shortage make a margin.
     const { sim, home, other, pilot } = shortage(30, { quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull });
-    // Ringside glutted with part A, home without: a trade its news knows of.
-    const PART_A = "partA" as PartId;
+    // Ringside glutted with a part, home without: a trade its news knows of.
+    const PART_A = "carbonFibre" as PartId;
     other.stock.set(PART_A, 300);
     home.stock.set(PART_A, 0);
     const news = (base: Base): Report => ({

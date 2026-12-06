@@ -115,7 +115,7 @@ export function targetOf(data: FactoryData, id: string): number {
   return Math.max(0, target);
 }
 
-/** What a recipe lacks in a store, in words: "3 Part A", "the Gun 1 blueprint". Nothing when it lacks nothing. */
+/** What a recipe lacks in a store, in words: "3 Steel", "the Gun 1 blueprint". Nothing when it lacks nothing. */
 export function lacking(recipe: AppliedRecipe, store: FactoryStore): string[] {
   const { blueprint } = recipe.conditions;
   // A condition is held, not used up: one in store is enough.

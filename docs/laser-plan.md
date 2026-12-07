@@ -1,6 +1,6 @@
 # Laser and red crystals plan
 
-*2026-12-02. Slice 1 built 2026-12-06 (Q-104); slices 2 and 3 not yet. Backlog S-114, first piece of S-113 (the growing starter system).*
+*2026-12-02. Slice 1 built 2026-12-06 (Q-104), slice 2 built 2026-12-07 (Q-105); slice 3 not yet. Backlog S-114, first piece of S-113 (the growing starter system).*
 
 ## Why
 
@@ -152,25 +152,25 @@ there; if it isn't, add it.
 
 ### Slice 2: crystals and wandering
 
-**5. Measure first.** A background script in `src/profile` runs the shipped world for a few game hours
+**5. Measure first.** *Built.* A background script in `src/profile` runs the shipped world for a few game hours
 with the player parked, and logs traffic departures an hour from the stations round the Planet, how many
 wandered, where to, and how many wanderers got there. Log to `docs/parity-log.md`. Run it again after
 step 6.
 
-**6. Wandering weighted by distance.** In `DronePilot.pickField` (`src/pilot.ts`) the wander branch picks
+**6. Wandering weighted by distance.** *Built.* In `DronePilot.pickField` (`src/pilot.ts`) the wander branch picks
 evenly from every open field but the current one. Instead, weight each by 1 / (trip seconds from the
 stop)², with a floor of 60 seconds, the power a slider. With fuel on, leave out fields where a trip there
 and back, × `fuelReturn`, is more than a full tank. With none left, it doesn't wander. `fieldWanderChance`
 stays 0.02: report what the measurement says and let the user set it.
 
-**7. The crystal.** The item `redCrystal` (type ore, 1×1, price 60, a red diamond icon), its id in
+**7. The crystal.** *Built.* The item `redCrystal` (type ore, 1×1, price 60, a red diamond icon), its id in
 `src/parts.ts` too, and two new optional item fields:
 
 - `handCarried`: lane haulers and traffic's trade runs skip it when they choose goods.
 - `glowsInRock`: rocks of a field that drops it get a faint glow in the icon's glow colour, drawn in
   `drawRocks`. Which fields glow is worked out once per layout, not per rock per frame.
 
-**8. Out of view.** Two things in today's code would break pillar 1:
+**8. Out of view.** *Built.* Two things in today's code would break pillar 1:
 
 - `Sim.takeOre`, the mining of a trip record, only ever gives plain ore. It must roll the field's `drops`
   too, at the rate breaking rocks gives them, into the same load. A field without drops draws nothing
@@ -181,7 +181,7 @@ stays 0.02: report what the measurement says and let the user set it.
 Both change Ore B for the better as well. Check the sleep, record and forget table in `src/farside.ts`
 still says what happens.
 
-**9. The field.** A new small field under Planet II in `src/designer/world.json`: about 150 rocks, radius
+**9. The field.** *Built.* A new small field under Planet II in `src/designer/world.json`: about 150 rocks, radius
 2,500, on an orbit clear of the two rings, `drops` of `redCrystal` at chance 0.15. Then `npm run world`.
 Its own commit, so the user can move or drop it.
 
@@ -189,6 +189,32 @@ Its own commit, so the user can move or drop it.
 field on its next trip, so the news can be tried without waiting.
 
 **Stop here for the user to try.**
+
+**What slice 2 changed from the plan** (2026-12-07):
+
+- Items are data now, so the crystal has no id in `src/parts.ts`: it is the item `redCrystal` in
+  `src/items.json` alone. `handCarried` and `glowsInRock` are ticks on the item page of the hull designer.
+- The measurement is `npm run wander -- [hours] [seed] [power] [log]` (`src/profile/wander.ts`). It ran
+  after step 6 was in: the run with the power at 0 stands in for the even pick from before (the tank
+  check aside). Both runs are in `docs/parity-log.md`.
+- The new slider is `fieldWanderPower` (2). The floor of 60 seconds is fixed. A full tank there and
+  back is measured straight, from the dock to the field and back, × `fuelReturn`; the pick also stays
+  inside the fields its tank covers today, as every pick does.
+- Out of view, each drop rolled counts toward the load the record wanted, as a drop caught in view takes
+  room in the hold: a record brings home about as much as before, some of it crystals.
+- A deposit sale, a dock sale and a chunk landing at the intake all name the ores really in them.
+- The field is **Red shoal**, on Planet II, orbit 31,000 (the outer ring reaches 25,500), period
+  14,000 s. Its rocks glow in the crystal's icon glow colour. Which fields glow is worked out once a
+  tick at most rather than once per layout, so a tick in the designer shows at once (review).
+- Dev tools: **To the crystals** and **Send a miner there**, in the dev panel's Rocks group. The second
+  sends the traffic miner nearest you to the nearest glowing field on its next trip out of a dock.
+- What the measurement found (`docs/parity-log.md`, 2026-12-07): with the power at 2, nearly every wander
+  goes to the fields round the Planet and Planet II, and Red shoal gets a share; at 0, wanders went
+  anywhere in the system. The counts are inflated by a few low-fuel records that bounce in and out of a
+  stop and pick a field each time (Q-107's trouble), so `fieldWanderChance` stays 0.02 until that is
+  fixed and measured again.
+- The materials guide puts the crystal fields "round the main planet"; this plan's *decided* line puts
+  this one near Planet II, and that is where it went.
 
 ### Slice 3: Planet base
 
@@ -237,9 +263,9 @@ the laser on. Float up to a rock and hold fire, then try it with auto targeting 
 red beam, ore drifting loose as it cuts, and no ammo used. Judge: is 200 a pleasant distance or a chore?
 Is it worth having beside Gun 2?
 
-**Try it, slice 2:** press **To the crystals**. Look for the red glow before you read any label, and mine a
-few. Then send the nearest traffic ship there, and watch the news board at the dock it sells at. Click
-the line.
+**Try it, slice 2:** `npm run dev` with `?dev`, Tab, Rocks: press **To the crystals**. Look for the red glow
+before you read any label, and mine a few. Then **Send a miner there**, and watch the news board at the dock
+it sells at. Click the line.
 
 **Try it, slice 3:** mine 10 crystals, or press **Give 10 crystals**, and sell them at Planet base. Listen
 for the radio, find the laser in the shop, fund it, wait for the hauler and buy one.

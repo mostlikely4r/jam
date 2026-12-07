@@ -80,6 +80,27 @@
       }
     },
     {
+      "id": "redCrystal",
+      "name": "Red crystal",
+      "type": "ore",
+      "description": "A red crystal, found in one small field near Planet II. Its rocks glow faintly",
+      "shape": {
+        "w": 1,
+        "h": 1
+      },
+      "price": 60,
+      "blueprintPrice": 0,
+      "icon": {
+        "glyph": "diamond",
+        "primary": "#7a1e28",
+        "secondary": "#ff8a94",
+        "border": "#ff4a5a",
+        "glow": "#ff4a5a"
+      },
+      "handCarried": true,
+      "glowsInRock": true
+    },
+    {
       "id": "carbonFibre",
       "name": "Carbon fibre",
       "type": "part",

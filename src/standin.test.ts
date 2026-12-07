@@ -532,6 +532,21 @@ describe("lane haulers", () => {
     expect(hauler.items.has(PLAIN)).toBe(false);
   });
 
+  it("leaves alone a good brought by hand, as traffic's trade runs do (laser plan, step 7)", async () => {
+    const { sim, home, factory } = lane({ haulerVolume: 20 });
+    home.ore.set(PLAIN, 3 * DEFAULTS.oreTarget);
+    home.stock.set(PART_A, 3 * DEFAULTS.stationPartsTarget);
+    const def = itemDef(PLAIN)!;
+    expect(sim.tradesAsTraffic(PLAIN)).toBe(true);
+    def.handCarried = true;
+    try {
+      expect(sim.laneMargins(home, factory).map((each) => each.id)).toEqual([PART_A]);
+      expect(sim.tradesAsTraffic(PLAIN)).toBe(false);
+    } finally {
+      delete def.handCarried;
+    }
+  });
+
   it("never sells for less than it paid, and waits rather than carry it at a loss", async () => {
     const { sim, home, hauler } = lane();
     hauler.items.set(PART_A, 5);

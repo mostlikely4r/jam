@@ -87,7 +87,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   },
   moveShots: { out: "in view only", far: "Fights out of view are flown: the dice only say when one starts. Stray shots between traffic aren't modelled yet." },
   fireShots: { out: "in view only", far: "As for shots." },
-  collectOre: { out: "in view only", far: "Records collect at the end of a mining stay, all at once (`takeOre`)." },
+  collectOre: { out: "in view only", far: "Records collect at the end of a mining stay, all at once (`takeOre`): plain ore and the field's drops, rolled per broken rock as in view." },
   packLoose: {
     out: "in view only",
     far: "Out of view a ship's scoops are placed at once, and any loose blocks it carried out of view are placed the tick it leaves (`docs/cargo-bays-plan.md`, step 3). Records hold none.",

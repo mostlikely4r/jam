@@ -988,6 +988,10 @@ export class DronePilot extends ShipPilot {
   working = "";
   /** The field it last mined, which it's a little drawn back to. */
   habit: string | null = null;
+  /** The field it wandered to at its last pick, if that pick was a wander; for measuring. Not saved. */
+  wanderedTo: string | null = null;
+  /** A field the dev panel sends it to at its next pick, once. Not saved. */
+  sendTo: string | null = null;
   /** Whether it has picked a field on this stay at the dock. */
   private decidedField = false;
   /** Whether it has rolled for a block job or a tow on this stay at the dock. */
@@ -1569,20 +1573,29 @@ export class DronePilot extends ShipPilot {
     const { tuning } = sim;
     const open = fields.filter((field) => !sim.fieldEmpty(field));
     const current = this.workingField(sim).id;
+    const stop = sim.stopAt(ship);
+    const here = (stop ?? sim.homeBaseOf(ship)).body;
+    // Sent somewhere by the dev panel: it goes there this once.
+    const sent = this.sendTo !== null ? sim.miningFields().find((field) => field.id === this.sendTo) : undefined;
+    this.sendTo = null;
+    this.wanderedTo = null;
+    if (sent) return sent;
     const elsewhere = open.filter((field) => field.id !== current);
     if (elsewhere.length > 0 && sim.roll() < tuning.fieldWanderChance) {
-      return elsewhere[Math.floor(sim.roll() * elsewhere.length)];
+      const wander = this.wanderPick(sim, here, elsewhere);
+      if (wander) {
+        this.wanderedTo = wander.id;
+        return wander;
+      }
     }
     // Selling away from its own base, it goes back to the field by its own.
     const own = sim.homeBaseOf(ship);
-    const stop = sim.stopAt(ship);
     if (stop !== own) {
       const home = sim.miningFieldAt(own.body.x, own.body.y);
       if (open.includes(home)) return home;
     }
     const lately = ship.pirateKilledAt !== null && sim.now - ship.pirateKilledAt < tuning.fieldFearSeconds;
     const feared = lately && sim.roll() < tuning.fieldFearChance ? ship.pirateKilledIn : null;
-    const here = (stop ?? sim.homeBaseOf(ship)).body;
     let best = fields[0];
     let bestCost = Infinity;
     for (const field of fields) {
@@ -1597,6 +1610,28 @@ export class DronePilot extends ShipPilot {
       }
     }
     return best;
+  }
+
+  /**
+   * A field to wander to (`docs/laser-plan.md`, step 6): any of `fields`, each weighted by
+   * 1 / (trip seconds from here, at least 60)^`fieldWanderPower`, so a near one wins more often
+   * than a far one. With fuel on, none whose trip there and back, × `fuelReturn`, is more than a
+   * full tank. Null when none is left: it doesn't wander.
+   */
+  private wanderPick(sim: Sim, here: Poi, fields: MiningField[]): MiningField | null {
+    const { ship } = this;
+    const { tuning } = sim;
+    const reach = tuning.fuel
+      ? fields.filter((field) => ((2 * Math.hypot(field.poi.x - here.x, field.poi.y - here.y)) / 1000) * sim.fuelPerLength(ship) * Math.max(1, tuning.fuelReturn) <= sim.fuelMax(ship))
+      : fields;
+    if (reach.length === 0) return null;
+    const weights = reach.map((field) => Math.max(60, this.tripSeconds(sim, here, field.poi)) ** -Math.max(0, tuning.fieldWanderPower));
+    let pick = sim.roll() * weights.reduce((sum, each) => sum + each, 0);
+    for (let i = 0; i < reach.length; i++) {
+      pick -= weights[i];
+      if (pick < 0) return reach[i];
+    }
+    return reach[reach.length - 1];
   }
 
   /**

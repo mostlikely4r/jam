@@ -3,6 +3,7 @@ import { homeFields, homeSim } from "./home";
 import { DEFAULTS } from "./tuning";
 import { bodyAt, isGoodsReport, type Base, type FieldSpec, type Ship, Sim, TICK, type Target } from "./sim";
 import { breathe, breatheNow } from "./testing";
+import type { PartId } from "./parts";
 
 afterEach(breathe);
 
@@ -249,11 +250,12 @@ describe("ore news", () => {
     return sim;
   }
 
-  /** A traffic ship sells a load of ore mined in the ore field, into the depot by the station. */
-  function sale(sim: Sim): { base: Base; ship: Ship } {
+  /** A traffic ship sells a load of ore mined in the ore field, into the depot by the station: the field's own ore, or plain. */
+  function sale(sim: Sim, item: "nickel" | "plain" = "nickel"): { base: Base; ship: Ship } {
     const pilot = sim.traffic[0];
     const deposit = sim.deposits[0];
-    sim.setOre(pilot.ship, 5);
+    sim.setOre(pilot.ship, item === "plain" ? 5 : 0);
+    if (item !== "plain") sim.placeInBay(pilot.ship, item as PartId, 5);
     pilot.ship.oreField = ORE_FIELD.id;
     pilot.ship.x = pilot.ship.px = deposit.x;
     pilot.ship.y = pilot.ship.py = deposit.y;
@@ -280,6 +282,14 @@ describe("ore news", () => {
     sim.sellToDeposit(player, deposit);
     expect(oreNews()).toHaveLength(1);
     expect(ship.oreField).toBe(ORE_FIELD.id);
+  });
+
+  it("names only an ore that was really in the sale (laser plan, step 8)", async () => {
+    const sim = oreSim();
+    const { base } = sale(sim, "plain");
+    expect(base.board.some((report) => report.field === ORE_FIELD.id)).toBe(false);
+    sale(sim);
+    expect(base.board.some((report) => report.field === ORE_FIELD.id && report.item === "nickel")).toBe(true);
   });
 
   it("stays on the board it was sold at, and out of the ships that carry the rest", async () => {

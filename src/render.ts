@@ -1076,12 +1076,40 @@ export class Renderer {
     alpha: number,
     visible: (x: number, y: number, r: number) => boolean,
   ): void {
+    // A field that drops a crystal glows faintly (`docs/laser-plan.md`, step 7). Only rocks near
+    // one of those few fields are asked which field they're in.
+    const glowing = sim.glowingFields();
+    const glowNear = glowing.size === 0 ? [] : sim.miningFields().filter((field) => glowing.has(field.id));
+    // The halos first, so none lies over a neighbour's rock.
+    if (glowNear.length > 0) {
+      for (const rock of sim.rocks) {
+        const x = lerp(rock.px, rock.x, alpha);
+        const y = lerp(rock.py, rock.y, alpha);
+        if (!visible(x, y, rock.radius * 2)) continue;
+        if (!glowNear.some((field) => Math.hypot(rock.x - field.poi.x, rock.y - field.poi.y) < field.radius * 1.5)) continue;
+        const colour = glowing.get(sim.miningFieldAt(rock.x, rock.y).id);
+        if (colour) this.drawRockGlow(x, y, rock.radius, colour);
+      }
+    }
     for (const rock of sim.rocks) {
       const x = lerp(rock.px, rock.x, alpha);
       const y = lerp(rock.py, rock.y, alpha);
       if (!visible(x, y, rock.radius * 1.2)) continue;
       this.drawRockShape(x, y, lerp(rock.prevAngle, rock.angle, alpha), rock.radius, rock.shape, rock.tier);
     }
+  }
+
+  /** A faint halo behind a rock, in a colour like "#ff4a5a": soft, so it reads before any label does. */
+  private drawRockGlow(x: number, y: number, radius: number, colour: string): void {
+    const { ctx } = this;
+    const reach = radius * 1.9;
+    const glow = ctx.createRadialGradient(x, y, radius * 0.6, x, y, reach);
+    glow.addColorStop(0, withAlpha(colour, 0.28));
+    glow.addColorStop(1, withAlpha(colour, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, reach, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   /** Construction blocks: square crates, at a pad, drifting, or in the clamp. */
@@ -2236,4 +2264,13 @@ function moduleColor(module: Module, working: string): string {
   if (module.wear >= 1) return "#2e2a28";
   if (!works(module)) return "#ff8a3a";
   return working;
+}
+
+/** A colour like "#ff4a5a" (or "#f45") with an alpha, as "rgba(...)". Anything else comes back as it was. */
+function withAlpha(colour: string, alpha: number): string {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(colour)?.[1];
+  if (!hex) return colour;
+  const full = hex.length === 3 ? [...hex].map((c) => c + c).join("") : hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }

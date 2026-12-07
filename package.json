@@ -17,6 +17,7 @@
     "parity": "vite-node src/profile/parity.ts",
     "long": "vite-node src/profile/long.ts",
     "news": "vite-node src/profile/news.ts",
+    "wander": "vite-node src/profile/wander.ts",
     "bot": "vite-node src/bot/run.ts",
     "botruns": "vite-node src/profile/botruns.ts",
     "dockchase": "vite-node src/profile/dockchase.ts",

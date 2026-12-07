@@ -2173,7 +2173,17 @@ function buildTestTools(): void {
       said.textContent = sim.devNearRock() ? "150 off a rock, nose on it: hold fire" : "No rock in this field";
     });
     near.title = "Your ship at rest 150 off the nearest rock's surface, facing it";
-    body.append(near, said);
+    // The crystal field (`docs/laser-plan.md`, slice 2): there, and a miner sent there for the news.
+    const crystals = devButton("To the crystals", () => {
+      const name = sim.devToGlowingField();
+      said.textContent = name ? `At the edge of ${name}` : "No field here drops a glowing ore";
+    });
+    crystals.title = "Your ship at rest just outside the nearest field whose rocks glow";
+    const send = devButton("Send a miner there", () => {
+      said.textContent = sim.devSendToGlowingField() ?? "No glowing field, or no traffic miner";
+    });
+    send.title = "The traffic miner nearest you goes to the nearest glowing field on its next trip out of a dock";
+    body.append(devRow(near, crystals, send), said);
   }
 }
 

@@ -1945,6 +1945,18 @@ export class HullDesigner {
             },
             String(area),
           ),
+          this.tick("Brought by hand: lane haulers and trade runs leave it alone", item.handCarried === true, (on) => {
+            const def = this.liveItem(id);
+            if (on) def.handCarried = true;
+            else delete def.handCarried;
+            this.itemsChanged();
+          }),
+          this.tick("Its field's rocks glow, in its icon's glow colour", item.glowsInRock === true, (on) => {
+            const def = this.liveItem(id);
+            if (on) def.glowsInRock = true;
+            else delete def.glowsInRock;
+            this.itemsChanged();
+          }),
           this.button(
             "Delete this item",
             () => {

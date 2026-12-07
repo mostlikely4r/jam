@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-74 · Red crystals: a glowing field, and the news of it
+- from: Q-105
+- plan: docs/laser-plan.md
+- added: 2026-12-07
+
+`npm run dev` with `?dev`, Tab, Rocks: press **To the crystals**. Look for the red glow before you read any
+label, and mine a few. Then **Send a miner there**, and watch the news board at the dock it sells at. Click
+the line.
+
 ## Passed
 
 ## P-73 · Starter system: four ores, six parts, six stations

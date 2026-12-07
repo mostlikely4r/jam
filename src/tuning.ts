@@ -343,8 +343,13 @@ export const DEFAULTS = {
    * The player is never turned out: the fine waits for the credits.
    */
   wantedShelterSeconds: 20,
-  /** The chance that traffic leaving the station heads for another field at random, however far. */
+  /**
+   * The chance that traffic leaving the station heads for another field at random: a nearer one
+   * more often, each weighted by 1 / (trip seconds)^`fieldWanderPower` (`docs/laser-plan.md`, step 6).
+   */
   fieldWanderChance: 0.02,
+  /** How much nearer fields win a wander: each is weighted by 1 / (trip seconds, at least 60)^this. 0: evenly. */
+  fieldWanderPower: 2,
   /** Up to this many seconds of trip each field is let off by luck, so a field nearly as near gets picked too. */
   fieldLuckSeconds: 60,
   /** Seconds of trip a ship will take on to go back to the field it worked last. */
@@ -892,6 +897,7 @@ export const GROUPS: Group[] = [
       { key: "wantedFine", label: "Credits a wanted ship pays a dock to be clear", min: 0, max: 2000, step: 10 },
       { key: "wantedShelterSeconds", label: "Seconds a wanted ship waits in a dock for its fine", min: 0, max: 120, step: 1 },
       { key: "fieldWanderChance", label: "Chance traffic heads for any other field", min: 0, max: 1, step: 0.01 },
+      { key: "fieldWanderPower", label: "How much a nearer field wins a wander (0: evenly)", min: 0, max: 4, step: 0.25 },
       { key: "fieldLuckSeconds", label: "Seconds of trip traffic shrugs off by luck", min: 0, max: 1200, step: 10 },
       { key: "fieldHabitSeconds", label: "Seconds of trip traffic takes on to go back to its last field", min: 0, max: 1200, step: 10 },
       { key: "fieldEmptyShare", label: "Field counts as empty below this share of its rocks", min: 0, max: 1, step: 0.05 },

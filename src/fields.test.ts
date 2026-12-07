@@ -159,6 +159,79 @@ describe("traffic between fields", () => {
     expect(pick(0.15, true, 1, 0)).toBe(FIRST_FIELD);
   });
 
+  describe("wandering, weighted by distance (laser plan, step 6)", () => {
+    /** A world with a near field and one half the orbit round, the ship in the dock. */
+    const twoMore = (tuning: Partial<typeof WORLD> = {}) => {
+      const sim = homeSim(1, { ...WORLD, fieldWanderChance: 1, ...tuning });
+      sim.bodies = [PLANET];
+      const home = Math.atan2(sim.field.y, sim.field.x) - (2 * Math.PI * sim.now) / 10800;
+      const at = (id: string, apart: number): FieldSpec => ({
+        id,
+        name: id,
+        radius: 3000,
+        rocks: 40,
+        rockDrift: 0,
+        rockInflow: 0,
+        carryFull: Infinity,
+        carryNone: Infinity,
+        rotationPeriod: 0,
+        orbits: [{ radius: 60000, period: 10800, phase: home + apart, sign: 1 }],
+      });
+      sim.applyLayout(homeFields(sim, at("near", 0.4), at("far", Math.PI)));
+      const pilot = sim.traffic[0];
+      const { ship } = pilot;
+      ship.x = ship.px = sim.station.x + DOCK_OFFSET;
+      ship.y = ship.py = sim.station.y;
+      ship.vx = ship.vy = 0;
+      sim.setOre(ship, 0);
+      sim.step();
+      const picks = new Map<string, number>();
+      for (let i = 0; i < 200; i++) {
+        pilot.working = FIRST_FIELD;
+        const id = pilot.pickField(sim).id;
+        picks.set(id, (picks.get(id) ?? 0) + 1);
+      }
+      return { sim, pilot, picks };
+    };
+
+    it("picks a near field more often than a far one", () => {
+      const { picks } = twoMore();
+      expect(picks.get("near") ?? 0).toBeGreaterThan(5 * (picks.get("far") ?? 0));
+      expect(picks.get(FIRST_FIELD) ?? 0).toBe(0);
+      // With the power at 0, it's about even.
+      const even = twoMore({ fieldWanderPower: 0 }).picks;
+      expect(even.get("far") ?? 0).toBeGreaterThan(60);
+      expect(even.get("near") ?? 0).toBeGreaterThan(60);
+    });
+
+    it("says it wandered, and goes where the dev panel sends it once", () => {
+      const { sim, pilot } = twoMore();
+      pilot.working = FIRST_FIELD;
+      const wander = pilot.pickField(sim).id;
+      expect(pilot.wanderedTo).toBe(wander);
+      pilot.sendTo = "far";
+      pilot.working = FIRST_FIELD;
+      expect(pilot.pickField(sim).id).toBe("far");
+      expect(pilot.sendTo).toBe(null);
+      expect(pilot.wanderedTo).toBe(null);
+    });
+
+    it("never wanders to a field past what a full tank does there and back", () => {
+      // A full tank's reach, there and back with the margin, falls between the near field and the far one.
+      const probe = twoMore({ fuel: true, fuelStationTarget: 500 });
+      const ship = probe.pilot.ship;
+      const away = (id: string) => {
+        const field = probe.sim.miningFields().find((each) => each.id === id)!;
+        return Math.hypot(field.poi.x - probe.sim.station.x, field.poi.y - probe.sim.station.y);
+      };
+      const perUnit = (2 / 1000) * probe.sim.fuelPerLength(ship);
+      const fuelReturn = probe.sim.fuelMax(ship) / (perUnit * Math.sqrt(away("near") * away("far")));
+      const { picks } = twoMore({ fuel: true, fuelStationTarget: 500, fuelReturn });
+      expect(picks.get("far") ?? 0).toBe(0);
+      expect(picks.get("near") ?? 0).toBeGreaterThan(0);
+    });
+  });
+
   it("player's drones stay at the first field", () => {
     const { sim } = world(Math.PI, { testDrones: 1, fieldWanderChance: 1 });
     const drone = sim.drones[0];

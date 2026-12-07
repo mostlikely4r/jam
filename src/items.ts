@@ -171,6 +171,13 @@ export interface ItemDef extends Partial<Pick<Part, ModuleStat>> {
   hull?: string;
   /** A module: the behaviour in code it has. Its stats are the rest of `MODULE_STATS`. */
   subtype?: SubtypeId;
+  /**
+   * Brought by hand (`docs/laser-plan.md`, step 7): lane haulers and traffic's trade runs leave it
+   * alone when they choose goods. Whoever mines it still sells it.
+   */
+  handCarried?: boolean;
+  /** The rocks of a field that drops it have a faint glow, in its icon's glow colour. */
+  glowsInRock?: boolean;
 }
 
 export interface ItemsFile {
@@ -425,6 +432,8 @@ function readItem(raw: Partial<ItemDef> | undefined, taken: Set<string>, known: 
     icon: readIcon(raw.icon),
     ...(raw.recipe ? { recipe: readRecipe(raw.recipe, type, known) ?? undefined } : {}),
     ...(raw.charges === true ? { charges: true } : {}),
+    ...(raw.handCarried === true ? { handCarried: true } : {}),
+    ...(raw.glowsInRock === true ? { glowsInRock: true } : {}),
     ...(readConsumes(raw.consumes, known) ?? {}),
     ...(readTweaks(raw.tweaks) ?? {}),
     ...(type === "drone" && typeof raw.hull === "string" && raw.hull !== "" ? { hull: raw.hull } : {}),
@@ -606,6 +615,16 @@ export function itemsOf(type: ItemType): ItemDef[] {
 /** The ore items there are: what loose ore bodies and a bay's grid hold. */
 export function oreItems(): ItemDef[] {
   return ORE_ITEMS;
+}
+
+/** Whether an item is brought by hand only: no lane hauler or trade run picks it as a good. */
+export function isHandCarried(id: string | PartId): boolean {
+  return itemDef(id)?.handCarried === true;
+}
+
+/** Whether an item is one whose field's rocks glow. */
+export function glowsInRock(id: string | PartId): boolean {
+  return itemDef(id)?.glowsInRock === true;
 }
 
 /** Whether an item holds charges (rounds), and so a full count of them. */

@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-105 · Laser, slice 2: red crystals and wandering traffic · build
-- state: queued
-- who: strong
-- backlog: S-114
-- plan: docs/laser-plan.md
-- added: 2026-12-02
-- after: Q-104, Q-121
-
-Measure departures, weight wandering by distance, the crystal, its field and glow, and drops out of view.
-strong: changes trip records, traffic's field choice and the user's world file.
-
 ## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
 - state: queued
 - who: cheap
@@ -109,6 +98,18 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-105 · Laser, slice 2: red crystals and wandering traffic · build
+- state: done
+- who: strong
+- backlog: S-114
+- plan: docs/laser-plan.md
+- added: 2026-12-02
+- after: Q-104, Q-121
+- done: 2026-12-07
+
+Measure departures, weight wandering by distance, the crystal, its field and glow, and drops out of view.
+strong: changes trip records, traffic's field choice and the user's world file.
 
 ## Q-121 · Starter system, steps 12–17: four ores, six parts, six stations · build
 - state: done

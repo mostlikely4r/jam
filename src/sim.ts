@@ -1,6 +1,6 @@
 import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, cheapestOf, definitionsOf, type Part, isGear, isItem, isProgram, isProject, isSubtype, PARTS, partOf, PROJECTS, subtypeOf, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type Want, type WantedId } from "./parts";
-import { droneHull, DRONE_TWEAKS, blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
+import { droneHull, DRONE_TWEAKS, blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isHandCarried, glowsInRock, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
 import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from "./programs";
 import { cashRetired, dropGone } from "./gone";
 import { gunOf, type Gun } from "./guns";
@@ -2052,6 +2052,7 @@ export class Sim {
   /** Every field, from the layout, in its order. Rocks only: no station, deposit or traffic of their own. */
   extraFields: ExtraField[] = [];
   private miningCache: { clock: number; extras: ExtraField[]; fields: MiningField[] } | null = null;
+  private glowCache: { clock: number; extras: ExtraField[]; fields: Map<string, string> } | null = null;
   /** Where each body is this tick. */
   private bodySpots: { body: SolidBody; x: number; y: number; vx: number; vy: number }[] = [];
   shots: Shot[] = [];
@@ -4157,9 +4158,11 @@ export class Sim {
 
   /**
    * What traffic carries on a trade: ore, and parts but fuel and blocks. Fuel and ammo would mix
-   * with its own tanks and boxes; blocks go by clamp.
+   * with its own tanks and boxes; blocks go by clamp. Nothing brought by hand (`handCarried`).
    */
   tradesAsTraffic(id: PartId): boolean {
+    // A crystal and its like are brought by whoever mines them, never bought to sell on.
+    if (isHandCarried(id)) return false;
     const type = itemDef(id)?.type;
     return type === "ore" || (type === "part" && id !== FUEL && id !== BLOCK);
   }
@@ -4740,7 +4743,7 @@ export class Sim {
     const there = this.sideWith(to, aboard);
     const out: { id: PartId; buy: number; sell: number; margin: number }[] = [];
     for (const id of new Set<PartId>([...from.stock.keys(), ...from.ore.keys()])) {
-      if (!isGood(id) || this.heldAt(from, id) + (taken.get(id) ?? 0) < 1) continue;
+      if (!isGood(id) || isHandCarried(id) || this.heldAt(from, id) + (taken.get(id) ?? 0) < 1) continue;
       if (!this.buysHere(to, id)) continue;
       const buy = this.price(here, HAULER, id);
       const sell = this.price(HAULER, there, id);
@@ -5720,6 +5723,7 @@ export class Sim {
     let room = this.depositRoom(deposit);
     let count = 0;
     let credits = 0;
+    const soldItems = new Set<PartId>();
     // Loose ore goes first (`docs/cargo-bays-plan.md`, step 2).
     for (let i = ship.loose.length - 1; i >= 0; i--) {
       const { part } = ship.loose[i].module;
@@ -5733,6 +5737,7 @@ export class Sim {
       ship.loose.splice(i, 1);
       this.addTo(deposit.ore, part, 1);
       this.meterDeposit(ship, deposit, part, 1, this.price(SHIP, DEPOSIT, part));
+      soldItems.add(part);
     }
     for (let i = ship.hold.length - 1; i >= 0; i--) {
       const placed = ship.hold[i];
@@ -5747,6 +5752,7 @@ export class Sim {
       ship.hold.splice(i, 1);
       this.addTo(deposit.ore, placed.module.part, 1);
       this.meterDeposit(ship, deposit, placed.module.part, 1, this.price(SHIP, DEPOSIT, placed.module.part));
+      soldItems.add(placed.module.part);
     }
     if (!sell || count === 0) return count;
     this.accountOf(ship).credits += credits;
@@ -5756,7 +5762,7 @@ export class Sim {
     ship.earned += credits;
     if (this.oreIn(ship) === 0) ship.trips++;
     this.events.push({ type: "sale", x: ship.x, y: ship.y });
-    this.postOreNews(ship, this.projectBase(deposit));
+    this.postOreNews(ship, this.projectBase(deposit), soldItems);
     return count;
   }
 
@@ -8083,6 +8089,50 @@ export class Sim {
     const facing = Math.atan2(near.y - y, near.x - x);
     Object.assign(ship, { x, y, px: x, py: y, vx: 0, vy: 0, spin: 0, angle: facing, prevAngle: facing });
     return true;
+  }
+
+  /**
+   * For the dev panel ("To the crystals", `docs/laser-plan.md`, slice 2): the player's ship at rest
+   * just outside the edge of the nearest field whose rocks glow, facing its middle. Returns the
+   * field's name, or null with no such field.
+   */
+  devToGlowingField(): string | null {
+    const ship = this.ship;
+    const field = this.nearestGlowingField(ship);
+    if (!field) return null;
+    this.clickPilot.cancel();
+    if (ship.tow) this.letGoTow(ship);
+    ship.dock = null;
+    const away = Math.atan2(ship.y - field.poi.y, ship.x - field.poi.x);
+    const x = field.poi.x + Math.cos(away) * (field.radius + 400);
+    const y = field.poi.y + Math.sin(away) * (field.radius + 400);
+    const facing = Math.atan2(field.poi.y - y, field.poi.x - x);
+    Object.assign(ship, { x, y, px: x, py: y, vx: 0, vy: 0, spin: 0, angle: facing, prevAngle: facing });
+    return this.fieldName(field.id);
+  }
+
+  /**
+   * For the dev panel (`docs/laser-plan.md`, slice 2): the traffic miner nearest the player goes to
+   * the nearest field whose rocks glow on its next trip out of a dock, to see its sale make news.
+   * Returns what it said, or null with no such field or no miner.
+   */
+  devSendToGlowingField(): string | null {
+    const ship = this.ship;
+    const field = this.nearestGlowingField(ship);
+    if (!field) return null;
+    const pilot = this.traffic
+      .filter((each) => !each.ship.owner && each.buys === "upgrades")
+      .sort((a, b) => Math.hypot(a.ship.x - ship.x, a.ship.y - ship.y) - Math.hypot(b.ship.x - ship.x, b.ship.y - ship.y))[0];
+    if (!pilot) return null;
+    pilot.sendTo = field.id;
+    return `${this.chatter.nameOf(this, pilot.ship)} goes to ${this.fieldName(field.id)} on its next trip`;
+  }
+
+  /** The nearest field to a spot whose rocks glow, if any. */
+  private nearestGlowingField(at: { x: number; y: number }): MiningField | null {
+    const glowing = this.glowingFields();
+    const fields = this.miningFields().filter((field) => glowing.has(field.id));
+    return fields.sort((a, b) => Math.hypot(a.poi.x - at.x, a.poi.y - at.y) - Math.hypot(b.poi.x - at.x, b.poi.y - at.y))[0] ?? null;
   }
 
   /**
@@ -10566,10 +10616,15 @@ export class Sim {
 
   /**
    * Breaks rocks in a field until they've given about `want` ore on average, as mining them
-   * would, and puts it in the ship's bay as plain ore items. Returns how much went in: fewer if
-   * the field runs out or the bay fills.
+   * would, and puts it in the ship's bay: plain ore, and what the field drops, rolled per broken
+   * rock as breaking it in view rolls them (`docs/laser-plan.md`, step 8). Returns how much went
+   * in: fewer if the field runs out or the bay fills.
    */
   private takeOre(ship: Ship, fieldId: string, want: number): number {
+    // A field without drops draws nothing more from the random stream, so seeded runs stay as they were.
+    const drops = this.dropsOf(fieldId);
+    const dropped = new Map<PartId, number>();
+    let droppedAll = 0;
     const sleeping = this.sleeping.get(fieldId);
     if (sleeping) this.freshen(sleeping);
     const rocks = sleeping ? sleeping.rocks : this.rocks;
@@ -10588,6 +10643,16 @@ export class Sim {
       if (index < 0) break;
       const [rock] = rocks.splice(index, 1);
       given += (rock.tier + 1) * this.tuning.oreChance;
+      if (drops) {
+        for (let i = 0; i <= rock.tier; i++) {
+          for (const drop of drops) {
+            if (this.random() >= drop.chance) continue;
+            dropped.set(drop.item as PartId, (dropped.get(drop.item as PartId) ?? 0) + 1);
+            droppedAll++;
+            given++;
+          }
+        }
+      }
       if (rock.tier === 0) continue;
       const pieces = 2 + Math.floor(this.random() * 2);
       const offset = TIER_RADIUS[rock.tier - 1] / Math.sin(Math.PI / pieces);
@@ -10598,8 +10663,16 @@ export class Sim {
     }
     // The ore aboard comes from this field, for the news a sale puts up.
     if (given > 0) ship.oreField = fieldId;
-    const placed = this.placeInBay(ship, PLAIN_ORE, Math.floor(given + 1e-9));
-    if (placed > 0) this.flow(PLAIN_ORE, placed);
+    // The drops go in first, as they're caught with the ore in view; the plain ore fills what's left of the load.
+    let placed = 0;
+    for (const [id, n] of dropped) {
+      const put = this.placeInBay(ship, id, n);
+      if (put > 0) this.flow(id, put);
+      placed += put;
+    }
+    const plain = this.placeInBay(ship, PLAIN_ORE, Math.floor(given - droppedAll + 1e-9));
+    if (plain > 0) this.flow(PLAIN_ORE, plain);
+    placed += plain;
     this.chargeMining(ship, placed);
     return placed;
   }
@@ -14112,7 +14185,28 @@ export class Sim {
   /** The items the rocks of the field at a spot drop, if it has any that exist. */
   private dropsAt(x: number, y: number): FieldDrop[] | undefined {
     if (!this.extraFields.some((extra) => extra.spec.drops !== undefined && extra.spec.drops.length > 0)) return undefined;
-    const id = this.miningFieldAt(x, y).id;
+    return this.dropsOf(this.miningFieldAt(x, y).id);
+  }
+
+  /**
+   * The fields whose rocks glow, by id, with the glow's colour: those that drop an item that
+   * `glowsInRock`, in that item's icon glow. Worked out once a tick at most, for the renderer, so an
+   * item edited in the designer shows at once.
+   */
+  glowingFields(): ReadonlyMap<string, string> {
+    if (this.glowCache?.extras === this.extraFields && this.glowCache.clock === this.clock) return this.glowCache.fields;
+    const fields = new Map<string, string>();
+    for (const { spec } of this.extraFields) {
+      const glow = this.dropsOf(spec.id)?.find((drop) => glowsInRock(drop.item));
+      const colour = glow && (itemDef(glow.item)?.icon.glow ?? itemDef(glow.item)?.icon.border);
+      if (colour) fields.set(spec.id, colour);
+    }
+    this.glowCache = { clock: this.clock, extras: this.extraFields, fields };
+    return fields;
+  }
+
+  /** The items the rocks of a field drop, by its id, if it has any that exist. */
+  private dropsOf(id: string): FieldDrop[] | undefined {
     const drops = this.extraFields.find((extra) => extra.spec.id === id)?.spec.drops?.filter((drop) => itemDef(drop.item) !== undefined && drop.chance > 0);
     return drops && drops.length > 0 ? drops : undefined;
   }
@@ -14213,7 +14307,7 @@ export class Sim {
       return;
     }
     ship.unloadTimer += dt;
-    let sold = false;
+    const sold = new Set<PartId>();
     while (ship.unloadTimer >= UNLOAD_SECONDS) {
       const next = this.nextOreOut(ship);
       if (!next) break;
@@ -14237,14 +14331,14 @@ export class Sim {
         this.events.push({ type: "sale", x: ship.x, y: ship.y });
       }
       this.takeOreOut(ship, next);
-      sold = true;
+      sold.add(placed.module.part);
       if (this.oreIn(ship) === 0) {
         ship.trips++;
         if (trader?.tradedLoad) this.flowCounts.tradeRuns++;
         trader?.loadDone(this);
       }
     }
-    if (sold) this.postOreNews(ship, this.serviceBase(ship));
+    if (sold.size > 0) this.postOreNews(ship, this.serviceBase(ship), sold);
   }
 
   /**
@@ -14441,7 +14535,7 @@ export class Sim {
         return true;
       }
       this.buyOre(base, chunk.seller, chunk.item, chunk.price, onBody(base.body, ring.slot));
-      this.postOreNews(chunk.seller, base);
+      this.postOreNews(chunk.seller, base, new Set([chunk.item]));
       landed.add(chunk.seller);
       return false;
     });
@@ -14455,16 +14549,16 @@ export class Sim {
   }
 
   /**
-   * A sale puts up word of the field the ore was mined in, one line per ore that field drops:
-   * the same line however often the ore comes in. Other ships' sales only: a player's own
-   * mining isn't news.
+   * A sale puts up word of the field the ore was mined in, one line per ore that field drops
+   * that was really in this sale (`sold`): the same line however often the ore comes in. Other
+   * ships' sales only: a player's own mining isn't news.
    */
-  private postOreNews(ship: Ship, base: Base | null): void {
+  private postOreNews(ship: Ship, base: Base | null, sold: ReadonlySet<PartId>): void {
     const { oreField } = ship;
     if (!base || !oreField || !this.traffic.some((pilot) => pilot.ship === ship)) return;
     const drops = this.extraFields.find((extra) => extra.spec.id === oreField)?.spec.drops ?? [];
     for (const { item } of drops) {
-      if (!isOreItem(item)) continue;
+      if (!isOreItem(item) || !sold.has(item as PartId)) continue;
       const report: Report = { base: base.id, item: item as PartId, price: 0, seen: this.clock, field: oreField };
       const at = base.board.findIndex((each) => newsKey(each) === newsKey(report));
       if (at >= 0) base.board[at] = report;

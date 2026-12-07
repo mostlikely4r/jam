@@ -1521,6 +1521,38 @@
                     "children": []
                   }
                 ]
+              },
+              {
+                "id": "n98",
+                "name": "Red shoal",
+                "kind": "field",
+                "radius": 2500,
+                "surface": "none",
+                "pull": 0,
+                "pullFull": 0,
+                "pullAccel": 0,
+                "atmosphere": 0,
+                "burnSpeed": 0,
+                "rocks": 150,
+                "rockDrift": 12,
+                "rockInflow": 1,
+                "carryFull": 2000,
+                "carryNone": 8000,
+                "spawns": [],
+                "drops": [
+                  {
+                    "item": "redCrystal",
+                    "chance": 0.15
+                  }
+                ],
+                "count": 1,
+                "angleVariance": 0,
+                "orbitVariance": 0,
+                "orbitRadius": 31000,
+                "orbitPeriod": 14000,
+                "orbitPhase": 200,
+                "spinPeriod": 0,
+                "children": []
               }
             ]
           }

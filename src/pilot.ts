@@ -3554,10 +3554,10 @@ export class LanePilot extends ShipPilot {
         this.task = "loading";
         return;
       }
-      // Loaded, or going over empty for a load the other way: off to the other end.
-      const other = sim.laneEnds(this)?.find((base) => base !== target);
-      if (!other) return;
-      this.bound = other.id;
+      // Loaded, or going on empty for a load on a later leg: off to the next stop.
+      const next = sim.nextStop(this, target);
+      if (!next) return;
+      this.bound = next.id;
       this.traded = false;
       return;
     }

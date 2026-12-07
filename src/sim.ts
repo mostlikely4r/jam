@@ -1104,14 +1104,19 @@ export interface StationSpec {
 }
 
 /**
- * A trade lane, as the layout gives it (`docs/lanes-prices-plan.md`): two stations by base id,
- * and how many haulers shuttle between them on their own account.
+ * A trade lane, as the layout gives it (`docs/lanes-prices-plan.md`, `docs/lane-stops-ride-plan.md`):
+ * its stops, stations by base id, gone round in order and from the last back to the first, and how
+ * many haulers go round them on their own account. Two stops is a back and forth.
  */
 export interface LaneSpec {
   id: string;
-  from: string;
-  to: string;
+  stops: string[];
   haulers: number;
+}
+
+/** Whether a lane can run: at least two stops, none twice, and every one a station `has` knows. */
+export function laneRuns(stops: readonly string[], has: (id: string) => boolean): boolean {
+  return stops.length >= 2 && new Set(stops).size === stops.length && stops.every(has);
 }
 
 /** The player's locker at a base: a grid as wide as the tuning says, with as many rows as are rented. */
@@ -2022,7 +2027,8 @@ export class Sim {
   /** The trade lanes from the designer, between bases by id. None without it. Not saved: the layout has them. */
   lanes: LaneSpec[] = [];
   /** Each lane's length, by lane id, measured once as the lanes are set: what a station's carry is worked out from. */
-  private laneLengths = new Map<string, number>();
+  /** Each lane's length once round, stop to stop and back to the first, as the bodies stood when the lanes were set. */
+  private laneRounds = new Map<string, number>();
   /** The ships running the lanes, each on its own account (`docs/lanes-prices-plan.md`). Records out of view. */
   laneHaulers: LanePilot[] = [];
   /** Lane haulers lost, waiting to be replaced: their lane, and when on the clock. */
@@ -4024,16 +4030,11 @@ export class Sim {
     return priceOf(seller, buyer, item, amount, this.tuning);
   }
 
-  /** Takes the layout's trade lanes: only those whose two ends are bases in this world. */
+  /** Takes the layout's trade lanes: only those that can run here (`laneRuns`), whole or not at all. */
   setLanes(lanes: LaneSpec[]): void {
     const ids = new Set(this.bases.map((base) => base.id));
-    this.lanes = lanes.filter((lane) => lane.from !== lane.to && ids.has(lane.from) && ids.has(lane.to)).map((lane) => ({ ...lane }));
-    this.laneLengths = new Map(
-      this.lanes.map((lane) => {
-        const [from, to] = this.laneEnds({ lane: lane.id })!;
-        return [lane.id, Math.hypot(from.body.x - to.body.x, from.body.y - to.body.y)];
-      }),
-    );
+    this.lanes = lanes.filter((lane) => laneRuns(lane.stops, (id) => ids.has(id))).map((lane) => ({ ...lane, stops: [...lane.stops] }));
+    this.laneRounds = new Map(this.lanes.map((lane) => [lane.id, this.laneLegs(lane.id).reduce((sum, leg) => sum + leg, 0)]));
     // A hauler already flying (from a save, or before a site was grounded) gets the engine its lane now needs.
     for (const hauler of this.laneHaulers) {
       const lane = this.lanes.find((each) => each.id === hauler.lane);
@@ -4063,9 +4064,10 @@ export class Sim {
   // and fuel is the cost of the distance to its hole, the carry.
 
   /**
-   * A station's carry: the fuel of a lane hauler's round trip from it to the nearest hole on its
-   * lanes, at the hole's fuel price, over the share of a hauler's hold (`carryLoadShare`) that
-   * should pay for it. Credits a unit, each way. Worked out from the lane's length and the rate a
+   * A station's carry: the fuel of a lane hauler's round from it to the nearest hole on its lanes
+   * (once round the lane, which for two stops is there and back), at the hole's fuel price, over the
+   * share of a hauler's hold (`carryLoadShare`) that should pay for it. Credits a unit, each way.
+   * Worked out from the lane's length and the rate a
    * hauler burns, whether or not fuel is on, so prices don't jump with the switch. Null for a hole,
    * or a station with no hauled lane to one.
    */
@@ -4074,10 +4076,8 @@ export class Sim {
     const { tuning } = this;
     const load = tuning.carryLoadShare * tuning.haulerVolume;
     let best: number | null = null;
-    for (const lane of this.lanes) {
-      if (lane.haulers <= 0 || (lane.from !== base.id && lane.to !== base.id)) continue;
-      const other = this.bases.find((each) => each.id === (lane.from === base.id ? lane.to : lane.from));
-      if (!other || !this.isHole(other)) continue;
+    for (const lane of this.lanesThrough(base)) {
+      if (!lane.stops.some((id) => id !== base.id && this.isHole(this.bases.find((each) => each.id === id)!))) continue;
       const fuel = this.roundTripFuel(lane.id);
       const carry = load > 0 ? (fuel * tuning.fuelPrice) / load : 0;
       if (best === null || carry < best) best = carry;
@@ -4085,9 +4085,9 @@ export class Sim {
     return best;
   }
 
-  /** The fuel a lane hauler burns on a lane and back, by the lane's length and a hauler's rate (the rate every hull nobody measured burns, as `fuelPerLength` has it). */
+  /** The fuel a lane hauler burns once round a lane (there and back, for two stops), by the lane's length and a hauler's rate (the rate every hull nobody measured burns, as `fuelPerLength` has it). */
   roundTripFuel(lane: string): number {
-    return ((2 * (this.laneLengths.get(lane) ?? 0)) / 1000) * this.tuning.recordFuelFloater;
+    return ((this.laneRounds.get(lane) ?? 0) / 1000) * this.tuning.recordFuelFloater;
   }
 
   /**
@@ -4643,26 +4643,55 @@ export class Sim {
 
   /**
    * Whether a lane hauler would bring a base's module blueprint: haulers run, a lane with haulers
-   * ends here, and some hole makes it. Otherwise it comes from nothing, as it always has.
+   * stops here, and some hole makes it. Otherwise it comes from nothing, as it always has.
    */
   fetchedByLane(base: Base, item: PartId): boolean {
     return this.servedByLane(base) && this.bases.some((each) => this.holeMakes(each, item));
   }
 
-  /** Whether lane haulers call at a base: haulers run, and a lane with haulers ends here. */
+  /** Whether lane haulers call at a base: haulers run, and a lane with haulers stops here. */
   servedByLane(base: Base): boolean {
-    return this.tuning.haulers && this.lanes.some((lane) => lane.haulers > 0 && (lane.from === base.id || lane.to === base.id));
+    return this.tuning.haulers && this.lanesThrough(base).length > 0;
   }
 
-  // Lanes and their haulers (`docs/lanes-prices-plan.md`, step 3): each lane keeps its count of
-  // haulers, each a ship on its own account that trades between the lane's two ends by margin.
+  /** The lanes with haulers that stop at a base. */
+  lanesThrough(base: Base): LaneSpec[] {
+    return this.lanes.filter((lane) => lane.haulers > 0 && lane.stops.includes(base.id));
+  }
 
-  /** A lane's two bases, from and to, or null when either is gone. */
-  laneEnds(hauler: { lane: string }): [Base, Base] | null {
+  // Lanes and their haulers (`docs/lanes-prices-plan.md`, step 3; `docs/lane-stops-ride-plan.md`):
+  // each lane keeps its count of haulers, each a ship on its own account that goes round the lane's
+  // stops and trades at each by margin.
+
+  /** A lane's stops, in order, or null when the lane or any stop is gone. */
+  laneStops(hauler: { lane: string }): Base[] | null {
     const lane = this.lanes.find((each) => each.id === hauler.lane);
-    const from = lane && this.bases.find((base) => base.id === lane.from);
-    const to = lane && this.bases.find((base) => base.id === lane.to);
-    return from && to ? [from, to] : null;
+    if (!lane) return null;
+    const stops = lane.stops.map((id) => this.bases.find((base) => base.id === id));
+    return stops.every((base) => base !== undefined) ? (stops as Base[]) : null;
+  }
+
+  /** The stop after `here` on a hauler's lane, the first after the last, or null when `here` isn't one of its stops. */
+  nextStop(hauler: { lane: string }, here: Base): Base | null {
+    return this.stopsAhead(hauler, here)[0] ?? null;
+  }
+
+  /** The other stops of a hauler's lane, in the order it comes to them from `here`; none when `here` isn't one of its stops. */
+  stopsAhead(hauler: { lane: string }, here: Base): Base[] {
+    const stops = this.laneStops(hauler);
+    const at = stops ? stops.indexOf(here) : -1;
+    if (!stops || at < 0) return [];
+    return [...stops.slice(at + 1), ...stops.slice(0, at)];
+  }
+
+  /** A lane's legs, stop to stop and the last back to the first, by the bodies where they are now. Two stops is there and back. */
+  laneLegs(lane: string): number[] {
+    const stops = this.laneStops({ lane }) ?? [];
+    if (stops.length < 2) return [];
+    return stops.map((from, i) => {
+      const to = stops[(i + 1) % stops.length];
+      return Math.hypot(from.body.x - to.body.x, from.body.y - to.body.y);
+    });
   }
 
   /** The lane hauler flying a ship, if it's one. */
@@ -4734,19 +4763,21 @@ export class Sim {
   }
 
   /**
-   * The goods worth taking from one end to the other, best margin per cell first: what `from`
-   * holds, less what's been `taken` this stay, and `to` buys, each with what it costs here and
-   * fetches there with what's `aboard` counted in. Read live: a lane hauler knows both its ends now.
+   * The goods worth taking from one stop to others, best margin per cell first: what `from` holds,
+   * less what's been `taken` this stay, and one of `to` buys, each with what it costs here and the
+   * best it fetches at any of them with what's `aboard` counted in. Read live: a lane hauler knows
+   * all its stops now.
    */
-  laneMargins(from: Base, to: Base, taken = new Map<PartId, number>(), aboard = new Map<PartId, number>()): { id: PartId; buy: number; sell: number; margin: number }[] {
+  laneMargins(from: Base, to: Base | Base[], taken = new Map<PartId, number>(), aboard = new Map<PartId, number>()): { id: PartId; buy: number; sell: number; margin: number }[] {
     const here = this.sideWith(from, taken);
-    const there = this.sideWith(to, aboard);
+    const theres = (Array.isArray(to) ? to : [to]).filter((each) => each !== from).map((each) => ({ base: each, side: this.sideWith(each, aboard) }));
     const out: { id: PartId; buy: number; sell: number; margin: number }[] = [];
     for (const id of new Set<PartId>([...from.stock.keys(), ...from.ore.keys()])) {
       if (!isGood(id) || isHandCarried(id) || this.heldAt(from, id) + (taken.get(id) ?? 0) < 1) continue;
-      if (!this.buysHere(to, id)) continue;
+      const buyers = theres.filter((there) => this.buysHere(there.base, id));
+      if (buyers.length === 0) continue;
       const buy = this.price(here, HAULER, id);
-      const sell = this.price(HAULER, there, id);
+      const sell = Math.max(...buyers.map((there) => this.price(HAULER, there.side, id)));
       const margin = (sell - buy) / Math.max(volumeOf(id), 1e-9);
       if (margin > 0) out.push({ id, buy, sell, margin });
     }
@@ -4754,17 +4785,20 @@ export class Sim {
   }
 
   /**
-   * A lane hauler docked at one end trades there (`docs/lanes-prices-plan.md`): it hands over the
-   * blueprints this end has on order, sells what it carries where the price beats what it paid,
-   * and buys, from this end, the blueprints the other end has on order and the goods that sell for
-   * more there, best margin per cell first, until its bay is full or its credits are down to its
-   * reserve. Then it goes: with a load that sells there, or over empty for a load the other way.
-   * With nothing worth carrying either way it waits. It never trades at a loss.
+   * A lane hauler docked at a stop trades there (`docs/lanes-prices-plan.md`,
+   * `docs/lane-stops-ride-plan.md` step 2): it hands over the blueprints this stop has on order,
+   * sells what it carries where the price beats what it paid, and buys, from this stop, the
+   * blueprints any stop ahead has on order and the goods that sell for more at a stop ahead, best
+   * margin per cell first (a good's margin the best over the stops ahead), until its bay is full or
+   * its credits are down to its reserve. Then it goes on to the next stop: with something aboard
+   * that sells at a stop ahead, or for a load it has room and money for that waits on a later leg,
+   * from a stop ahead to any other stop of the lane, this one too. With nothing worth carrying it
+   * waits. It never trades at a loss. With two stops, the stop ahead is the other end.
    */
   laneTrade(hauler: LanePilot, here: Base): "go" | "wait" {
-    const ends = this.laneEnds(hauler);
-    if (!ends) return "wait";
-    const there = ends[0] === here ? ends[1] : ends[0];
+    const ahead = this.stopsAhead(hauler, here);
+    if (ahead.length === 0) return "wait";
+    const next = ahead[0];
     const { tuning } = this;
     const account = this.accountOf(hauler.ship);
     let moved = 0;
@@ -4788,28 +4822,30 @@ export class Sim {
         moved++;
       }
     }
-    // Buy: first the blueprints the other end has on order, if this end has them. The station that
-    // ordered one pays for it here, from what was funded, so no hauler needs the money for a hull's.
+    // Buy: first the blueprints the stops ahead have on order, if this stop has them. The station
+    // that ordered one pays for it here, from what was funded, so no hauler needs the money for a hull's.
     const reserve = this.laneReserve(hauler, here);
     let room = tuning.haulerVolume - this.haulerVolumeUsed(hauler);
-    for (const id of there.blueprintsOrdered) {
-      if (!this.itemBlueprint(id)) continue;
-      const item = blueprintItemId(id) as PartId;
-      if ((hauler.items.get(item) ?? 0) > 0 || this.stockOf(here, item) < 1 || volumeOf(item) > room + 1e-9) continue;
-      const price = this.price(this.at(here), HAULER, item);
-      this.addTo(here.stock, item, -1, hauler.ship);
-      here.account.credits += price;
-      there.account.credits -= price;
-      this.flowMeter?.book(this.clock, { good: item, amount: 1, credits: price, from: this.actorAt(here), to: this.actorAt(there), station: here.id });
-      this.addTo(hauler.items, item, 1);
-      hauler.paid.set(item, (hauler.paid.get(item) ?? 0) + price);
-      room -= volumeOf(item);
-      moved++;
+    for (const there of ahead) {
+      for (const id of there.blueprintsOrdered) {
+        if (!this.itemBlueprint(id)) continue;
+        const item = blueprintItemId(id) as PartId;
+        if ((hauler.items.get(item) ?? 0) > 0 || this.stockOf(here, item) < 1 || volumeOf(item) > room + 1e-9) continue;
+        const price = this.price(this.at(here), HAULER, item);
+        this.addTo(here.stock, item, -1, hauler.ship);
+        here.account.credits += price;
+        there.account.credits -= price;
+        this.flowMeter?.book(this.clock, { good: item, amount: 1, credits: price, from: this.actorAt(here), to: this.actorAt(there), station: here.id });
+        this.addTo(hauler.items, item, 1);
+        hauler.paid.set(item, (hauler.paid.get(item) ?? 0) + price);
+        room -= volumeOf(item);
+        moved++;
+      }
     }
     // Then goods, one at a time, each time the best margin per cell on the prices as they move.
     const taken = new Map<PartId, number>();
     for (let guard = 0; guard < 100000; guard++) {
-      const best = this.laneMargins(here, there, taken, hauler.items).find((each) => volumeOf(each.id) <= room + 1e-9);
+      const best = this.laneMargins(here, ahead, taken, hauler.items).find((each) => volumeOf(each.id) <= room + 1e-9);
       if (!best || account.credits - best.buy < reserve) break;
       this.takeFrom(here, best.id, hauler.ship);
       here.account.credits += best.buy;
@@ -4823,22 +4859,28 @@ export class Sim {
       moved++;
     }
     hauler.loading = moved / Math.max(tuning.haulerLoadRate, 1e-9);
-    // Go with what will sell there for more than it cost, or over empty for a load the other way.
+    // Go with what will sell at a stop ahead for more than it cost, or for a load on a later leg.
     const sells = [...hauler.items.keys()].some((id) => {
       if (itemDef(id)?.type === "blueprint") return true;
-      return this.buysHere(there, id) && this.price(HAULER, this.at(there), id) > this.paidEach(hauler, id);
+      return ahead.some((there) => this.buysHere(there, id) && this.price(HAULER, this.at(there), id) > this.paidEach(hauler, id));
     });
-    // A load back only counts if it fits beside what's aboard and it can pay for it.
+    // A load later only counts if it fits beside what's aboard and it can pay for it: from a stop
+    // ahead to any other stop of the lane, this one too, so a lane with work anywhere on it moves.
     const roomLeft = tuning.haulerVolume - this.haulerVolumeUsed(hauler);
-    const loadBack =
-      this.laneMargins(there, here).some((each) => volumeOf(each.id) <= roomLeft + 1e-9 && account.credits - each.buy >= this.laneReserve(hauler, there)) ||
-      [...here.blueprintsOrdered].some((id) => {
-        const item = blueprintItemId(id) as PartId;
-        return this.itemBlueprint(id) && this.stockOf(there, item) > 0 && volumeOf(item) <= roomLeft + 1e-9;
-      });
-    const go = sells || loadBack;
+    const later = (from: number) => [...ahead.filter((_, i) => i !== from), here];
+    const loadLater = ahead.some(
+      (there, i) =>
+        this.laneMargins(there, later(i)).some((each) => volumeOf(each.id) <= roomLeft + 1e-9 && account.credits - each.buy >= this.laneReserve(hauler, there)) ||
+        later(i).some((after) =>
+          [...after.blueprintsOrdered].some((id) => {
+            const item = blueprintItemId(id) as PartId;
+            return this.itemBlueprint(id) && this.stockOf(there, item) > 0 && volumeOf(item) <= roomLeft + 1e-9;
+          }),
+        ),
+    );
+    const go = sells || loadLater;
     this.logLane(hauler, here, moved, go);
-    if (tuning.chatter && (moved > 0 || !go)) this.chatter.haulerTraded(this, hauler.ship, here, go ? there : null, this.haulerVolumeUsed(hauler));
+    if (tuning.chatter && (moved > 0 || !go)) this.chatter.haulerTraded(this, hauler.ship, here, go ? next : null, this.haulerVolumeUsed(hauler));
     return go ? "go" : "wait";
   }
 
@@ -4864,25 +4906,27 @@ export class Sim {
   }
 
   /**
-   * Whether every lane with haulers has made a round trip (come in to an end three times, its spawn
-   * the first) or has settled with its haulers waiting idle, a dead lane being one that does. A lane
-   * whose leg, straight at cruise, takes longer than `longest` seconds is left out: no warm-up sees it.
+   * Whether every lane with haulers has made a round trip (come in to a stop once more than it has
+   * stops, its spawn the first: three for two stops) or has settled with its haulers waiting idle, a
+   * dead lane being one that does. A lane whose longest leg, straight at cruise, takes longer than
+   * `longest` seconds is left out: no warm-up sees it.
    */
   lanesRoundTripped(longest = Infinity): boolean {
     return this.lanes.every((lane) => {
-      if (lane.haulers <= 0 || (this.laneArrivals.get(lane.id) ?? 0) >= 3) return true;
-      const ends = this.laneEnds({ lane: lane.id });
-      if (ends && Math.hypot(ends[0].body.x - ends[1].body.x, ends[0].body.y - ends[1].body.y) / this.tuning.laneCruiseSpeed > longest) return true;
+      if (lane.haulers <= 0 || (this.laneArrivals.get(lane.id) ?? 0) >= lane.stops.length + 1) return true;
+      const legs = this.laneLegs(lane.id);
+      if (legs.length > 0 && Math.max(...legs) / this.tuning.laneCruiseSpeed > longest) return true;
       const on = this.laneHaulers.filter((hauler) => hauler.lane === lane.id);
       return on.length > 0 && on.every((hauler) => hauler.idle);
     });
   }
 
   /**
-   * Keeps each lane's count of haulers: a lane short of one gets a new one at its first end, on
-   * its own account with fresh credits, at once at the start or `laneRespawn` after one was lost.
-   * A lane that's gone, or has more than its count, loses the extra, with what they carry. With
-   * haulers off, there are none.
+   * Keeps each lane's count of haulers: a lane short of one gets a new one, on its own account with
+   * fresh credits, at once at the start or `laneRespawn` after one was lost. A lane's first haulers
+   * start at its stops in turn; a later one at its first stop. A lane that's gone, or has more than
+   * its count, loses the extra, with what they carry. One bound for a station no longer on its lane
+   * (its stops changed) is bound for the first. With haulers off, there are none.
    */
   private runLanes(): void {
     const { tuning } = this;
@@ -4891,11 +4935,14 @@ export class Sim {
     const kept: LanePilot[] = [];
     for (const hauler of this.laneHaulers) {
       const left = counts.get(hauler.lane) ?? 0;
-      if (left > 0 && this.laneEnds(hauler)) {
+      const stops = this.laneStops(hauler);
+      if (left > 0 && stops) {
         counts.set(hauler.lane, left - 1);
         kept.push(hauler);
+        if (!stops.some((base) => base.id === hauler.bound)) this.rebound(hauler, stops[0]);
       } else this.dropCargo(hauler);
     }
+    const fresh = new Set(lanes.filter((lane) => !kept.some((hauler) => hauler.lane === lane.id) && !this.laneLost.some((lost) => lost.lane === lane.id)).map((lane) => lane.id));
     this.laneHaulers = kept;
     // A lost one waits out its time, holding its place in the count; the rest come now.
     this.laneLost = this.laneLost.filter((lost) => {
@@ -4906,13 +4953,26 @@ export class Sim {
       return true;
     });
     for (const lane of lanes) {
-      for (let n = counts.get(lane.id) ?? 0; n > 0; n--) this.addLaneHauler(lane);
+      const count = counts.get(lane.id) ?? 0;
+      for (let n = 0; n < count; n++) this.addLaneHauler(lane, fresh.has(lane.id) ? n % lane.stops.length : 0);
     }
   }
 
-  /** A new lane hauler, docked at its lane's first end with fresh credits from outside the world. */
-  private addLaneHauler(lane: LaneSpec): LanePilot | null {
-    const from = this.bases.find((base) => base.id === lane.from);
+  /** A lane hauler whose stop is no longer on its lane is bound for `stop` instead, flown from where it is. */
+  private rebound(hauler: LanePilot, stop: Base): void {
+    hauler.bound = stop.id;
+    hauler.traded = false;
+    hauler.waitUntil = null;
+    hauler.loading = 0;
+    if (hauler.record) {
+      hauler.record = null;
+      this.endStay(hauler.ship);
+    }
+  }
+
+  /** A new lane hauler, docked at one of its lane's stops (the first unless told) with fresh credits from outside the world. */
+  private addLaneHauler(lane: LaneSpec, stop = 0): LanePilot | null {
+    const from = this.bases.find((base) => base.id === lane.stops[stop]);
     if (!from) return null;
     const dock = this.dockPoint(false, from.body);
     const controls = { thrust: 0, strafe: 0, turn: 0, fire: false, retro: false, stabilize: false };
@@ -4928,11 +4988,11 @@ export class Sim {
 
   /**
    * A lane hauler serving a place whose dock names an engine (a landing site's, to climb off its
-   * body: `docs/landing-plan.md`) flies with it on every main mount that takes it. The first end's
-   * that names one wins.
+   * body: `docs/landing-plan.md`) flies with it on every main mount that takes it. The first stop's
+   * that names one wins, wherever it is on the lane.
    */
   private fitLaneEngine(ship: Ship, lane: LaneSpec): void {
-    const ends = [lane.from, lane.to].map((id) => this.bases.find((base) => base.id === id));
+    const ends = lane.stops.map((id) => this.bases.find((base) => base.id === id));
     const engine = ends.map((base) => (base ? zoneOf(base.body)?.engine : undefined)).find((id) => id !== undefined);
     if (!engine) return;
     for (const mount of hullMounts(ship.model)) {
@@ -9825,9 +9885,9 @@ export class Sim {
     const { ship } = pilot;
     const due = record.arrive;
     const base = this.bases.find((each) => each.id === record.target);
-    const ends = this.laneEnds(pilot);
-    if (!base || !ends) {
-      // Its lane or its end is gone: flown again, where runLanes deals with it.
+    const next = base && this.nextStop(pilot, base);
+    if (!base || !next) {
+      // Its lane or its stop is gone: flown again, where runLanes deals with it.
       pilot.record = null;
       return;
     }
@@ -9856,10 +9916,9 @@ export class Sim {
       this.laneStay(pilot, base, due);
       return;
     }
-    // Loaded: off to the other end.
-    const other = ends[0] === base ? ends[1] : ends[0];
+    // Loaded: off to the next stop.
     pilot.loading = 0;
-    pilot.bound = other.id;
+    pilot.bound = next.id;
     pilot.traded = false;
     // Up off a landing site: the climb is paid for whole, and the leg sets out from the column's top.
     const column = this.siteColumn(base);

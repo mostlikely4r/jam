@@ -183,7 +183,7 @@ describe("in the world", () => {
   it("books a lane's round trip: ore to the hole, fuel back, each once, and every credit accounted for", async () => {
     // A short lane's carry is under a credit, which rounds away: a small load share makes it worth a hauler's while.
     const { sim, home, hole } = world({ haulers: true, fuel: true, fuelStationTarget: 400, carryLoadShare: 0.05 });
-    sim.setLanes([{ id: "l1", from: home.id, to: hole.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [home.id, hole.id], haulers: 1 }]);
     // Twice its target: ore goes at its floor here (the hole's price less the carry), and the hole pays it in full.
     home.ore.set(ORE, 2 * DEFAULTS.oreTarget);
     hole.stock.set(FUEL, 500);
@@ -235,7 +235,7 @@ describe("in the world", () => {
 
   it("measures a lane's trips to the hole in the world", async () => {
     const { sim, home, hole } = world({ haulers: true, fuel: true, carryLoadShare: 0.05 });
-    sim.setLanes([{ id: "l1", from: hole.id, to: home.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [hole.id, home.id], haulers: 1 }]);
     home.ore.set(ORE, 3 * DEFAULTS.oreTarget);
     home.stock.delete(FUEL);
     hole.stock.set(FUEL, 500);
@@ -275,7 +275,7 @@ describe("in the world", () => {
   it("changes nothing: the same seed runs the same with it on and off", async () => {
     const play = async (on: boolean) => {
       const { sim, home, hole } = world({ haulers: true, fuel: true, trafficRacers: 2, trafficFloaters: 2, rockCount: 60, pirates: 1, defenders: 1 });
-      sim.setLanes([{ id: "l1", from: home.id, to: hole.id, haulers: 1 }]);
+      sim.setLanes([{ id: "l1", stops: [home.id, hole.id], haulers: 1 }]);
       sim.reset(5);
       if (on) sim.meterFlow();
       await run(sim, 60);

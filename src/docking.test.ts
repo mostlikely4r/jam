@@ -273,7 +273,7 @@ describe("a lane hauler", () => {
     const [home, other] = sim.bases;
     home.ore = new Map();
     other.ore = new Map([["ore" as PartId, 3 * DEFAULTS.oreTarget]]);
-    sim.setLanes([{ id: "l1", from: other.id, to: home.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [other.id, home.id], haulers: 1 }]);
     sim.step();
     const hauler = sim.laneHaulers[0];
     const { ship } = hauler;

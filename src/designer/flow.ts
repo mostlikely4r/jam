@@ -540,8 +540,7 @@ export class FlowPage {
       .filter((base) => !sim.isHole(base))
       .map((base) => {
         const carry = sim.carryOf(base);
-        const lanes = sim.lanes.filter((each) => each.haulers > 0 && (each.from === base.id || each.to === base.id));
-        const toHole = lanes.filter((each) => sim.isHole(sim.bases.find((other) => other.id === (each.from === base.id ? each.to : each.from))!));
+        const toHole = sim.lanesThrough(base).filter((each) => each.stops.some((id) => id !== base.id && sim.isHole(sim.bases.find((other) => other.id === id)!)));
         return [
           stationName(sim, base.id),
           toHole.length === 0 ? { text: "none", bad: true, why: "No hauled lane to a hole: its ore and fuel have no floor" } : one(Math.min(...toHole.map((each) => sim.roundTripFuel(each.id)))),

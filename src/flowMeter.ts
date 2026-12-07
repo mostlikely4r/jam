@@ -306,14 +306,14 @@ export function stationName(sim: Sim, id: string): string {
   return sim.bases.some((base) => base.id !== id && sim.baseName(base.id) === name) ? `${name} ${id}` : name;
 }
 
-/** An actor in words: a station by its name, a hauler by its lane's two ends. */
+/** An actor in words: a station by its name, a hauler by its lane's stops. */
 export function actorName(sim: Sim, actor: Actor): string {
   if (actor.kind === "hole") return `${stationName(sim, actor.id!)} (hole)`;
   if (actor.kind === "station") return stationName(sim, actor.id!);
   if (actor.kind === "factory") return `Factories at ${stationName(sim, actor.id!)}`;
   if (actor.kind === "hauler") {
     const lane = sim.lanes.find((each) => each.id === actor.id);
-    return lane ? `Haulers ${stationName(sim, lane.from)} to ${stationName(sim, lane.to)}` : "Haulers on a lane that's gone";
+    return lane ? `Haulers ${lane.stops.map((id) => stationName(sim, id)).join(" to ")}` : "Haulers on a lane that's gone";
   }
   return { miner: "Miners", defender: "Defenders", player: "You and your wingmen", world: "The world" }[actor.kind];
 }

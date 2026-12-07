@@ -146,7 +146,7 @@ describe("blueprint items", () => {
   it("with a lane to a hole, is fetched by its hauler and paid for by the station on delivery; then the shop sells the module", async () => {
     const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { unlocked: [], wanted: ["reverse"] } });
     const [, base, port] = sim.bases;
-    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 0 }]);
+    sim.setLanes([{ id: "l1", stops: [port.id, base.id], haulers: 0 }]);
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
@@ -154,7 +154,7 @@ describe("blueprint items", () => {
     // A lane with no haulers brings nothing: one with a hauler does.
     const item = blueprintItemId("reverse") as PartId;
     expect(sim.fetchedByLane(base, item)).toBe(false);
-    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [port.id, base.id], haulers: 1 }]);
     expect(sim.fetchedByLane(base, item)).toBe(true);
     const stationCredits = base.account.credits;
     expect(sim.fundBlueprint(ship, "reverse")).toBe(true);
@@ -176,7 +176,7 @@ describe("blueprint items", () => {
   it("waits on order while the hole has none to sell", async () => {
     const { sim } = world({ haulers: true }, { holeSpeed: 0, outpost: { unlocked: [], wanted: ["reverse"] } });
     const [, base, port] = sim.bases;
-    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [port.id, base.id], haulers: 1 }]);
     base.blueprintPaid.set("reverse", sim.blueprintPrice("reverse") - 1);
     sim.ship.credits = 100;
     dockAt(sim, sim.ship, base.body);
@@ -270,7 +270,7 @@ describe("hull blueprint items", () => {
   it("with a lane to a hole, is fetched by its hauler; then the shop sells the hull", async () => {
     const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { wanted: [FLOATER] } });
     const [, base, port] = sim.bases;
-    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [port.id, base.id], haulers: 1 }]);
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
@@ -412,7 +412,7 @@ describe("program blueprint items", () => {
   it("with a lane to a hole, is fetched by its hauler; then the shop sells the program", async () => {
     const { sim, outpost } = world({ haulers: true }, { holeSpeed: 1000, outpost: { programs: ALL_BUT_STARMAP(), wanted: [STARMAP] } });
     const [, base, port] = sim.bases;
-    sim.setLanes([{ id: "l1", from: port.id, to: base.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [port.id, base.id], haulers: 1 }]);
     const { ship } = sim;
     ship.credits = 100000;
     dockAt(sim, ship, outpost);
@@ -512,14 +512,14 @@ describe("lane haulers", () => {
       for (const id of [...base.stock.keys()]) if (itemDef(id)?.type !== "blueprint") base.stock.delete(id);
       base.ore.clear();
     }
-    sim.setLanes([{ id: "l1", from: home.id, to: factory.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [home.id, factory.id], haulers: 1 }]);
     sim.step();
     return { sim, home, factory, hauler: sim.laneHaulers[0] };
   }
 
   it("knows its two ends, and buys the best margin per cell first, up to its bay", async () => {
     const { sim, home, factory, hauler } = lane({ haulerVolume: 20 });
-    expect(sim.laneEnds(hauler)).toEqual([home, factory]);
+    expect(sim.laneStops(hauler)).toEqual([home, factory]);
     expect(hauler.idle).toBe(true);
     // Home has plenty of plain ore and part A; the factory base is short of both.
     home.ore.set(PLAIN, 3 * DEFAULTS.oreTarget);

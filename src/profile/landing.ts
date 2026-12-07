@@ -25,7 +25,7 @@ for (let seed = 1; seed <= runs; seed++) {
   sim.step();
   home.stock.set(FUEL, 20);
   site.stock.set(FUEL, 300);
-  sim.setLanes([{ id: "l1", from: home.id, to: site.id, haulers: 1 }]);
+  sim.setLanes([{ id: "l1", stops: [home.id, site.id], haulers: 1 }]);
   sim.step();
   const hauler = sim.laneHaulers[0];
   const { ship } = hauler;

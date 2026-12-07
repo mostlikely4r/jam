@@ -91,7 +91,7 @@ function hour(): void {
   for (const lane of sim.lanes) {
     const on = sim.laneHaulers.filter((hauler) => hauler.lane === lane.id);
     const idle = on.filter((hauler) => hauler.idle).length;
-    say(`       lane ${sim.baseName(lane.from)}–${sim.baseName(lane.to)}: ${on.length}/${lane.haulers} haulers, ${idle} idle, moved ${sim.laneMoved(lane.id)} this hour`);
+    say(`       lane ${lane.stops.map((id) => sim.baseName(id)).join("–")}: ${on.length}/${lane.haulers} haulers, ${idle} idle, moved ${sim.laneMoved(lane.id)} this hour`);
   }
 }
 

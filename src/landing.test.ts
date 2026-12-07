@@ -11,7 +11,7 @@ import { homeSim } from "./home";
 import type { PartId } from "./parts";
 import { siteWorld } from "./profile/siteWorld";
 import { bodyAt, dockOf, MAX_HULL, orbitsAt, SHIP_RADIUS, Sim, type SolidBody, stationHalves, TICK } from "./sim";
-import { breatheNow } from "./testing";
+import { breatheNow, withSupplier } from "./testing";
 import { DEFAULTS } from "./tuning";
 
 /** A turn of the event loop now and then: this suite flies whole minutes. */
@@ -185,7 +185,7 @@ describe("the landing site", () => {
 
   it("fits its lane's haulers with the engine its dock names, which beats the moon's pull by half as much again", () => {
     const { sim, moon, site, home } = siteWorld({ haulers: true });
-    sim.setLanes([{ id: "l1", from: home.id, to: site.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [home.id, site.id], haulers: 1 }]);
     sim.step();
     const { ship } = sim.laneHaulers[0];
     const engine = dockOf(site.body)!.engine!;
@@ -195,6 +195,17 @@ describe("the landing site", () => {
     const main = thrustOf(ship).push.thrusterMain!;
     const forward = sim.tuning.thrust * sim.shipResponse(ship) * Math.hypot(main.x, main.y);
     expect(forward).toBeGreaterThan(1.5 * moon.pullAccel);
+  });
+
+  it("fits the engine on a lane whose landing site is any of its stops, not only an end (lane stops plan, step 1)", () => {
+    const { sim, site, home } = siteWorld({ haulers: true });
+    withSupplier(sim);
+    const supplier = sim.bases.find((base) => base.id === "supplier:0")!;
+    sim.setLanes([{ id: "l1", stops: [home.id, supplier.id, site.id], haulers: 1 }]);
+    sim.step();
+    const { ship } = sim.laneHaulers[0];
+    const engine = dockOf(site.body)!.engine!;
+    for (const mount of hullMounts(ship.model).filter((each) => each.role === "thrusterMain")) expect(ship.fit[mount.id]?.part).toBe(engine);
   });
 
   it("keeps a grounded station on the same spot of its moon's surface as the moon moves", async () => {
@@ -223,7 +234,7 @@ describe("the landing site", () => {
     sim.step();
     home.stock.set(FUEL, 20);
     site.stock.set(FUEL, 300);
-    sim.setLanes([{ id: "l1", from: home.id, to: site.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [home.id, site.id], haulers: 1 }]);
     sim.step();
     const hauler = sim.laneHaulers[0];
     const { ship } = hauler;
@@ -261,7 +272,7 @@ describe("the landing site", () => {
     sim.step();
     home.stock.set(FUEL, 20);
     site.stock.set(FUEL, 300);
-    sim.setLanes([{ id: "l1", from: home.id, to: site.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [home.id, site.id], haulers: 1 }]);
     sim.step();
     const hauler = sim.laneHaulers[0];
     const { ship } = hauler;
@@ -290,7 +301,7 @@ describe("a landing out of view", () => {
     sim.step();
     home.stock.set(FUEL, 20);
     site.stock.set(FUEL, 300);
-    sim.setLanes([{ id: "l1", from: home.id, to: site.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [home.id, site.id], haulers: 1 }]);
     sim.step();
     const hauler = sim.laneHaulers[0];
     let asRecord = false;

@@ -446,21 +446,21 @@ export class Chart {
       label(deposit.x, deposit.y, "Deposit");
     }
 
-    // Trade lanes, with `?dev`: a line between each lane's stations (`docs/lanes-prices-plan.md`),
-    // thicker by what its haulers moved in the last hour.
+    // Trade lanes, with `?dev`: a line for each leg of a lane, stop to stop and the last back to the
+    // first (`docs/lane-stops-ride-plan.md`), thicker by what its haulers moved in the last hour. A
+    // two-stop lane is one line.
     if (this.dev) {
       ctx.strokeStyle = "rgba(240, 200, 96, 0.55)";
       for (const lane of sim.lanes) {
-        const from = sim.bases.find((base) => base.id === lane.from);
-        const into = sim.bases.find((base) => base.id === lane.to);
-        if (!from || !into) continue;
-        const a = to(from.body.x, from.body.y);
-        const b = to(into.body.x, into.body.y);
+        const stops = sim.laneStops({ lane: lane.id });
+        if (!stops) continue;
         ctx.lineWidth = laneWidth(sim.laneMoved(lane.id));
         ctx.setLineDash(lane.haulers > 0 ? [] : [4, 4]);
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        const points = stops.map((base) => to(base.body.x, base.body.y));
+        ctx.moveTo(points[0].x, points[0].y);
+        for (const point of points.slice(1)) ctx.lineTo(point.x, point.y);
+        if (points.length > 2) ctx.closePath();
         ctx.stroke();
       }
       ctx.setLineDash([]);
@@ -691,14 +691,15 @@ export function devCard(sim: Sim, base: Base): DevCard | null {
   const notes: string[] = [];
   // Its lanes: where each goes, and its haulers, how many wait idle.
   for (const lane of sim.lanes) {
-    if (lane.from !== base.id && lane.to !== base.id) continue;
-    const other = lane.from === base.id ? lane.to : lane.from;
+    if (!lane.stops.includes(base.id)) continue;
+    const at = lane.stops.indexOf(base.id);
+    const others = [...lane.stops.slice(at + 1), ...lane.stops.slice(0, at)].map((id) => sim.baseName(id)).join(", ");
     const on = sim.laneHaulers.filter((hauler) => hauler.lane === lane.id);
     const idle = on.filter((hauler) => hauler.idle).length;
     const moved = sim.laneMoved(lane.id);
-    notes.push(`Lane to ${sim.baseName(other)}: ${on.length} of ${lane.haulers} hauler${lane.haulers === 1 ? "" : "s"}${idle > 0 ? `, ${idle} idle` : ""}${moved > 0 ? `, ${moved} moved this hour` : ""}`);
+    notes.push(`Lane to ${others}: ${on.length} of ${lane.haulers} hauler${lane.haulers === 1 ? "" : "s"}${idle > 0 ? `, ${idle} idle` : ""}${moved > 0 ? `, ${moved} moved this hour` : ""}`);
   }
-  if (!sim.lanes.some((lane) => lane.from === base.id || lane.to === base.id)) notes.push("No lane");
+  if (!sim.lanes.some((lane) => lane.stops.includes(base.id))) notes.push("No lane");
   // The miners who moved here, and away, because a station ran short: with fuel on, or once one
   // has moved for want of ammo (`docs/ammo-plan.md`, step 5).
   if ((sim.tuning.fuel || base.moved.in + base.moved.out > 0) && sim.fieldsShips(base)) notes.push(`Miners moved: ${base.moved.in} in, ${base.moved.out} out`);

@@ -2451,7 +2451,7 @@ describe("pirate and defender", () => {
         // Credits enough for a load: a station pays for ore only out of what it holds (starter-system-plan step 4).
         arena({ haulers: true, haulerLoadRate: 10, stationStartOre: 0, stationStartParts: 0, stationStartCredits: 100000, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull, ...extra }),
       );
-      sim.setLanes([{ id: "l1", from: sim.bases[0].id, to: sim.bases[1].id, haulers: 1 }]);
+      sim.setLanes([{ id: "l1", stops: [sim.bases[0].id, sim.bases[1].id], haulers: 1 }]);
       // Both ends hold the same ammo, so it's nothing worth carrying either way.
       for (const base of sim.bases) base.stock.set("ammo" as PartId, 30);
       return sim;
@@ -2902,7 +2902,7 @@ describe("pirate and defender", () => {
         placeInDock(sim, sim.ship);
         await run(sim, 3, () => placeInDock(sim, sim.ship));
         expect(sim.traffic.length).toBe(0);
-        sim.setLanes([{ id: "l1", from: sim.bases[1].id, to: sim.bases[0].id, haulers: 1 }]);
+        sim.setLanes([{ id: "l1", stops: [sim.bases[1].id, sim.bases[0].id], haulers: 1 }]);
         await run(sim, 400, () => placeInDock(sim, sim.ship));
         // The lost ship comes back, and no defender from nothing (`docs/starter-system-plan.md`, step 7).
         expect(sim.traffic.length).toBe(1);

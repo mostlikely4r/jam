@@ -5,7 +5,7 @@
  * the one place a place is described (docs/home-pair-plan.md).
  */
 import type { PartOverrides } from "../frameParts";
-import { stationHalves, TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type LaneSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type SpawnPointSpec, type StationSpec } from "../sim";
+import { laneRuns, stationHalves, TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type LaneSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type SpawnPointSpec, type StationSpec } from "../sim";
 import { shipChoices, copiesOf, isBody, parentOf, pathTo, walk, type Copy, type NodeKind, type World, type WorldNode } from "./world";
 
 /** A whole layout as the game takes it. */
@@ -329,10 +329,10 @@ export function layoutFor(world: World): Layout {
   };
 }
 
-/** The world's trade lanes the game can run: both ends stations that are there, and not the same one. */
+/** The world's trade lanes the game can run (`laneRuns`): every stop a station that's there, none twice, at least two. */
 export function lanesFor(world: World): LaneSpec[] {
   const ids = new Set(stationsFor(world).map((station) => station.id));
-  return world.lanes.filter((lane) => lane.from !== lane.to && ids.has(lane.from) && ids.has(lane.to)).map((lane) => ({ ...lane }));
+  return world.lanes.filter((lane) => laneRuns(lane.stops, (id) => ids.has(id))).map((lane) => ({ ...lane, stops: [...lane.stops] }));
 }
 
 /** Hands the game a whole layout. */

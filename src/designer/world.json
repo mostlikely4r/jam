@@ -3232,68 +3232,46 @@
   "lanes": [
     {
       "id": "l1",
-      "from": "n7:0",
-      "to": "n10:0",
-      "haulers": 1
-    },
-    {
-      "id": "l2",
-      "from": "n7:0",
-      "to": "n81:0",
-      "haulers": 1
-    },
-    {
-      "id": "l3",
-      "from": "n10:0",
-      "to": "n81:0",
-      "haulers": 1
+      "stops": [
+        "n7:0",
+        "n10:0",
+        "n81:0"
+      ],
+      "haulers": 3
     },
     {
       "id": "l4",
-      "from": "n24:0",
-      "to": "n10:0",
-      "haulers": 1
+      "stops": [
+        "n24:0",
+        "n10:0",
+        "n81:0"
+      ],
+      "haulers": 2
     },
     {
       "id": "l5",
-      "from": "n83:0",
-      "to": "n81:0",
-      "haulers": 1
-    },
-    {
-      "id": "l6",
-      "from": "n83:0",
-      "to": "n7:0",
-      "haulers": 1
-    },
-    {
-      "id": "l7",
-      "from": "n24:0",
-      "to": "n81:0",
-      "haulers": 1
+      "stops": [
+        "n83:0",
+        "n7:0",
+        "n81:0"
+      ],
+      "haulers": 2
     },
     {
       "id": "l8",
-      "from": "n92:0",
-      "to": "n81:0",
-      "haulers": 1
-    },
-    {
-      "id": "l9",
-      "from": "n95:0",
-      "to": "n81:0",
-      "haulers": 1
-    },
-    {
-      "id": "l10",
-      "from": "n95:0",
-      "to": "n92:0",
-      "haulers": 1
+      "stops": [
+        "n92:0",
+        "n95:0",
+        "n81:0"
+      ],
+      "haulers": 3
     },
     {
       "id": "l11",
-      "from": "n92:0",
-      "to": "n83:0",
+      "stops": [
+        "n92:0",
+        "n83:0"
+      ],
       "haulers": 1
     }
   ]

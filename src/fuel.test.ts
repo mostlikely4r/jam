@@ -411,7 +411,7 @@ describe("the supply chain: real stock", () => {
     home.stock.set(FUEL, 50);
     port.stock.set(FUEL, 120);
     const credits = port.account.credits;
-    sim.setLanes([{ id: "l1", from: port.id, to: home.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [port.id, home.id], haulers: 1 }]);
     sim.step();
     const hauler = sim.laneHaulers[0];
     // Bought at the hole's worth, as long as the station's price, with what's aboard counted in,

@@ -177,7 +177,7 @@ describe("a second base", () => {
     const [first, second] = sim.bases;
     second.ore = new Map([["ore", 2 * DEFAULTS.oreTarget]]);
     first.ore = new Map();
-    sim.setLanes([{ id: "l1", from: second.id, to: first.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [second.id, first.id], haulers: 1 }]);
     await run(sim, 1);
     const hauler = sim.laneHaulers[0];
     expect(hauler.ship.credits).toBeLessThan(DEFAULTS.laneStartCredits);
@@ -656,7 +656,7 @@ describe("escape pods (`docs/starter-system-plan.md`, step 10)", () => {
 
   it("a lost lane hauler's lane waits for its pod before it counts down to a new one", () => {
     const { sim } = world({ haulers: true });
-    sim.setLanes([{ id: "l1", from: sim.bases[0].id, to: sim.bases[1].id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [sim.bases[0].id, sim.bases[1].id], haulers: 1 }]);
     sim.step();
     const [hauler] = sim.laneHaulers;
     const by = sim.dockPoint(false, sim.bases[1].body);

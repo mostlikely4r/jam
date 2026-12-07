@@ -13,19 +13,6 @@
 Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
 cheap: well specified, and the tests cover it.
 
-## Q-101 · Lane stops and hauler ride, steps 1–3: lanes as lists of stops · build
-- state: queued
-- who: strong
-- backlog: S-112
-- plan: docs/lane-stops-ride-plan.md
-- added: 2026-12-02
-- after: Q-79
-
-A lane becomes a list of stops haulers go round, the trading rule looks at every stop ahead, and the
-designer, dev chart and shipped lanes follow. Stop after step 3 for the user to try.
-strong: rewrites how haulers trade, in view and out, and edits the user's world file.
-
-
 ## Q-102 · Lane stops and hauler ride, steps 4–6: ride a hauler · build
 - state: queued
 - who: strong
@@ -98,6 +85,19 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-101 · Lane stops and hauler ride, steps 1–3: lanes as lists of stops · build
+- state: done
+- who: strong
+- backlog: S-112
+- plan: docs/lane-stops-ride-plan.md
+- added: 2026-12-02
+- after: Q-79
+- done: 2026-12-07
+
+A lane becomes a list of stops haulers go round, the trading rule looks at every stop ahead, and the
+designer, dev chart and shipped lanes follow. Stop after step 3 for the user to try.
+strong: rewrites how haulers trade, in view and out, and edits the user's world file.
 
 ## Q-105 · Laser, slice 2: red crystals and wandering traffic · build
 - state: done

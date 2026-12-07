@@ -54,7 +54,7 @@ function world(options: { out?: number; factory?: boolean; lane?: boolean } = {}
   } as typeof spec;
   sim.applyLayout(undefined, [factory ? withOreFactory(spec) : spec, far]);
   const [home, hole] = sim.bases;
-  if (lane) sim.setLanes([{ id: "l1", from: home.id, to: hole.id, haulers: 1 }]);
+  if (lane) sim.setLanes([{ id: "l1", stops: [home.id, hole.id], haulers: 1 }]);
   return { sim, home, hole };
 }
 
@@ -117,10 +117,10 @@ describe("the carry", () => {
     const { sim, home, hole } = world({ lane: false });
     expect(sim.carryOf(home)).toBeNull();
     expect(sim.carryOf(hole)).toBeNull();
-    sim.setLanes([{ id: "l1", from: home.id, to: hole.id, haulers: 0 }]);
+    sim.setLanes([{ id: "l1", stops: [home.id, hole.id], haulers: 0 }]);
     expect(sim.carryOf(home)).toBeNull();
     expect(sim.carryText(home)).toMatch(/no floors/);
-    sim.setLanes([{ id: "l1", from: home.id, to: hole.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [home.id, hole.id], haulers: 1 }]);
     expect(sim.carryText(home)).toMatch(/^Carry .* ore floor .* fuel at least /);
     // The dev tooltip shows it; the player's doesn't.
     expect(sim.stationTip(home, sim.ship, true).text).toContain(sim.carryText(home));

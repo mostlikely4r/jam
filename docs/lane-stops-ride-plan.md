@@ -1,7 +1,8 @@
 # Lane stops and hauler ride plan
 
 Written 2026-12-02, from a product talk with the user (backlog S-112). Items marked *decided* are
-the user's calls; the rest is proposal, open to veto. Nothing here is built. It sits on
+the user's calls; the rest is proposal, open to veto. Slice 1 (steps 1–3) *built* 2026-12-07;
+slice 2 is not. It sits on
 `docs/lanes-prices-plan.md` and replaces its rule that a lane has two ends.
 
 ## Why
@@ -46,6 +47,18 @@ can do something, or make a round trip)
 | `l5` | second Station `n83:0` → Station `n7:0` → Moon port `n81:0` | 2 (today's `l5`, `l6`) |
 | `l4` | Ringside `n24:0` → Planet base `n10:0` | 1, as today |
 
+*Built differently (decided at the build, 2026-12-07):* by the build the world had grown to 11
+lanes, the Moon port had become the hole, and `l7`–`l11` weren't in the table. The user chose to
+fold them into circles too, so no lane turns round at the Moon port:
+
+| Lane | Stops | Haulers |
+|---|---|---|
+| `l1` | Station `n7:0` → Planet base `n10:0` → Moon port `n81:0` | 3 (was `l1`, `l2`, `l3`) |
+| `l4` | Ringside `n24:0` → Planet base `n10:0` → Moon port `n81:0` | 2 (was `l4`, `l7`) |
+| `l5` | second Station `n83:0` → Station `n7:0` → Moon port `n81:0` | 2 (was `l5`, `l6`) |
+| `l8` | Planet yard `n92:0` → Innerside `n95:0` → Moon port `n81:0` | 3 (was `l8`, `l9`, `l10`) |
+| `l11` | Planet yard `n92:0` → second Station `n83:0` | 1, as it was |
+
 `l2`, `l3` and `l6` go. The first circle: ore to the city (Planet base), parts on to the Moon, fuel
 home. What a hauler really carries is still decided by prices. No lane turns round at the Moon port.
 
@@ -59,6 +72,9 @@ home. What a hauler really carries is still decided by prices. No lane turns rou
 - **Go** to the next stop when something aboard sells at a stop ahead, or when a load it has room
   and money for waits on a later leg: from a stop ahead to one after it, up to and including this
   stop. Otherwise wait `laneWait` and ask again.
+  *Built wider:* from a stop ahead to any other stop of the lane, this one too. With the rule as
+  written, a hauler at A on A → B → C waits for good when the only work is a blueprint from C for B
+  (C → B is past A again), so the lane stops with work on it. For two stops it is the same rule.
 - With two stops this is exactly today's rule.
 
 **The ride**
@@ -84,7 +100,7 @@ home. What a hauler really carries is still decided by prices. No lane turns rou
 
 ### Slice 1: lanes as lists of stops
 
-**1. The data.**
+**1. The data.** *Built.*
 
 - `LaneSpec` (`src/sim.ts`) and `Lane` (`src/designer/world.ts`) get `stops` in place of `from` and
   `to`. `readLanes` reads an old lane's `from` and `to` as two stops, so saved layouts still load.
@@ -105,10 +121,10 @@ home. What a hauler really carries is still decided by prices. No lane turns rou
 - A save's hauler whose lane is gone goes the way `runLanes` takes it today. One whose `bound` is no
   longer a stop of its lane is bound for the lane's first stop.
 
-**2. Trading on a circle.** The rule above, in `laneTrade`, for flown haulers and records alike
+**2. Trading on a circle.** *Built.* The rule above, in `laneTrade`, for flown haulers and records alike
 (`laneStay` calls it). `laneArrived` sends a record to `nextStop`.
 
-**3. The designer, the dev chart and the shipped lanes.**
+**3. The designer, the dev chart and the shipped lanes.** *Built.*
 
 - `laneRows` (`src/designer/designer.ts`) shows each lane through a station as its stops in order,
   each a select, with a button to add a stop, one to remove a stop, the hauler count and the lane's
@@ -121,6 +137,20 @@ home. What a hauler really carries is still decided by prices. No lane turns rou
 
 **Stop here for the user to try.** Do the circles keep moving, or does a hauler sit idle? Are the
 routes right?
+
+*Slice 1 as built (2026-12-07):*
+
+- The lane rule, the world table and `lanesRoundTripped` are as above, with the two changes marked
+  *built differently* and *built wider* in **The picture**.
+- A station's carry (`carryOf`) is the fuel for once round a lane through a hole, not twice the
+  straight line to it. For two stops it is the same. On a circle it is longer, so the floors and
+  spreads of the stations on circles went up.
+- The first warm-up of the new world (`npm run world`, one game hour): 38, 20, 55 and 30 arrivals
+  on the four circles, 8 on Planet yard–second Station. Every lane moved.
+- Stops are edited in the designer's station page. The other stops of a lane show on the dev
+  chart's station card as `Lane to B, C`.
+- Saved layouts with `from` and `to` lanes (such as `src/designer/layouts/ai-quill.json`) load as
+  two stops and are left as they are on disk.
 
 ### Slice 2: the ride
 
@@ -214,6 +244,8 @@ Ride again and get off at Planet base. Is it nice to leave running?
   checked 2026-12-02. Q-79's play item P-53 is still open, so slice 1 waits for it.
 
 ## Not in this build
+
+- Slice 2 (steps 4–6, the ride): Q-102.
 
 - Boarding a hauler in flight, riding traffic, and wingmen riding along.
 - A lane that calls at one station twice on a round.

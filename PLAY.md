@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-75 · Haulers go round circles of stops
+- from: Q-101
+- plan: docs/lane-stops-ride-plan.md
+- added: 2026-12-07
+
+`npm run dev` with `?dev`. Open the chart (C) and speed time up. Three haulers go round Station, Planet base and
+Moon port, and two round the second Station, Station and Moon port; Ringside and Planet yard have circles through
+the Moon port too. Look for rings on haulers that wait. In the designer, open a station's Trade lanes and add a stop.
+
 ## P-74 · Red crystals: a glowing field, and the news of it
 - from: Q-105
 - plan: docs/laser-plan.md

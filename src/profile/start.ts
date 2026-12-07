@@ -26,7 +26,7 @@ export function warmStart(minutes: number, seed: number, ship: boolean): string[
   const took = performance.now() - started;
   const ago = (seen: number) => `${Math.round((sim.now - seen) / 60)} min old`;
   const lines = [`Warm-up of ${Math.round(sim.warmedUp / 60)} game minutes (${minutes} asked), seed ${seed}: ${(took / 1000).toFixed(1)} s`];
-  const trips = sim.lanes.map((lane) => `${sim.baseName(lane.from)}–${sim.baseName(lane.to)} ${sim.laneArrivals.get(lane.id) ?? 0}`);
+  const trips = sim.lanes.map((lane) => `${lane.stops.map((id) => sim.baseName(id)).join("–")} ${sim.laneArrivals.get(lane.id) ?? 0}`);
   const settled = sim.lanesRoundTripped((LANE_MINUTES * 60) / 2);
   lines.push(`  lanes ${settled ? "round-tripped, idle or too long to wait for" : "NOT all round-tripped"} (arrivals at an end): ${trips.join("; ")}`);
   for (const base of sim.bases) {

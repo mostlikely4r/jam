@@ -1949,47 +1949,77 @@ Layouts: ${layouts.join(", ")}`, "");
     ctx.lineWidth = 1.5;
     ctx.font = "11px system-ui, sans-serif";
     for (const lane of this.world.lanes) {
-      const a = spot(lane.from);
-      const b = spot(lane.to);
-      if (!a || !b) continue;
-      const pa = this.toScreen(a.x, a.y);
-      const pb = this.toScreen(b.x, b.y);
-      const mine = this.selected.kind === "station" && [lane.from, lane.to].some((end) => end.split(":")[0] === this.selected.id);
+      const points = lane.stops.map((stop) => spot(stop));
+      if (points.length < 2 || points.some((point) => !point)) continue;
+      const screen = (points as { x: number; y: number }[]).map((point) => this.toScreen(point.x, point.y));
+      const mine = this.selected.kind === "station" && lane.stops.some((stop) => stop.split(":")[0] === this.selected.id);
       ctx.strokeStyle = mine ? "rgba(240, 200, 96, 0.95)" : "rgba(240, 200, 96, 0.45)";
       ctx.setLineDash(lane.haulers > 0 ? [] : [4, 4]);
+      // Every leg, stop to stop and the last back to the first: a two-stop lane is one line.
       ctx.beginPath();
-      ctx.moveTo(pa.x, pa.y);
-      ctx.lineTo(pb.x, pb.y);
+      ctx.moveTo(screen[0].x, screen[0].y);
+      for (const point of screen.slice(1)) ctx.lineTo(point.x, point.y);
+      if (screen.length > 2) ctx.closePath();
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = ctx.strokeStyle;
-      ctx.fillText(`${lane.haulers}`, (pa.x + pb.x) / 2 + 4, (pa.y + pb.y) / 2 - 4);
+      ctx.fillText(`${lane.haulers}`, (screen[0].x + screen[1].x) / 2 + 4, (screen[0].y + screen[1].y) / 2 - 4);
     }
     ctx.lineWidth = 1;
   }
 
   /**
-   * A station's trade lanes, on its page: one row per lane to or from it, the station at the other
-   * end and how many haulers run it, and a button for a new one.
+   * A station's trade lanes, on its page (`docs/lane-stops-ride-plan.md`, step 3): one row per lane
+   * that stops at it, its stops in order, each a select, with a button to add a stop and one to
+   * take each away (not below two), how many haulers go round it, and its ×; and a button for a new one.
    */
   private laneRows(node: WorldNode): HTMLElement[] {
     const stations = stationsFor(this.world);
     const mine = (id: string) => id.split(":")[0] === node.id;
     const others = stations.filter((station) => !mine(station.id));
     const rows: HTMLElement[] = [
-      this.text("A lane is two stations and the haulers that shuttle between them on their own account, buying where goods are cheap and selling where they're dear. A hauler with nothing worth carrying waits at its end."),
+      this.text(
+        "A lane is a list of stops, gone round in order and from the last back to the first, and the haulers that go round them on their own account, buying where goods are cheap and selling where they're dear. A hauler with nothing worth carrying waits at its stop.",
+      ),
     ];
     if (others.length === 0) return [...rows, this.text("No other station to run a lane to.")];
-    for (const lane of this.world.lanes.filter((each) => mine(each.from) || mine(each.to))) {
+    for (const lane of this.world.lanes.filter((each) => each.stops.some(mine))) {
       const row = document.createElement("div");
       row.className = "row";
-      const far = mine(lane.from) ? "to" : "from";
-      const pick = document.createElement("select");
-      for (const station of others) pick.append(new Option(`${far === "to" ? "to" : "from"} ${station.name}`, station.id, false, station.id === lane[far]));
-      pick.addEventListener("change", () => {
-        lane[far] = pick.value;
-        this.changed();
+      lane.stops.forEach((stop, i) => {
+        const pick = document.createElement("select");
+        // A station at most once a lane: the others already on it aren't offered.
+        for (const station of stations) {
+          if (station.id !== stop && lane.stops.includes(station.id)) continue;
+          pick.append(new Option(station.name, station.id, false, station.id === stop));
+        }
+        pick.title = `Stop ${i + 1}`;
+        pick.addEventListener("change", () => {
+          lane.stops[i] = pick.value;
+          this.changed();
+          this.rebuild();
+        });
+        row.append(pick);
+        if (lane.stops.length > 2) {
+          row.append(
+            this.button("−", () => {
+              lane.stops.splice(i, 1);
+              this.changed();
+              this.rebuild();
+            }),
+          );
+        }
       });
+      const free = stations.find((station) => !lane.stops.includes(station.id));
+      if (free) {
+        row.append(
+          this.button("+ stop", () => {
+            lane.stops.push(free.id);
+            this.changed();
+            this.rebuild();
+          }),
+        );
+      }
       const count = document.createElement("input");
       count.type = "number";
       count.min = "0";
@@ -2003,7 +2033,6 @@ Layouts: ${layouts.join(", ")}`, "");
         this.changed();
       });
       row.append(
-        pick,
         count,
         this.button(
           "×",
@@ -2020,7 +2049,7 @@ Layouts: ${layouts.join(", ")}`, "");
     rows.push(
       this.button("+ lane", () => {
         const from = stations.find((station) => mine(station.id))!.id;
-        this.world.lanes.push({ id: newLaneId(this.world), from, to: others[0].id, haulers: 1 });
+        this.world.lanes.push({ id: newLaneId(this.world), stops: [from, others[0].id], haulers: 1 });
         this.changed();
         this.rebuild();
       }),

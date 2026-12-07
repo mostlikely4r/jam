@@ -639,7 +639,7 @@ describe("a lane hauler and the items", () => {
     // Ore B and plain ore, three times what the base keeps of each: the spare is worth more at home.
     base.stock.set(ORE, 3 * DEFAULTS.oreTarget);
     base.ore.set(PLAIN, 3 * DEFAULTS.oreTarget);
-    sim.setLanes([{ id: "l1", from: base.id, to: home.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [base.id, home.id], haulers: 1 }]);
     sim.step();
     const hauler = sim.laneHaulers[0];
     const oreB = hauler.items.get(ORE) ?? 0;
@@ -663,7 +663,7 @@ describe("a lane hauler and the items", () => {
     home.ore.clear();
     base.ore.set(PLAIN, 3 * DEFAULTS.oreTarget);
     base.stock.set(ORE, 30);
-    sim.setLanes([{ id: "l1", from: base.id, to: home.id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [base.id, home.id], haulers: 1 }]);
     sim.step();
     const hauler = sim.laneHaulers[0];
     expect(sim.haulerVolumeUsed(hauler)).toBeGreaterThan(0);
@@ -917,7 +917,7 @@ describe("saving", () => {
     const { sim, outpost } = world({ haulers: true });
     const { ship } = sim;
     const base = sim.bases[1];
-    sim.setLanes([{ id: "l1", from: base.id, to: sim.bases[0].id, haulers: 1 }]);
+    sim.setLanes([{ id: "l1", stops: [base.id, sim.bases[0].id], haulers: 1 }]);
     dockAt(sim, ship, outpost);
     await run(sim, 0.1);
     const hauler = sim.laneHaulers[0];
@@ -975,7 +975,7 @@ describe.runIf(LONG)("conservation", () => {
       const holes = [{ item: PART, n: 2 }];
       const { sim, outpost } = world({ haulers: true, quoteEmpty: DEFAULTS.quoteEmpty, quoteFull: DEFAULTS.quoteFull }, { items: holes }, [{ item: ORE, chance: 1 }], seed);
       const base = sim.bases[1];
-      sim.setLanes([{ id: "l1", from: base.id, to: sim.bases[0].id, haulers: 1 }]);
+      sim.setLanes([{ id: "l1", stops: [base.id, sim.bases[0].id], haulers: 1 }]);
       const watched = [PLAIN, PART_A, ORE, PART];
       const start = new Map(watched.map((id) => [id, counted(sim, id)]));
       expect(start.get(PART)).toBe(2);

@@ -206,7 +206,7 @@ function quill(world: World): string[] {
   Object.assign(pirates, { orbitRadius: 6000, orbitPeriod: 700, orbitPhase: 0 });
   gravel.children.push(pirates);
 
-  world.lanes = [{ id: "quill-lane", from: `${dock.id}:0`, to: `${yard.id}:0`, haulers: 2 }];
+  world.lanes = [{ id: "quill-lane", stops: [`${dock.id}:0`, `${yard.id}:0`], haulers: 2 }];
 
   const lines = [`${star.name}: ${planet.name}, ${shingle.name} and ${dock.name}, ${stillwater.name}, ${corvid.name} with ${reach.name}, ${yard.name} and ${gravel.name}.`];
   for (const [from, to] of [[dock, stillwater], [dock, yard], [stillwater, yard]] as const) {

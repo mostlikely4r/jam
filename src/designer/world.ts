@@ -154,14 +154,13 @@ export interface WorldNode {
 }
 
 /**
- * A trade lane (`docs/lanes-prices-plan.md`): two stations, by the ids the game gives them
- * (`<node id>:<copy>`, the first copy being 0), and how many haulers shuttle between them on their
- * own account.
+ * A trade lane (`docs/lanes-prices-plan.md`, `docs/lane-stops-ride-plan.md`): its stops, stations
+ * by the ids the game gives them (`<node id>:<copy>`, the first copy being 0), gone round in order
+ * and from the last back to the first, and how many haulers go round them on their own account.
  */
 export interface Lane {
   id: string;
-  from: string;
-  to: string;
+  stops: string[];
   haulers: number;
 }
 
@@ -172,15 +171,22 @@ export interface World {
   lanes: Lane[];
 }
 
-/** Reads a world's lanes: each with two ends and a whole number of haulers, none for a list that isn't one. */
+/**
+ * Reads a world's lanes: each with its stops and a whole number of haulers, none for a list that
+ * isn't one. A lane from before stops (`from` and `to`) reads as those two stops.
+ */
 export function readLanes(raw: unknown): Lane[] {
   if (!Array.isArray(raw)) return [];
   const lanes: Lane[] = [];
   for (const each of raw as Record<string, unknown>[]) {
     if (typeof each !== "object" || each === null) continue;
-    if (typeof each.id !== "string" || typeof each.from !== "string" || typeof each.to !== "string") continue;
+    if (typeof each.id !== "string") continue;
+    let stops: string[];
+    if (Array.isArray(each.stops) && each.stops.every((stop) => typeof stop === "string")) stops = [...(each.stops as string[])];
+    else if (typeof each.from === "string" && typeof each.to === "string") stops = [each.from, each.to];
+    else continue;
     const haulers = typeof each.haulers === "number" && Number.isFinite(each.haulers) ? Math.max(0, Math.floor(each.haulers)) : 1;
-    lanes.push({ id: each.id, from: each.from, to: each.to, haulers });
+    lanes.push({ id: each.id, stops, haulers });
   }
   return lanes;
 }

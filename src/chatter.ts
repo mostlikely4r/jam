@@ -443,6 +443,15 @@ export class Chatter {
     if (next && aboard > 0) this.reply(`Safe trip, ${HAULER_NAME}.`, STATION_REPLY_DELAY, here.body);
   }
 
+  /**
+   * A hauler loading beside the player says once that there's room to ride along
+   * (`docs/lane-stops-ride-plan.md`, step 6): where it goes next by name, and the fare.
+   */
+  rideOffer(sim: Sim, ship: Ship, next: Base): void {
+    const text = `Room on the clamp for one, if you want to ride along to ${sim.baseName(next.id)}. ${sim.tuning.rideFare} credits a leg.`;
+    this.lineFrom(sim, HAULER_NAME, text, ship.x, ship.y);
+  }
+
   /** What a ship is called on the radio, where the player is just "you". */
   private called(sim: Sim, ship: Ship): string {
     return ship === sim.ship ? "you" : this.nameOf(sim, ship);

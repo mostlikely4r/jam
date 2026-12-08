@@ -416,6 +416,10 @@ export const DEFAULTS = {
   laneWait: 30,
   /** How fast a lane hauler cruises between its ends. */
   laneCruiseSpeed: 400,
+  /** Credits a ride on a lane hauler costs a leg, paid to the hauler as it leaves each stop (`docs/lane-stops-ride-plan.md`, step 6). */
+  rideFare: 5,
+  /** Seconds at least a lane hauler stays loading while the player is docked beside it, so there's time to board. */
+  rideHold: 20,
   /**
    * How fast a lane hauler touches down on a landing site, units/s relative to the ground
    * (`docs/landing-plan.md`, step 2). Its descent slows to this by the top of the site's dock.
@@ -881,6 +885,8 @@ export const GROUPS: Group[] = [
       { key: "laneRespawn", label: "Seconds before a lost lane hauler is replaced", min: 0, max: 3600, step: 30 },
       { key: "laneWait", label: "Seconds an idle lane hauler waits before asking again", min: 5, max: 600, step: 5 },
       { key: "laneCruiseSpeed", label: "Lane hauler cruise speed", min: 200, max: 6000, step: 100 },
+      { key: "rideFare", label: "Credits a ride on a hauler costs a leg", min: 0, max: 200, step: 1 },
+      { key: "rideHold", label: "Seconds a hauler waits to board you at least", min: 0, max: 120, step: 5 },
       { key: "touchdownSpeed", label: "Lane hauler's touchdown speed on a landing site", min: 5, max: 100, step: 5 },
       { key: "landingFuel", label: "Fuel a lane hauler record pays per landing or climb", min: 0, max: 20, step: 0.1 },
       { key: "laneDeliveryFee", label: "Lane hauler's fee for bringing a blueprint (share)", min: 0, max: 1, step: 0.05 },

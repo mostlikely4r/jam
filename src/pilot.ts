@@ -3484,6 +3484,10 @@ export class LanePilot extends ShipPilot {
   waitUntil: number | null = null;
   /** The end it last traded at, by base id, so a new arrival is counted once. Not saved. */
   lastEnd: string | null = null;
+  /** It has waited once at this stop with nothing worth carrying: with the player aboard, it won't again. */
+  waited = false;
+  /** When it last traded, on the clock, for how long it holds for the player to board (`Sim.holdsForRide`). Not saved. */
+  tradedAt = -Infinity;
 
   /**
    * @param lane The lane's id.
@@ -3538,11 +3542,15 @@ export class LanePilot extends ShipPilot {
       if (this.waitUntil !== null && sim.now >= this.waitUntil) {
         this.waitUntil = null;
         this.traded = false;
+        this.waited = true;
       }
       if (!this.traded) {
         this.traded = true;
+        this.tradedAt = sim.now;
         const next = sim.laneTrade(this, target);
-        if (next === "wait") {
+        // With the player aboard it waits once at most, then goes on anyway, so a rider is never
+        // stuck (`docs/lane-stops-ride-plan.md`). It still sells nothing at a loss.
+        if (next === "wait" && !(this.waited && sim.carriesRider(this))) {
           this.waitUntil = sim.now + sim.tuning.laneWait;
           this.task = "waiting";
           return;
@@ -3554,11 +3562,18 @@ export class LanePilot extends ShipPilot {
         this.task = "loading";
         return;
       }
-      // Loaded, or going on empty for a load on a later leg: off to the next stop.
+      // The player docked beside it gets the time to board.
+      if (sim.holdsForRide(this, target)) {
+        this.task = "loading";
+        return;
+      }
+      // Loaded, or going on empty for a load on a later leg: off to the next stop, its rider paying.
       const next = sim.nextStop(this, target);
       if (!next) return;
+      sim.rideLeaves(this);
       this.bound = next.id;
       this.traded = false;
+      this.waited = false;
       return;
     }
     // It gave up its berth while it waited: it asks again once it's back in one.

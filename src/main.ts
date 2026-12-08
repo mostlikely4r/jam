@@ -1090,28 +1090,41 @@ let dockPadState = "";
  * nothing to say.
  */
 function updateDockPad(): void {
+  if (sim.ship.riding) {
+    updateRidePad();
+    return;
+  }
   // No pad to talk about until the pod is in and there's a ship again.
   const dock = sim.down || sim.ship.dock?.out ? null : sim.ship.dock;
   const asking = sim.dockAsking();
   const place = sim.linePlace();
-  const { autoDockFee, launchFee } = tuning;
-  const state = dock ? `${dock.kind} ${dock.index} ${dock.stage} ${place} ${asking} ${autoDockFee} ${launchFee}` : "";
+  const { autoDockFee, launchFee, rideFare } = tuning;
+  // A hauler here you could ride (`docs/lane-stops-ride-plan.md`, step 5): where it goes next, never where that is.
+  const ride = sim.rideFrom();
+  const here = sim.baseAt();
+  const rideTo = ride && here ? sim.nextStop(ride, here) : null;
+  const refusal = rideTo ? sim.rideRefusal() : null;
+  const rideState = rideTo ? `${rideTo.id} ${refusal} ${rideFare}` : "";
+  const state = dock || rideTo ? `${dock?.kind} ${dock?.index} ${dock?.stage} ${place} ${asking} ${autoDockFee} ${launchFee} ${rideState}` : "";
   if (state === dockPadState) return;
   dockPadState = state;
-  dockPad.hidden = !dock;
-  if (!dock) return;
+  dockPad.hidden = !dock && !rideTo;
+  if (!dock && !rideTo) return;
   const label = document.createElement("span");
-  const spot = `${dock.kind === "berth" ? "Berth" : "Pad"} ${dock.index + 1}`;
-  const button = (text: string, act: () => void) => {
-    const made = document.createElement("button");
-    made.textContent = text;
-    made.addEventListener("click", () => {
-      act();
-      made.blur();
-    });
-    return made;
-  };
   const parts: HTMLElement[] = [label];
+  const rideRow: HTMLElement[] = [];
+  if (rideTo) {
+    const text = `Ride along to ${sim.baseName(rideTo.id)}, ${rideFare} credits`;
+    const row = padButton(refusal ? `${text} (${refusal})` : text, () => sim.board());
+    row.disabled = refusal !== null;
+    rideRow.push(row);
+  }
+  if (!dock) {
+    dockPad.replaceChildren(...parts, ...rideRow);
+    return;
+  }
+  const spot = `${dock.kind === "berth" ? "Berth" : "Pad"} ${dock.index + 1}`;
+  const button = padButton;
   if (place > 0) label.textContent = `In line: ${ordinal(place)}`;
   else if (dock.stage === "claimed") {
     label.textContent = spot;
@@ -1123,7 +1136,41 @@ function updateDockPad(): void {
     label.textContent = `${spot}: thrust off for free, or`;
     parts.push(button(`Launch (${launchFee} cr)`, () => sim.launch()));
   }
-  dockPad.replaceChildren(...parts);
+  dockPad.replaceChildren(...parts, ...rideRow);
+}
+
+/** A button on the dock bar that loses the focus once pressed, so the keys fly the ship again. */
+function padButton(text: string, act: () => void): HTMLButtonElement {
+  const made = document.createElement("button");
+  made.textContent = text;
+  made.addEventListener("click", () => {
+    act();
+    made.blur();
+  });
+  return made;
+}
+
+/**
+ * Riding a hauler (`docs/lane-stops-ride-plan.md`, step 5): the dock bar says where it's going by
+ * name, the fare, and Get off, greyed with the reason where you can't.
+ */
+function updateRidePad(): void {
+  const pilot = sim.haulerRidden();
+  const bound = pilot ? sim.bases.find((base) => base.id === pilot.bound) : undefined;
+  const at = bound && pilot && sim.dockedAt(pilot.ship) === bound.body;
+  const next = at && pilot ? sim.nextStop(pilot, bound) : null;
+  const refusal = sim.getOffRefusal();
+  const where = !bound ? "Riding along" : at ? `At ${sim.baseName(bound.id)}${next ? `, then on to ${sim.baseName(next.id)}` : ""}` : `Riding to ${sim.baseName(bound.id)}`;
+  const text = `${where} - ${tuning.rideFare} credits a leg`;
+  const state = `ride ${text} ${refusal}`;
+  if (state === dockPadState) return;
+  dockPadState = state;
+  dockPad.hidden = false;
+  const label = document.createElement("span");
+  label.textContent = text;
+  const off = padButton(refusal ? `Get off (${refusal})` : "Get off", () => sim.getOff());
+  off.disabled = refusal !== null;
+  dockPad.replaceChildren(label, off);
 }
 
 /** 1st, 2nd, 3rd, 4th, 11th, 21st. */
@@ -2131,6 +2178,10 @@ function buildTestTools(): void {
     const body = section("Haulers and the wanted");
     const said = document.createElement("p");
     // Lanes (`docs/lanes-prices-plan.md`): lose a lane hauler without waiting for pirates, to see it replaced.
+    // The ride (`docs/lane-stops-ride-plan.md`, step 6): a hauler at your station, ready to board.
+    const here = devButton("Hauler here", () => {
+      said.textContent = sim.devHaulerHere();
+    });
     const wreck = devButton("Wreck the nearest lane hauler", () => {
       const { ship } = sim;
       const nearest = [...sim.laneHaulers].sort((a, b) => Math.hypot(a.ship.x - ship.x, a.ship.y - ship.y) - Math.hypot(b.ship.x - ship.x, b.ship.y - ship.y))[0];
@@ -2146,7 +2197,7 @@ function buildTestTools(): void {
       const name = sim.devFundHauler();
       said.textContent = name ? `${name} has ${sim.tuning.wantedFine} credits for a fine` : "No traffic to fund";
     });
-    body.append(wreck, devRow(mark, fund), said);
+    body.append(devRow(here, wreck), devRow(mark, fund), said);
   }
 
   {

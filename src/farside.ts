@@ -132,6 +132,12 @@ export const STEP_PARTS: Record<string, FarSide> = {
   runFactories: { out: "everywhere", note: "Base economy: a station's factories keep working while nobody is near, as its storage does." },
   moveBlackMarket: { out: "everywhere", note: "One ship, flown always. It comes and goes at its lane's far end, never on screen (`IN_VIEW`)." },
   "chatter.update": { out: "everywhere", note: "Radio: it only speaks of what's near the player." },
+  "clickPilot.cancel": { out: "everywhere", note: "The player's own autopilot stands down while the player rides a hauler." },
+  ride: {
+    out: "in view only",
+    far: "Nothing stands in: the rider is always on a flown hauler, as a hauler carrying the player never becomes a record (`docs/lane-stops-ride-plan.md`, step 4).",
+  },
+  rideHint: { out: "everywhere", note: "Radio: a hauler beside the player, docked where the player is, offers the ride once a game." },
   launchDrones: { out: "everywhere", note: "Bay drones (docs/drone-bay-plan.md) launch from the player's ship, which is always flown." },
   throwOre: { out: "everywhere", note: "Bay drones throw ore at their ship: they work round the player, always in view." },
   dockDrones: { out: "everywhere", note: "Bay drones come home to the player's ship, or are lost once far behind it." },

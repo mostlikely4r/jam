@@ -13,17 +13,6 @@
 Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
 cheap: well specified, and the tests cover it.
 
-## Q-102 · Lane stops and hauler ride, steps 4–6: ride a hauler · build
-- state: queued
-- who: strong
-- backlog: S-112
-- plan: docs/lane-stops-ride-plan.md
-- added: 2026-12-02
-- after: Q-101
-
-Board a hauler at a station with your ship, pay a small fare a leg, get off where you like.
-strong: a new ship state across moving, docking, records and the save format.
-
 ## Q-124 · Bot runs, second half: tell supply, logistics, prices and behaviour apart · spec
 - state: queued
 - who: pair
@@ -85,6 +74,18 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-102 · Lane stops and hauler ride, steps 4–6: ride a hauler · build
+- state: done
+- who: strong
+- backlog: S-112
+- plan: docs/lane-stops-ride-plan.md
+- added: 2026-12-02
+- after: Q-101
+- done: 2026-12-08
+
+Board a hauler at a station with your ship, pay a small fare a leg, get off where you like.
+strong: a new ship state across moving, docking, records and the save format.
 
 ## Q-101 · Lane stops and hauler ride, steps 1–3: lanes as lists of stops · build
 - state: done

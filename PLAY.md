@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-76 · Ride a hauler: board, stay aboard through the Moon, get off
+- from: Q-102
+- plan: docs/lane-stops-ride-plan.md
+- added: 2026-12-08
+
+`npm run dev` with `?dev`, dock at the Station, press **Hauler here** in the dev panel (Tab), then **Ride along**
+on the bar at the foot of the screen. Watch the trip, stay aboard through a Moon landing and ride home. Ride again
+and get off at Planet base. Is it nice to leave running?
+
 ## Passed
 
 ## P-74 · Red crystals: a glowing field, and the news of it

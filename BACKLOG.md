@@ -1172,7 +1172,7 @@ traffic and wingmen use theirs too. What it needs (proposal):
 Comes after Q-88.
 
 ## S-112 · Lanes as lists of stops, and riding a hauler
-- status: building
+- status: built
 - area: World
 - plan: docs/lane-stops-ride-plan.md
 

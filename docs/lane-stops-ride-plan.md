@@ -2,7 +2,7 @@
 
 Written 2026-12-02, from a product talk with the user (backlog S-112). Items marked *decided* are
 the user's calls; the rest is proposal, open to veto. Slice 1 (steps 1–3) *built* 2026-12-07;
-slice 2 is not. It sits on
+slice 2 (steps 4–6) *built* 2026-12-08. It sits on
 `docs/lanes-prices-plan.md` and replaces its rule that a lane has two ends.
 
 ## Why
@@ -154,7 +154,7 @@ routes right?
 
 ### Slice 2: the ride
 
-**4. Aboard.**
+**4. Aboard.** *Built.*
 
 - `Ship.riding?: { hauler: Ship }`, on the player's ship only.
 - Each tick, after the hauler has moved, the ship takes its position, speed, heading and frame, with
@@ -169,7 +169,7 @@ routes right?
   answer fuel calls.
 - `src/farside.ts` lists any new step part, as in view only: the rider is always on a flown hauler.
 
-**5. Boarding, stops and getting off.**
+**5. Boarding, stops and getting off.** *Built.*
 
 - `Sim.rideFrom(ship)` gives the hauler the docked player can board, or null. It needs a hauler
   docked at the same station that has traded, isn't waiting and isn't on a rescue. With several, the
@@ -189,7 +189,7 @@ routes right?
 - **The hauler is wrecked, or removed** by `runLanes` or by the haulers setting: you're let go where
   you are, at its speed, unhurt by the wreck.
 
-**6. Saves and the radio line.**
+**6. Saves and the radio line.** *Built.*
 
 - `riding` is saved by the hauler's ship. Raise `SAVE_VERSION` by one (29 today; check it at the
   build). An older save loads not riding. If the hauler isn't in the save, the ship loads let go.
@@ -198,6 +198,22 @@ routes right?
 - Tuning: `rideFare` 5 and `rideHold` 20, in the tab menu beside the lane hauler's settings.
 - A `?dev` button in the dev panel, **Hauler here**, brings the nearest lane hauler to the player's
   station, loaded and ready to leave.
+
+*Slice 2 as built (2026-12-08):*
+
+- The row and the riding panel sit on the dock bar at the foot of the screen (beside Launch while
+  docked), not inside the shop, so the row shows without opening the shop. Boarding is pressing it.
+- While riding, the ship is out of `Sim.ships`: nothing pulls, shoots, steers round or picks it.
+  It skips its own docking, flight, body contact and gunnery each tick, and after every ship has
+  moved it takes the hauler's place (`Sim.ride`). Clamp and drone keys do nothing aboard.
+- "At a station", for getting off, is the hauler on a pad or berth there, in line, on the beam, or
+  in a dock zone of the old kind. Anywhere else you're let go at its speed, set clear of both
+  outlines: straight up out of a body's pull, else off the hauler's side.
+- The three-sales count is the ship's own `trips` (a hold sold empty), which saves with it. What
+  the radio has said is `Sim.rideHintSaid`.
+- `rideHold` counts from the hauler's trade at the stop, so a player who docks late gets what's
+  left of it. A hauler's `waited` (its one wait with a rider) is saved; when it traded isn't.
+- `SAVE_VERSION` is 31.
 
 ## How we'll know
 
@@ -244,8 +260,6 @@ Ride again and get off at Planet base. Is it nice to leave running?
   checked 2026-12-02. Q-79's play item P-53 is still open, so slice 1 waits for it.
 
 ## Not in this build
-
-- Slice 2 (steps 4–6, the ride): Q-102.
 
 - Boarding a hauler in flight, riding traffic, and wingmen riding along.
 - A lane that calls at one station twice on a round.

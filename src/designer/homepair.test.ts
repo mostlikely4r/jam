@@ -171,7 +171,7 @@ describe("saves", () => {
 
   it("turn away a start saved by an older version, and take this one", () => {
     // Pinned, so bumping the version is always a deliberate turn away from old saves.
-    expect(SAVE_VERSION).toBe(30);
+    expect(SAVE_VERSION).toBe(31);
     const sim = play(seedWorld());
     const layout = layoutKey("any");
     const start = makeStart(sim, layout);

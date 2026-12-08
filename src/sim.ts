@@ -5,6 +5,7 @@ import { copyPicks, packageDef, pickOf, PROGRAMS, setPick as setTweakPick } from
 import { cashRetired, dropGone } from "./gone";
 import { gunOf, type Gun } from "./guns";
 import { hasSubtype, computerBudget, fitPrograms, facing, hullEdge, wearLevel, fitPart, hullInfo, hullMax, hullMounts, hullMaxReach, hullReach, isDecal, isTurretGun, mountTakes, mountsOf, thrustOf, tractorMounts, turretGunId, turretMounts, type Mount, type Fitting, type MountPlace, hullDefaults, hullDefaultDrones, hullName, hullsFor, install, isAiOnly, playerHulls, shipModels, type Module, type MountId, mountsFor, mountsHolding, nearestMount, newFitting, owns, refresh, trimPrograms, unfit, uninstall, works, fullTanks, shareTanks, tankCapacity, tankMounts, damaged, droneTankCapacity, isDrone, type DroneAboard } from "./fitting";
+import { Drive } from "./drive";
 import { ClickPilot, CollectorPilot, DRONE_THROW_REACH, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
@@ -111,6 +112,10 @@ const DRONE_DOCK_REACH = 20;
 const DRONE_FUEL_MARGIN = 0.25;
 /** How long a word to the player stays on the screen. */
 const NOTE_SECONDS = 2.5;
+/** How far beyond the two outlines a ship let go of by its hauler is set, so they don't touch (`docs/lane-stops-ride-plan.md`). */
+const RIDE_CLEAR_GAP = 10;
+/** Loads the player sells before a hauler's pilot says once that there's room to ride along. */
+const RIDE_HINT_SALES = 3;
 const ORE_RADIUS = 5;
 const PICKUP_MARGIN = 10;
 /** How far off a ship an item it drops lands: past the ship's own scoop reach, so it's let go of. */
@@ -422,6 +427,12 @@ export interface Ship extends Body, Fitting {
    * in a working drone bay launches; off, every drone out flies home. Only the player's ever is.
    */
   dronesOut?: boolean;
+  /**
+   * Riding along on a lane hauler (`docs/lane-stops-ride-plan.md`, step 4): the player's ship only.
+   * It goes where the hauler goes, drawn at its middle; it doesn't fly, fire, burn fuel or get hit,
+   * and it isn't docked. Absent while it flies itself.
+   */
+  riding?: { hauler: Ship };
 }
 
 /**
@@ -2110,6 +2121,8 @@ export class Sim {
    * and how often they met the player. Null until chatter settles them, on its first line of a game.
    */
   regulars: Regular[] | null = null;
+  /** Whether a hauler's pilot has said there's room to ride along (`docs/lane-stops-ride-plan.md`, step 6): once a game. */
+  rideHintSaid = false;
 
   constructor(seed = 1, tuning: Tuning = { ...DEFAULTS }) {
     this.tuning = tuning;
@@ -2164,11 +2177,13 @@ export class Sim {
         waitUntil: each.waitUntil,
         record: each.record,
         rescuing: each.rescuing,
+        waited: each.waited,
       })),
       laneLost: this.laneLost,
       pods: this.pods,
       laneLog: this.laneLog,
       regulars: this.regulars,
+      rideHintSaid: this.rideHintSaid,
 
       bases: this.bases.map(
         ({ id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved }): BaseState => ({
@@ -2290,7 +2305,7 @@ export class Sim {
     const fighterRecords: (TripRecord | null)[] = data.fighterRecords ?? [];
     this.fighters.forEach((pilot, i) => (pilot.record = fighterRecords[i] ?? null));
     // A save from before lanes had a stand-in hauler at each base: it's dropped, and the lanes spawn theirs fresh.
-    type SavedHauler = Pick<LanePilot, "ship" | "lane" | "bound" | "items" | "paid" | "traded" | "loading" | "waitUntil"> & { record?: TripRecord | null; rescuing?: Ship | null };
+    type SavedHauler = Pick<LanePilot, "ship" | "lane" | "bound" | "items" | "paid" | "traded" | "loading" | "waitUntil"> & { record?: TripRecord | null; rescuing?: Ship | null; waited?: boolean };
     this.laneHaulers = ((data.laneHaulers ?? []) as SavedHauler[]).map((each) => {
       const made = new LanePilot(fill(each.ship), each.lane, each.bound);
       made.items = each.items ?? new Map();
@@ -2301,8 +2316,12 @@ export class Sim {
       // A save from before lane records (version 19) has its haulers flown, wherever they are.
       made.record = each.record ?? null;
       made.rescuing = each.rescuing ?? null;
+      made.waited = each.waited ?? false;
       return made;
     });
+    // Riding a hauler the save doesn't have: let go where the save last had it, at its speed, as
+    // in play. A save from before rides (version 30) has no rider.
+    if (this.ship.riding && !this.haulerRidden(this.ship)) this.letGo(this.ship, this.ship.riding.hauler);
     // Drones that were out go back into their bays; their ships' `dronesOut` sends them out again.
     // A save from before drone bays (version 27) has none.
     this.bayDrones = [];
@@ -2321,7 +2340,7 @@ export class Sim {
     const plain = [
       "destinationManual", "homeManual", "deposits", "batteries", "pirateOre",
       "pirateCredits", "pirateCap", "blackMarket", "blackMarketTimer", "distress", "clock", "rocks",
-      "shots", "ores", "loot", "down", "stats", "randomState", "lookState", "seed", "fuelStocked",
+      "shots", "ores", "loot", "down", "stats", "randomState", "lookState", "seed", "fuelStocked", "rideHintSaid",
     ] as const;
     for (const key of plain) if (key in data) Object.assign(this, { [key]: data[key] });
     // A save from before each slot had its own bit (`S-96`) aimed both by hand, or neither.
@@ -2432,6 +2451,7 @@ export class Sim {
     this.lookState = { a: (seed ^ 0x5bd1e995) >>> 0 };
     this.chatter = new Chatter(seed);
     this.regulars = null;
+    this.rideHintSaid = false;
     // A new game starts on the tutorial pair: the nearest field, and the nearest dock.
     this.destinationManual = false;
     this.homeManual = false;
@@ -3524,9 +3544,16 @@ export class Sim {
     ];
   }
 
-  /** Every ship in the world, the player's included. */
+  /**
+   * Every ship out in the world, the player's included, except while it rides a hauler
+   * (`docs/lane-stops-ride-plan.md`, step 4): then it's cargo, not a ship anyone pulls, shoots,
+   * steers round or picks.
+   */
   get ships(): Ship[] {
-    return [this.ship, ...this.pilots.map((pilot) => pilot.ship), ...this.bayDrones.map((pilot) => pilot.ship)];
+    const ships: Ship[] = this.ship.riding ? [] : [this.ship];
+    for (const pilot of this.pilots) ships.push(pilot.ship);
+    for (const pilot of this.bayDrones) ships.push(pilot.ship);
+    return ships;
   }
 
   /**
@@ -5088,7 +5115,7 @@ export class Sim {
    * is, to watch the pod, as a pirate would do it. Not while docked, or with a pod already out.
    */
   devWreckMe(): boolean {
-    if (this.down || this.ship.dock || this.ship.critical > 0) return false;
+    if (this.down || this.ship.dock || this.ship.riding || this.ship.critical > 0) return false;
     this.wreckShip(this.ship);
     return true;
   }
@@ -5121,6 +5148,224 @@ export class Sim {
       best = best === null ? eta : Math.min(best, eta);
     }
     return best;
+  }
+
+  // Riding a hauler (`docs/lane-stops-ride-plan.md`, slice 2): the player's ship docks to a lane
+  // hauler at a station and comes along, paying `rideFare` a leg, until it gets off.
+
+  /** The lane hauler a ship rides, while that's a lane hauler still in the world, or null. */
+  haulerRidden(ship: Ship = this.ship): LanePilot | null {
+    const hauler = ship.riding?.hauler;
+    return hauler ? (this.laneHaulers.find((pilot) => pilot.ship === hauler) ?? null) : null;
+  }
+
+  /** Whether a lane hauler carries the player's ship. */
+  carriesRider(pilot: LanePilot): boolean {
+    return this.ship.riding?.hauler === pilot.ship;
+  }
+
+  /**
+   * The hauler the player docked at a station could ride: one docked there too that has traded,
+   * has somewhere to go and isn't waiting or on a rescue. With several, the one that leaves first.
+   * Null for any other ship, or with none.
+   */
+  rideFrom(ship: Ship = this.ship): LanePilot | null {
+    if (ship !== this.ship || ship.riding || this.down) return null;
+    const base = this.baseAt(ship);
+    if (!base) return null;
+    let best: LanePilot | null = null;
+    for (const pilot of this.laneHaulers) {
+      if (pilot.record || pilot.bound !== base.id || !pilot.traded || pilot.waitUntil !== null || pilot.rescuing || pilot.ship.critical > 0) continue;
+      if (this.dockedAt(pilot.ship) !== base.body || !this.nextStop(pilot, base)) continue;
+      if (!best || pilot.loading < best.loading) best = pilot;
+    }
+    return best;
+  }
+
+  /** Why the player can't board the hauler it could ride, in a few words, or null when it can. */
+  rideRefusal(ship: Ship = this.ship): string | null {
+    if (this.accountOf(ship).credits < this.tuning.rideFare) return "Not enough credits";
+    if (ship.dronesOut || this.dronesAway(ship)) return "Your drones are out";
+    if (ship.tow) return "Let go of your tow first";
+    return null;
+  }
+
+  /** Boards the hauler the player could ride: off its pad and onto the hauler. The fare is paid as it leaves. Whether it did. */
+  board(ship: Ship = this.ship): boolean {
+    const pilot = this.rideFrom(ship);
+    if (!pilot || this.rideRefusal(ship) !== null) return false;
+    ship.dock = null;
+    ship.riding = { hauler: pilot.ship };
+    ship.fuelCall = null;
+    ship.fuelFrom = null;
+    this.clickPilot.cancel();
+    this.resetPlayerControls();
+    this.follow(ship, pilot.ship);
+    return true;
+  }
+
+  /** A rider takes its hauler's place, speed, heading and carry for this tick, at its middle. */
+  private follow(ship: Ship, hauler: Ship): void {
+    Object.assign(ship, {
+      x: hauler.x,
+      y: hauler.y,
+      px: hauler.px,
+      py: hauler.py,
+      vx: hauler.vx,
+      vy: hauler.vy,
+      angle: hauler.angle,
+      prevAngle: hauler.prevAngle,
+      spin: hauler.spin,
+      frame: hauler.frame,
+      frameShare: hauler.frameShare,
+      carriedTurn: hauler.carriedTurn,
+      burning: 0,
+    });
+    // The dust drifts by what carried the hauler this tick, from where the rider's own drift stands.
+    ship.prevCarriedX = ship.carriedX;
+    ship.prevCarriedY = ship.carriedY;
+    ship.carriedX += hauler.carriedX - hauler.prevCarriedX;
+    ship.carriedY += hauler.carriedY - hauler.prevCarriedY;
+    ship.firing.clear();
+  }
+
+  /** Once a tick, after every ship has moved: the rider goes where its hauler went, or is let go when the hauler is going up or gone. */
+  private ride(): void {
+    const { ship } = this;
+    const hauler = ship.riding?.hauler;
+    if (!hauler) return;
+    if (!this.haulerRidden(ship) || hauler.critical > 0 || hauler.hull <= 0) {
+      this.letGo(ship, hauler);
+      return;
+    }
+    this.follow(ship, hauler);
+  }
+
+  /** The strongest pull of any body at a point, units/s². */
+  private pullHere(x: number, y: number): { pull: number; body: SolidBody | null } {
+    let best = { pull: 0, body: null as SolidBody | null };
+    for (const body of this.bodies) {
+      const at = bodyAt(body, this.clock);
+      const pull = pullAt(body, Math.hypot(x - at.x, y - at.y));
+      if (pull > best.pull) best = { pull, body };
+    }
+    return best;
+  }
+
+  /** Why the player can't get off its hauler here, in a few words, or null when it can: a pull its main thrusters can't climb. */
+  getOffRefusal(ship: Ship = this.ship): string | null {
+    if (!ship.riding) return null;
+    const { pull } = this.pullHere(ship.x, ship.y);
+    return pull > new Drive(ship).pushOf(this, "thrusterMain") ? "Too heavy to lift off here" : null;
+  }
+
+  /**
+   * Gets off the hauler: at a station's dock, the ship is set off the station's way in, matched to
+   * it, and docks as usual; anywhere else it's let go at the hauler's speed, clear of its outline.
+   * Whether it did.
+   */
+  getOff(ship: Ship = this.ship): boolean {
+    const hauler = ship.riding?.hauler;
+    if (!hauler || this.getOffRefusal(ship) !== null) return false;
+    // At a station: on its pad or berth, in line or on the beam, or in a dock zone of the old kind.
+    const zone = this.rawDockedAt(hauler);
+    const at = hauler.dock && !hauler.dock.out && hauler.dock.stage !== "stay" ? this.dockBase(hauler) : zone ? this.baseOf(zone) : null;
+    if (at && this.dockOpenTo(at.body, ship)) {
+      delete ship.riding;
+      const spot = this.approachPoint(false, at.body);
+      const before = this.approachPoint(true, at.body);
+      Object.assign(ship, { x: spot.x, y: spot.y, px: before.x, py: before.y, vx: 0, vy: 0, spin: 0, dock: null });
+      return true;
+    }
+    this.letGo(ship, hauler);
+    return true;
+  }
+
+  /** Lets a rider go where its hauler is, at its speed, moved clear of its outline: up out of a body's pull, else off its side. */
+  private letGo(ship: Ship, hauler: Ship): void {
+    delete ship.riding;
+    Object.assign(ship, { x: hauler.x, y: hauler.y, vx: hauler.vx, vy: hauler.vy, spin: 0, dock: null });
+    const { body } = this.pullHere(ship.x, ship.y);
+    let dx = -Math.sin(hauler.angle);
+    let dy = Math.cos(hauler.angle);
+    if (body) {
+      const at = bodyAt(body, this.clock);
+      const length = Math.hypot(ship.x - at.x, ship.y - at.y) || 1;
+      dx = (ship.x - at.x) / length;
+      dy = (ship.y - at.y) / length;
+    }
+    const clear = (hullMaxReach(hauler.model) + hullMaxReach(ship.model)) * SHIP_RADIUS + RIDE_CLEAR_GAP;
+    // The step it was on comes along, so it's drawn moving, not jumping.
+    ship.px = ship.x - (hauler.x - hauler.px) + dx * clear;
+    ship.py = ship.y - (hauler.y - hauler.py) + dy * clear;
+    ship.x += dx * clear;
+    ship.y += dy * clear;
+  }
+
+  /**
+   * A lane hauler leaves `here` for its next stop: its rider pays the fare to it. One who can't is
+   * let off here, unless it can't get off here; then the leg is free.
+   */
+  rideLeaves(pilot: LanePilot): void {
+    const { ship } = this;
+    if (!this.carriesRider(pilot)) return;
+    const fare = this.tuning.rideFare;
+    const account = this.accountOf(ship);
+    if (account.credits >= fare) {
+      account.credits -= fare;
+      this.accountOf(pilot.ship).credits += fare;
+      return;
+    }
+    if (this.getOffRefusal(ship) !== null) return;
+    this.getOff(ship);
+    this.say("Out of credits for the next leg: you're let off here");
+  }
+
+  /**
+   * Whether a lane hauler loading at `here` stays on for the player docked beside it to board: until
+   * `rideHold` after it traded. Not once the player rides it.
+   */
+  holdsForRide(pilot: LanePilot, here: Base): boolean {
+    if (this.carriesRider(pilot) || this.ship.riding || this.down) return false;
+    return this.dockedAt(this.ship) === here.body && this.clock - pilot.tradedAt < this.tuning.rideHold;
+  }
+
+  /**
+   * The ride's radio line (`docs/lane-stops-ride-plan.md`, step 6): after the player's third load
+   * sold, the next hauler the player could board says once that there's room. Said once a game.
+   */
+  private rideHint(): void {
+    if (this.rideHintSaid || this.ship.trips < RIDE_HINT_SALES) return;
+    const pilot = this.rideFrom();
+    const here = this.baseAt();
+    const next = pilot && here ? this.nextStop(pilot, here) : null;
+    if (!pilot || !next) return;
+    this.rideHintSaid = true;
+    this.chatter.rideOffer(this, pilot.ship, next);
+  }
+
+  /**
+   * For the dev panel (`docs/lane-stops-ride-plan.md`, step 6): the nearest lane hauler whose lane
+   * stops at the player's station is brought there, docked, traded and ready to leave. Returns what
+   * happened, in words.
+   */
+  devHaulerHere(): string {
+    const base = this.baseAt();
+    if (!base) return "Dock first";
+    const { ship } = this;
+    const on = this.laneHaulers.filter((pilot) => this.laneStops(pilot)?.includes(base) && !this.carriesRider(pilot) && pilot.ship.critical <= 0);
+    const pilot = on.sort((a, b) => Math.hypot(a.ship.x - ship.x, a.ship.y - ship.y) - Math.hypot(b.ship.x - ship.x, b.ship.y - ship.y))[0];
+    if (!pilot) return "No lane hauler stops here";
+    this.rebound(pilot, base);
+    pilot.rescuing = null;
+    Object.assign(pilot.ship, { vx: 0, vy: 0, spin: 0 });
+    if (!this.dockInside(pilot.ship, base)) return "No free berth here";
+    pilot.traded = true;
+    pilot.tradedAt = this.clock;
+    this.laneTrade(pilot, base);
+    pilot.waitUntil = null;
+    pilot.loading = 0;
+    return `A hauler for ${this.baseName(this.nextStop(pilot, base)!.id)} is in`;
   }
 
   /** Whatever each base can spare past its cash buffer finishes paying for its next blueprint. */
@@ -8349,7 +8594,10 @@ export class Sim {
     this.moveRocks(dt);
     lap?.("rocks");
     this.letGoOfOre();
-    this.pullOre(this.ship, dt);
+    // Riding a hauler, the player's ship does nothing of its own: it follows the hauler below.
+    const riding = this.ship.riding !== undefined;
+    if (riding) this.clickPilot.cancel();
+    else this.pullOre(this.ship, dt);
     for (const pilot of pilots) this.pullOre(pilot.ship, dt);
     for (const pilot of this.bayDrones) this.pullOre(pilot.ship, dt);
     this.throwOre();
@@ -8358,16 +8606,18 @@ export class Sim {
     lap?.("pull");
     this.moveOres(dt);
     lap?.("ore");
-    this.dockStep(this.ship, dt);
+    if (!riding) this.dockStep(this.ship, dt);
     for (const pilot of pilots) this.dockStep(pilot.ship, dt);
-    this.moveShip(this.ship, dt);
+    if (!riding) this.moveShip(this.ship, dt);
     for (const pilot of pilots) this.moveShip(pilot.ship, dt);
     for (const pilot of this.bayDrones) this.moveShip(pilot.ship, dt);
     this.towRocks();
     this.catchRocks(dt);
-    this.touchBodies(this.ship, dt);
+    if (!riding) this.touchBodies(this.ship, dt);
     for (const pilot of pilots) this.touchBodies(pilot.ship, dt);
     for (const pilot of this.bayDrones) this.touchBodies(pilot.ship, dt);
+    // Every hauler has moved: a rider goes where its hauler went, or is let go.
+    this.ride();
     this.burnDown(dt);
     this.dockDrones();
     this.refuelDrones(dt);
@@ -8378,15 +8628,17 @@ export class Sim {
     this.moveShots(dt);
     this.beams = [];
     lap?.("shots");
-    this.fireShots(this.ship);
-    this.collectOre(this.ship, dt);
-    this.shakeLoose(this.ship, dt);
-    this.unloadOre(this.ship, dt);
-    this.repairHull(this.ship, dt);
-    this.mendInCloud(this.ship, dt);
-    this.refuel(this.ship);
-    this.restockAmmo(this.ship);
-    this.swapNews(this.ship);
+    if (!this.ship.riding) {
+      this.fireShots(this.ship);
+      this.collectOre(this.ship, dt);
+      this.shakeLoose(this.ship, dt);
+      this.unloadOre(this.ship, dt);
+      this.repairHull(this.ship, dt);
+      this.mendInCloud(this.ship, dt);
+      this.refuel(this.ship);
+      this.restockAmmo(this.ship);
+      this.swapNews(this.ship);
+    }
     // Includes anything bought during the update above.
     for (const pilot of this.pilots) {
       this.fireShots(pilot.ship);
@@ -8417,7 +8669,10 @@ export class Sim {
     for (const base of this.bases) this.runFactories(base, dt);
     this.moveBlackMarket(dt);
     lap?.("economy");
-    if (this.tuning.chatter) this.chatter.update(this, dt);
+    if (this.tuning.chatter) {
+      this.rideHint();
+      this.chatter.update(this, dt);
+    }
     lap?.("chatter");
     this.profile?.end();
   }
@@ -8618,7 +8873,7 @@ export class Sim {
    */
   private carryBodies(dt: number): void {
     this.carriers = this.carriersNow();
-    this.carryShip(this.ship);
+    if (!this.ship.riding) this.carryShip(this.ship);
     for (const pilot of this.pilots) this.carryShip(pilot.ship);
     for (const pilot of this.bayDrones) this.carryShip(pilot.ship);
     for (const rock of this.rocks) {
@@ -9812,6 +10067,8 @@ export class Sim {
         this.tuning.trafficRecords &&
         ship.critical <= 0 &&
         !pilot.rescuing &&
+        // One carrying the player is flown wherever the camera is: the rider goes where it really goes.
+        !this.carriesRider(pilot) &&
         !this.callsForFuel(ship) &&
         this.distress?.ship !== ship &&
         Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
@@ -11136,6 +11393,10 @@ export class Sim {
   toggleDrones(ship: Ship = this.ship): boolean {
     const aboard = this.droneBays(ship).reduce((sum, bay) => sum + (bay.module.drones?.length ?? 0), 0);
     if (aboard + this.dronesOutOf(ship).length === 0) return false;
+    if (ship.riding) {
+      this.say("Drones stay in while you ride");
+      return false;
+    }
     if (!ship.dronesOut && this.rawDockedAt(ship)) {
       if (ship === this.ship) this.say("Drones stay in at a dock");
       return false;
@@ -11492,6 +11753,8 @@ export class Sim {
    * it can reach. Answers whether it's holding one afterwards.
    */
   toggleClamp(ship: Ship = this.ship): boolean {
+    // Riding a hauler, its clamp holds nothing (`docs/lane-stops-ride-plan.md`, step 4).
+    if (ship.riding) return false;
     if (ship.tow) {
       this.releaseTow(ship);
       return false;
@@ -14978,7 +15241,8 @@ export class Sim {
     return [
       ...this.drones.filter((pilot) => pilot.ship.owner),
       ...this.traffic.filter((pilot) => !pilot.record),
-      ...this.laneHaulers.filter((pilot) => !pilot.record),
+      // One carrying the player keeps to its lane (`docs/lane-stops-ride-plan.md`, step 4).
+      ...this.laneHaulers.filter((pilot) => !pilot.record && !this.carriesRider(pilot)),
     ];
   }
 

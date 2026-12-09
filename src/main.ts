@@ -2261,7 +2261,13 @@ function buildTestTools(): void {
       said.textContent = sim.devSendToGlowingField() ?? "No glowing field, or no traffic miner";
     });
     send.title = "The traffic miner nearest you goes to the nearest glowing field on its next trip out of a dock";
-    body.append(devRow(near, crystals, send), said);
+    // The unlock (`docs/laser-plan.md`, slice 3): ten of the ore a station has ideas for, to take there.
+    const give = devButton("Give 10 crystals", () => {
+      const given = sim.devGiveMaterials(10);
+      said.textContent = given > 0 ? `${given} in your bay` : "No station has ideas for a material, or there's no room";
+    });
+    give.title = "Ten of the ore some station has ideas for, into your bay, as far as there's room";
+    body.append(devRow(near, crystals, send), devRow(give), said);
   }
 }
 

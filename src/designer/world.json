@@ -864,6 +864,15 @@
                         "item": "ammo",
                         "n": 30
                       }
+                    ],
+                    "wants": [
+                      {
+                        "item": "redCrystal",
+                        "n": 10,
+                        "wanted": [
+                          "laser"
+                        ]
+                      }
                     ]
                   },
                   "factory": {

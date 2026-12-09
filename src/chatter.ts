@@ -532,6 +532,15 @@ export class Chatter {
     this.stationSays(sim, `New blueprint${names.length > 1 ? "s" : ""} in. The shop now stocks ${list}.`, true, from);
   }
 
+  /**
+   * A shop has ideas for what a ship just brought in (`docs/laser-plan.md`, slice 3): it holds
+   * enough of a material for one more blueprint.
+   */
+  ideasFor(sim: Sim, from: Poi, names: string[]): void {
+    const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+    this.stationSays(sim, `Now that is a good pile of ore. We could use it: ${list} ${names.length > 1 ? "are" : "is"} on our list now.`, true, from);
+  }
+
   defenderLaunched(sim: Sim, from: Poi): void {
     this.stationSays(sim, "Defender launching. Stay safe out there.", true, from);
   }

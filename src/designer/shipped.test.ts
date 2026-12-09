@@ -5,11 +5,19 @@ import { mountOf, pruneDefaultInside, SHIPPED_SHIPS, shipFileNow, useShipFile } 
 import { SHIP_MODELS } from "../parts";
 import file from "./world.json";
 import { applyTo, fieldsFor, lanesFor, shipMarks, spawnPointsFor, stationsFor, useLayout, type GameLink } from "./link";
-import { isOreItem, itemDef, recipesFor, type FactoryKind } from "../items";
+import { hullOfBlueprintId, isOreItem, itemDef, recipesFor, type FactoryKind } from "../items";
+import { isProgram, partOf, type PartId } from "../parts";
 import { resolveParts } from "../frameParts";
 import { templateOf } from "../templates";
 import { shippedWorld } from "./shipped";
 import { parseWorld } from "./world";
+
+/** Whether a wanted id names something there is: a module, a drone, a program, or a hull's blueprint. */
+function knownWanted(id: string): boolean {
+  if (hullOfBlueprintId(id) !== null) return true;
+  if (isProgram(id as PartId)) return true;
+  return ["module", "drone"].includes(itemDef(id)?.type ?? "") && partOf(id as PartId) !== undefined;
+}
 
 /** The game's side of the link, as main sets it up, without the page. */
 function linkTo(sim: Sim): GameLink {
@@ -82,7 +90,15 @@ describe("the shipped world", () => {
             expect(made, `${station.name}'s ${part.mount} makes ${id}`).toContain(id);
           }
         }
-        if (part.kind === "shop") for (const each of part.data.items ?? []) expect(itemDef(each.item), `${station.name} starts with ${each.item}`).toBeDefined();
+        if (part.kind === "shop") {
+          for (const each of part.data.items ?? []) expect(itemDef(each.item), `${station.name} starts with ${each.item}`).toBeDefined();
+          // What a station has ideas for names a good there is, and blueprints its shop may want.
+          for (const idea of part.data.wants ?? []) {
+            expect(itemDef(idea.item), `${station.name} has ideas for ${idea.item}`).toBeDefined();
+            expect(idea.n).toBeGreaterThan(0);
+            for (const id of idea.wanted) expect(knownWanted(id), `${station.name} wants ${id} for ${idea.item}`).toBe(true);
+          }
+        }
       }
     }
     // Read at all: the frames' own workshops count.

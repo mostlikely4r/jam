@@ -53,6 +53,7 @@ import { FLIGHTS, tripBetween } from "./trips";
 import { isProgram, type PartId, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { multiSelect, withoutPick, withPick } from "./multiselect";
+import type { MaterialWant } from "../frameParts";
 import { SPAWN_JOB_NAMES, spawnJob, TEMPLATE_ROLE_NAMES, TEMPLATES, templateOf } from "../templates";
 import { RoomEditor } from "./rooms";
 import { interiorPart, ownsInterior, placeOf, setOwnInterior, worldLayoutProblems } from "./interiors";
@@ -948,6 +949,14 @@ Layouts: ${layouts.join(", ")}`, "");
               save();
             },
           ),
+          ...this.wantsRows(
+            node,
+            () => settings.wants,
+            (next) => {
+              settings.wants = next;
+              save();
+            },
+          ),
         ]),
         ...this.group("Sells", [
           this.text("Programs: the ones it starts able to sell, as blueprints in its storage. A program blueprint the station buys later is sold as well."),
@@ -1264,6 +1273,76 @@ Layouts: ${layouts.join(", ")}`, "");
       changed: () => this.changed(),
       none: "No module items yet: add some on the hull designer's Items page (H).",
     });
+  }
+
+  /**
+   * A shop's ideas for materials (`docs/laser-plan.md`, slice 3): a good, how much of it, and what
+   * joins its wanted list once it holds that much. A row per material, with the list of what it
+   * wants then.
+   */
+  private wantsRows(node: WorldNode, get: () => MaterialWant[], set: (next: MaterialWant[]) => void): HTMLElement[] {
+    const rows: HTMLElement[] = [
+      this.text("Ideas for materials: once it holds this much of a good, what's picked under it joins its wanted list, and the radio says so. A player may fund the blueprint here from then on, and the station buys a blueprint it wants when it can afford one. Nothing happens before the goods arrive."),
+    ];
+    if (ITEMS.length === 0) return [...rows, this.text("No items yet: add some on the hull designer's Items page (H).")];
+    const wantedChoices = [
+      ...saleItems().map((item) => ({ id: item.id, label: item.name })),
+      ...PROGRAMS.map((program) => ({ id: program.id, label: program.name })),
+      ...playerHulls().map((model) => ({ id: hullBlueprintId(model), label: `${hullName(model)} hull` })),
+    ];
+    get().forEach((entry, index) => {
+      const row = document.createElement("div");
+      const item = document.createElement("select");
+      for (const each of ITEMS) item.append(new Option(each.name, each.id, false, each.id === entry.item));
+      item.addEventListener("change", () => {
+        set(get().map((one, at) => (at === index ? { ...one, item: item.value } : one)));
+        this.changed();
+      });
+      const n = document.createElement("input");
+      n.type = "number";
+      n.step = "1";
+      n.min = "1";
+      n.value = String(entry.n);
+      n.addEventListener("input", () => {
+        const value = Number(n.value);
+        if (n.value === "" || !Number.isFinite(value)) return;
+        set(get().map((one, at) => (at === index ? { ...one, n: Math.max(1, Math.floor(value)) } : one)));
+        this.changed();
+      });
+      row.append(
+        item,
+        n,
+        this.button(
+          "×",
+          () => {
+            set(get().filter((_, at) => at !== index));
+            this.changed();
+            this.rebuild();
+          },
+          "danger",
+        ),
+      );
+      rows.push(row);
+      rows.push(
+        this.pickList(
+          `wants:${node.id}:${index}`,
+          wantedChoices,
+          () => entry.wanted,
+          (id, on) => {
+            set(get().map((one, at) => (at === index ? { ...one, wanted: on ? withPick(one.wanted, id as WantedId) : withoutPick(one.wanted, id as WantedId) } : one)));
+            this.changed();
+          },
+        ),
+      );
+    });
+    rows.push(
+      this.button("+ material", () => {
+        set([...get(), { item: ITEMS[0].id, n: 10, wanted: [] }]);
+        this.changed();
+        this.rebuild();
+      }),
+    );
+    return rows;
   }
 
   /**

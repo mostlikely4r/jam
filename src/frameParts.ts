@@ -51,8 +51,18 @@ export interface FramePartData {
   trade: { buys: string[]; sells: string[]; sink?: boolean };
   /** Turrets once built: how many, the arc they stand in (degrees) and how far out. Without, the tuning's for its host. */
   battery: { count?: number; arc?: number; distance?: number };
-  /** The shop's lists, as a station node held them. `programs` missing: every program. */
-  shop: { unlocked: PartId[]; wanted: WantedId[]; programs?: PartId[]; hulls: ShipModel[]; items: { item: string; n: number }[] };
+  /**
+   * The shop's lists, as a station node held them. `programs` missing: every program. `wants` is
+   * what it has ideas for once the goods are there (`docs/laser-plan.md`, slice 3).
+   */
+  shop: {
+    unlocked: PartId[];
+    wanted: WantedId[];
+    programs?: PartId[];
+    hulls: ShipModel[];
+    items: { item: string; n: number }[];
+    wants?: MaterialWant[];
+  };
   refinery: Record<string, never>;
   repair: Record<string, never>;
   shipyard: Record<string, never>;
@@ -76,6 +86,19 @@ export interface FramePartData {
   berth: Record<string, never>;
 }
 
+/**
+ * A material a shop has ideas for (`docs/laser-plan.md`, slice 3): once the station holds `n` of
+ * `item`, what it `wanted` joins its wanted list, once, and stays there.
+ */
+export interface MaterialWant {
+  /** The item it wants in stock: an ore, usually. */
+  item: string;
+  /** How many of it the station must hold. */
+  n: number;
+  /** What joins its wanted list then: a module's, a program's or a hull's blueprint id. */
+  wanted: WantedId[];
+}
+
 /** One part fitted to a frame: what it is, which mount it's on, and its data. */
 export type FramePart<K extends FramePartKind = FramePartKind> = K extends FramePartKind ? { kind: K; mount: MountId; data: FramePartData[K] } : never;
 
@@ -97,6 +120,20 @@ interface FramePartDef<K extends FramePartKind> {
 const strings = (value: unknown): string[] => (Array.isArray(value) ? [...new Set(value.filter((each): each is string => typeof each === "string"))] : []);
 const count = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
 const none = (): Record<string, never> => ({});
+
+/** A shop's ideas for materials read from a file: each with a real item, a whole number of it, and something wanted. */
+function readMaterialWants(raw: unknown): MaterialWant[] {
+  if (!Array.isArray(raw)) return [];
+  const wants: MaterialWant[] = [];
+  for (const each of raw as unknown[]) {
+    if (!each || typeof each !== "object") continue;
+    const { item, n, wanted } = each as { item?: unknown; n?: unknown; wanted?: unknown };
+    if (typeof item !== "string" || typeof n !== "number" || !Number.isFinite(n) || n < 1) continue;
+    const ids = strings(wanted) as WantedId[];
+    if (ids.length > 0) wants.push({ item, n: Math.floor(n), wanted: ids });
+  }
+  return wants;
+}
 
 /** Leaves out what's undefined, so a part's data says only what it has. */
 function defined<T extends Record<string, unknown>>(data: T): T {
@@ -153,6 +190,8 @@ export const FRAME_PARTS: { [K in FramePartKind]: FramePartDef<K> } = {
         : [];
       const shop: FramePartData["shop"] = { unlocked: strings(raw.unlocked) as PartId[], wanted: strings(raw.wanted) as WantedId[], hulls: strings(raw.hulls), items };
       if (Array.isArray(raw.programs)) shop.programs = strings(raw.programs) as PartId[];
+      const wants = readMaterialWants(raw.wants);
+      if (wants.length > 0) shop.wants = wants;
       return shop;
     },
   },
@@ -272,6 +311,7 @@ export function placeParts(
     programs?: PartId[];
     hulls?: ShipModel[];
     items?: { item: string; n: number }[];
+    wants?: MaterialWant[];
     projects?: boolean;
     radio?: boolean;
     guards?: { count?: number; arc?: number; distance?: number };
@@ -288,10 +328,11 @@ export function placeParts(
     if (on !== undefined) put(kind, on ? override(kind) : null);
   }
   if (settings.storage !== undefined) put("storage", override("storage", { cells: settings.storage }));
-  const { unlocked, wanted, programs, hulls, items } = settings;
-  if ([unlocked, wanted, programs, hulls, items].some((each) => each !== undefined)) {
+  const { unlocked, wanted, programs, hulls, items, wants } = settings;
+  if ([unlocked, wanted, programs, hulls, items, wants].some((each) => each !== undefined)) {
     const shop: Partial<FramePartData["shop"]> = { unlocked: unlocked ?? [], wanted: wanted ?? [], hulls: hulls ?? [], items: items ?? [] };
     if (programs) shop.programs = programs;
+    if (wants && wants.length > 0) shop.wants = wants;
     put("shop", override("shop", shop));
   }
   if (settings.guards) put("battery", override("battery", settings.guards));

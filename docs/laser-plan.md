@@ -1,6 +1,6 @@
 # Laser and red crystals plan
 
-*2026-12-02. Slice 1 built 2026-12-06 (Q-104), slice 2 built 2026-12-07 (Q-105); slice 3 not yet. Backlog S-114, first piece of S-113 (the growing starter system).*
+*2026-12-02. Slice 1 built 2026-12-06 (Q-104), slice 2 built 2026-12-07 (Q-105), slice 3 built 2026-12-09 (Q-106). Backlog S-114, first piece of S-113 (the growing starter system).*
 
 ## Why
 
@@ -218,18 +218,18 @@ field on its next trip, so the news can be tried without waiting.
 
 ### Slice 3: Planet base
 
-**10. Wants after a material.** A new list in the shop part's data (`src/frameParts.ts`): when the station
+**10. Wants after a material.** *Built.* A new list in the shop part's data (`src/frameParts.ts`): when the station
 holds `n` of `item`, `wants` joins its wanted list. Any station can have one. Check it when the station
 takes in goods. The station's `wanted` set is saved already, so it happens once, and it holds after the
 crystals are used. Nothing happens if the station already wants or holds it. The radio says so once. The
 designer's station page gets the list, beside Wanted. Planet base gets 10 `redCrystal` → `laser`.
 
-**11. The workshop uses ore.** What a station buys as ore goes in `base.ore`, but the workshop reads and
+**11. The workshop uses ore.** *Built.* What a station buys as ore goes in `base.ore`, but the workshop reads and
 takes its inputs from `base.stock`, so crystals would never count. `hasInputsFor`, `missingFor`, `supply`
 and `orderModule` in `src/sim.ts` must count both stores (`heldAt`) and take ore first (`takeFrom`). A
 refund goes back to the store it came from.
 
-**12. The laser's recipe** becomes 20 part A and 10 `redCrystal` in the workshop, 372 seconds. Hold the
+**12. The laser's recipe.** *Built.* It becomes 20 part A and 10 `redCrystal` in the workshop, 372 seconds. Hold the
 price at 1,500 and adjust after play.
 
 **Checks while building:** `blueprintQueue` returns nothing with the `stationUnlocks` switch off. See how
@@ -239,6 +239,29 @@ only the player can fund it.
 **Dev tool:** a **Give 10 crystals** button, with no room meaning fewer.
 
 **Stop here for the user to try.**
+
+**What slice 3 changed from the plan** (2026-12-09):
+
+- The recipe is 10 `redCrystal`, 8 steel and 5 silicon carbide in 372 s, not 20 part A and 10 crystals:
+  part A went with the starter system (Q-121), and the laser's recipe had become the guns' family pair,
+  18 steel and 11 silicon carbide in 900 s. The crystals are a third input, and the pair came down so
+  the recipe still adds value at 1,500 (its inputs are worth 1,150, 77% of the module). A station with
+  a workshop is not an "ore factory": `Sim.hasOreFactory` leaves the workshop out, since the laser's
+  recipe now takes an ore and the old-save hub migration looks for the ore factory.
+- The check runs in two places, which is where a station takes goods in: `Sim.buyOre` (every ore sale,
+  at the dock or on the service ring's beam) and `Sim.putInto` (a trade point's sale, a lane hauler's).
+  What it adds is saved with the station's wanted set, so it holds after the crystals are used.
+- A blueprint the station sells or already holds counts as had: nothing happens for it.
+- **Only the player can fund the laser in the shipped game.** `blueprintQueue` returns nothing while
+  `stationUnlocks` is off, and the shipped tuning (`src/tuning.ts`) has it off: the station never saves
+  up for a blueprint by itself. Fund it in Planet base's shop once the radio says the base has ideas.
+- Refunds: the only refund of an order hands back the whole module, not its inputs. What `attempt` could
+  lose was the ore store, since it snapshots the station's stock: it now puts the ore back too, which is
+  what "a refund goes back to the store it came from" comes to in today's code.
+- Dev tool: **Give 10 crystals** (the dev panel's Rocks group) puts 10 of a good into your bay, as far as
+  there is room: the one a station's idea waits for, that station not holding or wanting what the idea
+  names yet — `redCrystal` in the shipped world. It names the good from the world, so a designer who
+  changes Planet base's idea gets that good instead, and it gives nothing once the idea is used.
 
 ## How we'll know
 

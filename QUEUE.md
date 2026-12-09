@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
-- state: queued
-- who: cheap
-- backlog: S-114
-- plan: docs/laser-plan.md
-- added: 2026-12-02
-- after: Q-105
-
-Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
-cheap: well specified, and the tests cover it.
-
 ## Q-132 · Cloud hazards, step 2: frozen and the ice look · build
 - state: queued
 - who: cheap
@@ -133,6 +122,23 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
+- state: done
+- done: 2026-12-09
+- who: cheap
+- backlog: S-114
+- plan: docs/laser-plan.md
+- added: 2026-12-02
+- after: Q-105
+
+Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
+cheap: well specified, and the tests cover it.
+Built 2026-12-09: the shop part's `wants` list, checked as goods come in (`Sim.noteMaterials`,
+`buyOre` and `putInto`) with a radio line, the designer's Ideas for materials rows, the workshop
+counting the ore store (`heldAt`, `takeFrom`), the laser's recipe at 10 red crystal, 8 steel and 5
+silicon carbide in 372 s, Planet base's idea for the laser, and the **Give 10 crystals** dev button.
+Tests in `src/laserUnlock.test.ts`.
 
 ## Q-128 · Navigation, step 2: Autopilot II and the Route planner · build
 - state: done

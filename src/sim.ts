@@ -3840,11 +3840,15 @@ export class Sim {
     return need > 0 && this.stockOf(base, id) < Math.max(this.tuning.itemTarget, need);
   }
 
-  /** Whether a base has a factory that takes ore in: an ore → parts factory, asked by what its recipes take, not by name. */
+  /**
+   * Whether a base has an ore factory: the part that turns ore into parts, asked by what its
+   * recipes take, not by name. A workshop is not one, though it may take an ore into what it
+   * makes (the laser's crystals, `docs/laser-plan.md`, slice 3): it works to order, and keeps no stock.
+   */
   hasOreFactory(base: Base): boolean {
     return base.factories.some((factory) => {
       const data = this.factoryData(base, factory);
-      return !!data && recipesFor(data.kind).some((recipe) => recipe.inputs.some((each) => isOreItem(each.item)));
+      return !!data && data.kind !== "workshop" && recipesFor(data.kind).some((recipe) => recipe.inputs.some((each) => isOreItem(each.item)));
     });
   }
 
@@ -4411,7 +4415,7 @@ export class Sim {
       const price = this.price(this.at(base), SHIP, id);
       if (price >= sellFor || account.credits - price < this.tuning.trafficBuffer) break;
       if (this.placeInBay(ship, id) === 0) break;
-      this.takeFrom(base, id, ship);
+      this.takeFrom(base, id, 1, ship);
       account.credits -= price;
       base.account.credits += price;
       this.meterSale(account, id, 1, price, base);
@@ -4891,18 +4895,49 @@ export class Sim {
     return this.stockOf(base, id) + (base.ore.get(id) ?? 0);
   }
 
-  /** Takes one of an item out of a station: from its ore store first, then storage. */
-  private takeFrom(base: Base, id: PartId, who: StockWho = null): void {
-    if ((base.ore.get(id) ?? 0) >= 1) this.addTo(base.ore, id, -1, who);
-    else this.addTo(base.stock, id, -1, who);
+  /** Takes `n` of an item out of a station: from its ore store first, then storage. */
+  private takeFrom(base: Base, id: PartId, n = 1, who: StockWho = null): void {
+    const ore = Math.min(n, base.ore.get(id) ?? 0);
+    if (ore > 0) this.addTo(base.ore, id, -ore, who);
+    if (n > ore) this.addTo(base.stock, id, -(n - ore), who);
   }
 
-  /** Puts one of an item into a station: what a hole's trade point buys leaves the world, ore goes to its ore store, the rest to storage. */
+  /**
+   * Takes one more of an item into a station: what a hole's trade point buys leaves the world, ore goes to its ore store, the rest to storage.
+   */
   private putInto(base: Base, id: PartId, who: StockWho = null): void {
     if (this.sinks(base)) {
       this.flow(id, -1);
       this.meterGone(base, id, 1);
     } else this.addTo(isOreItem(id) ? base.ore : base.stock, id, 1, who);
+    this.noteMaterials(base);
+  }
+
+  /**
+   * A shop's ideas for a material (`docs/laser-plan.md`, slice 3): once the station holds `n` of
+   * an item, what it wanted joins its wanted list, and the radio says so. Checked as goods come
+   * in, so it happens once; the wanted set is saved, so it holds after the goods are used up.
+   * Nothing happens for a blueprint the station sells, has on order, or wants already.
+   */
+  private noteMaterials(base: Base): void {
+    const ideas = shopData(base.body).wants ?? [];
+    if (ideas.length === 0) return;
+    const joined: WantedId[] = [];
+    for (const idea of ideas) {
+      if (this.heldAt(base, idea.item as PartId) < idea.n) continue;
+      for (const id of idea.wanted) {
+        if (base.wanted.has(id) || base.blueprintsOrdered.has(id) || this.unlocked(id, base)) continue;
+        base.wanted.add(id);
+        joined.push(id);
+      }
+    }
+    if (joined.length === 0 || !this.tuning.chatter || !hasPart(base.body, "radio")) return;
+    const named = joined.map((id) => {
+      const hull = hullOfBlueprintId(id);
+      if (hull !== null) return `${hullName(hull).toLowerCase()} hulls`;
+      return partOf(id as PartId).label.toLowerCase();
+    });
+    this.chatter.ideasFor(this, base.body, named);
   }
 
   /**
@@ -5011,7 +5046,7 @@ export class Sim {
     for (let guard = 0; guard < 100000; guard++) {
       const best = this.laneMargins(here, ahead, taken, hauler.items).find((each) => volumeOf(each.id) <= room + 1e-9);
       if (!best || account.credits - best.buy < reserve) break;
-      this.takeFrom(here, best.id, hauler.ship);
+      this.takeFrom(here, best.id, 1, hauler.ship);
       here.account.credits += best.buy;
       account.credits -= best.buy;
       this.meterSale(account, best.id, 1, best.buy, here);
@@ -6695,14 +6730,15 @@ export class Sim {
 
   /**
    * Whether a base holds what the recipe for a part needs: it has none, or the part itself in
-   * store, or a factory part that runs the recipe and every input.
+   * store, or a factory part that runs the recipe and every input. The inputs are counted in the
+   * ore store as well as in storage, so what it bought as ore counts (`docs/laser-plan.md`, step 11).
    */
   hasInputsFor(base: Base, id: PartId, count = partOf(id).set ?? 1): boolean {
     const recipe = this.saleRecipe(id);
     if (!recipe || this.stockOf(base, id) >= count) return true;
     if (!this.factoryFor(base, recipe.conditions.factory)) return false;
     const runs = Math.ceil(count / (recipe.yields ?? 1));
-    return recipe.inputs.every((each) => this.stockOf(base, each.item as PartId) >= each.n * runs);
+    return recipe.inputs.every((each) => this.heldAt(base, each.item as PartId) >= each.n * runs);
   }
 
   /** What a base lacks to make a part, in words for the shop's tooltip: nothing when it lacks nothing. */
@@ -6713,7 +6749,7 @@ export class Sim {
     // A sale is made in whole runs, so the recipe's inputs count once per run, not once per item.
     const runs = Math.ceil((partOf(id).set ?? 1) / (recipe.yields ?? 1));
     return recipe.inputs
-      .filter((each) => this.stockOf(base, each.item as PartId) < each.n * runs)
+      .filter((each) => this.heldAt(base, each.item as PartId) < each.n * runs)
       .map((each) => `${each.n * runs} ${partOf(each.item as PartId).label}`);
   }
 
@@ -6738,7 +6774,7 @@ export class Sim {
       // output goes into the store, where the ledger counts it as made.
       const runs = Math.ceil(count / (recipe.yields ?? 1));
       for (const each of recipe.inputs) {
-        this.addTo(base.stock, each.item as PartId, -each.n * runs, buyer);
+        this.takeFrom(base, each.item as PartId, each.n * runs, buyer);
         this.flow(each.item as PartId, -each.n * runs);
         this.meterFactory(base, each.item as PartId, -each.n * runs);
       }
@@ -6827,7 +6863,7 @@ export class Sim {
     // A recipe runs whole times, as a sale at once does: the inputs of every run go now.
     const runs = Math.ceil(count / (recipe.yields ?? 1));
     for (const each of recipe.inputs) {
-      this.addTo(base.stock, each.item as PartId, -each.n * runs, account);
+      this.takeFrom(base, each.item as PartId, each.n * runs, account);
       this.flow(each.item as PartId, -each.n * runs);
       this.meterFactory(base, each.item as PartId, -each.n * runs);
     }
@@ -7221,6 +7257,8 @@ export class Sim {
       baseCredits: base?.account.credits ?? 0,
       partCarry: new Map(base?.partCarry ?? []),
       stock: base ? new Map(base.stock) : new Map<PartId, number>(),
+      // A recipe the change spends may take from the ore store: what it took goes back too.
+      ore: base ? new Map(base.ore) : new Map<PartId, number>(),
       // Fitting in flight can spill a module into space before the change is refused: it goes back.
       loot: this.loot.length,
       ores: this.ores.length,
@@ -7253,6 +7291,7 @@ export class Sim {
       base.account.credits = saved.baseCredits;
       base.partCarry = saved.partCarry;
       base.stock = saved.stock;
+      base.ore = saved.ore;
     }
     refresh(ship);
     return false;
@@ -8608,6 +8647,34 @@ export class Sim {
     if (!pilot) return null;
     pilot.sendTo = field.id;
     return `${this.chatter.nameOf(this, pilot.ship)} goes to ${this.fieldName(field.id)} on its next trip`;
+  }
+
+  /**
+   * The good a dev grant gives: the one a station's idea waits for, that station not holding or
+   * wanting what the idea names yet (`docs/laser-plan.md`, slice 3). In the shipped world that is
+   * the red crystal, which Planet base has ideas for until the laser is on its list.
+   */
+  private ideaItem(): PartId | null {
+    for (const base of this.bases) {
+      for (const idea of shopData(base.body).wants ?? []) {
+        const waiting = idea.wanted.some((id) => !base.wanted.has(id) && !base.blueprintsOrdered.has(id) && !this.holdsBlueprint(base, id));
+        if (waiting && itemDef(idea.item) !== undefined) return idea.item as PartId;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * For the dev panel ("Give 10 crystals", `docs/laser-plan.md`, slice 3): the ore some station has
+   * ideas for, `n` of it, into the player's bays, as many as there is room for. Returns how many
+   * went in, which is none with no such station or no room.
+   */
+  devGiveMaterials(n = 10): number {
+    const id = this.ideaItem();
+    if (!id) return 0;
+    const given = this.placeInBay(this.ship, id, n);
+    if (given > 0) this.events.push({ type: "sale", x: this.ship.x, y: this.ship.y });
+    return given;
   }
 
   /** The nearest field to a spot whose rocks glow, if any. */
@@ -14985,6 +15052,7 @@ export class Sim {
     this.flowMeter?.book(this.clock, { good: item, amount: 1, credits: price, from: this.actorOf(seller), to: this.actorAt(base), station: base.id });
     seller.earned += price;
     this.events.push({ type: "sale", x: at.x, y: at.y });
+    this.noteMaterials(base);
   }
 
   /**

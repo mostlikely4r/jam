@@ -12,7 +12,7 @@ import { framesFor, hullMounts, newGameHulls, shipModels, type FrameUse, type Mo
 import { type PartId, type ShipModel, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { DEFAULTS } from "../tuning";
-import { frameHas, override, partMount, partOn, readOverrides, resolveParts, type FramePart, type FramePartKind, type PartOverrides } from "../frameParts";
+import { frameHas, override, partMount, partOn, readOverrides, resolveParts, type FramePart, type FramePartKind, type MaterialWant, type PartOverrides } from "../frameParts";
 import { readNav, type NavSetting } from "../nav";
 import { PATCHY_DEFAULTS, PATCHY_RANGES, type CloudEffect, type CloudEffectKind, type CloudLookSpec } from "../clouds";
 
@@ -384,6 +384,11 @@ export interface StationSettings {
   hulls: ShipModel[];
   /** The items in its store when the game starts (they come from nowhere). */
   items: { item: string; n: number }[];
+  /**
+   * Materials it has ideas for (`docs/laser-plan.md`, slice 3): once it holds `n` of the item,
+   * what it wants joins its wanted list, once.
+   */
+  wants: MaterialWant[];
   /** Whether it builds projects: a deposit by its field, and turrets for itself and the deposit. */
   projects: boolean;
   /** Whether its news (new blueprints, projects built) goes out on the radio. */
@@ -428,6 +433,7 @@ export function stationSettings(node: Pick<WorldNode, "frame" | "parts">): Stati
     programs: shop ? [...(shop.programs ?? allPrograms())] : [],
     hulls: [...(shop?.hulls ?? [])],
     items: (shop?.items ?? []).map((each) => ({ ...each })),
+    wants: (shop?.wants ?? []).map((each) => ({ ...each, wanted: [...each.wanted] })),
     projects: partOn(parts, "projects") !== undefined,
     radio: partOn(parts, "radio") !== undefined,
     guardCount: battery?.count ?? DEFAULTS.stationGuardCount,
@@ -475,6 +481,7 @@ export function writeStationSettings(node: Pick<WorldNode, "frame" | "parts">, s
   if (!sellsEveryProgram(settings.programs)) shop.programs = [...settings.programs];
   if (differs(settings.hulls, own?.hulls)) shop.hulls = [...settings.hulls];
   if (differs(settings.items, own?.items)) shop.items = settings.items.map((each) => ({ ...each }));
+  if (differs(settings.wants, own?.wants)) shop.wants = settings.wants.map((each) => ({ ...each, wanted: [...each.wanted] }));
   if (Object.keys(shop).length > 0) put("shop", { part: "shop", ...shop });
   const guards: Record<string, number> = {};
   if (settings.guardCount !== DEFAULTS.stationGuardCount) guards.count = Math.max(0, Math.floor(settings.guardCount));
@@ -721,6 +728,7 @@ function legacyStation(raw: Record<string, unknown>, frame: ShipModel): PartOver
     programs: "programs" in raw ? isProgramList(raw.programs) : allPrograms(),
     hulls: isHullList(raw.hulls),
     items: readItems(raw.items),
+    wants: [],
     projects: raw.projects === true,
     radio: raw.radio === true,
     oreFactory: false,
@@ -745,6 +753,7 @@ function readParts(kind: NodeKind, raw: Record<string, unknown>, frame: ShipMode
     if ("programs" in entry) entry.programs = isProgramList(entry.programs);
     if ("hulls" in entry) entry.hulls = isHullList(entry.hulls);
     if ("items" in entry) entry.items = readItems(entry.items);
+    if ("wants" in entry) entry.wants = readWants(entry.wants);
   }
   return parts;
 }
@@ -755,6 +764,15 @@ function readItems(raw: unknown): { item: string; n: number }[] {
   return raw
     .filter((each): each is { item: string; n: number } => !!each && typeof each.item === "string" && typeof each.n === "number" && Number.isFinite(each.n) && each.n >= 1)
     .map((each) => ({ item: each.item, n: Math.floor(each.n) }));
+}
+
+/** A shop's ideas for materials read from a file: a real item, a whole number of it, and what it wants then. */
+function readWants(raw: unknown): MaterialWant[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as MaterialWant[])
+    .filter((each) => !!each && typeof each.item === "string" && itemDef(each.item) !== undefined && typeof each.n === "number" && Number.isFinite(each.n) && each.n >= 1)
+    .map((each) => ({ item: each.item, n: Math.floor(each.n), wanted: isWantedList(each.wanted) }))
+    .filter((each) => each.wanted.length > 0);
 }
 
 /** A station's module lists read from a file: the module items there are. */

@@ -547,18 +547,22 @@
       "recipe": {
         "inputs": [
           {
+            "item": "redCrystal",
+            "n": 10
+          },
+          {
             "item": "steel",
-            "n": 18
+            "n": 8
           },
           {
             "item": "siliconCarbide",
-            "n": 11
+            "n": 5
           }
         ],
         "conditions": {
           "factory": "workshop"
         },
-        "time": 900
+        "time": 372
       }
     },
     {

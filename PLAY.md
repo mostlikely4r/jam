@@ -3,18 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-78 · Traffic goes round clouds set to round, and keeps out of keep-out ones
-- from: Q-127
-- plan: docs/navigation-plan.md
-- added: 2026-12-09
-
-`npm run dev` with `?dev`, open the designer (O). Set the damping cloud in the field to **round** and the pirate
-base's cloud to **keep out** (each place's **Ships** group). Start a new game (R), open the chart (C) and speed time
-up near the field. Traffic curves round the damping cloud instead of crossing it; miners stop working rocks inside
-the pirate-base cloud; pirates still fly home into it. Fly into the keep-out cloud with a pirate on your tail: it
-follows you in. Watch the **Nav count** line at the top of the dev panel (Tab): "came into view inside" stays at 0.
-Does traffic bending round a cloud read well on screen?
-
 ## P-77 · Patchy cover: banks drift over the rocks
 - from: Q-125
 - plan: docs/clouds-plan.md
@@ -36,6 +24,19 @@ on the bar at the foot of the screen. Watch the trip, stay aboard through a Moon
 and get off at Planet base. Is it nice to leave running?
 
 ## Passed
+
+## P-78 · Traffic goes round clouds set to round, and keeps out of keep-out ones
+- from: Q-127
+- plan: docs/navigation-plan.md
+- added: 2026-12-09
+- passed: 2026-12-09
+
+`npm run dev` with `?dev`, open the designer (O). Set the damping cloud in the field to **round** and the pirate
+base's cloud to **keep out** (each place's **Ships** group). Start a new game (R), open the chart (C) and speed time
+up near the field. Traffic curves round the damping cloud instead of crossing it; miners stop working rocks inside
+the pirate-base cloud; pirates still fly home into it. Fly into the keep-out cloud with a pirate on your tail: it
+follows you in. Watch the **Nav count** line at the top of the dev panel (Tab): "came into view inside" stays at 0.
+Does traffic bending round a cloud read well on screen?
 
 ## P-74 · Red crystals: a glowing field, and the news of it
 - from: Q-105

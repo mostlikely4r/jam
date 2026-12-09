@@ -2,6 +2,30 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-127 · Navigation, step 1: the place setting, and AI ships that go round · build
+- state: queued
+- who: strong
+- backlog: S-122
+- plan: docs/navigation-plan.md
+- added: 2026-12-09
+
+Every place gets through, round or keep out. AI ships go round round places (clouds by their true ellipse), keep
+out drops targets inside from their choices, the chase wins, records plan round at the start and never wake inside.
+Stops for the user to try.
+strong: crosses every pilot, trip records and the farside list.
+
+## Q-128 · Navigation, step 2: Autopilot II and the Route planner · build
+- state: queued
+- who: strong
+- backlog: S-122
+- plan: docs/navigation-plan.md
+- added: 2026-12-09
+- after: Q-127
+
+A second autopilot program that plans round places, the Route planner reading the setting, and the bent course on
+the chart.
+strong: works inside the player's ClickPilot, the most tangled pilot.
+
 ## Q-125 · Clouds, step 3: many looks per cloud, and patchy cover that drifts · build
 - state: queued
 - who: strong

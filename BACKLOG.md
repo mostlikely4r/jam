@@ -1482,3 +1482,12 @@ repairs, lost ships, upgrades, building projects. Parked until play or the Flow 
 From the user's play, 2026-12-09: dampening worked as imagined (it matters when low on fuel), but a cloudier area
 was missing, with gaps you see through and rocks you keep track of under cover. Each cloud gets a list of looks
 (any mix with any effects), a patchy look whose banks drift (look only), and clouds join the chart once seen.
+
+## S-122 · Navigation: places ships go round or keep out of
+- status: specced
+- area: Movement and aiming
+- plan: docs/navigation-plan.md
+
+The user, 2026-12-09: a setting on every place for the system designer, through, round or keep out. AI ships and a
+second autopilot program go round; clouds by their true ellipse; the chase wins; ships out of view never turn up
+inside. Next after it: the autopilot only plots round what the player has charted.

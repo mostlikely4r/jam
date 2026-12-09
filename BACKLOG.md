@@ -1502,7 +1502,7 @@ have a centre. Stations with the System chart fitted sell what they know (family
 orbits squared. The first system stays a small learning place; transports take you to stations that know more.
 
 ## S-124 · Cloud hazards: micro asteroids, frozen and flammable
-- status: specced
+- status: building
 - area: World
 - plan: docs/cloud-hazards-plan.md
 

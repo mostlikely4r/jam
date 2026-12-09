@@ -9,7 +9,7 @@ import { Designer } from "./designer/designer";
 import { applyTo, shipMarks, useLayout, type GameLink } from "./designer/link";
 import { shippedWorld } from "./designer/shipped";
 import { layoutKey, loadGame, loadStart, saveGame, saveInfo, useSaveLayout, type SaveSlot, type StartFile } from "./save";
-import { parseWorld, stringifyWorld, type World } from "./designer/world";
+import { CLOUD_EFFECT_KINDS, parseWorld, stringifyWorld, type World } from "./designer/world";
 import { Audio } from "./audio";
 import { MUSIC_TIMING, type MusicMode, MusicPlayer, MusicScheduler, musicSettingsFrom, nowPlayingText, usableTracks } from "./music";
 import musicList from "./music.json";
@@ -2186,6 +2186,20 @@ function buildTestTools(): void {
   }
 
   {
+    // Cloud hazards (`docs/cloud-hazards-plan.md`): a cloud round you with one effect at full
+    // strength, quicker than flying to one. It goes when the game restarts.
+    const body = section("Clouds");
+    const said = document.createElement("p");
+    const pick = document.createElement("select");
+    const names: Record<string, string> = { grit: "micro asteroids" };
+    for (const kind of CLOUD_EFFECT_KINDS) pick.append(new Option(names[kind] ?? kind, kind, false, kind === "grit"));
+    const here = devButton("Cloud here", () => {
+      said.textContent = sim.devCloudHere(pick.value as (typeof CLOUD_EFFECT_KINDS)[number]);
+    });
+    body.append(devRow(pick, here), said);
+  }
+
+  {
     const body = section("Haulers and the wanted");
     const said = document.createElement("p");
     // Lanes (`docs/lanes-prices-plan.md`): lose a lane hauler without waiting for pirates, to see it replaced.
@@ -2774,6 +2788,7 @@ function frame(now: number): void {
     const cloudLine = [
       cloudHere.dampening > 0 ? `Dampening ${Math.round(cloudHere.dampening * 100)}%` : "",
       cloudHere.nanites > 0 ? `Nanites ${Math.round(cloudHere.nanites * 100)}%` : "",
+      cloudHere.grit > 0 ? `Micro asteroids ${Math.round(cloudHere.grit * 100)}%, safe under ${Math.round(sim.tuning.gritSpeed)}` : "",
     ].filter(Boolean);
     // Why the radio faces do or don't nod: the tempo they're swaying to, or what's stopping them.
     const beat = beatNow();

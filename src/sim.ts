@@ -22,7 +22,7 @@ import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, entryDistance, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
 import { enteringBlock, entryPose, FEEL, looseCells, snapSpot, stepBay, type LooseBlock } from "./looseBay";
-import { cloudAt, cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect, type CloudLookSpec } from "./clouds";
+import { cloudAt, cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect, type CloudEffectKind, type CloudLookSpec } from "./clouds";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
 import { FlowMeter, WORLD, type Actor } from "./flowMeter";
 import { asks as asksOf, buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Bounds, type Market, PIRATES, price as priceOf, type Priced, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
@@ -62,6 +62,9 @@ const FOREVER = 1e9;
 const WARM_UP_AWAY = 4e6;
 export const TRAFFIC_SLEEP_DISTANCE = 12000;
 export const SHIP_RADIUS = 12;
+/** The dev panel's Cloud here (`docs/cloud-hazards-plan.md`): its id, and how wide it is. */
+const DEV_CLOUD_ID = "dev cloud here";
+const DEV_CLOUD_SIZE = 4000;
 
 /**
  * How far a ship's outline reaches from its middle, in world units, toward a direction in world
@@ -1789,6 +1792,8 @@ export type SimEvent =
   /** A word about the player's loose cargo over the ship: the entry clogged, or no spot for a block (`docs/cargo-bays-plan.md`, step 2). */
   | { type: "bayNote"; x: number; y: number; text: string }
   | { type: "impact"; x: number; y: number; damage: number; player: boolean }
+  /** A micro asteroid hit a ship at (x, y), the spot on its hull (`docs/cloud-hazards-plan.md`, step 1). */
+  | { type: "grit"; x: number; y: number; damage: number; player: boolean }
   | { type: "wreck"; x: number; y: number; player: boolean }
   | {
       type: "chatter";
@@ -3684,8 +3689,8 @@ export class Sim {
   }
 
   /**
-   * What the clouds are doing at a point: how much dampening and nanites a ship there takes,
-   * each 0 to 1 (`docs/clouds-plan.md`, step 2).
+   * What the clouds are doing at a point: how much of each effect a ship there takes, each 0 to 1
+   * (`docs/clouds-plan.md`, step 2; grit, `docs/cloud-hazards-plan.md`).
    */
   cloudsAt(x: number, y: number): CloudAmounts {
     return this.clouds.length === 0 ? { ...NO_CLOUD_EFFECTS } : cloudEffects(this.clouds, this.clock, x, y);
@@ -5474,6 +5479,40 @@ export class Sim {
     if (!pilot || !next) return;
     this.rideHintSaid = true;
     this.chatter.rideOffer(this, pilot.ship, next);
+  }
+
+  /**
+   * For the dev panel (`docs/cloud-hazards-plan.md`): a cloud round the player, still, with one
+   * effect at full strength and a look that fits it, in place of any it put down before. It isn't
+   * in the layout, so it goes when the game restarts. Returns what happened, in words.
+   */
+  devCloudHere(kind: CloudEffectKind): string {
+    const { ship } = this;
+    const look: CloudLookSpec =
+      kind === "grit"
+        ? { kind: "grit", color: "#b8a98f", opacity: 0.8, layer: "back", drawOrder: 0 }
+        : { kind: "gas", color: kind === "nanites" ? "#8fe6b2" : "#7fb2e6", opacity: 0.35, layer: "back", drawOrder: 0 };
+    const width = DEV_CLOUD_SIZE;
+    const cloud: CloudSpec = {
+      id: DEV_CLOUD_ID,
+      name: `Dev ${kind} cloud`,
+      looks: [look],
+      width,
+      height: width,
+      ringInner: 0,
+      falloff: 0.15,
+      arc: 360,
+      density: 1,
+      effects: [{ kind, strength: 1 }],
+      radius: width / 2,
+      spinPeriod: 0,
+      spinPhase: 0,
+      // A still orbit (period 0) about the origin puts it where the player is now.
+      orbits: [{ radius: Math.hypot(ship.x, ship.y), period: 0, phase: Math.atan2(ship.y, ship.x), sign: 1 }],
+    };
+    // A new list, so whatever reads the clouds by the list sees the change.
+    this.clouds = [...this.clouds.filter((each) => each.id !== DEV_CLOUD_ID), cloud];
+    return `A ${kind} cloud ${width} across round you`;
   }
 
   /**
@@ -12729,6 +12768,8 @@ export class Sim {
     // Dampening: past the cloud's cap, the excess bleeds off, so a fast ship coasts down to it
     // rather than hitting a wall. Under the cap nothing changes (`docs/clouds-plan.md`, step 2).
     if (inCloud.dampening > 0) this.dampenInCloud(ship, inCloud.dampening, dt);
+    // Micro asteroids: above the safe speed they hit on the leading side (`docs/cloud-hazards-plan.md`).
+    if (inCloud.grit > 0) this.gritHits(ship, inCloud.grit, dt);
 
     if (ship === this.ship) {
       this.stats.topSpeed = Math.max(this.stats.topSpeed, Math.hypot(ship.vx, ship.vy));
@@ -12864,6 +12905,32 @@ export class Sim {
     const scale = (cap + kept) / speed;
     ship.vx *= scale;
     ship.vy *= scale;
+  }
+
+  /**
+   * Micro asteroids: below `gritSpeed` nothing hits. Above it hits come at
+   * `gritRate × amount × ((speed − gritSpeed) / gritSpeed)²` a second, from the seeded numbers,
+   * and none are drawn at all below it, so a ship that keeps slow changes nothing downstream.
+   * A hit lands at the hull's edge on the side the ship is moving toward, with a little spread:
+   * a ship drifting backwards takes it on its engines. It takes `gritDamage` off the hull and wears
+   * the module nearest that spot, as a rock knock does (`docs/cloud-hazards-plan.md`, step 1).
+   */
+  private gritHits(ship: Ship, amount: number, dt: number): void {
+    const { gritSpeed, gritRate, gritDamage } = this.tuning;
+    const speed = Math.hypot(ship.vx, ship.vy);
+    if (!(speed > gritSpeed) || gritRate <= 0) return;
+    const over = gritSpeed > 0 ? (speed - gritSpeed) / gritSpeed : 1;
+    if (this.random() >= gritRate * amount * over * over * dt) return;
+    // Up to about 25 degrees either side of straight ahead along the motion.
+    const angle = Math.atan2(ship.vy, ship.vx) + (this.random() - 0.5) * 0.9;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const reach = shipReach(ship, dx, dy);
+    ship.hull -= gritDamage;
+    ship.damageTaken += gritDamage;
+    this.damageModule(ship, dx * reach, dy * reach, gritDamage);
+    this.events.push({ type: "grit", x: ship.x + dx * reach, y: ship.y + dy * reach, damage: gritDamage, player: ship === this.ship });
+    if (ship.hull <= 0) this.wreckShip(ship);
   }
 
   /**

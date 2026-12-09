@@ -289,6 +289,15 @@ export const DEFAULTS = {
   /** Nanites: hull points mended a second at a full cloud. A quarter of the dock's speed, so docking stays the quick fix. */
   cloudRepair: 6.25,
   /**
+   * Micro asteroids (`docs/cloud-hazards-plan.md`, step 1): below this speed of a ship's own
+   * nothing hits. A little over half the floater's cruise (80).
+   */
+  gritSpeed: 50,
+  /** Micro asteroids: hits a second at a full cloud, times the square of how far over the safe speed, in safe speeds. */
+  gritRate: 1,
+  /** Micro asteroids: hull a hit takes, and module wear where it lands. Under half a shot (4). */
+  gritDamage: 1.5,
+  /**
    * Navigation (`docs/navigation-plan.md`): the margin a path keeps outside a place that ships go
    * round, so ordinary drift doesn't carry it inside.
    */
@@ -811,6 +820,9 @@ export const GROUPS: Group[] = [
       { key: "cloudDrag", label: "Dampening: bleed a second at a full cloud (a rate)", min: 0, max: 4, step: 0.05 },
       { key: "cloudFuel", label: "Dampening: extra fuel at a full cloud (1 is double)", min: 0, max: 4, step: 0.1 },
       { key: "cloudRepair", label: "Nanites: hull points mended a second at a full cloud", min: 0, max: 50, step: 0.25 },
+      { key: "gritSpeed", label: "Micro asteroids: safe speed, nothing hits below it", min: 0, max: 500, step: 5 },
+      { key: "gritRate", label: "Micro asteroids: hits a second at a full cloud, one safe speed over", min: 0, max: 10, step: 0.1 },
+      { key: "gritDamage", label: "Micro asteroids: hull and module wear per hit", min: 0, max: 20, step: 0.25 },
     ],
   },
   {

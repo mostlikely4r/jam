@@ -248,6 +248,11 @@ const RESCUE_SLACK = 40;
  * Flying skills any automated pilot can use. It only reads what a pilot can see and
  * only sets the ship's controls, so it obeys the same physics and fit as any other ship.
  */
+/** In micro asteroids an AI ship aims at this share of the safe speed (`docs/cloud-hazards-plan.md`). */
+const GRIT_HOLD = 0.9;
+/** And lets no more drift across its heading than this share of it build up: with the hold, about 0.93 of the safe speed at most. */
+const GRIT_DRIFT = 0.25;
+
 class ShipPilot {
   /**
    * How it turns a needed change of velocity into the controls, by the thrusters fitted
@@ -519,8 +524,14 @@ class ShipPilot {
     // The speed it can still stop from, the way that's quicker as it flies: nose first, or tail
     // first with its nose already round to brake (`Drive.stoppingSpeed`).
     const stopping = this.stoppingSpeed(sim, distance, heading);
-    const limit = Math.min(this.speedLimitHere(sim), stopping, tow ?? Infinity);
-    const speed = Math.max(limit, tow === null ? arrivalSpeed : Math.min(arrivalSpeed, tow));
+    // In micro asteroids it knows the place and holds to the safe speed, unless it's chasing
+    // (`docs/cloud-hazards-plan.md`, step 1).
+    // It aims a little under, and lets less drift across build up, so along and across together
+    // stay under it too.
+    const inGrit = sim.clouds.length > 0 && this.knowsGrit() && sim.cloudsOn(ship).grit > 0;
+    const grit = inGrit ? sim.tuning.gritSpeed * GRIT_HOLD : Infinity;
+    const limit = Math.min(this.speedLimitHere(sim), stopping, tow ?? Infinity, grit);
+    const speed = Math.min(grit, Math.max(limit, tow === null ? arrivalSpeed : Math.min(arrivalSpeed, tow)));
 
     // Split the motion into along the heading and across it. Being a bit slow is fine.
     const along = vx * heading.x + vy * heading.y;
@@ -528,7 +539,7 @@ class ShipPilot {
     const acrossY = vy - along * heading.y;
     // Never more than half the speed it means to fly at: a slow last stretch, where the speed it
     // can still stop from is a few units a second, would otherwise never count as worth a burn.
-    const tolerance = Math.min(distance < NEAR_DISTANCE ? NEAR_TOLERANCE : TRAVEL_TOLERANCE, Math.max(1, speed / 2));
+    const tolerance = Math.min(distance < NEAR_DISTANCE ? NEAR_TOLERANCE : TRAVEL_TOLERANCE, Math.max(1, speed / 2), inGrit ? Math.max(1, sim.tuning.gritSpeed * GRIT_DRIFT) : Infinity);
     // The trip's brake: what it can still stop from is what holds it back, and it's up against
     // that. It brakes the way that sum was worked out for, and follows the speed down as it falls:
     // `fall` is what it'll come to by next tick, so the burn is one steady push, not bursts.
@@ -663,6 +674,14 @@ class ShipPilot {
       }
     }
     return { route, centre, world: { path, aim } };
+  }
+
+  /**
+   * Whether it holds to the safe speed in micro asteroids: an AI ship knows the place. One that's
+   * chasing doesn't, and pays for it (`docs/cloud-hazards-plan.md`, step 1).
+   */
+  protected knowsGrit(): boolean {
+    return true;
   }
 
   /** The speed it flies at between places. */
@@ -2521,6 +2540,11 @@ export class ClickPilot extends ShipPilot {
     return [];
   }
 
+  /** The player's own pilot isn't told about micro asteroids: it flies at the speed it was given. */
+  protected override knowsGrit(): boolean {
+    return false;
+  }
+
   private order: ClickOrder | null = null;
   /** Seconds until the order takes back over from the keys. */
   private handsOff = 0;
@@ -3157,6 +3181,11 @@ export class FighterPilot extends ShipPilot {
   /** Going home to sell or be repaired. */
   get isHeadingHome(): boolean {
     return this.headingHome;
+  }
+
+  /** Chasing a ship, it forgets the micro asteroids and pays for it. */
+  protected override knowsGrit(): boolean {
+    return this.target === null;
   }
 
   /** The field it keeps watch over: a defender's is the one by its base; one keeping to a spawn point watches that. */

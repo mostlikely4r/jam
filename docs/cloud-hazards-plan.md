@@ -1,7 +1,7 @@
 # Cloud hazards plan: micro asteroids, frozen and flammable
 
 Written 2026-12-09. This is the next round of effects after `docs/clouds-plan.md` (steps 1–4) and
-`docs/navigation-plan.md`. Nothing here is built yet.
+`docs/navigation-plan.md`. Step 1 is *built* (2026-12-09); steps 2 and 3 are not.
 
 ## Why
 
@@ -145,7 +145,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 ## What to build
 
-### Step 1: micro asteroids, streaks and the grit look
+### Step 1: micro asteroids, streaks and the grit look — *built* 2026-12-09
 
 - `src/clouds.ts`: `"grit"` in `CloudEffectKind` and in `CloudAmounts`. `"grit"` in the look kinds,
   with its colour and its specks.
@@ -162,6 +162,32 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   restarts. It's quicker than flying to one.
 
 **Stop here for the user to try.**
+
+**As built, and where it differs from the above:**
+
+- The roll is `Sim.gritHits`, called from `moveShip` after dampening. No random number is drawn
+  below the safe speed, so a ship that keeps slow changes nothing downstream. A hit pushes a
+  `grit` event at the spot it lands; the renderer sparks there and the player hears a short tick.
+- The spread is about 25 degrees either side of straight along the motion.
+- **AI hold** (changed): `flyTo` lets drift across its heading build up to half its speed before
+  it corrects, so holding exactly `gritSpeed` along the heading came out at about 1.1 times it.
+  In grit an AI ship aims at 0.9 of `gritSpeed` and lets no more than a quarter of it build up
+  across, which keeps the total under (`GRIT_HOLD`, `GRIT_DRIFT` in `src/pilot.ts`). It's skipped
+  through `knowsGrit()`: a fighter with a target, and the player's own autopilot (`ClickPilot`),
+  which isn't an AI ship and flies at the speed it was given.
+- The out-of-view line sits on `moveShip` in `src/farside.ts`, where the roll lives.
+- **The grit look:** 140 specks (dust has 320), each a small diamond with its own glint beat of
+  5 s, glinting for 6% of it as a cross of light. Its glow is drawn at 0.3 of the look's opacity:
+  the specks are what you see.
+- **Streaks** (`Renderer.drawGritStreaks`): up to 28 at a full cloud, in a ring six ship radii
+  across (wider round a big hull), drawn after the ships and under the front cloud layer. Up to 4
+  near misses at the safe speed. The grit also drifts its own way at 10 a second, seeded per ship,
+  so a ship sitting still sees it go by and the flow turns smoothly as the ship gets going.
+- **Cloud here** is in its own "Clouds" section of the dev panel, with a picker over every effect
+  kind (dampening and nanites too). It's a 4000-wide still cloud, `Sim.devCloudHere(kind)`.
+- The HUD's cloud line shows "Micro asteroids N%, safe under S" while in grit.
+- Tests: `src/grit.test.ts` (left out of `test:fast`: it runs the sim), and grit cases in
+  `src/clouds.test.ts` and `src/designer/world.test.ts`.
 
 ### Step 2: frozen and the ice look
 

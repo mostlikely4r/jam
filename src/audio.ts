@@ -125,6 +125,10 @@ export class Audio {
           // A refinery paying an ore out: the dock's sale, a little softer, as it comes again and again.
           this.tone(880, 1320, 0.09, 0.1, "sine");
           break;
+        case "grit":
+          // A micro asteroid's tick on the hull: the player's only, short and high.
+          if (event.player) this.burst(900, 0.06, 0.35);
+          break;
         case "impact":
           this.burst(240, 0.22, Math.min(0.9, 0.3 + event.damage / 25));
           break;

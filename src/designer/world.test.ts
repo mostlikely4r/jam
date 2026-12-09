@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeStation, closestApproach, cloudRadius, makeChild, ORE_FACTORY, parseWorld, positions, seedWorld, spinAngle, stationSettings, stringifyWorld, walk, type World, type WorldNode } from "./world";
+import { changeStation, CLOUD_LOOK_COLORS, newCloudLook, closestApproach, cloudRadius, makeChild, ORE_FACTORY, parseWorld, positions, seedWorld, spinAngle, stationSettings, stringifyWorld, walk, type World, type WorldNode } from "./world";
 import { MOON_PORT_PARTS } from "./recipes";
 import shipped from "./world.json";
 
@@ -197,6 +197,16 @@ describe("world layout", () => {
     cloud.effects = [];
     expect(stringifyWorld(world)).not.toContain('"effects"');
     expect(find(parseWorld(stringifyWorld(world))!, cloud.id).effects).toEqual([]);
+  });
+
+  it("keeps a grit effect and a grit look through a save, in grit's own colour when new", () => {
+    const world = seedWorld();
+    const cloud = makeChild(world, find(world, "field"), "cloud");
+    Object.assign(cloud, { effects: [{ kind: "grit", strength: 0.75 }], looks: [newCloudLook("grit")] });
+    find(world, "field").children.push(cloud);
+    const read = find(parseWorld(stringifyWorld(world))!, cloud.id);
+    expect(read.effects).toEqual([{ kind: "grit", strength: 0.75 }]);
+    expect(read.looks).toEqual([{ kind: "grit", color: CLOUD_LOOK_COLORS.grit, opacity: 0.5, layer: "back", drawOrder: 0 }]);
   });
 
   it("takes a cloud's reach from its own sides, whichever way it is stretched", () => {

@@ -132,10 +132,10 @@ const field = (shape: Partial<CloudField> = {}): CloudField => ({
 
 describe("what the clouds do at a point", () => {
   it("is nothing from a cloud with no effects, and outside every cloud", () => {
-    expect(cloudEffects([field()], 0, 0, 0)).toEqual({ dampening: 0, nanites: 0 });
+    expect(cloudEffects([field()], 0, 0, 0)).toEqual({ dampening: 0, nanites: 0, grit: 0 });
     const damp = field({ effects: [{ kind: "dampening", strength: 1 }] });
     // Past the circle round it, before the shape is even worked out.
-    expect(cloudEffects([damp], 0, 5000, 0)).toEqual({ dampening: 0, nanites: 0 });
+    expect(cloudEffects([damp], 0, 5000, 0)).toEqual({ dampening: 0, nanites: 0, grit: 0 });
   });
 
   it("is the effect's strength times the density, and a cloud can hold both", () => {
@@ -160,6 +160,16 @@ describe("what the clouds do at a point", () => {
     const two = field({ effects: [{ kind: "dampening", strength: 0.6 }] });
     expect(cloudEffects([one, two], 0, 0, 0).dampening).toBeCloseTo(1, 9);
     expect(cloudEffects([one], 0, 0, 0).dampening).toBeCloseTo(0.6, 9);
+  });
+
+  it("adds grit up across overlapping clouds, caps it at 1, and is nothing where its cloud doesn't reach", () => {
+    const one = field({ effects: [{ kind: "grit", strength: 0.7 }] });
+    const two = field({ density: 0.5, effects: [{ kind: "grit", strength: 1 }] });
+    expect(cloudEffects([one], 0, 0, 0).grit).toBeCloseTo(0.7, 9);
+    expect(cloudEffects([one, two], 0, 0, 0).grit).toBe(1);
+    // Grit stays its own: the other kinds don't feel it.
+    expect(cloudEffects([one], 0, 0, 0).dampening).toBe(0);
+    expect(cloudEffects([one, two], 0, 5000, 0).grit).toBe(0);
   });
 
   it("works out where each cloud is at a time, not where it started", () => {
@@ -228,6 +238,22 @@ describe("a cloud's inside", () => {
     expect(dust.length).toBeGreaterThan(100);
     expect(dust.length).toBeLessThanOrEqual(400);
     for (const puff of [...gas, ...dust]) expect(Math.hypot(puff.x, puff.y)).toBeLessThan(1);
+  });
+});
+
+describe("the grit look", () => {
+  it("is fewer specks than dust, inside the edge, each on its own glint beat", () => {
+    const grit = cloudPuffs("grit", "grit");
+    const dust = cloudPuffs("grit", "dust");
+    expect(grit.length).toBeGreaterThan(20);
+    expect(grit.length).toBeLessThan(dust.length);
+    for (const speck of grit) {
+      expect(Math.hypot(speck.x, speck.y)).toBeLessThan(1);
+      expect(speck.phase).toBeGreaterThanOrEqual(0);
+      expect(speck.phase).toBeLessThan(1);
+    }
+    expect(new Set(grit.map((speck) => speck.phase)).size).toBeGreaterThan(grit.length / 2);
+    expect(cloudPuffs("grit", "grit")).toEqual(grit);
   });
 });
 

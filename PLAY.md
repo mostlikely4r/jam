@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-79 · Micro asteroids: streaks, near misses, then hits on your leading side
+- from: Q-131
+- plan: docs/cloud-hazards-plan.md
+- added: 2026-12-09
+
+`npm run dev` with `?dev`. In the dev panel (Tab), under Clouds, pick micro asteroids and press **Cloud here**.
+Drift slowly: short streaks, no hits. Speed up: the streaks lengthen, near misses spark off your hull, then hits
+land on your leading side. Fly backwards through it and watch the engines take the hits. Does the warning come
+early enough to back off?
+
 ## Passed
 
 ## P-76 · Ride a hauler: board, stay aboard through the Moon, get off

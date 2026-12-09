@@ -24,6 +24,7 @@ import {
   PIRATE_BASE_RADIUS,
   Sim,
   SHIP_RADIUS,
+  shipReach,
   mountSpot,
   STATION_HALF,
   zoneOf,
@@ -61,6 +62,39 @@ function cloudInside(cloud: CloudSpec, index: number): CloudPuff[] {
     cloudInsides.set(key, inside);
   }
   return inside;
+}
+/** How much of its opacity a grit look's glow gets: its specks are what you see (`docs/cloud-hazards-plan.md`). */
+const GRIT_GLOW = 0.3;
+/** Seconds between one grit speck's glints. */
+const GRIT_GLINT_PERIOD = 5;
+/** How much of that a glint lasts. */
+const GRIT_GLINT_SHARE = 0.06;
+/** How many grit streaks a ship sees at a full cloud. */
+const GRIT_STREAKS = 28;
+/** How many near misses at most spark off a ship's leading edge at the safe speed and a full cloud. */
+const GRIT_MISSES = 4;
+/** From this share of the safe speed, near misses start. */
+const GRIT_NEAR = 0.8;
+/** How fast grit drifts on its own, in world units a second: what a ship sitting still sees. */
+const GRIT_DRIFT_SPEED = 10;
+/** How far round a ship grit streaks are drawn, in world units. */
+const GRIT_STREAK_RANGE = SHIP_RADIUS * 6;
+/** Each ship's own seed for its streaks, kept only here: the sim has no part in it. */
+const gritSeeds = new WeakMap<Ship, number>();
+function gritSeed(ship: Ship): number {
+  let seed = gritSeeds.get(ship);
+  if (seed === undefined) {
+    seed = (Math.random() * 4294967296) >>> 0;
+    gritSeeds.set(ship, seed);
+  }
+  return seed;
+}
+/** A number from 0 to 1 that is always the same for the same three numbers. */
+function hash01(seed: number, a: number, b: number): number {
+  let h = Math.imul(seed ^ Math.imul(a + 0x9e3779b9, 0x85ebca6b), 0xc2b2ae35) ^ Math.imul(b + 0x27d4eb2f, 0x165667b1);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 /** How long the mark where a pirate was last seen takes to fade away. */
 const GHOST_MILLISECONDS = 30000;
@@ -340,6 +374,11 @@ export class Renderer {
           this.floats.push({ x: event.x, y: event.y, text: event.text, life, maxLife: life, color: "#f0d86a" });
           break;
         }
+        case "grit":
+          // A micro asteroid's hit: a bright spark where it lands, as a rock knock gives.
+          this.burst(event.x, event.y, 9, "#fff1c4", 180, 0.35, 1.6);
+          if (event.player) this.flash = Math.min(0.5, this.flash + event.damage / 80);
+          break;
         case "impact":
           this.burst(event.x, event.y, 10, "#ff7a5c", 200, 0.4, 2);
           if (event.player) this.flash = Math.min(0.5, this.flash + event.damage / 50);
@@ -484,6 +523,7 @@ export class Renderer {
     if (sim.down && sim.down.stage === "pod") this.drawPod(sim.down, alpha);
     // Lost NPCs' pods on their way home; one out of view is a record, and isn't drawn.
     for (const pod of sim.pods) if (!pod.record && visible(pod.x, pod.y, 20)) this.drawPod(pod, alpha, false);
+    this.drawGritStreaks(sim, alpha, visible);
     // The front layer goes over every ship, which is the whole point of it: it hides things.
     this.drawClouds(sim, alpha, "front", visible);
     this.drawRelative(sim, alpha);
@@ -645,9 +685,11 @@ export class Renderer {
         ctx.arc(0, 0, 1, 0, Math.PI * 2);
       }
       // Patchy has no glow under its banks: between them is a gap you can see through.
+      // Grit's glow is faint: what you see of it is its specks.
       if (look.kind !== "patchy") {
+        const glowShare = look.kind === "grit" ? GRIT_GLOW : 1;
         const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-        for (const d of cloudStops(cloud)) glow.addColorStop(d, paint(strengthAt(cloud, d) * look.opacity));
+        for (const d of cloudStops(cloud)) glow.addColorStop(d, paint(strengthAt(cloud, d) * look.opacity * glowShare));
         ctx.fillStyle = glow;
         ctx.fill();
       }
@@ -680,7 +722,8 @@ export class Renderer {
         }
       }
       ctx.restore();
-      if (look.kind !== "dust") continue;
+      if (look.kind !== "dust" && look.kind !== "grit") continue;
+      const grit = look.kind === "grit";
       // Specks are dots of a screen size, so they stay dots however the cloud is stretched.
       for (const speck of cloudInside(cloud, lookIndex)) {
         const along = speck.x * halfWidth;
@@ -691,9 +734,126 @@ export class Renderer {
         const strength = cloudStrength(cloud, at, x, y) * look.opacity * speck.brightness;
         if (strength < 0.02) continue;
         if (!visible(x, y, 2)) continue;
-        ctx.fillStyle = paint(strength);
+        const size = speck.size / view.scale;
+        if (!grit) {
+          ctx.fillStyle = paint(strength);
+          ctx.beginPath();
+          ctx.arc(x, y, size, 0, Math.PI * 2);
+          ctx.fill();
+          continue;
+        }
+        // Grit: a hard little diamond, and now and then a short glint as it catches the light,
+        // each speck on its own seeded beat of the clock.
+        const beat = (((time / GRIT_GLINT_PERIOD + (speck.phase ?? 0)) % 1) + 1) % 1;
+        const glint = beat < GRIT_GLINT_SHARE ? Math.sin((beat / GRIT_GLINT_SHARE) * Math.PI) : 0;
+        ctx.fillStyle = paint(Math.min(1, strength * (1 + glint)));
         ctx.beginPath();
-        ctx.arc(x, y, speck.size / view.scale, 0, Math.PI * 2);
+        ctx.moveTo(x, y - size * 1.3);
+        ctx.lineTo(x + size, y);
+        ctx.lineTo(x, y + size * 1.3);
+        ctx.lineTo(x - size, y);
+        ctx.closePath();
+        ctx.fill();
+        if (glint > 0) {
+          const spike = size * (2 + 4 * glint);
+          ctx.strokeStyle = `rgba(255, 250, 235, ${Math.min(1, strength * glint)})`;
+          ctx.lineWidth = 1 / view.scale;
+          ctx.beginPath();
+          ctx.moveTo(x - spike, y);
+          ctx.lineTo(x + spike, y);
+          ctx.moveTo(x, y - spike);
+          ctx.lineTo(x, y + spike);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  /**
+   * Micro asteroids round every flown ship in grit (`docs/cloud-hazards-plan.md`, step 1): short
+   * streaks stream past it, as many as the amount, longer and brighter the nearer it is to the
+   * safe speed. From 80% of it a few streaks spark off the hull's leading edge as near misses, only
+   * a look, so the danger shows before the first hit. Seeded per ship and by the clock: no sim state.
+   */
+  private drawGritStreaks(sim: Sim, alpha: number, visible: (x: number, y: number, r: number) => boolean): void {
+    if (sim.clouds.length === 0) return;
+    const { ctx, view } = this;
+    const time = sim.now - (1 - alpha) * TICK;
+    const safe = Math.max(1, sim.tuning.gritSpeed);
+    for (const ship of sim.ships) {
+      if (this.roofed.has(ship)) continue;
+      const x = lerp(ship.px, ship.x, alpha);
+      const y = lerp(ship.py, ship.y, alpha);
+      // Round a big hull the ring is wider, so the streaks aren't hidden under it.
+      const around = Math.max(GRIT_STREAK_RANGE, 2.5 * Math.max(shipReach(ship, 1, 0), shipReach(ship, 0, 1)));
+      if (!visible(x, y, around)) continue;
+      const amount = sim.cloudsOn(ship).grit;
+      if (amount <= 0) continue;
+      const speed = Math.hypot(ship.vx, ship.vy);
+      // How near the safe speed, 0 still to 1 at it, and past it.
+      const near = speed / safe;
+      const toward = Math.min(1, near);
+      const seed = gritSeed(ship);
+      // The grit streams past the way the ship isn't going. On top of that it drifts a little its
+      // own way, seeded per ship, so a ship sitting still sees it drift by, and the flow turns
+      // smoothly as the ship gets going.
+      const driftAngle = hash01(seed, -1, -1) * Math.PI * 2;
+      const relX = -ship.vx + Math.cos(driftAngle) * GRIT_DRIFT_SPEED;
+      const relY = -ship.vy + Math.sin(driftAngle) * GRIT_DRIFT_SPEED;
+      const flow = Math.max(1e-6, Math.hypot(relX, relY));
+      const flowX = relX / flow;
+      const flowY = relY / flow;
+      const count = Math.round(GRIT_STREAKS * amount);
+      const length = 3 + 38 * toward * toward + 20 * Math.max(0, Math.min(1, near - 1));
+      const bright = 0.12 + 0.55 * toward;
+      ctx.lineWidth = (near >= 1 ? 1.5 : 1) / Math.max(0.5, view.scale);
+      ctx.lineCap = "round";
+      for (let i = 0; i < count; i++) {
+        // Each streak lives for a beat, then comes again somewhere new.
+        const life = 0.5 + hash01(seed, i, 0) * 0.5;
+        const cycle = time / life + hash01(seed, i, 1);
+        const round = Math.floor(cycle);
+        const age = cycle - round;
+        const angle = hash01(seed, i, 2 + round * 7) * Math.PI * 2;
+        const reach = around * Math.sqrt(hash01(seed, i, 3 + round * 7));
+        // It crosses the ship's neighbourhood at the speed the grit goes past it.
+        const travel = flow * life;
+        const headX = x + Math.cos(angle) * reach + flowX * travel * (age - 0.5);
+        const headY = y + Math.sin(angle) * reach + flowY * travel * (age - 0.5);
+        const fade = Math.sin(age * Math.PI) * bright;
+        ctx.strokeStyle = `rgba(214, 200, 172, ${fade})`;
+        ctx.beginPath();
+        ctx.moveTo(headX, headY);
+        ctx.lineTo(headX - flowX * length, headY - flowY * length);
+        ctx.stroke();
+      }
+      // Near misses: from 80% of the safe speed, a few streaks end on the hull's leading edge.
+      const misses = Math.round(GRIT_MISSES * amount * Math.max(0, Math.min(1, (near - GRIT_NEAR) / (1 - GRIT_NEAR))));
+      for (let i = 0; i < misses; i++) {
+        const life = 0.25 + hash01(seed, 100 + i, 0) * 0.35;
+        const cycle = time / life + hash01(seed, 100 + i, 1);
+        const round = Math.floor(cycle);
+        const age = cycle - round;
+        // Only a share of each beat lands, so the sparks come and go.
+        if (hash01(seed, 100 + i, 2 + round * 7) > 0.55) continue;
+        const spread = (hash01(seed, 100 + i, 3 + round * 7) - 0.5) * 1.6;
+        const angle = Math.atan2(-flowY, -flowX) + spread;
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        const edge = shipReach(ship, dx, dy);
+        const hitX = x + dx * edge;
+        const hitY = y + dy * edge;
+        const tail = length * 1.4 * (1 - age);
+        ctx.strokeStyle = `rgba(255, 236, 190, ${0.8 * (1 - age)})`;
+        ctx.beginPath();
+        ctx.moveTo(hitX, hitY);
+        ctx.lineTo(hitX - flowX * tail, hitY - flowY * tail);
+        ctx.stroke();
+        // The spark where it glances off.
+        const spark = (2 + 3 * (1 - age)) / Math.max(0.5, view.scale);
+        ctx.fillStyle = `rgba(255, 245, 210, ${1 - age})`;
+        ctx.beginPath();
+        ctx.arc(hitX, hitY, spark, 0, Math.PI * 2);
         ctx.fill();
       }
     }

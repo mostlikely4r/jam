@@ -37,6 +37,17 @@ Hits above a safe speed on the leading side, AI holds the safe speed, grit strea
 the grit look, and a Cloud here dev button. Stops for the user to try.
 strong: the first effect that hurts ships, across the ship step, pilots and the farside list.
 
+## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
+- state: queued
+- who: cheap
+- backlog: S-114
+- plan: docs/laser-plan.md
+- added: 2026-12-02
+- after: Q-105
+
+Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
+cheap: well specified, and the tests cover it.
+
 ## Q-132 · Cloud hazards, step 2: frozen and the ice look · build
 - state: queued
 - who: cheap
@@ -107,17 +118,6 @@ strong: works inside the player's ClickPilot, the most tangled pilot.
 
 Found once on screen, drawn as their turned outline where they are now, under every marker.
 cheap: small, well specified, and the tests cover it.
-
-## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
-- state: queued
-- who: cheap
-- backlog: S-114
-- plan: docs/laser-plan.md
-- added: 2026-12-02
-- after: Q-105
-
-Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
-cheap: well specified, and the tests cover it.
 
 ## Q-124 · Bot runs, second half: tell supply, logistics, prices and behaviour apart · spec
 - state: queued

@@ -2,6 +2,28 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-125 · Clouds, step 3: many looks per cloud, and patchy cover that drifts · build
+- state: queued
+- who: strong
+- backlog: S-121
+- plan: docs/clouds-plan.md
+- added: 2026-12-09
+
+Looks become a list on each cloud (kind, colour, opacity, layer, order), a new patchy look whose banks drift,
+and the designer's looks list. Stops for the user to try.
+strong: changes the world file's shape and migrates the user's own world.json.
+
+## Q-126 · Clouds, step 4: clouds on the chart · build
+- state: queued
+- who: cheap
+- backlog: S-121
+- plan: docs/clouds-plan.md
+- added: 2026-12-09
+- after: Q-125
+
+Found once on screen, drawn as their turned outline where they are now, under every marker.
+cheap: small, well specified, and the tests cover it.
+
 ## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
 - state: queued
 - who: cheap

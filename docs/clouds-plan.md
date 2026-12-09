@@ -1,6 +1,6 @@
 # Clouds plan
 
-Written 2026-11-24, after a talk about a new kind of place. Nothing here is built yet.
+Written 2026-11-24, after a talk about a new kind of place. Steps 1–2 built 2026-11-25 and 2026-11-30; steps 3–4 added 2026-12-09.
 
 Clouds are soft, see-through places you fly into. They aren't solid. Later, each one can do
 something to whatever is inside it. The premise that a cloud makes normal mining feel different
@@ -254,6 +254,165 @@ tried step 1. If step 1 changes their mind, this step changes first.
 
 **Stop here for the user to try.**
 
+### Step 3: many looks per cloud, and patchy cover that drifts
+
+Written 2026-12-09, after the user played step 2 and placed three clouds of their own in a
+field: one to make the field look spooky, one to hide the pirate base ("can't see nothing in
+there") and one that damps part of the field.
+
+**Where this comes from**
+
+- From the user's play: dampening worked as imagined. It was no big problem for mining, but a
+  real consideration when low on fuel.
+- From the user's play: what was missing was **a cloudier area**, with gaps you can see through.
+  The rest of the area would be cover, so mining becomes a game of paying attention and keeping
+  track of where the rocks might be under it.
+- **A guess:** cover that drifts makes that game work. Nobody has flown it yet, so this step stops
+  for the user to try.
+
+**The picture**
+
+- **One cloud can carry several looks** (*decided*), just as it already carries several effects.
+  Any cloud can combine any looks with any effects.
+- **The shape is shared** (*decided*): width, height, turn, spin, ring, falloff and arc belong to
+  the cloud. Every look and every effect fills the same outline.
+- **Each look carries its own settings** (*decided*):
+  - `kind`: gas, dust or patchy.
+  - `color`.
+  - `opacity`.
+  - `layer`: back or front.
+  - `drawOrder`.
+  - The settings that belong to its kind.
+
+  Giving each look its own layer is what lets one cloud have a soft glow behind the rocks and
+  patchy cover over the ships.
+- **A new look, patchy** (*decided*): banks of cover with gaps you can see through between them.
+- **The patches drift** (*decided*): the banks slowly move through the cloud, so gaps open and
+  close. A rock that was in sight goes under cover, and one that was hidden comes out.
+- **The patches are only a look** (*decided*). Effects keep reading the smooth `cloudStrength` and
+  ignore the banks. A designer who wants a real gap in an effect places more than one cloud
+  (*decided*).
+- **Deterministic** (mine): where the banks are follows from the cloud's id and the sim clock
+  alone. The same moment always looks the same, and nothing new is saved.
+
+**The world file** (`src/designer/world.ts`)
+
+- `look`, `color`, `opacity`, `layer` and `drawOrder` leave the cloud node. A new `looks` list
+  takes their place. Each entry is:
+
+      { kind, color, opacity, layer, drawOrder, bankSize?, cover?, drift? }
+
+  The last three belong to patchy looks only, and a look of another kind saves without them.
+- `CLOUD_LOOKS` gains `"patchy"`, and `CLOUD_LOOK_COLORS` gains a colour for it (mine: a cool grey,
+  `#9aa3b5`).
+- **Patchy's settings** (names and starting values mine):
+  - `bankSize`: a bank's radius, as a share of the cloud's own unit circle. 0.05 to 0.6, default
+    0.22.
+  - `cover`: how much of the cloud the banks cover, 0.1 to 1, default 0.6. It sets how many banks
+    there are (see the drawing).
+  - `drift`: how fast the banks move, in the cloud's own radii per minute. 0 to 1, default 0.15.
+    0 is still banks.
+- **Loading an older file** (mine): a cloud without `looks` gets a list of one look, built from its
+  old `look`, `color`, `opacity`, `layer` and `drawOrder` with today's defaults. Nothing the user
+  has placed changes its look.
+- **Saving:** only `looks` is written. The old five keys are never written again. In `CLOUD_KEYS`
+  and `NODE_KEYS`, `looks` takes the place of the five, where `look` used to be. A look's own keys
+  are written in the order above.
+- **Clamping** follows step 1's rules. Shares are clamped to their ranges, a bad kind or layer
+  falls back to the default look's, and a look that isn't an object is dropped.
+- **A cloud may hold no looks** (mine). It is then an invisible effect zone. The designer map
+  still draws its outline, so the designer can find it.
+- `CLOUD_DEFAULTS` gives a new cloud one gas look, as today.
+- The recipes in `src/designer/recipes.ts` (Stillwater haze, and any other recipe that sets `look`
+  or `color` on a cloud) write a `looks` list instead.
+- After the change, run `npm run world`. It rewrites `src/designer/world.json` into the new shape
+  and re-warms `src/start.json`. **Before running it**, check `git status` for an unsaved designer
+  change in `world.json`: that is the user's work. If there is one, say so and ask before going
+  on.
+
+**From the world to the game** (`src/sim.ts`, `src/designer/link.ts`, `src/clouds.ts`)
+
+- `CloudSpec` loses `look`, `color`, `opacity`, `layer` and `drawOrder`, and gains
+  `looks: CloudLookSpec[]`, with the same fields as the world entry.
+- `CloudShape` in `src/clouds.ts` drops `look`. The shape doesn't need it, and `cloudPuffs` takes
+  the look instead.
+- `cloudsFor` copies the list. Effects, `cloudEffects`, dampening and nanites are unchanged.
+
+**Drawing** (`src/render.ts`, `src/clouds.ts`)
+
+- `drawClouds(sim, alpha, layer, visible)` draws looks, not clouds. It gathers every look on that
+  layer from every cloud and sorts them by `drawOrder`. Ties go by the cloud's place in the list,
+  then the look's place in its cloud. Each look is drawn with its cloud's shape, turn, ring and
+  arc clip, exactly as a whole cloud is drawn today.
+- Gas and dust draw as they do now, each with its own colour and opacity.
+- Puffs and specks are seeded from `id + ":" + index` of the look and cached under that key. Two
+  looks of the same kind in one cloud then don't sit on top of each other.
+- **Patchy**, worked out in `src/clouds.ts` and kept pure:
+  - `cloudBanks(cloudId, index, look, time)` returns the banks at that moment, each as `{ x, y,
+    size, brightness }` in the cloud's unit circle, like `CloudPuff`.
+  - The count is `round(cover × 1.6 / bankSize²)`, capped at 80. The 1.6 is a guess, there to
+    allow for overlap, so `cover` reads roughly as the share covered. The builder tunes it by eye
+    and notes the value.
+  - Each bank has a seeded home and wanders on its own slow closed loop round it: two seeded
+    sines on x and y, with periods set by `drift`. Each bank also swells and shrinks a little on
+    its own seeded period. Then gaps open and close even where two banks never cross. Homes are
+    kept inside 0.85 of the edge, as puffs are.
+  - Each bank is drawn as a radial gradient fill with a firm core and a soft rim, so at opacity 1
+    a bank hides what is under it. The pirate-base cloud needs that.
+  - Each bank's alpha is `look.opacity × strengthAt(cloud, its distance) × its brightness`, so
+    banks fade at the falloff and the hole. The arc's wedge clips them, as it clips puffs.
+- **Cost:** no more than 80 gradient fills per patchy look on screen, and no per-pixel work. A
+  front patchy cloud covering the whole screen must not drop the frame rate visibly. Check it with
+  the `?dev` frame counter, or by timing `draw()` in the browser.
+- Targets, relative lines and screen pointers stay on top of every look, as in step 1.
+
+**The designer** (`src/designer/designer.ts`)
+
+- The cloud panel replaces its look, colour, opacity, layer and order fields with a **looks list**,
+  in the same style as the effects list. Each look has a row with:
+  - its kind, which can be changed;
+  - its colour, opacity, layer and order;
+  - for patchy, bank size, cover and drift;
+  - a remove button.
+
+  Below the list is an "add look" picker.
+- Switching a look's kind moves it to that kind's colour while it still has one of the default
+  colours, as switching does today.
+- On the designer map, a cloud's outline and fill take its first look's colour and opacity. A
+  cloud with no looks is outlined in the cloud kind's colour (`#9fc8ff`) with no fill.
+- The tree row's tooltip names the looks as well as the effects.
+
+**Stop here for the user to try.**
+
+### Step 4: clouds on the chart
+
+The chart (C, `src/chart.ts`) draws only what the player has found. Clouds join it the same way
+(*decided*).
+
+- **Found once any of it has been on screen** (*decided*), the rule anchors already use in
+  `Sim.discover`: the cloud's centre comes within the screen's half-size plus its `radius`. The
+  player doesn't need to fly inside it.
+- The key is `chart:cloud:<id>`, kept in `discovered`, so it saves with the game like the other
+  chart keys. The save shape doesn't change, so `SAVE_VERSION` stays as it is. Add
+  `sim.chartSeenCloud(cloud)` next to `chartSeenAnchor`.
+- **Drawn as its outline** (*decided*):
+  - its turned ellipse, with the ring's hole and the arc's wedge;
+  - filled faintly in its first look's colour (mine: alpha `min(0.25, opacity)`), with a thin
+    outline in the same colour;
+  - no puffs, specks, banks or layers.
+
+  A cloud with no looks is outlined in `#9fc8ff`, with no fill.
+- **Drawn where it is now** (*decided*): its centre and turn come from `cloudAt(cloud, sim.now)`,
+  so the chart shows where a turning wall's gap is at this moment.
+- **It gives nothing away** (*decided*): the chart draws the cloud and nothing under it that the
+  player hasn't found. The pirate base stays off the chart until visited, as today.
+- **Order** (mine): clouds are drawn first, under orbits, bodies, places and labels, so they never
+  cover a marker.
+- `fit()` counts found clouds with their `radius`, as it counts anchors.
+- No label and no click on a cloud for now (mine).
+- With `?dev`, the chart follows whatever it does for unfound anchors today. It adds no dev rule
+  of its own.
+
 ## How we'll know
 
 - `src/clouds.test.ts` (part of `npm run test:fast`):
@@ -300,11 +459,55 @@ tried step 1. If step 1 changes their mind, this step changes first.
   4. Mine a rock inside it and judge whether it feels harder, or just different.
   5. Press O for the designer: change a cloud's size, turn, ring, falloff, opacity and layer,
      and see the game follow.
+- **Step 3:**
+  - `src/designer/world.test.ts`:
+    - A cloud with three looks, one of each kind, survives `stringifyWorld` → `parseWorld`.
+    - A node in the old shape (`look`, `color`, `opacity`, `layer`, `drawOrder`, no `looks`)
+      loads as one look with those values, and saves with `looks` and none of the old five keys.
+    - Bad look values clamp or fall back. A non-object look is dropped.
+    - A gas or dust look saves without `bankSize`, `cover` and `drift`.
+    - A cloud with an empty `looks` list survives a round trip.
+    - The shipped `world.json` loads with every cloud holding at least the looks it had, and no
+      node that isn't a cloud gains a key. This checks the file is whole, not what is in it.
+  - `src/designer/link.test.ts`: `cloudsFor` carries every look, in order.
+  - `src/clouds.test.ts`:
+    - `cloudBanks` gives the same banks for the same id, index and time.
+    - It gives different banks for another index.
+    - Every bank's centre stays within 0.85 of the edge at many times.
+    - With `drift` 0, the banks are the same at two times.
+    - With `drift` above 0, at least one bank has moved after a minute.
+    - The count follows `cover` and `bankSize` and stops at the cap.
+    - `cloudEffects` gives the same amounts for a cloud with a patchy look as for one with a gas
+      look. That pins down "look only".
+  - **Try it:**
+    1. `npm run dev` with `?dev` and open the designer (O).
+    2. Pick a cloud over rocks, such as the one you made to hide the pirate base.
+    3. Add a patchy look on the front layer: opacity 1, cover 0.6, drift 0.15. Keep its gas look
+       on the back.
+    4. Start a new game (R) and fly into the field.
+    5. Banks drift over the rocks, and gaps open and close. A rock you saw goes under, and another
+       comes out.
+    6. Mine for a few minutes and judge whether keeping track of the rocks is a game or a chore.
+    7. Turn drift and cover up and down in the designer and watch the game follow.
+- **Step 4:**
+  - `src/chart.test.ts`:
+    - A cloud far from the ship isn't on the chart.
+    - Once the ship's screen reaches its edge, it is, without the ship going inside.
+    - The key survives a save and load.
+    - Finding a cloud that sits over an unvisited place doesn't put that place on the chart.
+  - **Try it:**
+    1. Start a new game, open the chart (C) and look for clouds before flying anywhere: none.
+    2. Fly until a cloud's edge is on screen, then open the chart. It's there, in its colour,
+       with any gap where the wall's gap is now.
+    3. Speed time up with the chart open and watch a turning wall's gap come round.
+- `npm test` and `npm run build` pass after each step.
 
 ## Needs first
 
 - Nothing unbuilt. Every piece this plan uses exists: `anchorsFor` and `AnchorSpec`, `orbitsAt`,
   the designer's kind lists, `npm run world` and the `?dev` designer (key O).
+- Step 3 builds on steps 1–2 (built, played as P-26). Step 4 uses `Sim.discover`'s anchor rule,
+  `chartSeenAnchor` and the chart's `fit()`, all of which exist.
 
 ## Not doing
 
@@ -314,6 +517,9 @@ tried step 1. If step 1 changes their mind, this step changes first.
   routing.
 - **Effects aren't tied to looks** (*decided*). There are no fixed "corrosive nebula" types:
   the designer combines a look with effects.
+- **No gaps in effects from the patchy look** (*decided*). The banks are only what you see, and
+  effects stay smooth. Real gaps in an effect come from placing more than one cloud.
+- **No shape per look** (*decided*). Every look fills the cloud's one outline.
 
 ## Not in this build
 
@@ -337,6 +543,19 @@ tried step 1. If step 1 changes their mind, this step changes first.
   - Current: pushes ships along the long axis, so the shape's turn is its direction.
   - Magnetic: gathers loose ore over time.
   - Target disruption: randomly drops targets.
-- Clouds on the in-game chart.
+  - Flammable (the user's, 2026-12-09): firing a weapon inside starts a fire that spreads over
+    an area and hurts ships in its path.
+  - Frozen (the user's, 2026-12-09): weapons and thrusters left unused for a while are slow to
+    respond or misfire.
+  - All of these stay on the user's wish list. Effects that hurt a ship flying straight through
+    (corrosive, micro asteroids, frozen) wait for navigation. Flammable is milder: only ships that
+    fire start a fire.
+- **Navigation, its own spec** (*decided* 2026-12-09): a toggle on **every** place, not only on
+  clouds, set by the system designer. With it on, ships that aren't going into that place fly
+  round it on the way somewhere else, and they don't pick its inside as a destination when they
+  have a choice.
+- **Counters, their own specs** (*decided* 2026-12-09): each counter has a use outside clouds too.
+- **Clouds made by the auto system designer** (*decided* 2026-12-09): a separate spec. This
+  replaces the earlier "recipes that scatter clouds".
 - Hiding the HUD markers inside a front cloud.
-- Recipes that scatter clouds (`npm run layout`).
+- A label or click on a cloud in the chart.

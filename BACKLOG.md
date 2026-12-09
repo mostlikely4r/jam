@@ -1473,3 +1473,12 @@ colliding by their outline instead of a box.
 From the price talk (Q-112, S-113, 2026-12-04). Part A from 1 ore lets about 60% more money in per ore that reaches
 the hole. While the system starves that helps; once it is healthy, money piles up unless something spends it:
 repairs, lost ships, upgrades, building projects. Parked until play or the Flow view (S-119) shows money piling up.
+
+## S-121 · Clouds, step 3: many looks, drifting patchy cover, and the chart
+- status: specced
+- area: World
+- plan: docs/clouds-plan.md
+
+From the user's play, 2026-12-09: dampening worked as imagined (it matters when low on fuel), but a cloudier area
+was missing, with gaps you see through and rocks you keep track of under cover. Each cloud gets a list of looks
+(any mix with any effects), a patchy look whose banks drift (look only), and clouds join the chart once seen.

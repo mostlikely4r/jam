@@ -1,7 +1,7 @@
 # Navigation plan: places ships go round
 
-Written 2026-12-09, straight after clouds step 3 was specced (`docs/clouds-plan.md`). Nothing
-here is built yet.
+Written 2026-12-09, straight after clouds step 3 was specced (`docs/clouds-plan.md`). Step 1 is
+*built* (2026-12-09, Q-127; see its build notes); step 2 isn't.
 
 ## Why
 
@@ -98,7 +98,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 ## What to build
 
-### Step 1: the setting, and AI ships that go round
+### Step 1: the setting, and AI ships that go round (*built* 2026-12-09)
 
 **The world file** (`src/designer/world.ts`, `src/designer/designer.ts`)
 
@@ -172,6 +172,40 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   are inside one right now. The user and the builder can watch it while playing.
 
 **Stop here for the user to try.**
+
+**Build notes, step 1** (2026-12-09):
+
+- Every shape is one kind: a turned ellipse (`NavObstacle` in `src/nav.ts`), a reach circle being one with both
+  axes the same. `pathRound`, `cornerRound`, `routeRound`, `edgeToward`, `insideObstacle` and `leaveAlong` do the
+  maths; the sim lists the places (`Sim.navPlaces`, once a tick) and drops the destination's
+  (`Sim.navObstaclesFor`). `navObstaclesAt(time, ship, destination)` became `navObstaclesFor(destination)` at the
+  present moment: nothing needed another time, and no chase goes through it (below).
+- **Flown:** `Sim.cornerToward` takes the obstacles, so `ShipPilot.travel` (miners, traffic, haulers, tow and block
+  runs, lane haulers, drones) goes round; the first met, body or place, goes first. Its inside branch climbs out
+  by the nearest edge. Fighters never went round bodies (their trips are `flyTo`), so their trip home and their
+  patrol legs go through a new `flyRound` that bends round places only, bodies as before. Chases (fight, search,
+  answering a call, rescue, collectors following their owner) stay on `flyTo` and follow anywhere: the chase wins
+  by not asking. Pods flown in view (NPC and the player's) pass their dock's obstacles to `cornerToward`.
+- **Records:** `ShipPilot.plan` bends each leg of the body route round the places (`routeRound`) and adds the
+  extra length's time to `arrive`, so every record leg, trip estimate and fuel estimate counts the detour.
+  `Sim.putRecord` pushes the ship out of a place it avoids after the bodies (`Sim.leavePlaces`, the nearer
+  crossing of its path, plus the clearance). An NPC pod's out-of-view line is still straight and timed straight;
+  when it comes into view it is pushed out the same way. `navWokeInside` counts any that still came into view
+  inside.
+- **Keep out in choices:** `Sim.choosable` and `Sim.keptOut`. Applied to: a miner's field pick
+  (`pickField`, which the wander and home-field picks read too); a rock in its field (one inside only when none
+  is outside) and loose ore (left alone inside); a station to sell at (`oreBuyer`, `refusedOreBuyer`, and the
+  nearest dock when it has no buyer, via `nearestDock(..., choosing)`); both ends of a trade (`bestTrade`); a
+  pirate's or defender's prey (no hunt starts on a ship inside); a fighter's patrol spot. Not applied: the dev
+  panel's send-to (a one-off order), home and fuel stops (authored), lane stops (authored), an NPC pod's home.
+- **Dev tool:** the Nav count line sits at the top of the dev panel (Tab), always shown with `?dev`.
+- **Tests:** the sim scenarios went into a new `src/navigation.test.ts` (sim-heavy, so in the fast suite's exclude
+  list), not `src/sim.test.ts`. The record checks call `putRecord` directly. Probe: `npm run navprobe` (new, logs to
+  `docs/parity-log.md`).
+- **Review** (Codex): (1) a place's detour in a record's plan doesn't also go round bodies: left, since a record's
+  plan only ever went round the one nearest body and placement already pushes it out of every body's circle;
+  (2) the dev send-to skips keep out: left, it's a one-off order; (3) the Nav count measures the true shape, not
+  the shape plus clearance: left, the clearance is a margin, not the place.
 
 ### Step 2: Autopilot II and the Route planner
 

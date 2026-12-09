@@ -23,6 +23,7 @@ import {
   defaultFrame,
   framesForKind,
   spinAngle,
+  hasNav,
   stationSettings,
   stringifyWorld,
   writeStationSettings,
@@ -39,6 +40,7 @@ import {
   type CloudLook,
 } from "./world";
 import { PATCHY_DEFAULTS, PATCHY_RANGES, type CloudEffectKind, type CloudLookSpec } from "../clouds";
+import { NAV_SETTINGS, type NavSetting } from "../nav";
 import { hullName, playerHulls } from "../fitting";
 import { colorOf } from "../shipArt";
 import { clampEccentricity, orbitEllipse, phaseToward } from "../kepler";
@@ -879,6 +881,7 @@ Layouts: ${layouts.join(", ")}`, "");
         ]),
       );
     }
+    if (hasNav(node.kind)) parts.push(...this.group("Ships", this.navFields(node)));
     if (node.kind === "station") {
       // Its settings are the parts on its frame; what differs from the frame is kept as this place's own.
       const settings = stationSettings(node);
@@ -1375,6 +1378,73 @@ Layouts: ${layouts.join(", ")}`, "");
     ];
   }
 
+  /** How AI ships treat this place (`docs/navigation-plan.md`): one picker, each choice told in a line. */
+  private navFields(node: WorldNode): HTMLElement[] {
+    const words: Record<NavSetting, string> = {
+      through: "through: nobody treats it specially",
+      round: "round: ships passing by fly round it",
+      "keep out": "keep out: round, and nobody picks anything inside it when they have a choice",
+    };
+    const pick = document.createElement("select");
+    for (const value of NAV_SETTINGS) pick.append(new Option(words[value], value, false, value === node.nav));
+    pick.addEventListener("change", () => {
+      node.nav = pick.value as NavSetting;
+      this.changed();
+    });
+    return [
+      this.text(
+        `How AI ships treat it, by its ${node.kind === "cloud" ? "ellipse (a hole or gap counts as solid)" : "reach circle"}. A ship bound for a spot inside still goes in, and one chasing another follows it in. The player never sees this setting.`,
+      ),
+      this.labelled("Ships", pick),
+    ];
+  }
+
+  /**
+   * A place's navigation setting on the map, just outside its edge: dashed for round, hatched for
+   * keep out. A cloud's follows its turned ellipse, anything else its reach circle.
+   */
+  private drawNavEdge(node: WorldNode, pos: { x: number; y: number }): void {
+    if (node.nav === "through" || !hasNav(node.kind)) return;
+    const cloud = node.kind === "cloud";
+    const a = (cloud ? node.width / 2 : node.radius) * this.scale + 5;
+    const b = (cloud ? node.height / 2 : node.radius) * this.scale + 5;
+    if (Math.max(a, b) < 8) return;
+    const turn = cloud ? spinAngle(node, this.t) : 0;
+    const p = this.toScreen(pos.x, pos.y);
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(turn);
+    ctx.strokeStyle = "rgba(255, 140, 110, 0.9)";
+    ctx.lineWidth = 1.5;
+    if (node.nav === "round") {
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, a, b, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, a, b, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Hatching: a short slanted tick every few pixels round the edge, outward.
+      const ticks = Math.min(400, Math.max(12, Math.round((Math.PI * (a + b)) / 9)));
+      ctx.beginPath();
+      for (let i = 0; i < ticks; i++) {
+        const angle = (i / ticks) * Math.PI * 2;
+        const x = Math.cos(angle) * a;
+        const y = Math.sin(angle) * b;
+        const nx = Math.cos(angle + 0.6);
+        const ny = Math.sin(angle + 0.6);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + nx * 6, y + ny * 6);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.lineWidth = 1;
+  }
+
   private labelled(text: string, input: HTMLElement): HTMLLabelElement {
     const label = document.createElement("label");
     label.append(text, input);
@@ -1804,6 +1874,7 @@ Layouts: ${layouts.join(", ")}`, "");
         ctx.setLineDash([]);
         ctx.lineWidth = 1;
       }
+      this.drawNavEdge(node, pos);
       // A line from the centre shows the spin.
       if (pr > 8 && node.spinPeriod !== 0) {
         const angle = spinAngle(node, this.t);
@@ -1852,6 +1923,8 @@ Layouts: ${layouts.join(", ")}`, "");
         else if (!ring(spot.x, spot.y, node.radius)) continue;
         else if (isBody(node.kind)) ctx.fill();
         else ctx.stroke();
+        // Copies share the setting, so they show it too.
+        this.drawNavEdge(node, spot);
       }
       ctx.globalAlpha = 1;
     }

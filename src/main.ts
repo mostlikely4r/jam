@@ -1788,6 +1788,13 @@ function saveTuning(): void {
 
 /** The tab menu's line of the player's burn, while it's built: the frame loop keeps it current. */
 let fuelReadout: HTMLParagraphElement | null = null;
+/** The tab menu's Nav count (`docs/navigation-plan.md`), kept current by the frame loop like the burn. */
+let navReadout: HTMLParagraphElement | null = null;
+
+/** Nav count: ships that came into view inside a place they go round (should be 0), and AI ships inside one now. */
+function navText(): string {
+  return `Nav count: ${sim.navWokeInside} came into view inside a place they go round (should stay 0); ${sim.devNavInsideNow()} AI ships inside a round or keep-out place now (some may be going there)`;
+}
 
 function setRetro(on: boolean): void {
   tuning.retro = on;
@@ -1918,6 +1925,10 @@ function buildEveryday(): void {
     flowPage?.open();
   });
   body.append(devRow(fast, money, flow));
+  navReadout = document.createElement("p");
+  navReadout.className = "value";
+  navReadout.textContent = navText();
+  body.append(navReadout);
 
   // Straight into a dock, the nearest or the one picked, for trying a shop without the trip.
   const dockPick = document.createElement("select");
@@ -2746,6 +2757,7 @@ function frame(now: number): void {
   if (dev && hudTimer <= 0) {
     hudTimer = 0.1;
     if (fuelReadout) fuelReadout.textContent = fuelText();
+    if (navReadout) navReadout.textContent = navText();
     // The base the player is docked at, or the nearest.
     const base = sim.shopBase();
     const speed = Math.hypot(sim.ship.vx, sim.ship.vy);

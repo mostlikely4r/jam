@@ -13,6 +13,7 @@ import { type PartId, type ShipModel, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { DEFAULTS } from "../tuning";
 import { frameHas, override, partMount, partOn, readOverrides, resolveParts, type FramePart, type FramePartKind, type PartOverrides } from "../frameParts";
+import { readNav, type NavSetting } from "../nav";
 import { PATCHY_DEFAULTS, PATCHY_RANGES, type CloudEffect, type CloudEffectKind, type CloudLookSpec } from "../clouds";
 
 export const WORLD_VERSION = 1;
@@ -103,6 +104,12 @@ export interface WorldNode {
   parts: PartOverrides;
   /** Fields only: the items its rocks drop as well as plain ore, each with its chance on every ore roll. */
   drops: { item: string; chance: number }[];
+  /**
+   * Fields, stations, pirate bases and clouds: how ships treat it (`docs/navigation-plan.md`).
+   * Through, the default, is how every place behaved before; round, ships passing by go round it;
+   * keep out, round, and nobody picks anything inside when they have a choice. Copies share it.
+   */
+  nav: NavSetting;
   /**
    * Clouds only: what it looks like, drawn in order. Each look has its own kind, colour, cover,
    * layer and draw order, and fills the cloud's one outline. None is an invisible effect zone.
@@ -350,13 +357,13 @@ function readFrame(kind: NodeKind, raw: unknown): ShipModel {
 export function placeDefaults(kind: NodeKind): Pick<WorldNode, PlaceKey> {
   // A new station has its frame's parts as they come: a shipyard, no projects and no radio until the designer says.
   // Every place gets its own effects and looks lists: a new cloud's effects are empty, and no two clouds may share either.
-  const none = { frame: defaultFrame(kind), ...CLOUD_DEFAULTS, looks: CLOUD_DEFAULTS.looks.map((look) => ({ ...look })), effects: [] as CloudEffect[], ...SPAWN_POINT_DEFAULTS, parts: {}, drops: [] };
+  const none = { frame: defaultFrame(kind), ...CLOUD_DEFAULTS, looks: CLOUD_DEFAULTS.looks.map((look) => ({ ...look })), effects: [] as CloudEffect[], ...SPAWN_POINT_DEFAULTS, parts: {}, drops: [], nav: "through" as NavSetting };
   if (kind === "field") return { rocks: 520, rockDrift: 12, rockInflow: 1, ...CARRY.field, ...none };
   if (kind === "station" || kind === "pirate base") return { rocks: 0, rockDrift: 0, rockInflow: 0, ...CARRY.station, ...none };
   return { rocks: 0, rockDrift: 0, rockInflow: 0, carryFull: 0, carryNone: 0, ...none };
 }
 
-type PlaceKey = "frame" | "rocks" | "rockDrift" | "rockInflow" | "carryFull" | "carryNone" | "parts" | "drops" | CloudKey | SpawnPointKey;
+type PlaceKey = "frame" | "rocks" | "rockDrift" | "rockInflow" | "carryFull" | "carryNone" | "parts" | "drops" | "nav" | CloudKey | SpawnPointKey;
 
 /**
  * A station's settings as the designer shows them, one value each: read from the parts on its
@@ -812,6 +819,11 @@ function readLooks(raw: Record<string, unknown>): CloudLookSpec[] {
   return raw.looks.flatMap((entry) => (typeof entry === "object" && entry !== null && !Array.isArray(entry) ? [read(entry as Record<string, unknown>, "kind")] : []));
 }
 
+/** The kinds with a reach that ships can go round: fields, stations, pirate bases and clouds. */
+export function hasNav(kind: NodeKind): boolean {
+  return kind === "field" || kind === "station" || kind === "pirate base" || kind === "cloud";
+}
+
 /** Reads a saved world, or null when it doesn't look like one. Missing numbers become 0. */
 export function parseWorld(text: string): World | null {
   try {
@@ -864,6 +876,7 @@ export function parseWorld(text: string): World | null {
         spawns: Array.isArray(raw.spawns) ? shipChoices().filter((ship) => (raw.spawns as unknown[]).includes(ship)) : [],
         parts: readParts(kind, raw, frame),
         drops: readDrops(raw.drops),
+        nav: hasNav(kind) ? readNav(raw.nav) : "through",
         looks: kind === "cloud" ? readLooks(raw) : places.looks,
         width,
         height,
@@ -904,7 +917,7 @@ export function parseWorld(text: string): World | null {
  */
 const NODE_KEYS: (keyof WorldNode)[] = [
   "id", "name", "kind", "frame", "radius", "surface", "pull", "pullFull", "pullAccel", "atmosphere", "burnSpeed",
-  "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "looks", "width", "height", "ringInner", "falloff", "arc", "density", "effects",
+  "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "nav", "looks", "width", "height", "ringInner", "falloff", "arc", "density", "effects",
   "template", "ships", "faction", "homeLocked", "ground",
   "count", "angleVariance", "orbitVariance", "orbitRadius", "eccentricity", "periapsisAngle", "orbitPeriod", "orbitPhase",
   "spinPeriod", "spinPhase", "children",
@@ -943,6 +956,8 @@ function ordered(node: Record<string, unknown>): Record<string, unknown> {
     // Only a cloud has a cloud's settings: every other node saves without them, as it always did.
     if ((CLOUD_KEYS as string[]).includes(key) && node.kind !== "cloud") continue;
     if ((SPAWN_POINT_KEYS as string[]).includes(key) && node.kind !== "spawn point") continue;
+    // Through is every place's default, and the only setting a kind without a reach has: left out.
+    if (key === "nav" && (node.nav === "through" || !hasNav(node.kind as NodeKind))) continue;
     out[key] = key === "looks" ? (node.looks as CloudLookSpec[]).map(orderedLook) : node[key];
   }
   for (const key of Object.keys(node)) if (!(NODE_KEYS as string[]).includes(key)) out[key] = node[key];

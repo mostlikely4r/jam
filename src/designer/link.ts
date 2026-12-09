@@ -136,6 +136,8 @@ export function fieldsFor(world: World): FieldSpec[] {
             rockInflow: node.rockInflow,
             // Left out with none, so a field without drops is the spec it always was.
             ...(node.drops.length > 0 ? { drops: node.drops.map((drop) => ({ ...drop })) } : {}),
+            // Left out when through, so a place nobody goes round is the spec it always was.
+            ...(node.nav !== "through" ? { nav: node.nav } : {}),
             carryFull,
             carryNone,
             rotationPeriod: node.spinPeriod,
@@ -177,6 +179,7 @@ export function stationsFor(world: World): StationSpec[] {
           carryNone,
           ...(field !== undefined ? { field } : {}),
           ...(ground ? { ground: ground.name } : {}),
+          ...(node.nav !== "through" ? { nav: node.nav } : {}),
           // Its own parts over its frame's; copies share them.
           parts: JSON.parse(JSON.stringify(node.parts)) as PartOverrides,
         };
@@ -242,6 +245,7 @@ export function cloudsFor(world: World): CloudSpec[] {
         spinPeriod: node.spinPeriod,
         spinPhase: toRadians(node.spinPhase),
         orbits: place(node, copy),
+        ...(node.nav !== "through" ? { nav: node.nav } : {}),
       })),
     );
 }
@@ -362,6 +366,7 @@ export function pirateBaseFor(world: World): PirateBaseSpec | null {
     rings: ringsOf(world, place, node, null),
     carryFull,
     carryNone,
+    ...(node.nav !== "through" ? { nav: node.nav } : {}),
   };
 }
 

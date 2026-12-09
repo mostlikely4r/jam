@@ -289,6 +289,11 @@ export const DEFAULTS = {
   /** Nanites: hull points mended a second at a full cloud. A quarter of the dock's speed, so docking stays the quick fix. */
   cloudRepair: 6.25,
   /**
+   * Navigation (`docs/navigation-plan.md`): the margin a path keeps outside a place that ships go
+   * round, so ordinary drift doesn't carry it inside.
+   */
+  navClearance: 150,
+  /**
    * The chance each second that a pirate, then a defender, keeping watch as a record starts
    * on a ship in its field it would go after. Then both are flown, and the fight is real.
    * Measured from flown ones (`npm run census`): attacks begun per second spent calm in
@@ -806,6 +811,12 @@ export const GROUPS: Group[] = [
       { key: "cloudDrag", label: "Dampening: bleed a second at a full cloud (a rate)", min: 0, max: 4, step: 0.05 },
       { key: "cloudFuel", label: "Dampening: extra fuel at a full cloud (1 is double)", min: 0, max: 4, step: 0.1 },
       { key: "cloudRepair", label: "Nanites: hull points mended a second at a full cloud", min: 0, max: 50, step: 0.25 },
+    ],
+  },
+  {
+    title: "Navigation",
+    sliders: [
+      { key: "navClearance", label: "Margin kept outside a place ships go round", min: 0, max: 1000, step: 10 },
     ],
   },
   {

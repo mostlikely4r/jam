@@ -3,7 +3,8 @@ import { pilotGun } from "./guns";
 import { Drive, SETTLED_SHARE } from "./drive";
 import { DRONE_BUY_ORDER, isProgram, type PartId, type ShipModel, type Want } from "./parts";
 import { pickOf } from "./programs";
-import { planRoute, type Route, type Vec } from "./route";
+import { planRoute, travelTime, type Route, type Vec } from "./route";
+import { routeRound, type NavObstacle } from "./nav";
 import {
   type Base,
   bodyAt,
@@ -569,14 +570,39 @@ class ShipPilot {
    */
   protected travel(sim: Sim, target: Mover, slack: number, arrivalSpeed: number, exclude: object | null): void {
     const { ship } = this;
-    // Round a body with room for the load, when there's a load and Tow control to keep it safe.
-    const corner = sim.cornerToward(ship.x, ship.y, target.x, target.y, this.loadReach());
+    // Round a body with room for the load, when there's a load and Tow control to keep it safe, and
+    // round any place it goes round on the way (`docs/navigation-plan.md`).
+    const corner = sim.cornerToward(ship.x, ship.y, target.x, target.y, this.loadReach(), this.avoiding(sim, target));
     if (!corner) {
       this.flyTo(sim, target, slack, arrivalSpeed, exclude);
       return;
     }
     const still = { x: corner.x, y: corner.y, px: corner.x, py: corner.y };
     this.flyTo(sim, still, 0, this.speedLimitHere(sim), null);
+  }
+
+  /**
+   * The places this pilot goes round on the way to `destination` (`docs/navigation-plan.md`): every
+   * one set to round or keep out, less the one holding where it's going. Every AI ship goes round;
+   * the player's own pilot doesn't, until Autopilot II.
+   */
+  protected avoiding(sim: Sim, destination: { x: number; y: number }): readonly NavObstacle[] {
+    return sim.navObstaclesFor(destination);
+  }
+
+  /**
+   * As `flyTo`, but round any place it goes round on the way, for a pilot whose trips don't go round
+   * bodies (a fighter's round): bodies stay as they were for it, and only places bend its way.
+   */
+  protected flyRound(sim: Sim, target: Mover, slack: number, arrivalSpeed: number, exclude: object | null): void {
+    const { ship } = this;
+    const avoid = this.avoiding(sim, target);
+    const corner = avoid.length > 0 ? sim.cornerToward(ship.x, ship.y, target.x, target.y, 0, avoid, false) : null;
+    if (!corner) {
+      this.flyTo(sim, target, slack, arrivalSpeed, exclude);
+      return;
+    }
+    this.flyTo(sim, { x: corner.x, y: corner.y, px: corner.x, py: corner.y }, 0, Math.max(arrivalSpeed, this.speedLimitHere(sim)), null);
   }
 
   /**
@@ -621,7 +647,22 @@ class ShipPilot {
       return { x: point.x + where.x, y: point.y + where.y };
     });
     const arriving = at(route.arrive);
-    return { route, centre, world: { path, aim: { x: route.aim.x + arriving.x, y: route.aim.y + arriving.y } } };
+    const aim = { x: route.aim.x + arriving.x, y: route.aim.y + arriving.y };
+    // Round the places it goes round, planned once as they stand now: a longer path takes longer
+    // (`docs/navigation-plan.md`). Each leg round the body is bent in turn.
+    const avoid = this.avoiding(sim, aim);
+    if (avoid.length > 0) {
+      const clearance = Math.max(0, sim.tuning.navClearance);
+      const round: Vec[] = [path[0]];
+      for (let i = 1; i < path.length; i++) round.push(...routeRound(avoid, path[i - 1], path[i], clearance).slice(1));
+      const before = pathLength(path);
+      const after = pathLength(round);
+      if (after > before + 1e-6) {
+        const longer = { ...route, arrive: route.arrive + travelTime(route.path.length + after - before, flight) - travelTime(route.path.length, flight) };
+        return { route: longer, centre, world: { path: round, aim } };
+      }
+    }
+    return { route, centre, world: { path, aim } };
   }
 
   /** The speed it flies at between places. */
@@ -1568,7 +1609,8 @@ export class DronePilot extends ShipPilot {
   /** The field a ship would pick from the dock it is at: the cheapest round trip, by its own rules. */
   pickField(sim: Sim): MiningField {
     const { ship } = this;
-    const fields = this.fieldsInReach(sim, sim.miningFields());
+    // None inside a place set to keep out while there's another (`docs/navigation-plan.md`).
+    const fields = sim.choosable(this.fieldsInReach(sim, sim.miningFields()), (field) => field.poi);
     if (fields.length === 1) return fields[0];
     const { tuning } = sim;
     const open = fields.filter((field) => !sim.fieldEmpty(field));
@@ -2150,7 +2192,7 @@ export class DronePilot extends ShipPilot {
       return;
     }
     // A station that says it isn't buying is passed over before the trip, not after (step 5).
-    const goal = bound ?? sim.nearestDock(ship.x, ship.y);
+    const goal = bound ?? sim.nearestDock(ship.x, ship.y, false, true);
     if (this.refusedAhead(sim, goal)) return;
     // Sells at whichever station is nearest, or the one it chose when turned away.
     this.task = "to station";
@@ -2361,7 +2403,8 @@ export class DronePilot extends ShipPilot {
     this.ore = null;
     let best = ORE_SIGHT;
     for (const ore of sim.ores) {
-      if (this.ignored.has(ore) || this.leavesForPlayer(sim, ore)) continue;
+      // Loose ore inside a place set to keep out is left: it's never its only choice.
+      if (this.ignored.has(ore) || this.leavesForPlayer(sim, ore) || sim.keptOut(ore.x, ore.y)) continue;
       const distance = Math.hypot(ore.x - ship.x, ore.y - ship.y);
       if (distance < best && !this.leavesForTraffic(sim, ore)) {
         best = distance;
@@ -2372,15 +2415,24 @@ export class DronePilot extends ShipPilot {
     // Stays with its rock until the rock breaks, instead of wandering between them. Only
     // its own field's: another field's rocks are a trip, not a target.
     if (!this.rock) {
+      // A rock inside a place set to keep out only when its field has no other (`docs/navigation-plan.md`).
       best = Infinity;
+      let kept: Rock | null = null;
+      let keptBest = Infinity;
       for (const rock of sim.rocks) {
         if (this.ignored.has(rock) || elsewhere(rock)) continue;
         const distance = Math.hypot(rock.x - ship.x, rock.y - ship.y) - rock.radius;
+        if (distance < keptBest && sim.keptOut(rock.x, rock.y)) {
+          keptBest = distance;
+          kept = rock;
+          continue;
+        }
         if (distance < best) {
           best = distance;
           this.rock = rock;
         }
       }
+      if (!this.rock) this.rock = kept;
     }
     // With nothing else left, what it gave up on is worth another try.
     if (!this.rock && sim.rocks.length > 0) this.ignored = new WeakSet();
@@ -2464,6 +2516,11 @@ const CLICK_SPEED_SHARES: Record<string, number> = { limit: 1, "75": 0.75, "60":
  * while held, and the order picks up again from wherever the ship is once they're let go.
  */
 export class ClickPilot extends ShipPilot {
+  /** The player's own pilot flies straight through every place (`docs/navigation-plan.md`): Autopilot II, later, goes round. */
+  protected override avoiding(): readonly NavObstacle[] {
+    return [];
+  }
+
   private order: ClickOrder | null = null;
   /** Seconds until the order takes back over from the keys. */
   private handsOff = 0;
@@ -3280,7 +3337,7 @@ export class FighterPilot extends ShipPilot {
     }
     const home = sim.homeOf(ship);
     const before = sim.homeOf(ship, ship.faction, true);
-    this.flyTo(sim, { x: home.x, y: home.y, px: before.x, py: before.y }, HOME_SLACK, 0, null);
+    this.flyRound(sim, { x: home.x, y: home.y, px: before.x, py: before.y }, HOME_SLACK, 0, null);
     return true;
   }
 
@@ -3371,7 +3428,8 @@ export class FighterPilot extends ShipPilot {
       const seen = this.sees(sim, other);
       const time = Math.max(0, (this.spotting.get(other) ?? 0) + (seen ? TICK : -TICK));
       this.spotting.set(other, time);
-      if (!seen || time < sim.tuning.detectSeconds || this.keepsClear(sim, other.x, other.y)) continue;
+      // Nor on one inside a place set to keep out: the chase wins once it's on, but none starts there.
+      if (!seen || time < sim.tuning.detectSeconds || this.keepsClear(sim, other.x, other.y) || sim.keptOut(other.x, other.y)) continue;
       const distance = Math.hypot(other.x - ship.x, other.y - ship.y);
       if (distance < best) {
         best = distance;
@@ -3450,11 +3508,11 @@ export class FighterPilot extends ShipPilot {
         const y = Math.sin(dir) * distance;
         this.patrol = { poi: field, x, y };
         const spot = poiSpot(field, x, y);
-        if (!this.keepsClear(sim, spot.x, spot.y)) break;
+        if (!this.keepsClear(sim, spot.x, spot.y) && !sim.keptOut(spot.x, spot.y)) break;
       }
       this.patrolAge = 0;
     }
-    this.flyTo(sim, poiSpot(field, this.patrol!.x, this.patrol!.y), 0, PATROL_PASS_SPEED, null);
+    this.flyRound(sim, poiSpot(field, this.patrol!.x, this.patrol!.y), 0, PATROL_PASS_SPEED, null);
   }
 
   /** The gun's lead while it has the target in its reach; outside it, the nose is the drive's. */

@@ -9,6 +9,7 @@ import { Drive } from "./drive";
 import { ClickPilot, CollectorPilot, DRONE_THROW_REACH, DronePilot, FacePilot, FighterPilot, LanePilot, LOW_HULL, type GoalFit, type GoalOrder, type TurnAway } from "./pilot";
 export { MAX_HULL } from "./fitting";
 import { pathAround } from "./route";
+import { cornerRound, insideObstacle, leaveAlong, routeRound, type NavObstacle, type NavSetting } from "./nav";
 import { pickHull, spawnJob, templateOf, type TemplateRole } from "./templates";
 import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
 import { frameMountSpot, HULL_UNIT, partOn, partSpot, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
@@ -21,7 +22,7 @@ import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, entryDistance, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
 import { enteringBlock, entryPose, FEEL, looseCells, snapSpot, stepBay, type LooseBlock } from "./looseBay";
-import { cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect, type CloudLookSpec } from "./clouds";
+import { cloudAt, cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect, type CloudLookSpec } from "./clouds";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
 import { FlowMeter, WORLD, type Actor } from "./flowMeter";
 import { asks as asksOf, buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Bounds, type Market, PIRATES, price as priceOf, type Priced, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
@@ -1041,6 +1042,8 @@ export interface PirateBaseSpec {
   rings?: OrbitRing[];
   carryFull: number;
   carryNone: number;
+  /** How ships treat it (`docs/navigation-plan.md`). Without one, through. */
+  nav?: NavSetting;
 }
 
 /**
@@ -1065,6 +1068,8 @@ export interface FieldSpec {
   rings?: OrbitRing[];
   /** Items its rocks drop as well as plain ore: each is rolled once per ore roll. Without any, nothing extra. */
   drops?: FieldDrop[];
+  /** How ships treat it (`docs/navigation-plan.md`). Without one, through. */
+  nav?: NavSetting;
 }
 
 /** An item a field's rocks drop, and the chance of it on each roll. */
@@ -1101,6 +1106,8 @@ export interface StationSpec {
   carryNone: number;
   /** The field it sits by, by id: its haulers come and go on the far side from it, and its traffic works it. Without one, the nearest. */
   field?: string;
+  /** How ships treat it (`docs/navigation-plan.md`). Without one, through. */
+  nav?: NavSetting;
   /**
    * The body it stands on, by name (`docs/landing-plan.md`): set on its surface, its up away from
    * the body's centre, riding with it. Lane haulers fly down to it nose up against the pull.
@@ -1469,6 +1476,8 @@ export interface CloudSpec {
   /** Its turn at time 0, in radians. */
   spinPhase: number;
   orbits: Orbit[];
+  /** How ships treat it (`docs/navigation-plan.md`). Without one, through. */
+  nav?: NavSetting;
 }
 
 /** One true orbit for the chart: the chain to what it goes round, and how far out. A thing's own chain loses it when the thing is an ancestor of the frame's centre. */
@@ -2064,6 +2073,13 @@ export class Sim {
   /** Every field, from the layout, in its order. Rocks only: no station, deposit or traffic of their own. */
   extraFields: ExtraField[] = [];
   private miningCache: { clock: number; extras: ExtraField[]; fields: MiningField[] } | null = null;
+  /** The places ships go round, as they stand this tick (`navPlaces`), and what they were worked out from. */
+  private navCache: { clock: number; from: readonly unknown[]; places: NavObstacle[] } | null = null;
+  /**
+   * The dev panel's Nav count (`docs/navigation-plan.md`): how many times since the game started a
+   * ship came into view inside a place it goes round, after it was moved out. It should stay 0. Not saved.
+   */
+  navWokeInside = 0;
   private glowCache: { clock: number; extras: ExtraField[]; fields: Map<string, string> } | null = null;
   /** Where each body is this tick. */
   private bodySpots: { body: SolidBody; x: number; y: number; vx: number; vy: number }[] = [];
@@ -3133,10 +3149,28 @@ export class Sim {
    * round the first body in the way, from where the bodies are now. `extra` widens the keep-out
    * by that much, for a ship flying wider than its own hull, such as one with a rock in its clamp.
    */
-  cornerToward(fromX: number, fromY: number, toX: number, toY: number, extra = 0): { x: number; y: number } | null {
+  cornerToward(
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    extra = 0,
+    avoid: readonly NavObstacle[] = [],
+    bodies = true,
+  ): { x: number; y: number } | null {
     let best: { x: number; y: number } | null = null;
     let bestAhead = Infinity;
-    for (const body of this.bodies) {
+    // Places it goes round (`docs/navigation-plan.md`): the first one met, body or place, goes first.
+    const clearance = Math.max(0, this.tuning.navClearance) + extra;
+    for (const place of avoid) {
+      const ahead = Math.hypot(place.x - fromX, place.y - fromY);
+      if (ahead >= bestAhead) continue;
+      const corner = cornerRound(place, { x: fromX, y: fromY }, { x: toX, y: toY }, clearance);
+      if (!corner) continue;
+      bestAhead = ahead;
+      best = corner;
+    }
+    for (const body of bodies ? this.bodies : []) {
       const at = bodyAt(body, this.clock);
       const keepOut = keepOutRadius(body) + extra;
       const from = { x: fromX - at.x, y: fromY - at.y };
@@ -3162,6 +3196,104 @@ export class Sim {
       best = { x: corner.x + at.x, y: corner.y + at.y };
     }
     return best;
+  }
+
+  /**
+   * Every place set to round or keep out, as it stands now (`docs/navigation-plan.md`): a field or
+   * a station by its reach circle, a cloud by its true ellipse, turned as it is. A cloud's hole and
+   * gap count as solid. Worked out once a tick.
+   */
+  navPlaces(): NavObstacle[] {
+    const from = [this.clouds, this.extraFields, this.bases, this.pirateSpec, this.pirateBase];
+    const cache = this.navCache;
+    if (cache && cache.clock === this.clock && cache.from.every((each, i) => each === from[i])) return cache.places;
+    const places: NavObstacle[] = [];
+    const add = (id: string, nav: NavSetting | undefined, x: number, y: number, a: number, b: number, turn: number) => {
+      if (nav === "round" || nav === "keep out") places.push({ id, nav, x, y, a, b, turn });
+    };
+    for (const { spec, poi } of this.extraFields) add(spec.id, spec.nav, poi.x, poi.y, spec.radius, spec.radius, 0);
+    for (const base of this.bases) add(base.id, base.spec.nav, base.body.x, base.body.y, base.body.reach, base.body.reach, 0);
+    const pirates = this.pirateBase;
+    if (pirates && this.pirateSpec) add("pirate base", this.pirateSpec.nav, pirates.x, pirates.y, pirates.reach, pirates.reach, 0);
+    for (const cloud of this.clouds) {
+      if (cloud.nav !== "round" && cloud.nav !== "keep out") continue;
+      const at = cloudAt(cloud, this.clock);
+      add(cloud.id, cloud.nav, at.x, at.y, cloud.width / 2, cloud.height / 2, at.turn);
+    }
+    this.navCache = { clock: this.clock, from, places };
+    return places;
+  }
+
+  /**
+   * The places a ship bound for `destination` goes round now: every one set to round or keep out,
+   * less any whose shape holds the destination, since that is where it's going.
+   */
+  navObstaclesFor(destination: { x: number; y: number }): NavObstacle[] {
+    const places = this.navPlaces();
+    if (places.length === 0) return places;
+    return places.filter((place) => !insideObstacle(place, destination.x, destination.y));
+  }
+
+  /** Whether a spot is inside a place set to keep out: nobody picks it while there's another choice. */
+  keptOut(x: number, y: number): boolean {
+    const places = this.navPlaces();
+    return places.length > 0 && places.some((place) => place.nav === "keep out" && insideObstacle(place, x, y));
+  }
+
+  /** The choices left once those inside a keep-out place are dropped, or all of them when none would be left. */
+  choosable<T>(options: readonly T[], at: (option: T) => { x: number; y: number }): T[] {
+    if (options.length < 2 || this.navPlaces().length === 0) return [...options];
+    const open = options.filter((option) => {
+      const spot = at(option);
+      return !this.keptOut(spot.x, spot.y);
+    });
+    return open.length > 0 ? open : [...options];
+  }
+
+  /**
+   * A path from `from` to `to` round every place a ship bound there goes round, one after another,
+   * as a trip record plans it once when it sets out (`docs/navigation-plan.md`).
+   */
+  navRoute(from: { x: number; y: number }, to: { x: number; y: number }, destination = to): { x: number; y: number }[] {
+    const avoid = this.navObstaclesFor(destination);
+    if (avoid.length === 0) return [from, to];
+    return routeRound(avoid, from, to, Math.max(0, this.tuning.navClearance));
+  }
+
+  /**
+   * Moves a ship that is somewhere it shouldn't be out of every place it goes round: to where its
+   * path crosses the edge, whichever crossing is nearer along the way, plus the clearance. Used where
+   * a record is placed, so a ship never comes into view inside one. Returns whether it moved it.
+   */
+  leavePlaces(ship: { x: number; y: number }, path: readonly { x: number; y: number }[], destination: { x: number; y: number }): boolean {
+    if (this.navPlaces().length === 0) return false;
+    const clearance = Math.max(0, this.tuning.navClearance);
+    let moved = false;
+    for (const place of this.navObstaclesFor(destination)) {
+      if (!insideObstacle(place, ship.x, ship.y)) continue;
+      const out = leaveAlong(place, path, ship, clearance);
+      ship.x = out.x;
+      ship.y = out.y;
+      moved = true;
+    }
+    return moved;
+  }
+
+  /** Whether a ship bound for `destination` is inside a place it goes round: what the dev panel's Nav count watches. */
+  insideAvoided(x: number, y: number, destination: { x: number; y: number }): boolean {
+    return this.navObstaclesFor(destination).some((place) => insideObstacle(place, x, y));
+  }
+
+  /** How many flown AI ships are inside a place set to round or keep out right now, for the dev panel. Some may be going there. */
+  devNavInsideNow(): number {
+    const places = this.navPlaces();
+    if (places.length === 0) return 0;
+    let count = 0;
+    for (const pilot of this.pilots) {
+      if (pilot.ship.hull <= 0) continue;
+      if (places.some((place) => insideObstacle(place, pilot.ship.x, pilot.ship.y))) count++;
+    }
+    return count;
   }
 
   /** The circle round a body that a route keeps out of, as it stands now or at a time on the clock. */
@@ -4247,6 +4379,8 @@ export class Sim {
         const to = byId.get(report.base);
         const margin = report.buys! - from.buy;
         if (!to || margin <= 0) continue;
+        // A trade is a choice: neither end inside a place set to keep out (`docs/navigation-plan.md`).
+        if (this.keptOut(to.body.x, to.body.y) || this.keptOut(from.at.x, from.at.y)) continue;
         const count = Math.min(roomFor(from.item), from.buy > 0 ? Math.floor(purse / from.buy) : Infinity, from.stock);
         if (count < 1) continue;
         // Out of fuel range, it isn't a trade: there and on, on what's in the tank, with the margin
@@ -4345,6 +4479,8 @@ export class Sim {
       let value = 0;
       for (const [id, count] of aboard) value += (reports.find((report) => report.item === id)?.buys ?? 0) * count;
       if (value <= 0) continue;
+      // One inside a place set to keep out is passed over: home and the nearest are still there (`docs/navigation-plan.md`).
+      if (base !== home && this.keptOut(base.body.x, base.body.y)) continue;
       // A station that says it isn't buying is no buyer, whatever its news said (step 5).
       if (!this.oreSale(base, ship).takes) continue;
       if (tuning.fuel && pilot.burnTo(this, base.body.x, base.body.y) > ship.fuel) continue;
@@ -4374,6 +4510,7 @@ export class Sim {
     let nearest = Infinity;
     for (const base of this.bases) {
       if (excluded.has(base.id) || this.isHole(base) || this.sinks(base)) continue;
+      if (base !== home && this.keptOut(base.body.x, base.body.y)) continue;
       if (![...aboard].some((id) => trades(base.body, "buys", id))) continue;
       const distance = Math.hypot(base.body.x - ship.x, base.body.y - ship.y);
       if (distance >= nearest) continue;
@@ -8245,10 +8382,12 @@ export class Sim {
   }
 
   /** The nearest dock to a spot, or the nearest with a shipyard. With no shipyard anywhere, the nearest of any. */
-  nearestDock(x: number, y: number, shipyard = false): Poi {
+  nearestDock(x: number, y: number, shipyard = false, choosing = false): Poi {
     // A dock only lane haulers use is nobody's home: left out unless it's all there is.
     const open = this.docks.some((dock) => this.openDock(dock)) ? this.docks.filter((dock) => this.openDock(dock)) : this.docks;
-    const docks = shipyard && open.some((dock) => this.hasShipyard(dock)) ? open.filter((dock) => this.hasShipyard(dock)) : open;
+    const yards = shipyard && open.some((dock) => this.hasShipyard(dock)) ? open.filter((dock) => this.hasShipyard(dock)) : open;
+    // A ship choosing where to go passes over one inside a place set to keep out, while there's another.
+    const docks = choosing ? this.choosable(yards, (dock) => dock) : yards;
     let best = docks[0] ?? NOWHERE;
     let bestDistance = Infinity;
     for (const dock of docks) {
@@ -11067,6 +11206,9 @@ export class Sim {
       ship.x = circle.x + (dx / distance) * circle.radius * 1.001;
       ship.y = circle.y + (dy / distance) * circle.radius * 1.001;
     }
+    // Never inside a place it goes round (`docs/navigation-plan.md`): its path planned round them as
+    // they stood when it set out, and a cloud may have drifted over it since.
+    this.leavePlaces(ship, path, target);
   }
 
   /** The camera has come near: it's a flown ship again, from wherever its record has it. */
@@ -11079,6 +11221,7 @@ export class Sim {
       const share = span > 0 && Number.isFinite(span) ? Math.max(0, (this.clock - record.depart) / span) : 0;
       this.takeOre(ship, record.target, Math.floor(share * Math.max(0, this.deliveryLoad(ship) - this.oreIn(ship))));
     }
+    if (record.stage === "travel" && this.navPlaces().length > 0 && this.insideAvoided(ship.x, ship.y, this.recordTargetAt(record, this.clock))) this.navWokeInside++;
     pilot.record = null;
     ship.px = ship.x;
     ship.py = ship.y;
@@ -13269,7 +13412,7 @@ export class Sim {
     const dockVx = (dock.x - down.aim.x) / TICK;
     const dockVy = (dock.y - down.aim.y) / TICK;
     down.aim = { ...dock };
-    const corner = this.cornerToward(down.x, down.y, dock.x, dock.y);
+    const corner = this.cornerToward(down.x, down.y, dock.x, dock.y, 0, this.navObstaclesFor(dock));
     const target = corner ?? dock;
     const dx = target.x - down.x;
     const dy = target.y - down.y;
@@ -13512,6 +13655,9 @@ export class Sim {
         arrived = share >= 1;
         // Come into view, it's flown again, at the speed it was making.
         if (!arrived && this.inView(pod.x, pod.y)) {
+          // Never inside a place it goes round: out where its line crosses the edge (`docs/navigation-plan.md`).
+          this.leavePlaces(pod, [{ x: fromX, y: fromY }, dock], dock);
+          if (this.insideAvoided(pod.x, pod.y, dock)) this.navWokeInside++;
           const seconds = Math.max(TICK, arrive - start);
           pod.vx = (dock.x - fromX) / seconds;
           pod.vy = (dock.y - fromY) / seconds;

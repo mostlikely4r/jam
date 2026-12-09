@@ -1484,7 +1484,7 @@ was missing, with gaps you see through and rocks you keep track of under cover. 
 (any mix with any effects), a patchy look whose banks drift (look only), and clouds join the chart once seen.
 
 ## S-122 · Navigation: places ships go round or keep out of
-- status: specced
+- status: building
 - area: Movement and aiming
 - plan: docs/navigation-plan.md
 

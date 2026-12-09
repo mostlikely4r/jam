@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-127 · Navigation, step 1: the place setting, and AI ships that go round · build
-- state: queued
-- who: strong
-- backlog: S-122
-- plan: docs/navigation-plan.md
-- added: 2026-12-09
-
-Every place gets through, round or keep out. AI ships go round round places (clouds by their true ellipse), keep
-out drops targets inside from their choices, the chase wins, records plan round at the start and never wake inside.
-Stops for the user to try.
-strong: crosses every pilot, trip records and the farside list.
-
 ## Q-131 · Cloud hazards, step 1: micro asteroids, streaks and the grit look · build
 - state: queued
 - who: strong
@@ -169,6 +157,19 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-127 · Navigation, step 1: the place setting, and AI ships that go round · build
+- state: done
+- who: strong
+- backlog: S-122
+- plan: docs/navigation-plan.md
+- added: 2026-12-09
+- done: 2026-12-09
+
+Every place gets through, round or keep out. AI ships go round round places (clouds by their true ellipse), keep
+out drops targets inside from their choices, the chase wins, records plan round at the start and never wake inside.
+Stops for the user to try.
+strong: crosses every pilot, trip records and the farside list.
 
 ## Q-125 · Clouds, step 3: many looks per cloud, and patchy cover that drifts · build
 - state: done

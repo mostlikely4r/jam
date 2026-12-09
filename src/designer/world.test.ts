@@ -259,6 +259,55 @@ describe("world layout", () => {
   });
 });
 
+describe("a place's navigation setting", () => {
+  /** A world with one of each kind that has the setting: a field, a station on it, a pirate base and a cloud. */
+  const placesWorld = (): World => {
+    const world = seedWorld();
+    const parent = walk(world).find((entry) => entry.node.kind === "field")!.node;
+    for (const kind of ["pirate base", "cloud"] as const) {
+      if (!walk(world).some((entry) => entry.node.kind === kind)) parent.children.push(makeChild(world, parent, kind));
+    }
+    return world;
+  };
+  const kinds = ["field", "station", "pirate base", "cloud"] as const;
+  const ofKind = (world: World, kind: string) => walk(world).find((entry) => entry.node.kind === kind)!.node;
+
+  it("survives a round trip for every kind that has it", () => {
+    for (const nav of ["round", "keep out"] as const) {
+      const world = placesWorld();
+      for (const kind of kinds) ofKind(world, kind).nav = nav;
+      const again = parseWorld(stringifyWorld(world))!;
+      for (const kind of kinds) expect(ofKind(again, kind).nav).toBe(nav);
+    }
+  });
+
+  it("reads an unknown value as through, and never writes through", () => {
+    const world = placesWorld();
+    const raw = JSON.parse(stringifyWorld(world)) as { root: Record<string, unknown> };
+    const nodes = (node: Record<string, unknown>): Record<string, unknown>[] => [node, ...(node.children as Record<string, unknown>[]).flatMap(nodes)];
+    for (const node of nodes(raw.root)) node.nav = "sideways";
+    const read = parseWorld(JSON.stringify(raw))!;
+    for (const kind of kinds) expect(ofKind(read, kind).nav).toBe("through");
+    expect(stringifyWorld(read)).not.toContain(`"nav"`);
+  });
+
+  it("saves the shipped world byte for byte when no place has the setting", () => {
+    const text = JSON.stringify(shipped);
+    const world = parseWorld(text)!;
+    if (walk(world).some((entry) => entry.node.nav !== "through")) return;
+    // The file as it is on disk, in its fixed order: saving it changes nothing.
+    expect(stringifyWorld(world)).toBe(`${JSON.stringify(shipped, null, 2)}\n`);
+  });
+
+  it("leaves it off a kind without a reach", () => {
+    const world = placesWorld();
+    for (const { node } of walk(world)) node.nav = "round";
+    const text = stringifyWorld(world);
+    const read = parseWorld(text)!;
+    for (const { node } of walk(read)) expect(node.nav).toBe((kinds as readonly string[]).includes(node.kind) ? "round" : "through");
+  });
+});
+
 describe("a station's factories in the designer", () => {
   it("toggles an ore factory on the frame's empty factory mount, and keeps the overrides the settings don't cover", () => {
     const node = { frame: "station", parts: { ...JSON.parse(JSON.stringify(MOON_PORT_PARTS)) } } as Pick<WorldNode, "frame" | "parts">;

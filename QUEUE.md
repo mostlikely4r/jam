@@ -2,6 +2,30 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-129 · Uncharted, step 1: the autopilot knows only the chart, and question marks · build
+- state: queued
+- who: strong
+- backlog: S-123
+- plan: docs/uncharted-plan.md
+- added: 2026-12-09
+- after: Q-128
+
+The player's pilots plan only round charted things; bodies are found at their pull; the star starts charted; a ? at
+3/4 of a known orbit round a hidden centre, and a warning when a course crosses one. Stops for the user to try.
+strong: changes what the player's autopilot avoids, across ClickPilot and the chart.
+
+## Q-130 · Uncharted, step 2: buying charts at stations · build
+- state: queued
+- who: cheap
+- backlog: S-123
+- plan: docs/uncharted-plan.md
+- added: 2026-12-09
+- after: Q-129, Q-126
+
+Each station knows its family and a bubble (1/10 of its nearest body's orbit, overridable in the designer); offers
+priced by sum of orbits squared; "Sold on charts" per thing; a Charts section in the dock shop.
+cheap: pure rules with worked numbers, and the tests cover them.
+
 ## Q-127 · Navigation, step 1: the place setting, and AI ships that go round · build
 - state: queued
 - who: strong

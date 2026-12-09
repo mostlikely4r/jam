@@ -1491,3 +1491,12 @@ was missing, with gaps you see through and rocks you keep track of under cover. 
 The user, 2026-12-09: a setting on every place for the system designer, through, round or keep out. AI ships and a
 second autopilot program go round; clouds by their true ellipse; the chase wins; ships out of view never turn up
 inside. Next after it: the autopilot only plots round what the player has charted.
+
+## S-123 · Uncharted: the autopilot knows only the chart, and stations sell charts
+- status: specced
+- area: World
+- plan: docs/uncharted-plan.md
+
+The user, 2026-12-09: the autopilot doesn't plan round what isn't charted, but warns at a ? where a known orbit must
+have a centre. Stations with the System chart fitted sell what they know (family plus a bubble), priced by the sum of
+orbits squared. The first system stays a small learning place; transports take you to stations that know more.

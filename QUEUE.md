@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-125 · Clouds, step 3: many looks per cloud, and patchy cover that drifts · build
-- state: queued
-- who: strong
-- backlog: S-121
-- plan: docs/clouds-plan.md
-- added: 2026-12-09
-
-Looks become a list on each cloud (kind, colour, opacity, layer, order), a new patchy look whose banks drift,
-and the designer's looks list. Stops for the user to try.
-strong: changes the world file's shape and migrates the user's own world.json.
-
 ## Q-127 · Navigation, step 1: the place setting, and AI ships that go round · build
 - state: queued
 - who: strong
@@ -180,6 +169,18 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-125 · Clouds, step 3: many looks per cloud, and patchy cover that drifts · build
+- state: done
+- who: strong
+- backlog: S-121
+- plan: docs/clouds-plan.md
+- added: 2026-12-09
+- done: 2026-12-09
+
+Looks become a list on each cloud (kind, colour, opacity, layer, order), a new patchy look whose banks drift,
+and the designer's looks list. Stops for the user to try.
+strong: changes the world file's shape and migrates the user's own world.json.
 
 ## Q-102 · Lane stops and hauler ride, steps 4–6: ride a hauler · build
 - state: done

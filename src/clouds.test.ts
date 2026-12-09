@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  bankCount,
   cloudAt,
+  cloudBanks,
   cloudEffects,
   cloudPuffs,
   cloudStops,
   cloudStrength,
   cloudTurn,
+  MAX_BANKS,
   strengthAt,
   type CloudField,
   type CloudShape,
@@ -13,7 +16,6 @@ import {
 
 const cloud = (shape: Partial<CloudShape> = {}): CloudShape => ({
   id: "cloud",
-  look: "gas",
   width: 6000,
   height: 6000,
   ringInner: 0,
@@ -212,17 +214,60 @@ describe("the stops the drawing uses", () => {
 
 describe("a cloud's inside", () => {
   it("is the same every time for the same cloud, and different for another", () => {
-    const one = cloudPuffs({ id: "n1:0", look: "dust" });
-    expect(cloudPuffs({ id: "n1:0", look: "dust" })).toEqual(one);
-    expect(cloudPuffs({ id: "n2:0", look: "dust" })).not.toEqual(one);
+    const one = cloudPuffs("n1:0:0", "dust");
+    expect(cloudPuffs("n1:0:0", "dust")).toEqual(one);
+    expect(cloudPuffs("n2:0:0", "dust")).not.toEqual(one);
+    // A second look of the same kind in the same cloud sits elsewhere.
+    expect(cloudPuffs("n1:0:1", "dust")).not.toEqual(one);
   });
 
   it("stays inside the edge, with a few puffs for gas and a few hundred specks for dust", () => {
-    const gas = cloudPuffs({ id: "gas", look: "gas" });
-    const dust = cloudPuffs({ id: "dust", look: "dust" });
+    const gas = cloudPuffs("gas", "gas");
+    const dust = cloudPuffs("dust", "dust");
     expect(gas.length).toBeLessThan(20);
     expect(dust.length).toBeGreaterThan(100);
     expect(dust.length).toBeLessThanOrEqual(400);
     for (const puff of [...gas, ...dust]) expect(Math.hypot(puff.x, puff.y)).toBeLessThan(1);
+  });
+});
+
+describe("patchy cover", () => {
+  const look = { bankSize: 0.22, cover: 0.6, drift: 0.15 };
+
+  it("is the same banks for the same cloud, look and moment, and other banks for another look", () => {
+    const one = cloudBanks("n1:0", 0, look, 120);
+    expect(cloudBanks("n1:0", 0, look, 120)).toEqual(one);
+    expect(cloudBanks("n1:0", 1, look, 120)).not.toEqual(one);
+  });
+
+  it("keeps every bank's centre within 0.85 of the edge, however long it drifts", () => {
+    const fast = { bankSize: 0.1, cover: 1, drift: 1 };
+    for (let time = 0; time < 3600; time += 37) {
+      for (const bank of cloudBanks("edge", 0, fast, time)) expect(Math.hypot(bank.x, bank.y)).toBeLessThanOrEqual(0.85 + 1e-9);
+    }
+  });
+
+  it("holds still with no drift, and moves with some", () => {
+    expect(cloudBanks("still", 0, { ...look, drift: 0 }, 600)).toEqual(cloudBanks("still", 0, { ...look, drift: 0 }, 0));
+    const before = cloudBanks("moving", 0, look, 0);
+    const after = cloudBanks("moving", 0, look, 60);
+    expect(after.some((bank, i) => Math.hypot(bank.x - before[i].x, bank.y - before[i].y) > 0.01)).toBe(true);
+  });
+
+  it("has more banks for more cover or smaller banks, and never more than the cap", () => {
+    expect(bankCount({ bankSize: 0.22, cover: 0.9 })).toBeGreaterThan(bankCount({ bankSize: 0.22, cover: 0.3 }));
+    expect(bankCount({ bankSize: 0.15, cover: 0.6 })).toBeGreaterThan(bankCount({ bankSize: 0.3, cover: 0.6 }));
+    expect(bankCount({ bankSize: 0.05, cover: 1 })).toBe(MAX_BANKS);
+    expect(cloudBanks("cap", 0, { bankSize: 0.05, cover: 1, drift: 0.2 }, 0)).toHaveLength(MAX_BANKS);
+    expect(cloudBanks("some", 0, look, 0)).toHaveLength(bankCount(look));
+  });
+
+  it("is only a look: a cloud does the same with patchy cover as with a glow", () => {
+    const effects = [{ kind: "dampening" as const, strength: 1 }, { kind: "nanites" as const, strength: 0.5 }];
+    const glowing = { ...field({ effects, falloff: 0.4 }), looks: [{ kind: "gas" as const, color: "#7fb2e6", opacity: 0.5, layer: "back" as const, drawOrder: 0 }] };
+    const patchy = { ...glowing, looks: [{ kind: "patchy" as const, color: "#9aa3b5", opacity: 1, layer: "front" as const, drawOrder: 0, ...look }] };
+    for (const [x, y] of [[0, 0], [1200, 300], [2600, -400], [-1800, 900]]) {
+      expect(cloudEffects([patchy], 300, x, y)).toEqual(cloudEffects([glowing], 300, x, y));
+    }
   });
 });

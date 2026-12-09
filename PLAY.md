@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-77 · Patchy cover: banks drift over the rocks
+- from: Q-125
+- plan: docs/clouds-plan.md
+- added: 2026-12-09
+
+`npm run dev` with `?dev`, open the designer (O) and pick a cloud over rocks, such as the one hiding the pirate
+base. Under its looks, **+ look** → patchy, set it to the front layer with opacity 1, cover 0.6 and
+drift 0.15; keep its gas look on the back. Start a new game (R) and fly into the field. Banks drift over the
+rocks and gaps open and close. Mine for a few minutes: is keeping track of the rocks a game or a chore? Turn
+drift and cover up and down in the designer and watch the game follow.
+
 ## P-76 · Ride a hauler: board, stay aboard through the Moon, get off
 - from: Q-102
 - plan: docs/lane-stops-ride-plan.md

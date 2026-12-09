@@ -13,7 +13,7 @@ import { type PartId, type ShipModel, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { DEFAULTS } from "../tuning";
 import { frameHas, override, partMount, partOn, readOverrides, resolveParts, type FramePart, type FramePartKind, type PartOverrides } from "../frameParts";
-import type { CloudEffect, CloudEffectKind } from "../clouds";
+import { PATCHY_DEFAULTS, PATCHY_RANGES, type CloudEffect, type CloudEffectKind, type CloudLookSpec } from "../clouds";
 
 export const WORLD_VERSION = 1;
 
@@ -23,8 +23,8 @@ export const PLACE_KINDS = ["anchor", "field", "station", "pirate base", "cloud"
 export type NodeKind = (typeof BODY_KINDS)[number] | (typeof PLACE_KINDS)[number];
 
 export const SURFACES = ["none", "damage", "death"] as const;
-/** A cloud's two looks: a smooth glow, or a dimmer grainy one. */
-export const CLOUD_LOOKS = ["gas", "dust"] as const;
+/** A cloud's looks: a smooth glow, a dimmer grainy one, or banks of cover that drift with gaps between them. */
+export const CLOUD_LOOKS = ["gas", "dust", "patchy"] as const;
 export type CloudLook = (typeof CLOUD_LOOKS)[number];
 /** Which side of the ships a cloud is drawn on: behind the stations, rocks and ships, or over them. */
 export const CLOUD_LAYERS = ["back", "front"] as const;
@@ -103,10 +103,11 @@ export interface WorldNode {
   parts: PartOverrides;
   /** Fields only: the items its rocks drop as well as plain ore, each with its chance on every ore roll. */
   drops: { item: string; chance: number }[];
-  /** Clouds only: gas glows smoothly; dust is dimmer and grainy. */
-  look: CloudLook;
-  /** Clouds only: the colour it glows, `#rrggbb`. */
-  color: string;
+  /**
+   * Clouds only: what it looks like, drawn in order. Each look has its own kind, colour, cover,
+   * layer and draw order, and fills the cloud's one outline. None is an invisible effect zone.
+   */
+  looks: CloudLookSpec[];
   /** Clouds only: how far it reaches the long way and the short way. `radius` follows the longer. */
   width: number;
   height: number;
@@ -120,12 +121,6 @@ export interface WorldNode {
    * that comes round with the spin. The arc's ends are hard.
    */
   arc: number;
-  /** Clouds only: how much it covers where its strength is 1. */
-  opacity: number;
-  /** Clouds only: back draws over the planets and under the stations, rocks and ships; front over the ships. */
-  layer: CloudLayer;
-  /** Clouds only: lower draws first. Ties go in tree order. */
-  drawOrder: number;
   /** Clouds only: how strongly its effects work where its strength is 1, 0 to 1. */
   density: number;
   /** Clouds only: what it does to whatever is inside it. Each has its own strength, and they stack. */
@@ -298,20 +293,21 @@ export function bodyDefaults(
  * sweep a ship far out sideways faster than it can fly.
  */
 /** The colour each look comes in, so a new cloud looks right before anyone touches it. */
-export const CLOUD_LOOK_COLORS: Record<CloudLook, string> = { gas: "#7fb2e6", dust: "#b9a089" };
+export const CLOUD_LOOK_COLORS: Record<CloudLook, string> = { gas: "#7fb2e6", dust: "#b9a089", patchy: "#9aa3b5" };
 
-/** A new cloud's first look: gas, in the colour gas comes, six thousand across, half covering. */
+/** A new look of a kind: in that kind's colour, half covering, on the back layer, with patchy's own settings as they come. */
+export function newCloudLook(kind: CloudLook): CloudLookSpec {
+  return { kind, color: CLOUD_LOOK_COLORS[kind], opacity: 0.5, layer: "back", drawOrder: 0, ...(kind === "patchy" ? { ...PATCHY_DEFAULTS } : {}) };
+}
+
+/** A new cloud: one gas look, in the colour gas comes, half covering; six thousand across. */
 export const CLOUD_DEFAULTS: Pick<WorldNode, CloudKey> = {
-  look: "gas",
-  color: CLOUD_LOOK_COLORS.gas,
+  looks: [newCloudLook("gas")],
   width: 6000,
   height: 3000,
   ringInner: 0,
   falloff: 0.4,
   arc: 360,
-  opacity: 0.5,
-  layer: "back",
-  drawOrder: 0,
   density: 1,
   effects: [],
 };
@@ -353,8 +349,8 @@ function readFrame(kind: NodeKind, raw: unknown): ShipModel {
 
 export function placeDefaults(kind: NodeKind): Pick<WorldNode, PlaceKey> {
   // A new station has its frame's parts as they come: a shipyard, no projects and no radio until the designer says.
-  // Every place gets its own effects list: a new cloud's is empty, and no two clouds may share one.
-  const none = { frame: defaultFrame(kind), ...CLOUD_DEFAULTS, effects: [] as CloudEffect[], ...SPAWN_POINT_DEFAULTS, parts: {}, drops: [] };
+  // Every place gets its own effects and looks lists: a new cloud's effects are empty, and no two clouds may share either.
+  const none = { frame: defaultFrame(kind), ...CLOUD_DEFAULTS, looks: CLOUD_DEFAULTS.looks.map((look) => ({ ...look })), effects: [] as CloudEffect[], ...SPAWN_POINT_DEFAULTS, parts: {}, drops: [] };
   if (kind === "field") return { rocks: 520, rockDrift: 12, rockInflow: 1, ...CARRY.field, ...none };
   if (kind === "station" || kind === "pirate base") return { rocks: 0, rockDrift: 0, rockInflow: 0, ...CARRY.station, ...none };
   return { rocks: 0, rockDrift: 0, rockInflow: 0, carryFull: 0, carryNone: 0, ...none };
@@ -499,7 +495,7 @@ export function changeStation(node: Pick<WorldNode, "frame" | "parts">, change: 
 }
 
 /** A cloud's own settings. Left out of every node that isn't a cloud, so other layouts save as they always did. */
-type CloudKey = "look" | "color" | "width" | "height" | "ringInner" | "falloff" | "arc" | "opacity" | "layer" | "drawOrder" | "density" | "effects";
+type CloudKey = "looks" | "width" | "height" | "ringInner" | "falloff" | "arc" | "density" | "effects";
 type SpawnPointKey = "template" | "ships" | "faction" | "homeLocked";
 
 /** Every program there is, by id, in the programs file's order: what a station sells unless its list says otherwise. */
@@ -785,6 +781,37 @@ function isHullList(raw: unknown): ShipModel[] {
   return [...new Set(raw.filter((id): id is ShipModel => typeof id === "string" && shipModels().includes(id)))];
 }
 
+/**
+ * A cloud's looks as a file holds them. A cloud saved before it had a list (`look`, `color`,
+ * `opacity`, `layer`, `drawOrder` on the node) gets one look made of those, so nothing placed
+ * changes how it looks. A bad kind or layer falls back to the default look's, shares are kept in
+ * their ranges, and an entry that isn't an object is dropped.
+ */
+function readLooks(raw: Record<string, unknown>): CloudLookSpec[] {
+  const fallback = CLOUD_DEFAULTS.looks[0];
+  const read = (entry: Record<string, unknown>, kindKey: "kind" | "look"): CloudLookSpec => {
+    const kind = (CLOUD_LOOKS as readonly unknown[]).includes(entry[kindKey]) ? (entry[kindKey] as CloudLook) : fallback.kind;
+    const number = (key: string, otherwise: number) => (typeof entry[key] === "number" && Number.isFinite(entry[key]) ? (entry[key] as number) : otherwise);
+    const look: CloudLookSpec = {
+      kind,
+      color: typeof entry.color === "string" && /^#[0-9a-f]{6}$/i.test(entry.color) ? entry.color.toLowerCase() : CLOUD_LOOK_COLORS[kind],
+      opacity: Math.min(1, Math.max(0, number("opacity", fallback.opacity))),
+      layer: (CLOUD_LAYERS as readonly unknown[]).includes(entry.layer) ? (entry.layer as CloudLayer) : fallback.layer,
+      drawOrder: Math.round(number("drawOrder", fallback.drawOrder)),
+    };
+    if (kind === "patchy") {
+      for (const key of ["bankSize", "cover", "drift"] as const) {
+        const [low, high] = PATCHY_RANGES[key];
+        look[key] = Math.min(high, Math.max(low, number(key, PATCHY_DEFAULTS[key])));
+      }
+    }
+    return look;
+  };
+  // Saved before a cloud had a list of looks: its one look was on the node itself.
+  if (!Array.isArray(raw.looks)) return [read(raw, "look")];
+  return raw.looks.flatMap((entry) => (typeof entry === "object" && entry !== null && !Array.isArray(entry) ? [read(entry as Record<string, unknown>, "kind")] : []));
+}
+
 /** Reads a saved world, or null when it doesn't look like one. Missing numbers become 0. */
 export function parseWorld(text: string): World | null {
   try {
@@ -837,17 +864,13 @@ export function parseWorld(text: string): World | null {
         spawns: Array.isArray(raw.spawns) ? shipChoices().filter((ship) => (raw.spawns as unknown[]).includes(ship)) : [],
         parts: readParts(kind, raw, frame),
         drops: readDrops(raw.drops),
-        look: (CLOUD_LOOKS as readonly unknown[]).includes(raw.look) ? (raw.look as CloudLook) : places.look,
-        color: typeof raw.color === "string" && /^#[0-9a-f]{6}$/i.test(raw.color) ? raw.color.toLowerCase() : places.color,
+        looks: kind === "cloud" ? readLooks(raw) : places.looks,
         width,
         height,
         ringInner: share("ringInner"),
         falloff: share("falloff"),
         // An arc of 360 is all the way round; 0 or less would be no cloud at all, so it starts at 1.
         arc: Math.min(360, Math.max(1, cloudNum("arc"))),
-        opacity: share("opacity"),
-        layer: raw.layer === "front" ? "front" : places.layer,
-        drawOrder: Math.round(cloudNum("drawOrder")),
         density: share("density"),
         effects,
         template: typeof raw.template === "string" ? raw.template : places.template,
@@ -881,14 +904,29 @@ export function parseWorld(text: string): World | null {
  */
 const NODE_KEYS: (keyof WorldNode)[] = [
   "id", "name", "kind", "frame", "radius", "surface", "pull", "pullFull", "pullAccel", "atmosphere", "burnSpeed",
-  "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "look", "color", "width", "height", "ringInner", "falloff", "arc", "opacity", "layer", "drawOrder", "density", "effects",
+  "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "looks", "width", "height", "ringInner", "falloff", "arc", "density", "effects",
   "template", "ships", "faction", "homeLocked", "ground",
   "count", "angleVariance", "orbitVariance", "orbitRadius", "eccentricity", "periapsisAngle", "orbitPeriod", "orbitPhase",
   "spinPeriod", "spinPhase", "children",
 ];
 
 /** The cloud's own settings, in the order they're written. Only a cloud keeps them. */
-const CLOUD_KEYS: CloudKey[] = ["look", "color", "width", "height", "ringInner", "falloff", "arc", "opacity", "layer", "drawOrder", "density", "effects"];
+const CLOUD_KEYS: CloudKey[] = ["looks", "width", "height", "ringInner", "falloff", "arc", "density", "effects"];
+
+/** A look's keys in the order they're written. Patchy's own three are left out of any other kind. */
+const LOOK_KEYS: (keyof CloudLookSpec)[] = ["kind", "color", "opacity", "layer", "drawOrder", "bankSize", "cover", "drift"];
+const PATCHY_KEYS: (keyof CloudLookSpec)[] = ["bankSize", "cover", "drift"];
+
+/** A look as it is written: its keys in the fixed order, and patchy's own only on a patchy look. */
+function orderedLook(look: CloudLookSpec): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of LOOK_KEYS) {
+    if (look[key] === undefined) continue;
+    if (PATCHY_KEYS.includes(key) && look.kind !== "patchy") continue;
+    out[key] = look[key];
+  }
+  return out;
+}
 
 /** A spawn point's own settings. Only a spawn point keeps them. */
 const SPAWN_POINT_KEYS: SpawnPointKey[] = ["template", "ships", "faction", "homeLocked"];
@@ -905,7 +943,7 @@ function ordered(node: Record<string, unknown>): Record<string, unknown> {
     // Only a cloud has a cloud's settings: every other node saves without them, as it always did.
     if ((CLOUD_KEYS as string[]).includes(key) && node.kind !== "cloud") continue;
     if ((SPAWN_POINT_KEYS as string[]).includes(key) && node.kind !== "spawn point") continue;
-    out[key] = node[key];
+    out[key] = key === "looks" ? (node.looks as CloudLookSpec[]).map(orderedLook) : node[key];
   }
   for (const key of Object.keys(node)) if (!(NODE_KEYS as string[]).includes(key)) out[key] = node[key];
   return out;

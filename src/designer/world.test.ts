@@ -104,11 +104,86 @@ describe("world layout", () => {
   it("survives a save and load as a cloud, with its own settings", () => {
     const world = seedWorld();
     const cloud = makeChild(world, find(world, "field"), "cloud");
-    Object.assign(cloud, { name: "Nebula", look: "dust", color: "#b9a089", width: 8000, height: 4000, ringInner: 0.3, falloff: 0.2, opacity: 0.75, layer: "front", drawOrder: 4 });
+    Object.assign(cloud, { name: "Nebula", looks: [{ kind: "dust", color: "#b9a089", opacity: 0.75, layer: "front", drawOrder: 4 }], width: 8000, height: 4000, ringInner: 0.3, falloff: 0.2 });
     cloud.radius = cloudRadius(cloud.width, cloud.height);
     find(world, "field").children.push(cloud);
     const read = parseWorld(stringifyWorld(world))!;
     expect(find(read, cloud.id)).toEqual(cloud);
+  });
+
+  it("keeps a cloud's looks, one of each kind, in order, and patchy's own settings only on patchy", () => {
+    const world = seedWorld();
+    const cloud = makeChild(world, find(world, "field"), "cloud");
+    cloud.looks = [
+      { kind: "gas", color: "#7fb2e6", opacity: 0.4, layer: "back", drawOrder: 0 },
+      { kind: "dust", color: "#b9a089", opacity: 0.6, layer: "front", drawOrder: 2 },
+      { kind: "patchy", color: "#9aa3b5", opacity: 1, layer: "front", drawOrder: 3, bankSize: 0.3, cover: 0.5, drift: 0.2 },
+    ];
+    find(world, "field").children.push(cloud);
+    const text = stringifyWorld(world);
+    expect(find(parseWorld(text)!, cloud.id).looks).toEqual(cloud.looks);
+    // A gas or dust look saves without the banks' settings, even when it was given them.
+    cloud.looks[0] = { ...cloud.looks[0], bankSize: 0.3, cover: 0.5, drift: 0.2 };
+    const saved = JSON.parse(stringifyWorld(world));
+    const raw = (function findRaw(node: Record<string, unknown>): Record<string, unknown> | undefined {
+      return node.id === cloud.id ? node : (node.children as Record<string, unknown>[]).map(findRaw).find(Boolean);
+    })(saved.root)!;
+    const looks = raw.looks as Record<string, unknown>[];
+    expect(Object.keys(looks[0])).toEqual(["kind", "color", "opacity", "layer", "drawOrder"]);
+    expect(Object.keys(looks[1])).toEqual(["kind", "color", "opacity", "layer", "drawOrder"]);
+    expect(Object.keys(looks[2])).toEqual(["kind", "color", "opacity", "layer", "drawOrder", "bankSize", "cover", "drift"]);
+  });
+
+  it("keeps a cloud with no looks as an unseen one", () => {
+    const world = seedWorld();
+    const cloud = makeChild(world, find(world, "field"), "cloud");
+    cloud.looks = [];
+    find(world, "field").children.push(cloud);
+    expect(find(parseWorld(stringifyWorld(world))!, cloud.id).looks).toEqual([]);
+  });
+
+  it("reads a cloud saved with one look on the node as a list of that look, and saves it as a list", () => {
+    const world = seedWorld();
+    const cloud = makeChild(world, find(world, "field"), "cloud");
+    find(world, "field").children.push(cloud);
+    const raw = JSON.parse(stringifyWorld(world));
+    const there = (function findRaw(node: Record<string, unknown>): Record<string, unknown> | undefined {
+      return node.id === cloud.id ? node : (node.children as Record<string, unknown>[]).map(findRaw).find(Boolean);
+    })(raw.root)!;
+    delete there.looks;
+    Object.assign(there, { look: "dust", color: "#123456", opacity: 0.8, layer: "front", drawOrder: 5 });
+    const read = parseWorld(JSON.stringify(raw))!;
+    expect(find(read, cloud.id).looks).toEqual([{ kind: "dust", color: "#123456", opacity: 0.8, layer: "front", drawOrder: 5 }]);
+    const again = JSON.parse(stringifyWorld(read));
+    const node = (function findRaw(node: Record<string, unknown>): Record<string, unknown> | undefined {
+      return node.id === cloud.id ? node : (node.children as Record<string, unknown>[]).map(findRaw).find(Boolean);
+    })(again.root)!;
+    expect(node.looks).toHaveLength(1);
+    // The old five keys now live only inside a look, never on the node itself.
+    for (const key of ["look", "color", "opacity", "layer", "drawOrder"]) expect(node).not.toHaveProperty(key);
+  });
+
+  it("clamps a look's bad values, falls back on a bad kind or layer, and drops a look that isn't one", () => {
+    const world = seedWorld();
+    const cloud = makeChild(world, find(world, "field"), "cloud");
+    find(world, "field").children.push(cloud);
+    const raw = JSON.parse(stringifyWorld(world));
+    const there = (function findRaw(node: Record<string, unknown>): Record<string, unknown> | undefined {
+      return node.id === cloud.id ? node : (node.children as Record<string, unknown>[]).map(findRaw).find(Boolean);
+    })(raw.root)!;
+    there.looks = [
+      { kind: "smoke", color: "blue", opacity: 2, layer: "sideways", drawOrder: 3.7 },
+      { kind: "patchy", opacity: -1, bankSize: 9, cover: 0, drift: -3 },
+      "patchy",
+      7,
+      null,
+      [{ kind: "gas" }],
+    ];
+    const looks = find(parseWorld(JSON.stringify(raw))!, cloud.id).looks;
+    expect(looks).toEqual([
+      { kind: "gas", color: "#7fb2e6", opacity: 1, layer: "back", drawOrder: 4 },
+      { kind: "patchy", color: "#9aa3b5", opacity: 0, layer: "back", drawOrder: 0, bankSize: 0.6, cover: 0.1, drift: 0 },
+    ]);
   });
 
   it("keeps a cloud's arc, its density and the effects on it, and writes no effects when it has none", () => {
@@ -141,9 +216,9 @@ describe("world layout", () => {
     const findRaw = (node: Record<string, unknown>): Record<string, unknown> =>
       node.id === cloud.id ? node : (node.children as Record<string, unknown>[]).map(findRaw).find(Boolean) as Record<string, unknown>;
     const there = findRaw(raw.root);
-    Object.assign(there, { width: -20, height: 0, ringInner: 5, falloff: -2, opacity: 2, drawOrder: 3.7, look: "smoke", layer: "sideways", color: "blue", arc: 0, density: 5, effects: [{ kind: "dampening", strength: 9 }, { kind: "smoke", strength: 1 }, "nanites", 3] });
+    Object.assign(there, { width: -20, height: 0, ringInner: 5, falloff: -2, arc: 0, density: 5, effects: [{ kind: "dampening", strength: 9 }, { kind: "smoke", strength: 1 }, "nanites", 3] });
     const read = find(parseWorld(JSON.stringify(raw))!, cloud.id);
-    expect(read).toMatchObject({ width: 1, height: 1, radius: 0.5, ringInner: 1, falloff: 0, opacity: 1, drawOrder: 4, look: "gas", layer: "back", color: "#7fb2e6", arc: 1, density: 1 });
+    expect(read).toMatchObject({ width: 1, height: 1, radius: 0.5, ringInner: 1, falloff: 0, arc: 1, density: 1 });
     // A kind it doesn't know, or a row that isn't one, is dropped; a strength past 1 is taken as 1.
     expect(read.effects).toEqual([{ kind: "dampening", strength: 1 }]);
     // The arc's other end: past all the way round is all the way round.
@@ -151,7 +226,25 @@ describe("world layout", () => {
     expect(find(parseWorld(JSON.stringify(raw))!, cloud.id).arc).toBe(360);
   });
 
-  it("saves no cloud's settings on a node that isn't a cloud", () => {
+  it("loads the shipped world with every cloud holding at least the looks it had, and no other node gaining a key", () => {
+    const raw = shipped as unknown as { root: Record<string, unknown> };
+    const nodes = (node: Record<string, unknown>): Record<string, unknown>[] => [node, ...(node.children as Record<string, unknown>[]).flatMap(nodes)];
+    const read = parseWorld(JSON.stringify(shipped))!;
+    const saved = nodes(JSON.parse(stringifyWorld(read)).root);
+    for (const before of nodes(raw.root)) {
+      const after = saved.find((node) => node.id === before.id)!;
+      expect(after).toBeDefined();
+      if (before.kind === "cloud") {
+        // A cloud from before the list had one look on the node; one with a list keeps every entry.
+        const had = Array.isArray(before.looks) ? before.looks.length : 1;
+        expect((after.looks as unknown[]).length).toBeGreaterThanOrEqual(had);
+      } else {
+        for (const key of Object.keys(after)) expect(Object.keys(before)).toContain(key);
+      }
+    }
+  });
+
+    it("saves no cloud's settings on a node that isn't a cloud", () => {
     const world = parseWorld(JSON.stringify(shipped))!;
     const dropClouds = (node: World["root"]): void => {
       node.children = node.children.filter((child) => child.kind !== "cloud");
@@ -159,7 +252,7 @@ describe("world layout", () => {
     };
     dropClouds(world.root);
     const text = stringifyWorld(world);
-    for (const key of ["look", "color", "width", "height", "ringInner", "falloff", "arc", "opacity", "layer", "drawOrder", "density", "effects"]) {
+    for (const key of ["looks", "look", "color", "width", "height", "ringInner", "falloff", "arc", "opacity", "layer", "drawOrder", "density", "effects", "bankSize", "cover", "drift"]) {
       expect(text).not.toContain(`"${key}"`);
     }
     expect(stringifyWorld(parseWorld(text)!)).toBe(text);

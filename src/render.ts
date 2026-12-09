@@ -8,7 +8,7 @@ import { isItem, partOf } from "./parts";
 import { isOreItem } from "./items";
 import { pickOf } from "./programs";
 import { relativeLine, willCollide, type Motion } from "./relative";
-import { cloudAt, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
+import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
 import { bayBoxes, type BayBox, colorOf, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
@@ -46,13 +46,18 @@ const DAMAGED_SPARKS = 0.08;
 /** How long one pulse of a fuel call's ring takes to spread out, in milliseconds. */
 const FUEL_CALL_PULSE_MS = 1600;
 const ORE_COLORS = ["#ff9d5c", "#6fe0c8", "#e9d36a"];
-/** Each cloud's puffs or specks, worked out once: the same cloud looks the same every frame. */
+/**
+ * Each look's puffs or specks, worked out once: the same look is drawn the same every frame. Keyed
+ * and seeded by the cloud's id and the look's place in it, so two looks of a kind don't overlap.
+ */
 const cloudInsides = new Map<string, CloudPuff[]>();
-function cloudInside(cloud: CloudSpec): CloudPuff[] {
-  const key = `${cloud.id}:${cloud.look}`;
+function cloudInside(cloud: CloudSpec, index: number): CloudPuff[] {
+  const kind = cloud.looks[index].kind;
+  const seed = `${cloud.id}:${index}`;
+  const key = `${seed}:${kind}`;
   let inside = cloudInsides.get(key);
   if (!inside) {
-    inside = cloudPuffs(cloud);
+    inside = cloudPuffs(seed, kind);
     cloudInsides.set(key, inside);
   }
   return inside;
@@ -597,24 +602,26 @@ export class Renderer {
 
   /**
    * Clouds: soft ellipses you fly through, with a hole, a fade, a turn and, from step 2, an arc:
-   * a cloud of less than 360 degrees is a wall with a gap. Gas is a smooth glow with a few puffs in
-   * it; dust is dimmer and grainy. Nothing is solid (docs/clouds-plan.md).
+   * a cloud of less than 360 degrees is a wall with a gap. What is drawn is each cloud's looks, every
+   * one filling its cloud's outline on its own layer: gas is a smooth glow with a few puffs in it,
+   * dust is dimmer and grainy, patchy is banks of cover drifting with gaps between them. Nothing is
+   * solid (docs/clouds-plan.md).
    */
   private drawClouds(sim: Sim, alpha: number, layer: "back" | "front", visible: (x: number, y: number, r: number) => boolean): void {
     if (sim.clouds.length === 0) return;
     const { ctx, view } = this;
     const time = sim.now - (1 - alpha) * TICK;
-    // Lower draw order first, ties in the layout's own order.
+    // Every look on this layer, lower draw order first; ties by the cloud's place, then the look's in it.
     const ordered = sim.clouds
-      .filter((cloud) => cloud.layer === layer)
-      .map((cloud, index) => ({ cloud, index }))
-      .sort((a, b) => a.cloud.drawOrder - b.cloud.drawOrder || a.index - b.index);
-    for (const { cloud } of ordered) {
+      .flatMap((cloud, cloudIndex) => cloud.looks.map((look, lookIndex) => ({ cloud, cloudIndex, look, lookIndex })))
+      .filter((entry) => entry.look.layer === layer)
+      .sort((a, b) => a.look.drawOrder - b.look.drawOrder || a.cloudIndex - b.cloudIndex || a.lookIndex - b.lookIndex);
+    for (const { cloud, look, lookIndex } of ordered) {
       const at = cloudAt(cloud, time);
       if (!visible(at.x, at.y, cloud.radius)) continue;
       const halfWidth = Math.max(0.5, cloud.width / 2);
       const halfHeight = Math.max(0.5, cloud.height / 2);
-      const [red, green, blue] = colorOf(cloud.color, [127, 178, 230]);
+      const [red, green, blue] = colorOf(look.color, [127, 178, 230]);
       const paint = (strength: number) => `rgba(${red}, ${green}, ${blue}, ${strength})`;
       const cos = Math.cos(at.turn);
       const sin = Math.sin(at.turn);
@@ -632,18 +639,36 @@ export class Renderer {
         ctx.moveTo(0, 0);
         ctx.arc(0, 0, 1, -half, half);
         ctx.closePath();
-        // The wedge clips the puffs too, so the arc's ends are as hard as `cloudStrength` says.
+        // The wedge clips the puffs and banks too, so the arc's ends are as hard as `cloudStrength` says.
         ctx.clip();
       } else {
         ctx.arc(0, 0, 1, 0, Math.PI * 2);
       }
-      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-      for (const d of cloudStops(cloud)) glow.addColorStop(d, paint(strengthAt(cloud, d) * cloud.opacity));
-      ctx.fillStyle = glow;
-      ctx.fill();
-      if (cloud.look === "gas") {
-        for (const puff of cloudInside(cloud)) {
-          const strength = strengthAt(cloud, Math.hypot(puff.x, puff.y)) * cloud.opacity * puff.brightness;
+      // Patchy has no glow under its banks: between them is a gap you can see through.
+      if (look.kind !== "patchy") {
+        const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        for (const d of cloudStops(cloud)) glow.addColorStop(d, paint(strengthAt(cloud, d) * look.opacity));
+        ctx.fillStyle = glow;
+        ctx.fill();
+      }
+      if (look.kind === "patchy") {
+        // Each bank a firm core and a soft rim, fading with the cloud at its own spot.
+        for (const bank of cloudBanks(cloud.id, lookIndex, look, time)) {
+          const strength = strengthAt(cloud, Math.hypot(bank.x, bank.y)) * look.opacity * bank.brightness;
+          if (strength < 0.01 || bank.size <= 0) continue;
+          const soft = ctx.createRadialGradient(bank.x, bank.y, 0, bank.x, bank.y, bank.size);
+          soft.addColorStop(0, paint(strength));
+          soft.addColorStop(0.55, paint(strength));
+          soft.addColorStop(1, paint(0));
+          ctx.fillStyle = soft;
+          ctx.beginPath();
+          ctx.arc(bank.x, bank.y, bank.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (look.kind === "gas") {
+        for (const puff of cloudInside(cloud, lookIndex)) {
+          const strength = strengthAt(cloud, Math.hypot(puff.x, puff.y)) * look.opacity * puff.brightness;
           if (strength < 0.01) continue;
           const soft = ctx.createRadialGradient(puff.x, puff.y, 0, puff.x, puff.y, puff.size);
           soft.addColorStop(0, paint(strength));
@@ -655,15 +680,15 @@ export class Renderer {
         }
       }
       ctx.restore();
-      if (cloud.look !== "dust") continue;
+      if (look.kind !== "dust") continue;
       // Specks are dots of a screen size, so they stay dots however the cloud is stretched.
-      for (const speck of cloudInside(cloud)) {
+      for (const speck of cloudInside(cloud, lookIndex)) {
         const along = speck.x * halfWidth;
         const across = speck.y * halfHeight;
         const x = at.x + along * cos - across * sin;
         const y = at.y + along * sin + across * cos;
         // The cloud's own rule at that spot, so specks fade at the hole and stop at the arc's ends.
-        const strength = cloudStrength(cloud, at, x, y) * cloud.opacity * speck.brightness;
+        const strength = cloudStrength(cloud, at, x, y) * look.opacity * speck.brightness;
         if (strength < 0.02) continue;
         if (!visible(x, y, 2)) continue;
         ctx.fillStyle = paint(strength);

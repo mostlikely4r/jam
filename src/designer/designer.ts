@@ -5,6 +5,7 @@ import {
   CLOUD_LAYERS,
   CLOUD_LOOKS,
   CLOUD_LOOK_COLORS,
+  newCloudLook,
   closestApproach,
   cloudRadius,
   pathTo,
@@ -37,7 +38,7 @@ import {
   type CloudLayer,
   type CloudLook,
 } from "./world";
-import type { CloudEffectKind } from "../clouds";
+import { PATCHY_DEFAULTS, PATCHY_RANGES, type CloudEffectKind, type CloudLookSpec } from "../clouds";
 import { hullName, playerHulls } from "../fitting";
 import { colorOf } from "../shipArt";
 import { clampEccentricity, orbitEllipse, phaseToward } from "../kepler";
@@ -628,9 +629,11 @@ Layouts: ${layouts.join(", ")}`, "");
         });
       }
       button.append(fold, node.name, kind);
-      // A cloud with effects says what they are on hovering its row, since the map's shapes can't show it.
-      if (node.kind === "cloud" && node.effects.length > 0) {
-        button.title = node.effects.map((effect) => `${CLOUD_EFFECT_NAMES[effect.kind]} at ${Math.round(effect.strength * 100)}%`).join("\n");
+      // A cloud says what it looks like and what it does on hovering its row, since the map's shapes can't show it.
+      if (node.kind === "cloud") {
+        const looks = node.looks.map((look) => `${look.kind}, ${look.layer}, ${Math.round(look.opacity * 100)}% cover`);
+        const effects = node.effects.map((effect) => `${CLOUD_EFFECT_NAMES[effect.kind]} at ${Math.round(effect.strength * 100)}%`);
+        button.title = [...(looks.length > 0 ? looks : ["no looks: unseen"]), ...effects].join("\n");
       }
       rows.push(button);
       if (open) for (const child of node.children) add(child, depth + 1);
@@ -801,43 +804,15 @@ Layouts: ${layouts.join(", ")}`, "");
     }
     parts.push(...this.group(body ? "Size, ground and air" : "Size", size));
     if (node.kind === "cloud") {
-      const looks: Record<CloudLook, string> = { gas: "gas: a smooth glow with soft puffs in it", dust: "dust: dimmer and grainy" };
-      const look = document.createElement("select");
-      for (const value of CLOUD_LOOKS) look.append(new Option(looks[value], value, false, value === node.look));
-      look.addEventListener("change", () => {
-        node.look = look.value as CloudLook;
-        // Until a colour is picked by hand, a cloud takes the colour its look comes in.
-        if (Object.values(CLOUD_LOOK_COLORS).includes(node.color)) node.color = CLOUD_LOOK_COLORS[node.look];
-        this.changed();
-        this.rebuild();
-      });
-      const layers: Record<CloudLayer, string> = { back: "back: over the planets, under the stations, rocks and ships", front: "front: over the ships" };
-      const layer = document.createElement("select");
-      for (const value of CLOUD_LAYERS) layer.append(new Option(layers[value], value, false, value === node.layer));
-      layer.addEventListener("change", () => {
-        node.layer = layer.value as CloudLayer;
-        this.changed();
-      });
-      const colour = document.createElement("input");
-      colour.type = "color";
-      colour.value = node.color;
-      colour.addEventListener("input", () => {
-        node.color = colour.value;
-        this.changed();
-      });
       parts.push(
         ...this.group("Cloud", [
-          this.text("A soft, see-through place: nothing is solid in it. Its look can be sailed through; what it does is set below. Lower draw order goes first; ties go in the tree's own order."),
-          this.labelled("Look", look),
-          this.labelled("Colour", colour),
+          this.text("A soft, see-through place: nothing is solid in it. Every look and every effect fills the same outline, set here; the looks and what it does are set below."),
           this.number(node, "ringInner", "Hole's edge, as a share of the way to the cloud's edge (0: no hole)", (v) => (v > 0 ? `empty out to ${Math.round(v * 100)}% of the way` : "no hole")),
           this.number(node, "falloff", "Fade, as a share of the way to the cloud's edge (0: a hard edge)", (v) => (v > 0 ? `fades over the last ${Math.round(v * 100)}%, at the edge and again in from the hole` : "hard edges")),
           this.number(node, "arc", "How much of the way round it covers, in degrees (360: all of it)", (v) =>
             v >= 360 ? "all the way round" : `a wall with a ${360 - Math.round(Math.min(360, Math.max(1, v)))}° gap, which turns with the cloud`,
           ),
-          this.number(node, "opacity", "How much it covers at full strength", (v) => `${Math.round(v * 100)}% cover`),
-          this.labelled("Layer", layer),
-          this.number(node, "drawOrder", "Draw order (lower draws first)", (v) => `${Math.round(v)}`),
+          ...this.lookRows(node),
           this.number(node, "density", "Density: how strongly what it does works where its strength is 1", (v) => `${Math.round(v * 100)}% of each effect`),
           ...this.effectRows(node),
         ]),
@@ -1105,6 +1080,83 @@ Layouts: ${layouts.join(", ")}`, "");
   }
 
   /**
+   * A cloud's looks: one block each, to add to and take from, drawn on their layers in draw order.
+   * Each has its kind, colour, cover, layer and order, and a patchy one its banks' size, cover and
+   * drift. They are only what you see: the effects below ignore them. How each is drawn is
+   * `drawClouds` in `src/render.ts`.
+   */
+  private lookRows(node: WorldNode): HTMLElement[] {
+    const kinds: Record<CloudLook, string> = {
+      gas: "gas: a smooth glow with soft puffs in it",
+      dust: "dust: dimmer and grainy",
+      patchy: "patchy: banks of cover that drift, with gaps between them",
+    };
+    const layers: Record<CloudLayer, string> = { back: "back: over the planets, under the stations, rocks and ships", front: "front: over the ships" };
+    const rows: HTMLElement[] = [
+      this.text(
+        "What it looks like. Each look fills the whole outline on its own layer; lower draw order goes first, ties by the tree's order, then the list's. No looks at all is an effect you can't see.",
+      ),
+    ];
+    const change = (index: number, next: Partial<CloudLookSpec>) => {
+      node.looks = node.looks.map((each, at) => (at === index ? { ...each, ...next } : each));
+    };
+    node.looks.forEach((look, index) => {
+      const row = document.createElement("div");
+      const kind = document.createElement("select");
+      for (const value of CLOUD_LOOKS) kind.append(new Option(kinds[value], value, false, value === look.kind));
+      kind.addEventListener("change", () => {
+        const next = kind.value as CloudLook;
+        // Until a colour is picked by hand, a look takes the colour its kind comes in; patchy brings its own settings.
+        const { bankSize, cover, drift, ...rest } = node.looks[index];
+        const color = Object.values(CLOUD_LOOK_COLORS).includes(rest.color) ? CLOUD_LOOK_COLORS[next] : rest.color;
+        node.looks = node.looks.map((each, at) =>
+          at === index ? { ...rest, kind: next, color, ...(next === "patchy" ? { bankSize: bankSize ?? PATCHY_DEFAULTS.bankSize, cover: cover ?? PATCHY_DEFAULTS.cover, drift: drift ?? PATCHY_DEFAULTS.drift } : {}) } : each,
+        );
+        this.changed();
+        this.rebuild();
+      });
+      const colour = document.createElement("input");
+      colour.type = "color";
+      colour.value = look.color;
+      colour.addEventListener("input", () => (change(index, { color: colour.value }), this.changed()));
+      const layer = document.createElement("select");
+      for (const value of CLOUD_LAYERS) layer.append(new Option(layers[value], value, false, value === look.layer));
+      layer.addEventListener("change", () => (change(index, { layer: layer.value as CloudLayer }), this.changed()));
+      row.append(kind, colour, layer, this.button("×", () => ((node.looks = node.looks.filter((_, at) => at !== index)), this.changed(), this.rebuild()), "danger"));
+      rows.push(row);
+      const share = (value: number, [low, high]: readonly [number, number]) => Math.min(high, Math.max(low, value));
+      rows.push(
+        this.numberInput("Opacity at full strength", look.opacity, (v) => `${Math.round(share(v, [0, 1]) * 100)}% opaque`, (v) => change(index, { opacity: share(v, [0, 1]) })),
+        this.numberInput("Draw order (lower draws first)", look.drawOrder, (v) => `${Math.round(v)}`, (v) => change(index, { drawOrder: Math.round(v) })),
+      );
+      if (look.kind === "patchy") {
+        rows.push(
+          this.numberInput("Bank size, as a share of the cloud's radius", look.bankSize ?? PATCHY_DEFAULTS.bankSize, (v) => `banks ${Math.round(share(v, PATCHY_RANGES.bankSize) * 100)}% of the way out`, (v) =>
+            change(index, { bankSize: share(v, PATCHY_RANGES.bankSize) }),
+          ),
+          this.numberInput("How much the banks cover", look.cover ?? PATCHY_DEFAULTS.cover, (v) => `about ${Math.round(share(v, PATCHY_RANGES.cover) * 100)}% covered`, (v) =>
+            change(index, { cover: share(v, PATCHY_RANGES.cover) }),
+          ),
+          this.numberInput("Drift, in the cloud's radii a minute", look.drift ?? PATCHY_DEFAULTS.drift, (v) => (share(v, PATCHY_RANGES.drift) > 0 ? `${share(v, PATCHY_RANGES.drift)} radii a minute` : "still banks"), (v) =>
+            change(index, { drift: share(v, PATCHY_RANGES.drift) }),
+          ),
+        );
+      }
+    });
+    const add = document.createElement("select");
+    add.append(new Option("+ look", "", true, true));
+    for (const value of CLOUD_LOOKS) add.append(new Option(kinds[value], value));
+    add.addEventListener("change", () => {
+      if (!add.value) return;
+      node.looks = [...node.looks, newCloudLook(add.value as CloudLook)];
+      this.changed();
+      this.rebuild();
+    });
+    rows.push(add);
+    return rows;
+  }
+
+  /**
    * A cloud's effects: one row each, a kind and a strength, to add to and take from. What the
    * game does with them is `cloudEffects` in `src/clouds.ts`.
    */
@@ -1358,9 +1410,7 @@ Layouts: ${layouts.join(", ")}`, "");
       | "ringInner"
       | "falloff"
       | "arc"
-      | "opacity"
       | "density"
-      | "drawOrder"
       | "ships",
     text: string,
     hint: (value: number) => string,
@@ -1377,12 +1427,11 @@ Layouts: ${layouts.join(", ")}`, "");
       if (input.value === "" || !Number.isFinite(value)) return;
       // An orbit has to stay an ellipse, a share of a cloud has to stay a share, and a cloud a size.
       if (key === "eccentricity") value = clampEccentricity(value);
-      if (key === "ringInner" || key === "falloff" || key === "opacity" || key === "density") value = Math.min(1, Math.max(0, value));
+      if (key === "ringInner" || key === "falloff" || key === "density") value = Math.min(1, Math.max(0, value));
       if (key === "width" || key === "height") value = Math.max(1, value);
       // An arc is whole degrees from 1 to 360, as the file keeps it.
       if (key === "arc") value = Math.min(360, Math.max(1, Math.round(value)));
-      // A draw order is a whole number, as the file keeps it, and so is a count of ships.
-      if (key === "drawOrder") value = Math.round(value);
+      // A count of ships is a whole number, as the file keeps it.
       if (key === "ships") value = Math.max(0, Math.floor(value));
       node[key] = value;
       // A cloud reaches as far as half its longer side, which is what picking and culling read.
@@ -1826,8 +1875,8 @@ Layouts: ${layouts.join(", ")}`, "");
   }
 
   /**
-   * A cloud on the map: its turned ellipse, outlined in its kind's colour and lightly filled at
-   * its opacity, with the edge of its hole dashed when it has one. An arc draws the wedge it
+   * A cloud on the map: its turned ellipse, outlined in its first look's colour and lightly filled
+   * at its opacity (a cloud with no looks is outlined in the cloud kind's colour, unfilled), with the edge of its hole dashed when it has one. An arc draws the wedge it
    * covers, so the gap a wall has reads at a glance.
    */
   private cloudOnMap(node: WorldNode, pos: { x: number; y: number }): void {
@@ -1836,7 +1885,9 @@ Layouts: ${layouts.join(", ")}`, "");
     const down = Math.max(1, node.height / 2) * this.scale;
     if (Math.max(across, down) < 1) return;
     const p = this.toScreen(pos.x, pos.y);
-    const [red, green, blue] = colorOf(node.color, [127, 178, 230]);
+    const first = node.looks[0];
+    const outline = first ? first.color : COLORS.cloud;
+    const [red, green, blue] = colorOf(outline, [127, 178, 230]);
     // An arc is drawn as the wedge of the ellipse it covers; 360 is the whole of it.
     const half = (Math.min(360, Math.max(1, node.arc)) * Math.PI) / 360;
     const wedge = half < Math.PI;
@@ -1852,10 +1903,12 @@ Layouts: ${layouts.join(", ")}`, "");
     ctx.translate(p.x, p.y);
     ctx.rotate(spinAngle(node, this.t));
     ring(1, half);
-    ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${Math.min(0.5, node.opacity * 0.5)})`;
-    ctx.fill();
+    if (first) {
+      ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${Math.min(0.5, first.opacity * 0.5)})`;
+      ctx.fill();
+    }
     // Outlined in its own colour, like every other place is outlined in its kind's.
-    ctx.strokeStyle = node.color;
+    ctx.strokeStyle = outline;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     if (node.ringInner > 0) {

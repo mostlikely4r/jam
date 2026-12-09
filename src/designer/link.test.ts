@@ -184,12 +184,19 @@ describe("the link between the designer and the game", () => {
     const world = seedWorld();
     const { planet, field } = linkedNodes(world);
     const cloud = makeChild(world, field!, "cloud");
-    Object.assign(cloud, { name: "Nebula", look: "dust", color: "#b9a089", width: 8000, height: 4000, opacity: 0.6, layer: "front", drawOrder: 2, count: 2, arc: 300, density: 0.5, effects: [{ kind: "dampening" as const, strength: 0.75 }] });
+    const looks = [
+      { kind: "dust" as const, color: "#b9a089", opacity: 0.6, layer: "front" as const, drawOrder: 2 },
+      { kind: "patchy" as const, color: "#9aa3b5", opacity: 1, layer: "front" as const, drawOrder: 3, bankSize: 0.3, cover: 0.5, drift: 0.2 },
+      { kind: "gas" as const, color: "#7fb2e6", opacity: 0.3, layer: "back" as const, drawOrder: 0 },
+    ];
+    Object.assign(cloud, { name: "Nebula", looks, width: 8000, height: 4000, count: 2, arc: 300, density: 0.5, effects: [{ kind: "dampening" as const, strength: 0.75 }] });
     cloud.radius = 4000;
     field!.children.push(cloud);
     const clouds = cloudsFor(world);
     expect(clouds.map((each) => each.name)).toEqual(["Nebula", "Nebula 2"]);
-    expect(clouds[0]).toMatchObject({ id: `${cloud.id}:0`, look: "dust", color: "#b9a089", width: 8000, height: 4000, radius: 4000, opacity: 0.6, layer: "front", drawOrder: 2, arc: 300, density: 0.5, effects: [{ kind: "dampening", strength: 0.75 }] });
+    // Every look, in order, on each copy.
+    for (const each of clouds) expect(each.looks).toEqual(looks);
+    expect(clouds[0]).toMatchObject({ id: `${cloud.id}:0`, width: 8000, height: 4000, radius: 4000, arc: 300, density: 0.5, effects: [{ kind: "dampening", strength: 0.75 }] });
     // It goes round with the field, and the game's frame is centred on what the field orbits.
     const t = 300;
     const at = positions(world, t);

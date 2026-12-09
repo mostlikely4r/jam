@@ -1,6 +1,6 @@
 # Clouds plan
 
-Written 2026-11-24, after a talk about a new kind of place. Steps 1–2 built 2026-11-25 and 2026-11-30; steps 3–4 added 2026-12-09.
+Written 2026-11-24, after a talk about a new kind of place. Steps 1–2 built 2026-11-25 and 2026-11-30; steps 3–4 added 2026-12-09, step 3 built the same day.
 
 Clouds are soft, see-through places you fly into. They aren't solid. Later, each one can do
 something to whatever is inside it. The premise that a cloud makes normal mining feel different
@@ -255,6 +255,23 @@ tried step 1. If step 1 changes their mind, this step changes first.
 **Stop here for the user to try.**
 
 ### Step 3: many looks per cloud, and patchy cover that drifts
+
+**Built 2026-12-09.** What changed from the plan, all small:
+
+- `CLOUD_LOOKS` keeps its name; `CloudLook` is still the kind's name in the world file, and the look
+  itself is `CloudLookSpec` in `src/clouds.ts`, shared by the world node and `CloudSpec`.
+  `newCloudLook(kind)` in `world.ts` makes a look in its kind's colour, half covering, on the back
+  layer, with patchy's settings when it is patchy; the panel's "+ look" picker uses it.
+- `cloudPuffs(seed, kind)` takes the seed (`id:index`) and the kind rather than a cloud.
+- A patchy look draws no glow of its own under its banks: the gaps between banks are clear.
+- Banks: brightness 0.9 to 1, so a bank at opacity 1 hides what is under it; each wanders up to
+  0.22 of the cloud's radius from its home and swells by a quarter of its size; a bank pushed past
+  0.85 is drawn back to 0.85. The 1.6 overlap stands: cover 0.6 with banks of 0.22 gives 20 banks
+  and leaves gaps. Turning cover up adds banks and keeps the old ones where they were.
+- Cost: the frame rate in the preview was the same with a front patchy look filling the screen as
+  without it.
+- `src/designer/world.json`'s three clouds each became one look with their old values, and
+  `src/start.json` is re-warmed.
 
 Written 2026-12-09, after the user played step 2 and placed three clouds of their own in a
 field: one to make the field look spooky, one to hide the pirate base ("can't see nothing in

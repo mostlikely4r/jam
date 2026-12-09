@@ -21,7 +21,7 @@ import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, entryDistance, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
 import { enteringBlock, entryPose, FEEL, looseCells, snapSpot, stepBay, type LooseBlock } from "./looseBay";
-import { cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect } from "./clouds";
+import { cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect, type CloudLookSpec } from "./clouds";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
 import { FlowMeter, WORLD, type Actor } from "./flowMeter";
 import { asks as asksOf, buysGood, chargeShare, DEPOSIT, HAULER, hullBlueprintWorth, isGood, MARKET, type Bounds, type Market, PIRATES, price as priceOf, type Priced, SHIP, type Side, STATION, stockFactor, worth as worthOf } from "./pricing";
@@ -1449,10 +1449,8 @@ export interface AnchorSpec {
 export interface CloudSpec {
   id: string;
   name: string;
-  /** Gas glows smoothly; dust is dimmer and grainy. */
-  look: "gas" | "dust";
-  /** `#rrggbb`. */
-  color: string;
+  /** What it looks like, each look on its own layer and in its own order. Only seen: effects ignore them. */
+  looks: CloudLookSpec[];
   /** The ellipse's full width and height. */
   width: number;
   height: number;
@@ -1461,9 +1459,6 @@ export interface CloudSpec {
   falloff: number;
   /** How much of the way round it covers, in degrees: 360 is all of it, less is a wall with a gap. */
   arc: number;
-  opacity: number;
-  layer: "back" | "front";
-  drawOrder: number;
   /** How strongly its effects work where its strength is 1, 0 to 1. */
   density: number;
   /** Dampening and nanites, each with its own strength. They stack. */

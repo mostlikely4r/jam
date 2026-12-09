@@ -1475,7 +1475,7 @@ the hole. While the system starves that helps; once it is healthy, money piles u
 repairs, lost ships, upgrades, building projects. Parked until play or the Flow view (S-119) shows money piling up.
 
 ## S-121 · Clouds, step 3: many looks, drifting patchy cover, and the chart
-- status: specced
+- status: building
 - area: World
 - plan: docs/clouds-plan.md
 

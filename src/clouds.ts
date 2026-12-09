@@ -7,9 +7,8 @@ import { orbitsAt, type Orbit } from "./sim";
 
 /** A cloud's shape: its ellipse, its hole and its fade, as the world file and the game both hold it. */
 export interface CloudShape {
-  /** The seed its puffs and specks come from: the same cloud is drawn the same every frame. */
+  /** The seed its puffs, specks and banks come from: the same cloud is drawn the same every frame. */
   id: string;
-  look: "gas" | "dust";
   /** The ellipse's full width and height. */
   width: number;
   height: number;
@@ -23,6 +22,48 @@ export interface CloudShape {
    */
   arc: number;
 }
+
+/** A look's kind: a smooth glow, a dimmer grainy one, or banks of cover with gaps between them. */
+export type CloudLookKind = "gas" | "dust" | "patchy";
+
+/**
+ * One look a cloud carries. A cloud can carry several, each filling the cloud's one outline with
+ * its own colour, cover and layer: a glow behind the rocks and patchy cover over the ships.
+ * Looks are only what you see: effects read the cloud's smooth strength and ignore them.
+ */
+export interface CloudLookSpec {
+  kind: CloudLookKind;
+  /** `#rrggbb`. */
+  color: string;
+  /** How much it covers where the cloud's strength is 1. */
+  opacity: number;
+  /** Back draws over the planets and under the stations, rocks and ships; front over the ships. */
+  layer: "back" | "front";
+  /** Lower draws first. Ties go by the cloud's place in the list, then the look's in its cloud. */
+  drawOrder: number;
+  /** Patchy only: a bank's radius, as a share of the cloud's own unit circle, 0.05 to 0.6. */
+  bankSize?: number;
+  /** Patchy only: how much of the cloud the banks cover, 0.1 to 1. It sets how many banks there are. */
+  cover?: number;
+  /** Patchy only: how fast the banks move, in the cloud's own radii a minute, 0 to 1. 0 is still banks. */
+  drift?: number;
+}
+
+/** A patchy look's own settings as it comes: banks about a fifth of the cloud across, covering about 60%, drifting slowly. */
+export const PATCHY_DEFAULTS = { bankSize: 0.22, cover: 0.6, drift: 0.15 } as const;
+/** The ranges a patchy look's settings are kept in. */
+export const PATCHY_RANGES = { bankSize: [0.05, 0.6], cover: [0.1, 1], drift: [0, 1] } as const;
+/** Never more banks than this in one look, so a full-screen patchy cloud stays cheap to draw. */
+export const MAX_BANKS = 80;
+/**
+ * Banks overlap, so more are scattered than `cover` alone would need; this is how many more.
+ * The plan's guess, kept after a look: at 1.6 a cover of 0.6 still leaves gaps between banks.
+ */
+const BANK_OVERLAP = 1.6;
+/** How far a bank wanders from its home, as a share of the cloud's own unit circle. */
+const BANK_WANDER = 0.22;
+/** How much a bank swells and shrinks round its own size, as a share of it. */
+const BANK_SWELL = 0.25;
 
 /** What a cloud does to whatever is inside it: dampening as the penalty, nanites as the gift. */
 export type CloudEffectKind = "dampening" | "nanites";
@@ -62,11 +103,11 @@ export interface CloudAt {
   turn: number;
 }
 
-/** A puff inside a gas cloud, or a speck inside a dusty one: the cloud's own unit circle, 0 to 1. */
+/** A puff of gas, a speck of dust or a bank of patchy cover, in the cloud's own unit circle, 0 to 1. */
 export interface CloudPuff {
   x: number;
   y: number;
-  /** Gas: the puff's radius, as a share of the cloud's. Dust: the speck's size, in screen pixels. */
+  /** Gas and patchy: the puff's or bank's radius, as a share of the cloud's. Dust: the speck's size, in screen pixels. */
   size: number;
   /** How bright it is against the cloud at that spot, 0 to 1. */
   brightness: number;
@@ -180,12 +221,13 @@ function seeded(text: string): () => number {
 }
 
 /**
- * A cloud's inside: a few soft puffs for gas, a few hundred specks for dust. Seeded from the
- * cloud's id, so the same cloud looks the same every frame, and kept inside the edge.
+ * A look's inside: a few soft puffs for gas, a few hundred specks for dust. Seeded from the cloud's
+ * id and the look's place in it (`id:index`), so the same look is drawn the same every frame and
+ * two looks of one kind in one cloud don't sit on top of each other. Kept inside the edge.
  */
-export function cloudPuffs(cloud: Pick<CloudShape, "id" | "look">): CloudPuff[] {
-  const random = seeded(cloud.id);
-  const gas = cloud.look === "gas";
+export function cloudPuffs(seed: string, kind: CloudLookKind): CloudPuff[] {
+  const random = seeded(seed);
+  const gas = kind === "gas";
   const puffs: CloudPuff[] = [];
   const count = gas ? 14 : 320;
   for (let i = 0; i < count; i++) {
@@ -199,4 +241,58 @@ export function cloudPuffs(cloud: Pick<CloudShape, "id" | "look">): CloudPuff[] 
     });
   }
   return puffs;
+}
+
+/** A patchy setting kept in its range; a missing or bad one is the default. */
+function patchy(look: Pick<CloudLookSpec, "bankSize" | "cover" | "drift">, key: keyof typeof PATCHY_DEFAULTS): number {
+  const value = look[key];
+  const [low, high] = PATCHY_RANGES[key];
+  return typeof value === "number" && Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : PATCHY_DEFAULTS[key];
+}
+
+/** How many banks a patchy look has: enough, with overlap, to cover about `cover` of the cloud, and never past the cap. */
+export function bankCount(look: Pick<CloudLookSpec, "bankSize" | "cover">): number {
+  const size = patchy(look, "bankSize");
+  return Math.min(MAX_BANKS, Math.max(1, Math.round((patchy(look, "cover") * BANK_OVERLAP) / (size * size))));
+}
+
+/**
+ * A patchy look's banks at a moment on the sim clock, in the cloud's own unit circle. Each bank
+ * has a seeded home and wanders on its own slow closed loop round it (a seeded sine on x and one
+ * on y), and swells and shrinks on a period of its own, so gaps open and close even where two
+ * banks never cross. How fast is `drift`: 0 holds every bank still. The id, the index and the
+ * clock alone decide it, so the same moment always looks the same and nothing is saved. Pure.
+ */
+export function cloudBanks(cloudId: string, index: number, look: Pick<CloudLookSpec, "bankSize" | "cover" | "drift">, time: number): CloudPuff[] {
+  const random = seeded(`${cloudId}:${index}:banks`);
+  const size = patchy(look, "bankSize");
+  // Radians a second for a loop the wander's size to move at about `drift` radii a minute.
+  const pace = patchy(look, "drift") / 60 / BANK_WANDER;
+  const count = bankCount(look);
+  const banks: CloudPuff[] = [];
+  for (let i = 0; i < count; i++) {
+    // The same draws for each bank whatever the count, so turning cover up adds banks and keeps the rest.
+    const reach = Math.sqrt(random()) * 0.85;
+    const angle = random() * Math.PI * 2;
+    const wanderX = BANK_WANDER * (0.5 + random() * 0.5);
+    const wanderY = BANK_WANDER * (0.5 + random() * 0.5);
+    const speedX = pace * (0.6 + random() * 0.6);
+    const speedY = pace * (0.6 + random() * 0.6);
+    const speedSwell = pace * (0.8 + random() * 0.8);
+    const phaseX = random() * Math.PI * 2;
+    const phaseY = random() * Math.PI * 2;
+    const phaseSwell = random() * Math.PI * 2;
+    // Near full, so at opacity 1 a bank hides what is under it.
+    const brightness = 0.9 + random() * 0.1;
+    let x = Math.cos(angle) * reach + wanderX * Math.sin(phaseX + speedX * time);
+    let y = Math.sin(angle) * reach + wanderY * Math.sin(phaseY + speedY * time);
+    // Kept inside 0.85 of the edge, as puffs are, so a bank never hangs off the cloud.
+    const out = Math.hypot(x, y);
+    if (out > 0.85) {
+      x *= 0.85 / out;
+      y *= 0.85 / out;
+    }
+    banks.push({ x, y, size: size * (1 + BANK_SWELL * Math.sin(phaseSwell + speedSwell * time)), brightness });
+  }
+  return banks;
 }

@@ -1500,3 +1500,12 @@ inside. Next after it: the autopilot only plots round what the player has charte
 The user, 2026-12-09: the autopilot doesn't plan round what isn't charted, but warns at a ? where a known orbit must
 have a centre. Stations with the System chart fitted sell what they know (family plus a bubble), priced by the sum of
 orbits squared. The first system stays a small learning place; transports take you to stations that know more.
+
+## S-124 · Cloud hazards: micro asteroids, frozen and flammable
+- status: specced
+- area: World
+- plan: docs/cloud-hazards-plan.md
+
+The user, 2026-12-09: the first clouds that hurt, now that ships can go round (S-122). Micro asteroids above a safe
+speed with streaks that warn, frozen guns and thrusters that misfire and lag, and a ragged burning front a shot can
+start. Grit and ice join the looks. Counters are their own specs.

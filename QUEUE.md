@@ -2,6 +2,42 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-131 · Cloud hazards, step 1: micro asteroids, streaks and the grit look · build
+- state: queued
+- who: strong
+- backlog: S-124
+- plan: docs/cloud-hazards-plan.md
+- added: 2026-12-09
+- after: Q-127, Q-125
+
+Hits above a safe speed on the leading side, AI holds the safe speed, grit streaks and near misses round every ship,
+the grit look, and a Cloud here dev button. Stops for the user to try.
+strong: the first effect that hurts ships, across the ship step, pilots and the farside list.
+
+## Q-132 · Cloud hazards, step 2: frozen and the ice look · build
+- state: queued
+- who: cheap
+- backlog: S-124
+- plan: docs/cloud-hazards-plan.md
+- added: 2026-12-09
+- after: Q-131
+
+Cold per gun and thruster: idle in the cloud cools, use warms; cold thrusters weak, cold guns misfire; frost on the
+ship art, the ice look. Stops for the user to try.
+cheap: well specified, numbers given, and the tests cover it.
+
+## Q-133 · Cloud hazards, step 3: flammable · build
+- state: queued
+- who: strong
+- backlog: S-124
+- plan: docs/cloud-hazards-plan.md
+- added: 2026-12-09
+- after: Q-132
+
+Shots can start a ragged burning front that runs out to twice the screen and dies; only the band hurts; miners skip
+flammable cloud, fighters don't. Stops for the user to try.
+strong: a new moving sim object, its drawing, and the miners' choices.
+
 ## Q-129 · Uncharted, step 1: the autopilot knows only the chart, and question marks · build
 - state: queued
 - who: strong

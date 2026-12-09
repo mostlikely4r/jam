@@ -37,6 +37,18 @@ Cold per gun and thruster: idle in the cloud cools, use warms; cold thrusters we
 ship art, the ice look. Stops for the user to try.
 cheap: well specified, numbers given, and the tests cover it.
 
+## Q-128 · Navigation, step 2: Autopilot II and the Route planner · build
+- state: queued
+- who: strong
+- backlog: S-122
+- plan: docs/navigation-plan.md
+- added: 2026-12-09
+- after: Q-127
+
+A second autopilot program that plans round places, the Route planner reading the setting, and the bent course on
+the chart.
+strong: works inside the player's ClickPilot, the most tangled pilot.
+
 ## Q-133 · Cloud hazards, step 3: flammable · build
 - state: queued
 - who: strong
@@ -72,18 +84,6 @@ strong: changes what the player's autopilot avoids, across ClickPilot and the ch
 Each station knows its family and a bubble (1/10 of its nearest body's orbit, overridable in the designer); offers
 priced by sum of orbits squared; "Sold on charts" per thing; a Charts section in the dock shop.
 cheap: pure rules with worked numbers, and the tests cover them.
-
-## Q-128 · Navigation, step 2: Autopilot II and the Route planner · build
-- state: queued
-- who: strong
-- backlog: S-122
-- plan: docs/navigation-plan.md
-- added: 2026-12-09
-- after: Q-127
-
-A second autopilot program that plans round places, the Route planner reading the setting, and the bent course on
-the chart.
-strong: works inside the player's ClickPilot, the most tangled pilot.
 
 ## Q-126 · Clouds, step 4: clouds on the chart · build
 - state: queued

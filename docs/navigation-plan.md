@@ -247,7 +247,8 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   Autopilot is. The one list that names `autopilot` is a station's `wanted` (blueprints it buys); `autopilot2`
   went in after it.
 - `Sim.autopilotOf` answers for the course order, the deposit course, the chart's panel line, the help lines, the
-  click pilot's own check, and the J bot's course home. Unloading one level keeps a course while the other is
+  click pilot's own check. The J bot reads its fit for either level instead: it may use only what a player can, and
+  `autopilotOf` isn't on its list. Unloading one level keeps a course while the other is
   still loaded (`dropOrderFor`).
 - **Flying:** `ClickPilot.avoiding` answers the places for a course with Autopilot II, and for a click move with
   the Route planner (not a straight one, a hand-over or a placing); otherwise none, as before. A course already

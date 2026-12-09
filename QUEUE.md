@@ -49,18 +49,6 @@ A second autopilot program that plans round places, the Route planner reading th
 the chart.
 strong: works inside the player's ClickPilot, the most tangled pilot.
 
-## Q-133 · Cloud hazards, step 3: flammable · build
-- state: queued
-- who: strong
-- backlog: S-124
-- plan: docs/cloud-hazards-plan.md
-- added: 2026-12-09
-- after: Q-132
-
-Shots can start a ragged burning front that runs out to twice the screen and dies; only the band hurts; miners skip
-flammable cloud, fighters don't. Stops for the user to try.
-strong: a new moving sim object, its drawing, and the miners' choices.
-
 ## Q-129 · Uncharted, step 1: the autopilot knows only the chart, and question marks · build
 - state: queued
 - who: strong
@@ -72,6 +60,18 @@ strong: a new moving sim object, its drawing, and the miners' choices.
 The player's pilots plan only round charted things; bodies are found at their pull; the star starts charted; a ? at
 3/4 of a known orbit round a hidden centre, and a warning when a course crosses one. Stops for the user to try.
 strong: changes what the player's autopilot avoids, across ClickPilot and the chart.
+
+## Q-133 · Cloud hazards, step 3: flammable · build
+- state: queued
+- who: strong
+- backlog: S-124
+- plan: docs/cloud-hazards-plan.md
+- added: 2026-12-09
+- after: Q-132
+
+Shots can start a ragged burning front that runs out to twice the screen and dies; only the band hurts; miners skip
+flammable cloud, fighters don't. Stops for the user to try.
+strong: a new moving sim object, its drawing, and the miners' choices.
 
 ## Q-130 · Uncharted, step 2: buying charts at stations · build
 - state: queued

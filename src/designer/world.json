@@ -566,6 +566,7 @@
                               "starmap",
                               "towControl",
                               "autopilot",
+                              "autopilot2",
                               "hull:racer",
                               "hull:floater",
                               "hull:defender",

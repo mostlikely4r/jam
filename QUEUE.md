@@ -25,18 +25,6 @@ Cold per gun and thruster: idle in the cloud cools, use warms; cold thrusters we
 ship art, the ice look. Stops for the user to try.
 cheap: well specified, numbers given, and the tests cover it.
 
-## Q-128 · Navigation, step 2: Autopilot II and the Route planner · build
-- state: queued
-- who: strong
-- backlog: S-122
-- plan: docs/navigation-plan.md
-- added: 2026-12-09
-- after: Q-127
-
-A second autopilot program that plans round places, the Route planner reading the setting, and the bent course on
-the chart.
-strong: works inside the player's ClickPilot, the most tangled pilot.
-
 ## Q-129 · Uncharted, step 1: the autopilot knows only the chart, and question marks · build
 - state: queued
 - who: strong
@@ -145,6 +133,19 @@ user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
 
 ## Done
+
+## Q-128 · Navigation, step 2: Autopilot II and the Route planner · build
+- state: done
+- done: 2026-12-09
+- who: strong
+- backlog: S-122
+- plan: docs/navigation-plan.md
+- added: 2026-12-09
+- after: Q-127
+
+A second autopilot program that plans round places, the Route planner reading the setting, and the bent course on
+the chart.
+strong: works inside the player's ClickPilot, the most tangled pilot.
 
 ## Q-131 · Cloud hazards, step 1: micro asteroids, streaks and the grit look · build
 - state: done

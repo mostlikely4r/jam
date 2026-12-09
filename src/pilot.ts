@@ -2514,6 +2514,9 @@ interface ClickOrder {
   place?: Deposit | Battery;
 }
 
+/** The most corners the chart draws on a planned course: enough for an arc round a body and a few places. */
+const COURSE_CORNERS = 40;
+
 /** A click move's speed ceiling, as a share of the peak it would reach burning full to the halfway point. */
 const TRIP_CEILING = 0.75;
 
@@ -2535,9 +2538,41 @@ const CLICK_SPEED_SHARES: Record<string, number> = { limit: 1, "75": 0.75, "60":
  * while held, and the order picks up again from wherever the ship is once they're let go.
  */
 export class ClickPilot extends ShipPilot {
-  /** The player's own pilot flies straight through every place (`docs/navigation-plan.md`): Autopilot II, later, goes round. */
-  protected override avoiding(): readonly NavObstacle[] {
-    return [];
+  /**
+   * The places the player's own pilot goes round (`docs/navigation-plan.md`, step 2): a course only
+   * with Autopilot II, a click move only with the Route planner and not a straight one. Plain
+   * Autopilot and a plain click fly straight through every place. The destination's place is left
+   * out, so a course or click into a place goes in.
+   */
+  protected override avoiding(sim: Sim, destination: { x: number; y: number }): readonly NavObstacle[] {
+    const { order, ship } = this;
+    if (!order?.move) return [];
+    const plans = order.follow
+      ? sim.autopilotOf(ship) === "autopilot2"
+      : ship.parts.has("clickRoute") && !order.straight && !order.deliver && !order.place;
+    return plans ? sim.navObstaclesFor(destination) : [];
+  }
+
+  /**
+   * The course's planned way for the chart: the ship, each corner round what's in the way, then
+   * where it's headed. Only an Autopilot II course has one; null otherwise, and the chart draws
+   * the straight line. It follows the corners the pilot will steer for, one after another.
+   */
+  plannedCourse(sim: Sim): { x: number; y: number }[] | null {
+    const { order, ship } = this;
+    if (!order?.follow || sim.autopilotOf(ship) !== "autopilot2") return null;
+    const target = this.courseSpot(order.follow);
+    const avoid = this.avoiding(sim, target);
+    const points = [{ x: ship.x, y: ship.y }];
+    let at = points[0];
+    for (let step = 0; step < COURSE_CORNERS; step++) {
+      const corner = sim.cornerToward(at.x, at.y, target.x, target.y, this.loadReach(), avoid);
+      if (!corner || Math.hypot(corner.x - at.x, corner.y - at.y) < 1) break;
+      points.push(corner);
+      at = corner;
+    }
+    points.push({ x: target.x, y: target.y });
+    return points;
   }
 
   /** The player's own pilot isn't told about micro asteroids: it flies at the speed it was given. */
@@ -2838,8 +2873,8 @@ export class ClickPilot extends ShipPilot {
     const { order, ship } = this;
     if (!order) return;
     const stopping = order.stage === "stopping" || order.stage === "settling";
-    const needs = order.follow ? "autopilot" : order.move || stopping ? "clickMove" : "clickTurn";
-    if (!ship.parts.has(needs)) {
+    const flown = order.follow ? sim.autopilotOf(ship) !== null : ship.parts.has(order.move || stopping ? "clickMove" : "clickTurn");
+    if (!flown) {
       this.cancel();
       return;
     }
@@ -2901,7 +2936,10 @@ export class ClickPilot extends ShipPilot {
         else this.travel(sim, target, order.follow.slack, 0, null);
       } else if (distance < ARRIVE_DISTANCE && speed < ARRIVE_SPEED) {
         order.stage = "stopping";
-      } else this.flyTo(sim, target, 0, 0, null);
+      } else {
+        // With the Route planner, round any place it goes round; without, `flyRound` is `flyTo`.
+        this.flyRound(sim, target, 0, 0, null);
+      }
     }
     // A hull that has to turn round to brake doesn't stop the moment it is in range: it
     // coasts in and makes that one turn and one burn, so the last of the way is flown rather

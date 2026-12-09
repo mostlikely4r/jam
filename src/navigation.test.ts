@@ -260,3 +260,99 @@ describe("keep out and the chase", () => {
     expect(wentIn).toBe(true);
   }, 60000);
 });
+
+describe("the player's own pilot: Autopilot II and the Route planner", () => {
+  /** The player's ship, fitted to fly well, sitting just off the station on the way to the second field, with a round cloud between. */
+  function setUp(programs: string[], nav: NavSetting = "round"): { sim: Sim; second: { x: number; y: number }; spec: CloudSpec } {
+    const { sim, second } = world({ trafficRacers: 0 });
+    const { ship } = sim;
+    for (const id of ["reverse", "strafe", "spinStabilizer", ...programs]) sim.devSet(ship, id, true);
+    const away = Math.atan2(second.y - sim.station.y, second.x - sim.station.x);
+    ship.x = ship.px = sim.station.x + Math.cos(away) * 3000;
+    ship.y = ship.py = sim.station.y + Math.sin(away) * 3000;
+    ship.vx = ship.vy = 0;
+    const middle = { x: (ship.x + second.x) / 2, y: (ship.y + second.y) / 2 };
+    const spec = cloud(middle.x, middle.y, nav, 9000, 9000);
+    sim.clouds = [spec];
+    return { sim, second, spec };
+  }
+  function secondField(sim: Sim) {
+    return sim.extraFields.find((each) => each.spec.id === "second:0")!.poi;
+  }
+  /** Flies the order until it ends or `until` holds, counting ticks the ship spent inside the cloud's true shape. */
+  async function fly(sim: Sim, until: () => boolean, seconds = 900): Promise<{ done: boolean; inside: number }> {
+    let inside = 0;
+    for (let i = 0; i < Math.round(seconds / TICK); i++) {
+      sim.step();
+      sim.events.length = 0;
+      await breatheNow(i);
+      if (insideObstacle(obstacle(sim), sim.ship.x, sim.ship.y)) inside++;
+      if (until()) return { done: true, inside };
+    }
+    return { done: false, inside };
+  }
+  const near = (sim: Sim, at: { x: number; y: number }, within: number) => Math.hypot(sim.ship.x - at.x, sim.ship.y - at.y) < within;
+
+  it("Autopilot II's course goes round a round cloud; plain Autopilot's goes through", async () => {
+    for (const program of ["autopilot2", "autopilot"]) {
+      const { sim, second } = setUp([program]);
+      const poi = secondField(sim);
+      expect(sim.orderTravel(poi)).toBe(true);
+      const { done, inside } = await fly(sim, () => near(sim, second, poi.reach));
+      expect(done).toBe(true);
+      if (program === "autopilot2") expect(inside).toBe(0);
+      else expect(inside).toBeGreaterThan(0);
+    }
+  }, 240000);
+
+  it("Autopilot II's order is taken wherever Autopilot's is, and the chart gets its bent course", () => {
+    const { sim } = setUp([]);
+    const poi = secondField(sim);
+    expect(sim.orderTravel(poi)).toBe(false);
+    sim.devSet(sim.ship, "autopilot2", true);
+    expect(sim.orderTravel(poi)).toBe(true);
+    expect(sim.orderTravel(sim.station)).toBe(true);
+    expect(sim.orderTravel(poi)).toBe(true);
+    // Planned round the cloud: corners between the ship and the field, and none inside the cloud.
+    const way = sim.clickPilot.plannedCourse(sim)!;
+    expect(way.length).toBeGreaterThan(2);
+    for (const corner of way) expect(insideObstacle(obstacle(sim), corner.x, corner.y)).toBe(false);
+    // Plain Autopilot: no plan, the chart draws the straight line.
+    sim.devSet(sim.ship, "autopilot2", false);
+    sim.devSet(sim.ship, "autopilot", true);
+    expect(sim.orderTravel(poi)).toBe(true);
+    expect(sim.clickPilot.plannedCourse(sim)).toBeNull();
+  });
+
+  it("a course keeps going while either autopilot is loaded, and stops once neither is", () => {
+    const { sim } = setUp(["autopilot", "autopilot2"]);
+    expect(sim.orderTravel(secondField(sim))).toBe(true);
+    sim.devSet(sim.ship, "autopilot", false);
+    sim.step();
+    expect(sim.clickPilot.active).toBe(true);
+    sim.devSet(sim.ship, "autopilot2", false);
+    sim.step();
+    expect(sim.clickPilot.active).toBe(false);
+  });
+
+  it("Click to move with the Route planner goes round a round cloud, and a click inside it goes in", async () => {
+    for (const route of [true, false]) {
+      const { sim, second } = setUp(route ? ["clickMove", "clickRoute"] : ["clickMove"]);
+      const { ship } = sim;
+      // Past the cloud, short of the field.
+      const spot = { x: ship.x + (second.x - ship.x) * 0.8, y: ship.y + (second.y - ship.y) * 0.8 };
+      expect(sim.orderMove(spot.x, spot.y)).toBe(true);
+      const { done, inside } = await fly(sim, () => near(sim, spot, 300));
+      expect(done).toBe(true);
+      if (route) expect(inside).toBe(0);
+      else expect(inside).toBeGreaterThan(0);
+    }
+    // A click on a spot inside the cloud: that's where it's going, so it goes in.
+    const { sim, spec } = setUp(["clickMove", "clickRoute"]);
+    const at = spec.orbits[0];
+    const inside = { x: Math.cos(at.phase) * at.radius, y: Math.sin(at.phase) * at.radius };
+    expect(sim.orderMove(inside.x, inside.y)).toBe(true);
+    const { done } = await fly(sim, () => near(sim, inside, 300));
+    expect(done).toBe(true);
+  }, 240000);
+});

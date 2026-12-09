@@ -1,7 +1,7 @@
 # Navigation plan: places ships go round
 
 Written 2026-12-09, straight after clouds step 3 was specced (`docs/clouds-plan.md`). Step 1 is
-*built* (2026-12-09, Q-127; see its build notes); step 2 isn't.
+*built* (2026-12-09, Q-127) and step 2 is *built* (2026-12-09, Q-128); see each step's build notes.
 
 ## Why
 
@@ -207,7 +207,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   (2) the dev send-to skips keep out: left, it's a one-off order; (3) the Nav count measures the true shape, not
   the shape plus clearance: left, the clearance is a margin, not the place.
 
-### Step 2: Autopilot II and the Route planner
+### Step 2: Autopilot II and the Route planner (*built* 2026-12-09)
 
 **The program** (`src/programs.json`, `src/sim.ts`)
 
@@ -238,6 +238,26 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   keeps the straight line.
 
 **Stop here for the user to try.**
+
+**Build notes, step 2** (2026-12-09):
+
+- **Tier 2, not 3:** a part's tier is `0 | 1 | 2` in `src/parts.ts`, so Autopilot II is tier 2 like Autopilot.
+  The rest as proposed: CPU 4, RAM 1, 1600, the autopilot glyph with the mark "II".
+- **Shops:** no shop lists programs by name (each sells every program), so Autopilot II is on sale wherever
+  Autopilot is. The one list that names `autopilot` is a station's `wanted` (blueprints it buys); `autopilot2`
+  went in after it.
+- `Sim.autopilotOf` answers for the course order, the deposit course, the chart's panel line, the help lines, the
+  click pilot's own check, and the J bot's course home. Unloading one level keeps a course while the other is
+  still loaded (`dropOrderFor`).
+- **Flying:** `ClickPilot.avoiding` answers the places for a course with Autopilot II, and for a click move with
+  the Route planner (not a straight one, a hand-over or a placing); otherwise none, as before. A course already
+  went through `travel`, so Autopilot II's corners come from `cornerToward` with bodies and places. A click move
+  now goes through `flyRound`, which is `flyTo` when there is nothing to go round, so a plain click and a click
+  without the planner fly exactly as before; with the planner it bends round places only, not bodies (a click
+  never went round bodies).
+- **Chart:** `ClickPilot.plannedCourse` follows `cornerToward` from corner to corner (at most 40), and the chart
+  plans it again every half second (`PLAN_EVERY`), drawing from where the ship and the place are now.
+- **Tests:** in `src/navigation.test.ts` (its own describe), not `src/sim.test.ts`, beside step 1's.
 
 ## How we'll know
 

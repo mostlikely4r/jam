@@ -39,6 +39,8 @@ export class Chart {
   isOpen = false;
   private pick: ChartPick | null = null;
   private drag: { x: number; y: number; moved: boolean } | null = null;
+  /** Autopilot II's planned course, as last worked out, and when (ms): planned at most every `PLAN_EVERY`. */
+  private planned: { at: number; points: { x: number; y: number }[] | null } | null = null;
   /** The right-click menu, when one is open. */
   private menu: HTMLDivElement | null = null;
 
@@ -492,21 +494,30 @@ export class Chart {
     }
 
     // The course already being flown, if there is one.
+    // Autopilot II's is the way it plans to fly, bends and all; every other is the straight line.
     const course = sim.clickPilot.target();
     if (course) {
+      const now = performance.now();
+      if (!this.planned || now - this.planned.at >= PLAN_EVERY) this.planned = { at: now, points: sim.clickPilot.plannedCourse(sim) };
+      const way = this.planned.points ?? [sim.ship, course];
       const from = to(sim.ship.x, sim.ship.y);
       const at = to(course.x, course.y);
       ctx.strokeStyle = "rgba(120, 200, 255, 0.5)";
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
+      // The ship and the place have moved since the plan: its ends are where they are now.
+      for (const corner of way.slice(1, -1)) {
+        const point = to(corner.x, corner.y);
+        ctx.lineTo(point.x, point.y);
+      }
       ctx.lineTo(at.x, at.y);
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(at.x, at.y, 10, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-    }
+    } else this.planned = null;
 
     // The pick: a ring round it, and a course line from the ship.
     if (this.pick) {
@@ -637,7 +648,7 @@ export class Chart {
     ];
     if (pick.place) {
       rows.push(
-        sim.ship.parts.has("autopilot")
+        sim.autopilotOf(sim.ship)
           ? ["Enter: fly there", "#9ee8a0"]
           : ["No autopilot fitted", "rgba(220, 224, 232, 0.5)"],
       );
@@ -651,6 +662,9 @@ export class Chart {
     }
   }
 }
+
+/** How often the chart plans Autopilot II's course again, in ms: often enough to follow, not every frame. */
+const PLAN_EVERY = 500;
 
 /** A distance in the world's own units, shortened the way the map reads. */
 function fmt(units: number): string {

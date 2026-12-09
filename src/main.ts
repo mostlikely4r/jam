@@ -496,6 +496,8 @@ function restart(): void {
  */
 type HelpLine = [key: string, what: string, shown?: () => boolean];
 const has = (id: Part["id"]) => () => sim.ship.parts.has(id);
+/** Either level of the autopilot. */
+const autopilot = () => sim.autopilotOf(sim.ship) !== null;
 /** A help line that shows only while the ship has a working module of a sub-type. */
 const hasKind = (subtype: SubtypeId) => () => hasSubtype(sim.ship, subtype);
 const found = (place: string) => () => sim.discovered.has(place);
@@ -551,8 +553,8 @@ const HELP: [string, HelpLine[]][] = [
       ["C: wheel / drag", "Zoom / pan the chart", has("starmap")],
       ["C: right click", "Menu: move there, or point home or the destination at what you picked", has("starmap")],
       ["C: right click space", "Point the destination at that spot", has("starmap")],
-      ["C: pick a place, Enter", "Autopilot flies the course", has("autopilot")],
-      ["Flight keys", "Take over from the autopilot; it resumes when you let go", has("autopilot")],
+      ["C: pick a place, Enter", "Autopilot flies the course", autopilot],
+      ["Flight keys", "Take over from the autopilot; it resumes when you let go", autopilot],
     ],
   ],
   [

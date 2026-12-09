@@ -534,6 +534,23 @@
         "secondary": "#7fdfe6",
         "border": "#c4a4f0"
       }
+    },
+    {
+      "id": "autopilot2",
+      "name": "Autopilot II",
+      "short": "auto2",
+      "description": "As Autopilot, and plans round places it should go round",
+      "price": 1600,
+      "tier": 2,
+      "cpu": 4,
+      "ram": 1,
+      "icon": {
+        "glyph": "autopilot",
+        "primary": "#2f6e74",
+        "secondary": "#7fdfe6",
+        "border": "#c4a4f0",
+        "mark": "II"
+      }
     }
   ],
   "packages": [

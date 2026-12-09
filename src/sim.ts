@@ -3954,7 +3954,7 @@ export class Sim {
    * means its refinery pad instead. Returns whether it did.
    */
   orderTravel(poi: Poi): boolean {
-    if (!this.ship.parts.has("autopilot")) return false;
+    if (!this.autopilotOf(this.ship)) return false;
     if (poi.name === "station") {
       const base = this.baseOf(poi);
       if (base && this.orderDeliver(base)) return true;
@@ -3973,7 +3973,7 @@ export class Sim {
 
   /** Sets a course for a deposit, if the ship has the autopilot. */
   orderTravelDeposit(deposit: Deposit): boolean {
-    if (!this.ship.parts.has("autopilot")) return false;
+    if (!this.autopilotOf(this.ship)) return false;
     this.clickPilot.travelTo(deposit, 0, 0, 60);
     return true;
   }
@@ -7317,7 +7317,11 @@ export class Sim {
 
   /** The player's click order or course stops when the program flying it goes. */
   private dropOrderFor(ship: Ship, id: PartId): void {
-    if (ship === this.ship && (id === "clickMove" || id === "clickTurn" || id === "autopilot")) this.clickPilot.cancel();
+    if (ship !== this.ship) return;
+    // A course goes only once no autopilot of either level is left to fly it.
+    if (id === "autopilot" || id === "autopilot2") {
+      if (!this.autopilotOf(ship)) this.clickPilot.cancel();
+    } else if (id === "clickMove" || id === "clickTurn") this.clickPilot.cancel();
   }
 
   /** Why the player's last buy was refused, in words for the shop; null once one goes through. */
@@ -14467,6 +14471,16 @@ export class Sim {
     this.events.push({ type: "shot", x: line.x, y: line.y });
     ship.shotAgo.set(mount.id, 0);
     return 1 / gun.perSecond;
+  }
+
+  /**
+   * The autopilot running on a ship: II rules when both are. Either flies a course from the chart;
+   * II also plans it round places set to round or keep out (`docs/navigation-plan.md`, step 2).
+   */
+  autopilotOf(ship: Ship): "autopilot" | "autopilot2" | null {
+    if (ship.parts.has("autopilot2")) return "autopilot2";
+    if (ship.parts.has("autopilot")) return "autopilot";
+    return null;
   }
 
   /** The auto-mine program running on a ship: II rules when both are, and Targeting must be loaded. */

@@ -2251,7 +2251,7 @@ export class Bot {
     const distance = Math.hypot(spot.x - ship.x, spot.y - ship.y);
     if (distance > SIGHT) {
       // A course is the click pilot's: flown by the keys, it drags home as a player without Click to move would.
-      if (ship.parts.has("autopilot") && !this.hands(sim).byKeys) {
+      if ((ship.parts.has("autopilot") || ship.parts.has("autopilot2")) && !this.hands(sim).byKeys) {
         // A course chases the place as it moves: given once, and again if it has lost it.
         if (this.hands(sim).isCourse && this.orderAt !== null && now - this.orderAt < REPEAT_SECONDS) return;
         this.log.input(now, "course", `home to ${name}`);

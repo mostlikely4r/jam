@@ -65,7 +65,7 @@ export const STEP_PARTS: Record<string, FarSide> = {
   pullOre: { out: "in view only", far: "Records mine by the clock: `recordOre*` rates, measured from flown ships." },
   pullTowardBodies: { out: "in view only", far: "Records fly the route planner's path, which keeps out of every body's pull." },
   moveOres: { out: "in view only", far: "Loose ore out of view just lies there until someone flown comes by. Forgotten far from every POI and ship, never on screen (`IN_VIEW`)." },
-  moveShip: { out: "in view only", far: "Records are placed along their route by the clock (`placeRecord`). A damaged tank leaks out there too: `placeRecord` leaks it each tick, as `moveShip` does flown. Micro asteroids (`gritHits`) leave records alone: ships out of view aren't chasing, and AI ships in view hold the safe speed in grit, so neither side takes damage from it (`docs/cloud-hazards-plan.md`)." },
+  moveShip: { out: "in view only", far: "Records are placed along their route by the clock (`placeRecord`). A damaged tank leaks out there too: `placeRecord` leaks it each tick, as `moveShip` does flown. Micro asteroids (`gritHits`) leave records alone: ships out of view aren't chasing, and AI ships in view hold the safe speed in grit, so neither side takes damage from it (`docs/cloud-hazards-plan.md`, step 1). Frost (`chillShip`) leaves records alone for the same reason: a record isn't flown through a cloud, and flights out of view are settled by their measured dice, which the cold isn't in (step 2)." },
   towRocks: {
     out: "in view only",
     far: "Traffic tows out of view too, as a `tow` or `block` trip record: it keeps what it carries in its clamp, and the record places the ship, and the load with it, along the route. The player's own clamp is always flown.",

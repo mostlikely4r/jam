@@ -24,10 +24,11 @@ export interface CloudShape {
 }
 
 /**
- * A look's kind: a smooth glow, a dimmer grainy one, banks of cover with gaps between them, or
- * grit: fewer, sharper specks that glint now and then (`docs/cloud-hazards-plan.md`).
+ * A look's kind: a smooth glow, a dimmer grainy one, banks of cover with gaps between them,
+ * grit: fewer, sharper specks that glint now and then, or ice: pale crystals that turn and
+ * twinkle (`docs/cloud-hazards-plan.md`).
  */
-export type CloudLookKind = "gas" | "dust" | "patchy" | "grit";
+export type CloudLookKind = "gas" | "dust" | "patchy" | "grit" | "ice";
 
 /**
  * One look a cloud carries. A cloud can carry several, each filling the cloud's one outline with
@@ -70,9 +71,10 @@ const BANK_SWELL = 0.25;
 
 /**
  * What a cloud does to whatever is inside it: dampening as the penalty, nanites as the gift, grit
- * (micro asteroids) that hits a ship going faster than the safe speed (`docs/cloud-hazards-plan.md`).
+ * (micro asteroids) that hits a ship going faster than the safe speed, and frozen, which cools the
+ * guns and thrusters that sit idle in it (`docs/cloud-hazards-plan.md`).
  */
-export type CloudEffectKind = "dampening" | "nanites" | "grit";
+export type CloudEffectKind = "dampening" | "nanites" | "grit" | "frozen";
 
 /** One effect a cloud holds, and how much of its own strength it takes, 0 to 1. Effects stack. */
 export interface CloudEffect {
@@ -85,6 +87,7 @@ export interface CloudAmounts {
   dampening: number;
   nanites: number;
   grit: number;
+  frozen: number;
 }
 
 /** A cloud as the game holds it, with the effects on it: what `cloudEffects` reads. */
@@ -100,7 +103,7 @@ export interface CloudField extends CloudShape {
 }
 
 /** No cloud doing anything: what a ship outside every cloud feels. */
-export const NO_CLOUD_EFFECTS: CloudAmounts = { dampening: 0, nanites: 0, grit: 0 };
+export const NO_CLOUD_EFFECTS: CloudAmounts = { dampening: 0, nanites: 0, grit: 0, frozen: 0 };
 
 /** Where a cloud is at a moment: its centre, and how far it has turned. */
 export interface CloudAt {
@@ -110,15 +113,15 @@ export interface CloudAt {
   turn: number;
 }
 
-/** A puff of gas, a speck of dust or a bank of patchy cover, in the cloud's own unit circle, 0 to 1. */
+/** A puff of gas, a speck of dust, grit or ice, or a bank of patchy cover, in the cloud's own unit circle, 0 to 1. */
 export interface CloudPuff {
   x: number;
   y: number;
-  /** Gas and patchy: the puff's or bank's radius, as a share of the cloud's. Dust and grit: the speck's size, in screen pixels. */
+  /** Gas and patchy: the puff's or bank's radius, as a share of the cloud's. Dust, grit and ice: the speck's size, in screen pixels. */
   size: number;
   /** How bright it is against the cloud at that spot, 0 to 1. */
   brightness: number;
-  /** Grit only: where in its own glint cycle the speck starts, 0 to 1, so specks catch the light at different moments. */
+  /** Grit and ice: where in its own glint or twinkle cycle the speck starts, 0 to 1, so specks catch the light at different moments. */
   phase?: number;
 }
 
@@ -230,22 +233,25 @@ function seeded(text: string): () => number {
 
 /**
  * A look's inside: a few soft puffs for gas, a few hundred specks for dust, fewer and sharper ones
- * for grit, each with its own glint phase. Seeded from the cloud's
- * id and the look's place in it (`id:index`), so the same look is drawn the same every frame and
- * two looks of one kind in one cloud don't sit on top of each other. Kept inside the edge.
+ * for grit, each with its own glint phase, and paler crystals for ice that turn and twinkle.
+ * Seeded from the cloud's id and the look's place in it (`id:index`), so the same look is drawn
+ * the same every frame and two looks of one kind in one cloud don't sit on top of each other.
+ * Kept inside the edge.
  */
 export function cloudPuffs(seed: string, kind: CloudLookKind): CloudPuff[] {
   const random = seeded(seed);
   const gas = kind === "gas";
   const grit = kind === "grit";
+  const ice = kind === "ice";
   const puffs: CloudPuff[] = [];
-  const count = gas ? 14 : grit ? 140 : 320;
+  const count = gas ? 14 : grit ? 140 : ice ? 120 : 320;
   for (let i = 0; i < count; i++) {
     const reach = Math.sqrt(random()) * 0.85;
     const angle = random() * Math.PI * 2;
     const x = Math.cos(angle) * reach;
     const y = Math.sin(angle) * reach;
     if (grit) puffs.push({ x, y, size: 0.9 + random() * 0.9, brightness: 0.6 + random() * 0.4, phase: random() });
+    else if (ice) puffs.push({ x, y, size: 0.9 + random() * 0.8, brightness: 0.55 + random() * 0.45, phase: random() });
     else puffs.push({ x, y, size: gas ? 0.2 + random() * 0.3 : 0.8 + random() * 1.4, brightness: gas ? 0.3 + random() * 0.5 : 0.35 + random() * 0.65 });
   }
   return puffs;

@@ -379,6 +379,11 @@ export interface Module {
    * They take no cargo cell. One that's out flying isn't here until it's home.
    */
   drones?: DroneAboard[];
+  /**
+   * How cold it has gone in a frozen cloud, 0 warm to 1 fully cold (`docs/cloud-hazards-plan.md`,
+   * step 2). Only guns and thrusters have one. Not saved: a loaded game is warm.
+   */
+  cold?: number;
 }
 
 /** A drone riding in a drone bay: what it is (its item), how worn its frame is, and the fuel in its tank. */
@@ -1334,7 +1339,7 @@ export function mountThrust(mount: Mount): { push: { x: number; y: number }; tur
   return { push, turn };
 }
 
-export function thrustOf(ship: Fitting & { model: ShipModel }): Thrust {
+export function thrustOf(ship: Fitting & { model: ShipModel }, coldThrust = 0): Thrust {
   const thrust: Thrust = { push: {}, turn: { thrusterRotateLeft: 0, thrusterRotateRight: 0 }, has: new Set() };
   for (const mount of hullMounts(ship.model)) {
     const role = mount.role;
@@ -1342,8 +1347,9 @@ export function thrustOf(ship: Fitting & { model: ShipModel }): Thrust {
     const module = ship.fit[mount.id];
     if (!works(module) || partOf(module.part).kind !== "thruster") continue;
     const full = mountThrust(mount);
-    // A damaged thruster still fires, at a share of its push.
-    const share = damaged(module) ? DAMAGED_THRUST : 1;
+    // A damaged thruster still fires, at a share of its push. A cold one pushes less, and comes up
+    // as it warms (`docs/cloud-hazards-plan.md`, step 2): `coldThrust` is the share one loses cold.
+    const share = (damaged(module) ? DAMAGED_THRUST : 1) * (1 - coldThrust * Math.min(1, Math.max(0, module.cold ?? 0)));
     const push = { x: full.push.x * share, y: full.push.y * share };
     const turn = full.turn * share;
     thrust.has.add(role);

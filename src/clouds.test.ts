@@ -132,10 +132,10 @@ const field = (shape: Partial<CloudField> = {}): CloudField => ({
 
 describe("what the clouds do at a point", () => {
   it("is nothing from a cloud with no effects, and outside every cloud", () => {
-    expect(cloudEffects([field()], 0, 0, 0)).toEqual({ dampening: 0, nanites: 0, grit: 0 });
+    expect(cloudEffects([field()], 0, 0, 0)).toEqual({ dampening: 0, nanites: 0, grit: 0, frozen: 0 });
     const damp = field({ effects: [{ kind: "dampening", strength: 1 }] });
     // Past the circle round it, before the shape is even worked out.
-    expect(cloudEffects([damp], 0, 5000, 0)).toEqual({ dampening: 0, nanites: 0, grit: 0 });
+    expect(cloudEffects([damp], 0, 5000, 0)).toEqual({ dampening: 0, nanites: 0, grit: 0, frozen: 0 });
   });
 
   it("is the effect's strength times the density, and a cloud can hold both", () => {
@@ -170,6 +170,16 @@ describe("what the clouds do at a point", () => {
     // Grit stays its own: the other kinds don't feel it.
     expect(cloudEffects([one], 0, 0, 0).dampening).toBe(0);
     expect(cloudEffects([one, two], 0, 5000, 0).grit).toBe(0);
+  });
+
+  it("adds frozen up across overlapping clouds, caps it at 1, and is nothing where its cloud doesn't reach", () => {
+    const one = field({ effects: [{ kind: "frozen", strength: 0.7 }] });
+    const two = field({ density: 0.5, effects: [{ kind: "frozen", strength: 1 }] });
+    expect(cloudEffects([one], 0, 0, 0).frozen).toBeCloseTo(0.7, 9);
+    expect(cloudEffects([one, two], 0, 0, 0).frozen).toBe(1);
+    // Frozen stays its own: the other kinds don't feel it.
+    expect(cloudEffects([one], 0, 0, 0).grit).toBe(0);
+    expect(cloudEffects([one, two], 0, 5000, 0).frozen).toBe(0);
   });
 
   it("works out where each cloud is at a time, not where it started", () => {
@@ -254,6 +264,23 @@ describe("the grit look", () => {
     }
     expect(new Set(grit.map((speck) => speck.phase)).size).toBeGreaterThan(grit.length / 2);
     expect(cloudPuffs("grit", "grit")).toEqual(grit);
+  });
+});
+
+describe("the ice look", () => {
+  it("is pale crystals inside the edge, each on its own twinkle beat", () => {
+    const ice = cloudPuffs("ice", "ice");
+    const dust = cloudPuffs("ice", "dust");
+    expect(ice.length).toBeGreaterThan(20);
+    expect(ice.length).toBeLessThan(dust.length);
+    for (const crystal of ice) {
+      expect(Math.hypot(crystal.x, crystal.y)).toBeLessThan(1);
+      expect(crystal.phase).toBeGreaterThanOrEqual(0);
+      expect(crystal.phase).toBeLessThan(1);
+      expect(crystal.size).toBeGreaterThan(0);
+    }
+    expect(new Set(ice.map((crystal) => crystal.phase)).size).toBeGreaterThan(ice.length / 2);
+    expect(cloudPuffs("ice", "ice")).toEqual(ice);
   });
 });
 

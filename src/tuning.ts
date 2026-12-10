@@ -298,6 +298,19 @@ export const DEFAULTS = {
   /** Micro asteroids: hull a hit takes, and module wear where it lands. Under half a shot (4). */
   gritDamage: 1.5,
   /**
+   * Frozen (`docs/cloud-hazards-plan.md`, step 2): a gun or a thruster that sits idle in a frozen
+   * cloud cools by this much a second, so a full cloud takes 20 s to chill it right through.
+   */
+  coldRate: 0.05,
+  /** Frozen: how fast using a module warms it again, inside a frozen cloud or out: two seconds to warm it right through. */
+  warmRate: 0.5,
+  /** Frozen: how fast everything thaws once out of a frozen cloud, a second. */
+  thawRate: 0.03,
+  /** Frozen: the share of its push a thruster loses when fully cold, so a cold engine starts at 30%. */
+  coldThrust: 0.7,
+  /** Frozen: the chance a fully cold gun has of misfiring on a shot: nothing fires, no round goes, and it warms by a quarter. */
+  coldMisfire: 0.8,
+  /**
    * Navigation (`docs/navigation-plan.md`): the margin a path keeps outside a place that ships go
    * round, so ordinary drift doesn't carry it inside.
    */
@@ -828,6 +841,11 @@ export const GROUPS: Group[] = [
       { key: "gritSpeed", label: "Micro asteroids: safe speed, nothing hits below it", min: 0, max: 500, step: 5 },
       { key: "gritRate", label: "Micro asteroids: hits a second at a full cloud, one safe speed over", min: 0, max: 10, step: 0.1 },
       { key: "gritDamage", label: "Micro asteroids: hull and module wear per hit", min: 0, max: 20, step: 0.25 },
+      { key: "coldRate", label: "Frozen: cold gained a second by an idle module, at a full cloud", min: 0, max: 0.5, step: 0.005 },
+      { key: "warmRate", label: "Frozen: warmth a second from using a module", min: 0, max: 3, step: 0.05 },
+      { key: "thawRate", label: "Frozen: warmth a second out of the cloud", min: 0, max: 1, step: 0.01 },
+      { key: "coldThrust", label: "Frozen: the share of its push a thruster loses when cold", min: 0, max: 1, step: 0.05 },
+      { key: "coldMisfire", label: "Frozen: a cold gun's chance of misfiring", min: 0, max: 1, step: 0.05 },
     ],
   },
   {

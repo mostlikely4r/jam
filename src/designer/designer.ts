@@ -65,6 +65,7 @@ const CLOUD_EFFECT_NAMES: Record<CloudEffectKind, string> = {
   dampening: "dampening: a fast ship sinks to the cloud's speed and burns more fuel",
   nanites: "nanites: mends the hull, then its worn modules, for nothing",
   grit: "micro asteroids: above a safe speed, hits land on the side a ship is moving toward",
+  frozen: "frozen: what sits idle goes cold, so thrusters push weakly and cold guns misfire",
 };
 const MAX_OUT_ZOOM = 0.35;
 const DRAFT_KEY = "jam-world-draft";
@@ -1104,6 +1105,7 @@ Layouts: ${layouts.join(", ")}`, "");
       dust: "dust: dimmer and grainy",
       patchy: "patchy: banks of cover that drift, with gaps between them",
       grit: "grit: small, hard specks that glint now and then",
+      ice: "ice: pale crystals that slowly turn and twinkle",
     };
     const layers: Record<CloudLayer, string> = { back: "back: over the planets, under the stations, rocks and ships", front: "front: over the ships" };
     const rows: HTMLElement[] = [

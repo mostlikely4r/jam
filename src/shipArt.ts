@@ -935,6 +935,12 @@ export function drawVectorShip(ctx: CanvasRenderingContext2D, ship: ArtShip, hul
     const spot = drawFitted(ctx, part);
     if (spot) drawn.push(spot);
   }
+  // Frost over what has gone cold in a frozen cloud (`docs/cloud-hazards-plan.md`, step 2), under
+  // the smoke of what's broken.
+  for (const part of parts) {
+    const cold = ship.fit[part.id]?.cold ?? 0;
+    if (cold > 0.02) drawFrost(ctx, part, cold);
+  }
   // Thin smoke from what's broken, drifting off behind.
   const t = performance.now() / 1000;
   for (const { at: [x, y] } of drawn.filter((each) => each.broken)) {
@@ -947,6 +953,51 @@ export function drawVectorShip(ctx: CanvasRenderingContext2D, ship: ArtShip, hul
     }
   }
   return drawn;
+}
+
+/**
+ * Frost over a module that has gone cold in a frozen cloud (`docs/cloud-hazards-plan.md`, step 2): a
+ * pale wash and a few tiny crystals, as white as the module is cold. Seeded by the mount, so the
+ * same frost stays put from frame to frame instead of crawling.
+ */
+export function drawFrost(ctx: CanvasRenderingContext2D, at: { id: MountId; x: number; y: number; scale: number }, cold: number): void {
+  const frost = Math.min(1, Math.max(0, cold));
+  if (frost <= 0.02) return;
+  const scale = Math.max(0.4, at.scale);
+  let state = 2166136261;
+  for (let i = 0; i < at.id.length; i++) state = Math.imul(state ^ at.id.charCodeAt(i), 16777619);
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) | 0;
+    return (state >>> 8) / 0x1000000;
+  };
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.globalAlpha = frost;
+  const reach = 3 * scale;
+  const wash = ctx.createRadialGradient(0, 0, 0, 0, 0, reach);
+  wash.addColorStop(0, "rgba(216, 240, 255, 0.5)");
+  wash.addColorStop(1, "rgba(216, 240, 255, 0)");
+  ctx.fillStyle = wash;
+  ctx.beginPath();
+  ctx.arc(0, 0, reach, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(240, 250, 255, 0.9)";
+  ctx.lineWidth = 0.45 * scale;
+  ctx.lineCap = "round";
+  for (let crystal = 0; crystal < 6; crystal++) {
+    const x = (random() - 0.5) * 4 * scale;
+    const y = (random() - 0.5) * 3 * scale;
+    const size = (0.5 + random() * 1) * scale;
+    const turn = random() * Math.PI;
+    for (let arm = 0; arm < 3; arm++) {
+      const angle = turn + (arm * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(x - Math.cos(angle) * size, y - Math.sin(angle) * size);
+      ctx.lineTo(x + Math.cos(angle) * size, y + Math.sin(angle) * size);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 /** One fitted module at its mount, with its transparency, and where it sits if it's damaged or broken. */

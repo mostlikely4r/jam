@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-132 · Cloud hazards, step 2: frozen and the ice look · build
-- state: in progress
-- who: cheap
-- backlog: S-124
-- plan: docs/cloud-hazards-plan.md
-- added: 2026-12-09
-- after: Q-131
-
-Cold per gun and thruster: idle in the cloud cools, use warms; cold thrusters weak, cold guns misfire; frost on the
-ship art, the ice look. Stops for the user to try.
-cheap: well specified, numbers given, and the tests cover it.
-
 ## Q-133 · Cloud hazards, step 3: flammable · build
 - state: queued
 - who: strong
@@ -122,6 +110,28 @@ at 350 while it burns at a floater's rate. Make it a hull's own number. Which hu
 pair: the speeds per hull are the user's.
 
 ## Done
+
+## Q-132 · Cloud hazards, step 2: frozen and the ice look · build
+- state: done
+- who: cheap
+- backlog: S-124
+- plan: docs/cloud-hazards-plan.md
+- added: 2026-12-09
+- after: Q-131
+- done: 2026-12-10
+
+Cold per gun and thruster: idle in the cloud cools, use warms; cold thrusters weak, cold guns misfire; frost on the
+ship art, the ice look. Stops for the user to try.
+cheap: well specified, numbers given, and the tests cover it.
+Built 2026-12-10 (cheap lane): `Module.cold` on every gun and thruster, cooled by `Sim.chillShip` in `moveShip` at
+`coldRate` a second in a frozen cloud, warmed at `warmRate` by the thruster that fires or the gun that shoots (a
+misfire warms a quarter at once), and thawed at `thawRate` outside and in any dock. `thrustOf(ship, coldThrust)`
+scales push and turn by `1 − coldThrust × cold`, for the sim and the drive alike, so a cold ship answers slowly. A
+cold gun misfires at `coldMisfire × cold`: nothing fires, no round goes, and the gun keeps its own rate of fire. A
+cold beam holds dark for a tenth of a second at a time. `frozen` and the `ice` look join the clouds' kinds and the
+designer, the HUD shows `Frozen N%`, and **Cloud here** gains frozen with the ice look. Frost (`drawFrost`) whitens
+the cold modules on every hull, the misfire puffs at the muzzle. A save loads warm. Tests: `src/frozen.test.ts` (10)
+and the new cases in `src/clouds.test.ts` and `src/designer/world.test.ts`. To try: P-84.
 
 ## Q-129 · Uncharted, step 1: the autopilot knows only the chart, and question marks · build
 - state: done

@@ -1,7 +1,7 @@
 # Cloud hazards plan: micro asteroids, frozen and flammable
 
 Written 2026-12-09. This is the next round of effects after `docs/clouds-plan.md` (steps 1–4) and
-`docs/navigation-plan.md`. Step 1 is *built* (2026-12-09); steps 2 and 3 are not.
+`docs/navigation-plan.md`. Steps 1 and 2 are *built* (2026-12-09, 2026-12-10); step 3 is not.
 
 ## Why
 
@@ -189,7 +189,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 - Tests: `src/grit.test.ts` (left out of `test:fast`: it runs the sim), and grit cases in
   `src/clouds.test.ts` and `src/designer/world.test.ts`.
 
-### Step 2: frozen and the ice look
+### Step 2: frozen and the ice look — *built* 2026-12-10
 
 - `src/clouds.ts`: `"frozen"`, and the `"ice"` look.
 - `src/fitting.ts` (`Module`): `cold`, left out of the save.
@@ -204,6 +204,40 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 - The **Cloud here** button gains frozen.
 
 **Stop here for the user to try.**
+
+**As built, and where it differs from the above:**
+
+- **The cold step is in `moveShip`** (`Sim.chillShip`), beside dampening and grit, so it covers every
+  flown ship: the player's, the traffic's and the bay drones'. No step part of its own, so no new
+  line in `src/farside.ts`; the line for it went into `moveShip`'s own note.
+- **A dock is warm.** A ship on its pad takes the step with no frozen cloud over it, so what came in
+  cold thaws there.
+- **Warming splits by how a thing is used.** A thruster is working while its control fired this
+  tick, so it warms at `warmRate` a second. A gun is used by its shot, so a shot warms it by
+  `warmRate ÷ its shots a second` (`fireGun`), which comes to the same rate held on its trigger; a
+  beam that's held warms by the tick (`chillShip`), since it bites several times a second. The
+  misfire's quarter (`MISFIRE_WARM` in `src/sim.ts`) is what turns a couple of dry clicks into
+  shots: a fumble warms far faster than its shot would.
+- **A misfire keeps the gun's own rate.** It returns the wait a shot would, so holding the trigger
+  gives a dry click at the gun's rate, not one a tick.
+- **The beam's dark spell is held** (`FLICKER_SECONDS` 0.1, `Sim.flickers`): the roll comes each
+  tenth of a second and a failed one keeps the beam dark for that tenth. Rolled per tick instead, it
+  would strobe faster than anyone can see. On a dark tick neither the beam nor its bite is there.
+- **`thrustOf` takes the cold factor** (`thrustOf(ship, coldThrust)`), so one place scales push and
+  turn alike, and every caller that doesn't pass it reads the thrusters as warm: `moveShip` and the
+  drive pass `tuning.coldThrust`. The drive plans with the weakened push, so a cold ship flies as
+  slow as it really is; no pilot was told about the cold itself.
+- **`cold` is cleared on load** (`Sim.restore`), so a save made with a cold ship loads warm: the
+  field is on `Module`, and a ship's fit is saved whole.
+- **Frost** is `drawFrost` in `src/shipArt.ts`, drawn over every outside part in `drawVectorShip` and
+  over a turret and its gun in the renderer, seeded by the mount so it stays put frame to frame.
+- **The ice look** is 120 crystals, each a six-pointed star turning and twinkling on its own seeded
+  beat, drawn like dust specks.
+- **HUD and dev tool:** the HUD shows `Frozen N%`; **Cloud here** puts the ice look on a frozen
+  cloud.
+- Tests: `src/frozen.test.ts` (10, left out of `test:fast`'s exclude list: it runs in under a
+  second), and the `frozen` and `ice` cases in `src/clouds.test.ts` and
+  `src/designer/world.test.ts`.
 
 ### Step 3: flammable
 

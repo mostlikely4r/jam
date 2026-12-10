@@ -209,6 +209,16 @@ describe("world layout", () => {
     expect(read.looks).toEqual([{ kind: "grit", color: CLOUD_LOOK_COLORS.grit, opacity: 0.5, layer: "back", drawOrder: 0 }]);
   });
 
+  it("keeps a frozen effect and an ice look through a save, in ice's own colour when new", () => {
+    const world = seedWorld();
+    const cloud = makeChild(world, find(world, "field"), "cloud");
+    Object.assign(cloud, { effects: [{ kind: "frozen", strength: 0.6 }], looks: [newCloudLook("ice")] });
+    find(world, "field").children.push(cloud);
+    const read = find(parseWorld(stringifyWorld(world))!, cloud.id);
+    expect(read.effects).toEqual([{ kind: "frozen", strength: 0.6 }]);
+    expect(read.looks).toEqual([{ kind: "ice", color: CLOUD_LOOK_COLORS.ice, opacity: 0.5, layer: "back", drawOrder: 0 }]);
+  });
+
   it("takes a cloud's reach from its own sides, whichever way it is stretched", () => {
     const world = seedWorld();
     const cloud = makeChild(world, find(world, "field"), "cloud");

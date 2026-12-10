@@ -2200,7 +2200,7 @@ function buildTestTools(): void {
     const body = section("Clouds");
     const said = document.createElement("p");
     const pick = document.createElement("select");
-    const names: Record<string, string> = { grit: "micro asteroids" };
+    const names: Record<string, string> = { grit: "micro asteroids", frozen: "frozen" };
     for (const kind of CLOUD_EFFECT_KINDS) pick.append(new Option(names[kind] ?? kind, kind, false, kind === "grit"));
     const here = devButton("Cloud here", () => {
       said.textContent = sim.devCloudHere(pick.value as (typeof CLOUD_EFFECT_KINDS)[number]);
@@ -2804,6 +2804,7 @@ function frame(now: number): void {
       cloudHere.dampening > 0 ? `Dampening ${Math.round(cloudHere.dampening * 100)}%` : "",
       cloudHere.nanites > 0 ? `Nanites ${Math.round(cloudHere.nanites * 100)}%` : "",
       cloudHere.grit > 0 ? `Micro asteroids ${Math.round(cloudHere.grit * 100)}%, safe under ${Math.round(sim.tuning.gritSpeed)}` : "",
+      cloudHere.frozen > 0 ? `Frozen ${Math.round(cloudHere.frozen * 100)}%` : "",
     ].filter(Boolean);
     // Why the radio faces do or don't nod: the tempo they're swaying to, or what's stopping them.
     const beat = beatNow();

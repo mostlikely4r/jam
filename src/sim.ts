@@ -65,6 +65,13 @@ export const SHIP_RADIUS = 12;
 /** The dev panel's Cloud here (`docs/cloud-hazards-plan.md`): its id, and how wide it is. */
 const DEV_CLOUD_ID = "dev cloud here";
 const DEV_CLOUD_SIZE = 4000;
+/**
+ * Frost (`docs/cloud-hazards-plan.md`, step 2): a gun that misfires warms by this much all at once, a
+ * quarter of the way from fully cold to warm. It is what turns a couple of dry clicks into shots.
+ */
+const MISFIRE_WARM = 0.25;
+/** Frost: seconds a beam that flickers stays dark, so the flicker shows instead of strobing every tick. */
+const FLICKER_SECONDS = 0.1;
 
 /**
  * How far a ship's outline reaches from its middle, in world units, toward a direction in world
@@ -1794,6 +1801,11 @@ export type SimEvent =
   | { type: "impact"; x: number; y: number; damage: number; player: boolean }
   /** A micro asteroid hit a ship at (x, y), the spot on its hull (`docs/cloud-hazards-plan.md`, step 1). */
   | { type: "grit"; x: number; y: number; damage: number; player: boolean }
+  /**
+   * A cold gun misfired at its muzzle (`docs/cloud-hazards-plan.md`, step 2): no shot and no round,
+   * a puff of frost instead.
+   */
+  | { type: "misfire"; x: number; y: number }
   | { type: "wreck"; x: number; y: number; player: boolean }
   | {
       type: "chatter";
@@ -2268,6 +2280,8 @@ export class Sim {
       // Targets aren't saved: a loaded game starts with none. Nor are its recent shots.
       ship.targets = [];
       ship.shotAgo = new Map();
+      // Nor is how cold a module had gone (`docs/cloud-hazards-plan.md`, step 2): a loaded game is warm.
+      for (const module of Object.values(ship.fit)) if (module) delete module.cold;
       // And a saved ship without picks gets its own, not the one shared by every ship.
       ship.tweaks = copyPicks(ship.tweaks);
       // A save from before the tanks were modules kept only the total: share it over them.
@@ -5536,7 +5550,9 @@ export class Sim {
     const look: CloudLookSpec =
       kind === "grit"
         ? { kind: "grit", color: "#b8a98f", opacity: 0.8, layer: "back", drawOrder: 0 }
-        : { kind: "gas", color: kind === "nanites" ? "#8fe6b2" : "#7fb2e6", opacity: 0.35, layer: "back", drawOrder: 0 };
+        : kind === "frozen"
+          ? { kind: "ice", color: "#d8f0ff", opacity: 0.6, layer: "back", drawOrder: 0 }
+          : { kind: "gas", color: kind === "nanites" ? "#8fe6b2" : "#7fb2e6", opacity: 0.35, layer: "back", drawOrder: 0 };
     const width = DEV_CLOUD_SIZE;
     const cloud: CloudSpec = {
       id: DEV_CLOUD_ID,
@@ -12769,6 +12785,8 @@ export class Sim {
     // On its pad or on the beam, the dock holds it: it doesn't fly (`docs/docking-plan.md`).
     if (ship.dock && ship.dock.stage !== "claimed") {
       this.holdInDock(ship, dt);
+      // A dock is warm and out of every cloud: what came in cold thaws there.
+      this.chillShip(ship, 0, dt);
       this.tickGuns(ship, dt);
       return;
     }
@@ -12781,8 +12799,8 @@ export class Sim {
     const retro = ship.parts.has("retro") && (usesSwitch ? tuning.retro : controls.retro);
     const spinAssist = retro || (ship.parts.has("spinStabilizer") && controls.stabilize);
 
-    // Each thruster does what it does where it sits on the hull: see `thrustOf`.
-    const thrust = thrustOf(ship);
+    // Each thruster does what it does where it sits on the hull: see `thrustOf`. A cold one pushes less.
+    const thrust = thrustOf(ship, tuning.coldThrust);
     const spinChange = ((tuning.rotationThrust * Math.PI) / 180) * perTick;
     const { thrusterRotateRight: right, thrusterRotateLeft: left } = thrust.turn;
     const turned = this.fireAxis(
@@ -12851,6 +12869,8 @@ export class Sim {
     if (inCloud.dampening > 0) this.dampenInCloud(ship, inCloud.dampening, dt);
     // Micro asteroids: above the safe speed they hit on the leading side (`docs/cloud-hazards-plan.md`).
     if (inCloud.grit > 0) this.gritHits(ship, inCloud.grit, dt);
+    // Frost: cold creeps into what isn't working, and what works warms up (`docs/cloud-hazards-plan.md`, step 2).
+    this.chillShip(ship, inCloud.frozen, dt);
 
     if (ship === this.ship) {
       this.stats.topSpeed = Math.max(this.stats.topSpeed, Math.hypot(ship.vx, ship.vy));
@@ -13012,6 +13032,47 @@ export class Sim {
     this.damageModule(ship, dx * reach, dy * reach, gritDamage);
     this.events.push({ type: "grit", x: ship.x + dx * reach, y: ship.y + dy * reach, damage: gritDamage, player: ship === this.ship });
     if (ship.hull <= 0) this.wreckShip(ship);
+  }
+
+  /**
+   * When each gun's beam may light again, by ship and mount: a cold beam's dark spell
+   * (`docs/cloud-hazards-plan.md`, step 2). Not saved.
+   */
+  private flickers = new WeakMap<Ship, Map<MountId, number>>();
+
+  /**
+   * Frost (`docs/cloud-hazards-plan.md`, step 2): in a frozen cloud, a gun or a thruster that isn't
+   * working cools at `coldRate × amount` a second; one that is working warms at `warmRate` instead,
+   * in a cloud or out; and everything out of a frozen cloud thaws at `thawRate`. A thruster is
+   * working while it fires; a gun's own warming is with its shot (`fireGun`, `burnBeam`), so here it
+   * is only kept from cooling on the tick it fired. `amount` 0 is no frozen cloud at all.
+   */
+  private chillShip(ship: Ship, amount: number, dt: number): void {
+    const { coldRate, warmRate, thawRate } = this.tuning;
+    for (const mount of mountsOf(ship)) {
+      const module = ship.fit[mount.id];
+      if (!module) continue;
+      const kind = partOf(module.part).kind;
+      if (kind !== "gun" && kind !== "thruster") continue;
+      const cold = Math.min(1, Math.max(0, module.cold ?? 0));
+      const cooling = coldRate * amount * dt;
+      if (kind === "thruster") {
+        // A thruster that fired this tick is working: it warms instead of freezing.
+        if (mount.role !== undefined && ship.firing.has(mount.role)) module.cold = Math.max(0, cold - warmRate * dt);
+        else if (amount > 0) module.cold = Math.min(1, cold + cooling);
+        else if (cold > 0) module.cold = Math.max(0, cold - thawRate * dt);
+        continue;
+      }
+      // A gun that fired this tick warms by its own shot (`fireGun`), and a beam that's held warms
+      // by the tick: it bites a few times a second, so a shot's worth at each bite is far too slow.
+      if (kind === "gun" && ship.controls.fire && !this.isDocked(ship) && this.gunAt(ship, mount).beam) {
+        module.cold = Math.max(0, cold - warmRate * dt);
+        continue;
+      }
+      if ((ship.shotAgo.get(mount.id) ?? 1) === 0) continue;
+      if (amount > 0) module.cold = Math.min(1, cold + cooling);
+      else if (cold > 0) module.cold = Math.max(0, cold - thawRate * dt);
+    }
   }
 
   /**
@@ -14504,11 +14565,24 @@ export class Sim {
   /**
    * A beam lit this tick: it hits where it points, the nearest of rock, ship and station on its
    * line within its reach, by the rules shots follow. It bites whenever its own wait is over, and
-   * is kept in `beams` for the renderer either way.
+   * is kept in `beams` for the renderer either way. A cold one flickers instead of holding: its
+   * roll for a dark spell comes every tenth of a second, at `coldMisfire × its cold`
+   * (`docs/cloud-hazards-plan.md`, step 2).
    */
   private burnBeam(ship: Ship, mount: Mount): void {
     const gun = this.gunAt(ship, mount);
     const line = this.gunLine(ship, mount);
+    const cold = Math.min(1, Math.max(0, ship.fit[mount.id]?.cold ?? 0));
+    if (cold > 0) {
+      let waits = this.flickers.get(ship);
+      if (!waits) this.flickers.set(ship, (waits = new Map()));
+      if ((waits.get(mount.id) ?? 0) > this.now) return;
+      if (this.random() < this.tuning.coldMisfire * cold) {
+        waits.set(mount.id, this.now + FLICKER_SECONDS);
+        this.events.push({ type: "misfire", x: line.x, y: line.y });
+        return;
+      }
+    }
     const mx = Math.cos(line.angle) * line.reach;
     const my = Math.sin(line.angle) * line.reach;
     let t = 1;
@@ -14551,16 +14625,29 @@ export class Sim {
     else if (rock) this.hitRock(rock, x, y, ship, gun.rock, gun.precise, gun.frees);
   }
 
-  /** One gun fires one shot, using up what it consumes. Returns the wait its own rate of fire sets. */
+  /**
+   * One gun fires one shot, using up what it consumes. Returns the wait its own rate of fire sets.
+   * A cold one may fumble it instead: nothing fires and no round goes, and the pull warms it by a
+   * quarter of the way back (`docs/cloud-hazards-plan.md`, step 2).
+   */
   private fireGun(ship: Ship, mount: Mount): number {
     const { tuning } = this;
     const gun = this.gunAt(ship, mount);
     const precise = gun.precise;
     const module = ship.fit[mount.id]!;
     const uses = partOf(module.part).consumes;
+    const line = this.gunLine(ship, mount);
+    const cold = Math.min(1, Math.max(0, module.cold ?? 0));
+    // Drawn only by a gun that has some cold, so a warm one leaves the world's numbers alone.
+    if (cold > 0 && this.random() < tuning.coldMisfire * cold) {
+      module.cold = Math.max(0, cold - MISFIRE_WARM);
+      this.events.push({ type: "misfire", x: line.x, y: line.y });
+      return 1 / gun.perSecond;
+    }
+    // A shot of a gun held on its trigger warms it at `warmRate` a second between them.
+    if (cold > 0) module.cold = Math.max(0, cold - tuning.warmRate / gun.perSecond);
     // The round comes from the gun's own box, never the bay (`docs/gun-box-plan.md`).
     if (uses && hasCharges(uses.item)) this.fireRound(ship, module, uses.item as PartId, uses.each);
-    const line = this.gunLine(ship, mount);
     const cos = Math.cos(line.angle);
     const sin = Math.sin(line.angle);
     this.shots.push({

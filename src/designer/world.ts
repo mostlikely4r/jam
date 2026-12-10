@@ -24,14 +24,14 @@ export const PLACE_KINDS = ["anchor", "field", "station", "pirate base", "cloud"
 export type NodeKind = (typeof BODY_KINDS)[number] | (typeof PLACE_KINDS)[number];
 
 export const SURFACES = ["none", "damage", "death"] as const;
-/** A cloud's looks: a smooth glow, a dimmer grainy one, banks of cover that drift with gaps between them, or glinting grit. */
-export const CLOUD_LOOKS = ["gas", "dust", "patchy", "grit"] as const;
+/** A cloud's looks: a smooth glow, a dimmer grainy one, banks of cover that drift with gaps between them, glinting grit, or pale turning ice. */
+export const CLOUD_LOOKS = ["gas", "dust", "patchy", "grit", "ice"] as const;
 export type CloudLook = (typeof CLOUD_LOOKS)[number];
 /** Which side of the ships a cloud is drawn on: behind the stations, rocks and ships, or over them. */
 export const CLOUD_LAYERS = ["back", "front"] as const;
 export type CloudLayer = (typeof CLOUD_LAYERS)[number];
 /** What a cloud can do to whatever is inside it, as the designer picks it. */
-export const CLOUD_EFFECT_KINDS: readonly CloudEffectKind[] = ["dampening", "nanites", "grit"];
+export const CLOUD_EFFECT_KINDS: readonly CloudEffectKind[] = ["dampening", "nanites", "grit", "frozen"];
 /**
  * The side a spawn point's ships are on (`docs/ai-hulls-plan.md`). For fighters it picks pirate or
  * defender; none leaves a fighter on its template role's own side. Cargo and drones fly on no side yet.
@@ -300,7 +300,7 @@ export function bodyDefaults(
  * sweep a ship far out sideways faster than it can fly.
  */
 /** The colour each look comes in, so a new cloud looks right before anyone touches it. */
-export const CLOUD_LOOK_COLORS: Record<CloudLook, string> = { gas: "#7fb2e6", dust: "#b9a089", patchy: "#9aa3b5", grit: "#b8a98f" };
+export const CLOUD_LOOK_COLORS: Record<CloudLook, string> = { gas: "#7fb2e6", dust: "#b9a089", patchy: "#9aa3b5", grit: "#b8a98f", ice: "#d8f0ff" };
 
 /** A new look of a kind: in that kind's colour, half covering, on the back layer, with patchy's own settings as they come. */
 export function newCloudLook(kind: CloudLook): CloudLookSpec {

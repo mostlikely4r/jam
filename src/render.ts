@@ -9,7 +9,7 @@ import { isOreItem } from "./items";
 import { pickOf } from "./programs";
 import { relativeLine, willCollide, type Motion } from "./relative";
 import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
-import { bayBoxes, type BayBox, colorOf, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
+import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
 import { canvasTip } from "./tooltip";
@@ -79,6 +79,9 @@ const GRIT_NEAR = 0.8;
 const GRIT_DRIFT_SPEED = 10;
 /** How far round a ship grit streaks are drawn, in world units. */
 const GRIT_STREAK_RANGE = SHIP_RADIUS * 6;
+/** Radians a second an ice crystal turns, and how fast it twinkles (`docs/cloud-hazards-plan.md`, step 2). */
+const ICE_TURN = 0.35;
+const ICE_TWINKLE = 1.8;
 /** Each ship's own seed for its streaks, kept only here: the sim has no part in it. */
 const gritSeeds = new WeakMap<Ship, number>();
 function gritSeed(ship: Ship): number {
@@ -378,6 +381,10 @@ export class Renderer {
           // A micro asteroid's hit: a bright spark where it lands, as a rock knock gives.
           this.burst(event.x, event.y, 9, "#fff1c4", 180, 0.35, 1.6);
           if (event.player) this.flash = Math.min(0.5, this.flash + event.damage / 80);
+          break;
+        case "misfire":
+          // A cold gun's misfire: a small puff of frost at the muzzle, and no shot (`docs/cloud-hazards-plan.md`, step 2).
+          this.burst(event.x, event.y, 4, "#d8f0ff", 55, 0.3, 1.4);
           break;
         case "impact":
           this.burst(event.x, event.y, 10, "#ff7a5c", 200, 0.4, 2);
@@ -722,8 +729,9 @@ export class Renderer {
         }
       }
       ctx.restore();
-      if (look.kind !== "dust" && look.kind !== "grit") continue;
+      if (look.kind !== "dust" && look.kind !== "grit" && look.kind !== "ice") continue;
       const grit = look.kind === "grit";
+      const ice = look.kind === "ice";
       // Specks are dots of a screen size, so they stay dots however the cloud is stretched.
       for (const speck of cloudInside(cloud, lookIndex)) {
         const along = speck.x * halfWidth;
@@ -735,11 +743,28 @@ export class Renderer {
         if (strength < 0.02) continue;
         if (!visible(x, y, 2)) continue;
         const size = speck.size / view.scale;
-        if (!grit) {
+        if (!grit && !ice) {
           ctx.fillStyle = paint(strength);
           ctx.beginPath();
           ctx.arc(x, y, size, 0, Math.PI * 2);
           ctx.fill();
+          continue;
+        }
+        if (ice) {
+          // Ice: a tiny six-pointed star that turns slowly and catches the light on its own beat.
+          const turn = (speck.phase ?? 0) * Math.PI * 2 + time * ICE_TURN;
+          const twinkle = 0.6 + 0.4 * Math.sin(time * ICE_TWINKLE + (speck.phase ?? 0) * Math.PI * 2);
+          ctx.strokeStyle = paint(Math.min(1, strength * twinkle));
+          ctx.lineWidth = Math.max(0.6, size * 0.5);
+          for (let arm = 0; arm < 3; arm++) {
+            const a = turn + (arm * Math.PI) / 3;
+            const dx = Math.cos(a) * size * 1.6;
+            const dy = Math.sin(a) * size * 1.6;
+            ctx.beginPath();
+            ctx.moveTo(x - dx, y - dy);
+            ctx.lineTo(x + dx, y + dy);
+            ctx.stroke();
+          }
           continue;
         }
         // Grit: a hard little diamond, and now and then a short glint as it catches the light,
@@ -1932,6 +1957,9 @@ export class Renderer {
         gunMount: slot,
         colours: { metal, rim: mix(metal, [255, 255, 255], 0.35) },
       });
+      // Frost over a turret's gun that has gone cold (`docs/cloud-hazards-plan.md`, step 2).
+      const chill = Math.max(turret.cold ?? 0, gun?.cold ?? 0);
+      if (chill > 0.02) drawFrost(ctx, { id: slot, x: base.x * r, y: base.y * r, scale: base.scale ?? 1 }, chill);
     }
     ctx.restore();
     setArtTime(null);

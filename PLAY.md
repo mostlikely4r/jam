@@ -3,6 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-84 · Frozen: cold guns fumble, cold thrusters lag
+- from: Q-132
+- plan: docs/cloud-hazards-plan.md
+- added: 2026-12-10
+
+1. `npm run dev` with `?dev`. In the dev panel (Tab), under Clouds, pick **frozen** and press **Cloud here**.
+2. Coast for twenty seconds: frost creeps over your guns and thrusters, and the HUD says `Frozen N%`.
+3. Burn: the ship answers sluggishly at first, then comes up as the engines warm.
+4. Fire at a rock: a couple of dry puffs of frost, then shots.
+5. Is twenty seconds the right time to go cold? Does a cold start read as sluggish, or as broken? Is the ice look a
+   frozen cloud to you?
+
 ## P-83 · The autopilot knows only the chart, and the question marks
 - from: Q-129
 - plan: docs/uncharted-plan.md

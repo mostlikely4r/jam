@@ -50,18 +50,6 @@ each entry in `src/cast.json`. Gus and Pip get interviewed too. Needs the pack f
 until it is built, write the fields as the plan names them.
 pair: the answers are the user's.
 
-## Q-134 · A trip record that runs low on fuel turns for a dock mid-leg · other
-- state: queued
-- who: strong
-- backlog: S-116
-- added: 2026-12-10
-- after: Q-107
-
-Found by Q-107: a record only weighs its fuel when a leg ends, so one that counts itself low flies its leg on (one
-did for about 1300 s). It should turn for a dock as a flown ship heading home does. Measure with
-`src/profile/dryships.ts` before and after; mind parity between flown and records.
-strong: records and flown ships have to keep deciding alike.
-
 ## Q-41 · Face cast, steps 2–3: knobs, situations and dealing the cast · build
 - state: queued
 - who: strong
@@ -98,6 +86,23 @@ at 350 while it burns at a floater's rate. Make it a hull's own number. Which hu
 pair: the speeds per hull are the user's.
 
 ## Done
+
+## Q-134 · A trip record that runs low on fuel turns for a dock mid-leg · other
+- state: done
+- who: strong
+- backlog: S-116
+- added: 2026-12-10
+- after: Q-107
+- done: 2026-12-10
+
+Found by Q-107: a record only weighs its fuel when a leg ends, so one that counts itself low flies its leg on (one
+did for about 1300 s). It should turn for a dock as a flown ship heading home does. Measure with
+`src/profile/dryships.ts` before and after; mind parity between flown and records.
+strong: records and flown ships have to keep deciding alike.
+Built 2026-12-10 (strong lane): `Sim.weighsFuelMidLeg` in `recordTraffic` and `recordFighters`: a record on a
+field or fetch-a-tow leg that counts itself low asks its rules again from where it is; the new leg is marked
+`weighed` so it isn't re-planned every tick. dryships: cold seed 3 3→2 dry, warmed seed 1 15→8 (mostly dry
+stations). Notes in `docs/fuel-plan.md`.
 
 ## Q-133 · Cloud hazards, step 3: flammable · build
 - state: done

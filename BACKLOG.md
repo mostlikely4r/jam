@@ -1401,6 +1401,9 @@ away. Fixed in `Pilot.plan` and `fieldsInReach`; details in `docs/fuel-plan.md`,
 Left: a record re-checking its fuel mid-leg (Q-134), cruise speed by hull data (Q-135), and trips under
 way at the switch, which settle once fuel is on by default and the start is warmed with it.
 
+**Done by Q-134 (2026-12-10):** a record bound out re-weighs its fuel mid-leg and turns for a dock as a flown
+ship does. What the probe shows next is supply: ships docked at a station with no fuel in stock, again and again.
+
 ## S-118 · Player bot runs as a standing test: supply, logistics, bot behaviour
 - status: building
 - plan: docs/bot-runs-plan.md

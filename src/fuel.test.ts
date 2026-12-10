@@ -198,6 +198,33 @@ describe("tanks and refuelling", () => {
     sim.step();
     expect(pilot.record!.goal).toBe("dock");
   }, 60000);
+
+  it("turns a record for a dock mid-leg when it counts itself low, as a flown ship does (Q-134)", async () => {
+    const sim = homeSim(1, { ...QUIET, trafficRacers: 1, trafficFloaters: 0 });
+    parkAway(sim);
+    await run(sim, 5, () => parkAway(sim));
+    const pilot = sim.traffic[0];
+    expect(pilot.record).not.toBeNull();
+    // Out in open space, a little way off its field, bound back to it.
+    const field = sim.field;
+    pilot.ship.x = pilot.ship.px = field.x + 6000;
+    pilot.ship.y = pilot.ship.py = field.y;
+    pilot.record = null;
+    expect(sim.recordLeg(pilot, "mine")).toBe(true);
+    const leg = pilot.record!;
+    expect(leg.goal).toBe("field");
+    expect(leg.stage).toBe("travel");
+    // A full tank flies the leg on.
+    await run(sim, 1, () => parkAway(sim));
+    expect(pilot.record).toBe(leg);
+    // Low mid-leg: it doesn't wait for the field, its rules pick a dock from where it is.
+    pilot.ship.fuel = 0.05;
+    await run(sim, 3, () => parkAway(sim));
+    const turned = pilot.record!;
+    expect(turned).not.toBe(leg);
+    expect(turned.goal).toBe("dock");
+    expect(turned.weighed).toBe(true);
+  }, 60000);
 });
 
 describe("tanks as modules", () => {

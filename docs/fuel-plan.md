@@ -246,6 +246,17 @@ Left for later: a record re-checking its fuel mid-leg (Q-134; one flew on low fo
 `cruiseSpeed` by hull data rather than the name "floater" (Q-135), and trips under way when fuel
 is switched on in a running world.
 
+**Built 2026-12-10, a record weighs its fuel mid-leg (Q-134):** a flown ship's mind checks its tank
+every tick and turns for a dock the moment it counts itself low; a record only asked at the end of a
+leg. Now a traffic, pirate or defender record bound out (to a field, or to fetch a rock to tow) that
+counts itself low mid-leg asks its rules again from where it is, as at a stop (`Sim.weighsFuelMidLeg`).
+The new leg is marked `weighed`, so one its rules keep it on is flown out rather than re-planned
+every tick. Legs already bound for a dock or a trade, mining stays (no burn) and lane haulers are
+left as they were. `src/profile/dryships.ts`, 30 game minutes: cold seed 3 went from 3 dry to 2 (the
+one gone counted itself low 410 s into a field leg); warmed seed 1 after 15 settled went from 15
+dry-outs to 8, most of both the same ships stuck at a station with no fuel in stock (supply, not
+this). Test: `src/fuel.test.ts`, "turns a record for a dock mid-leg".
+
 Where the build differs from this section:
 
 - **`src/hulls.json` is untouched, on purpose:** the user's own uncommitted hull work is in that

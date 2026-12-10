@@ -1366,6 +1366,11 @@ export interface TripRecord {
   hauling?: "rock" | "block";
   /** The project a block record is carrying one to, so its site is found after a load. */
   site?: Deposit | Battery;
+  /**
+   * Set once this leg has counted itself low on fuel and its rules were asked again mid-leg
+   * (`Sim.weighsFuelMidLeg`): a leg they keep it on isn't weighed again.
+   */
+  weighed?: true;
 }
 
 /**
@@ -10324,6 +10329,7 @@ export class Sim {
         // A stop can lead straight to another, such as a dock with nothing to unload.
         for (let stops = 0; stops < 8 && pilot.record.arrive <= this.clock; stops++) this.recordArrived(pilot);
         this.placeRecord(pilot.record, ship);
+        if (this.weighsFuelMidLeg(pilot)) this.turnForFuel(pilot, () => this.nextLeg(pilot));
         if (Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE || this.inView(ship.x, ship.y) || fighterWithin(ship, sight * 2)) {
           this.wakeRecord(pilot);
         }
@@ -10523,6 +10529,7 @@ export class Sim {
       if (pilot.record) {
         for (let stops = 0; stops < 8 && pilot.record.arrive <= this.clock; stops++) this.fighterArrived(pilot);
         this.placeRecord(pilot.record, ship);
+        if (this.weighsFuelMidLeg(pilot)) this.turnForFuel(pilot, () => this.nextFighterLeg(pilot));
         if (
           Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE ||
           this.inView(ship.x, ship.y) ||
@@ -10789,6 +10796,25 @@ export class Sim {
   private dockingIn(ship: Ship): Poi | null {
     const { dock } = ship;
     return dock && !dock.out && (dock.stage === "beamIn" || dock.hand) ? (this.dockBase(ship)?.body ?? null) : null;
+  }
+
+  /**
+   * Whether a record bound out (to a field, or to fetch a rock to tow) has just counted itself low
+   * on fuel mid-leg (Q-134): a flown ship weighs its tank every tick and turns for a dock at once,
+   * so a record does too, and its rules choose the next leg from where it is. Each leg is weighed
+   * until it turns or its rules keep it on: then it flies that leg out, and the next stop decides.
+   */
+  private weighsFuelMidLeg(pilot: DronePilot | FighterPilot): boolean {
+    const record = pilot.record!;
+    if (!this.tuning.fuel || record.stage !== "travel" || record.weighed) return false;
+    if (record.goal !== "field" && !(record.goal === "tow" && !record.hauling)) return false;
+    return pilot.fuelLow(this);
+  }
+
+  /** Asks a record's rules for its next leg from where it is, and marks that leg weighed. */
+  private turnForFuel(pilot: DronePilot | FighterPilot, decide: () => void): void {
+    decide();
+    if (pilot.record) pilot.record.weighed = true;
   }
 
   /** Where a record's target is at a time on the clock. */

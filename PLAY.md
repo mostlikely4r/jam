@@ -12,17 +12,18 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 to its field in a couple of minutes and mine there, rather than drift off along the planet's orbit. Does traffic
 round the planet look busy and purposeful now?
 
+## Passed
+
 ## P-81 · Ten crystals at Planet base unlock the laser
 - from: Q-106
 - plan: docs/laser-plan.md
 - added: 2026-12-09
+- passed: 2026-12-10
 
 `npm run dev` with `?dev`. In the dev panel (Tab), under Rocks, press **Give 10 crystals**. Fly to Planet base (or
 mine them at Red shoal, near Planet II) and sell them there. Expect the radio to say the base has ideas for them,
 then the laser in its shop, fundable; fund it, wait for the hauler, and buy one. Does the moment read: the radio
 line, then the laser in the shop? And is the price and the wait worth what a laser does?
-
-## Passed
 
 ## P-80 · Autopilot II and the Route planner bend round a round cloud
 - from: Q-128

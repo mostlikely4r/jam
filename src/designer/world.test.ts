@@ -219,6 +219,15 @@ describe("world layout", () => {
     expect(read.looks).toEqual([{ kind: "ice", color: CLOUD_LOOK_COLORS.ice, opacity: 0.5, layer: "back", drawOrder: 0 }]);
   });
 
+  it("keeps a flammable effect through a save", () => {
+    const world = seedWorld();
+    const cloud = makeChild(world, find(world, "field"), "cloud");
+    Object.assign(cloud, { effects: [{ kind: "flammable", strength: 0.4 }] });
+    find(world, "field").children.push(cloud);
+    const read = find(parseWorld(stringifyWorld(world))!, cloud.id);
+    expect(read.effects).toEqual([{ kind: "flammable", strength: 0.4 }]);
+  });
+
   it("takes a cloud's reach from its own sides, whichever way it is stretched", () => {
     const world = seedWorld();
     const cloud = makeChild(world, find(world, "field"), "cloud");

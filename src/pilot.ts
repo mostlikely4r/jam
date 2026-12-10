@@ -1658,8 +1658,9 @@ export class DronePilot extends ShipPilot {
   /** The field a ship would pick from the dock it is at: the cheapest round trip, by its own rules. */
   pickField(sim: Sim): MiningField {
     const { ship } = this;
-    // None inside a place set to keep out while there's another (`docs/navigation-plan.md`).
-    const fields = sim.choosable(this.fieldsInReach(sim, sim.miningFields()), (field) => field.poi);
+    // None inside a place set to keep out while there's another (`docs/navigation-plan.md`), nor in
+    // flammable cloud (`docs/cloud-hazards-plan.md`, step 3).
+    const fields = sim.choosable(this.fieldsInReach(sim, sim.miningFields()), (field) => field.poi, true);
     if (fields.length === 1) return fields[0];
     const { tuning } = sim;
     const open = fields.filter((field) => !sim.fieldEmpty(field));
@@ -2462,8 +2463,8 @@ export class DronePilot extends ShipPilot {
     this.ore = null;
     let best = ORE_SIGHT;
     for (const ore of sim.ores) {
-      // Loose ore inside a place set to keep out is left: it's never its only choice.
-      if (this.ignored.has(ore) || this.leavesForPlayer(sim, ore) || sim.keptOut(ore.x, ore.y)) continue;
+      // Loose ore inside a place set to keep out, or in flammable cloud, is left: it's never its only choice.
+      if (this.ignored.has(ore) || this.leavesForPlayer(sim, ore) || sim.keptOutOfMining(ore.x, ore.y)) continue;
       const distance = Math.hypot(ore.x - ship.x, ore.y - ship.y);
       if (distance < best && !this.leavesForTraffic(sim, ore)) {
         best = distance;
@@ -2474,16 +2475,22 @@ export class DronePilot extends ShipPilot {
     // Stays with its rock until the rock breaks, instead of wandering between them. Only
     // its own field's: another field's rocks are a trip, not a target.
     if (!this.rock) {
-      // A rock inside a place set to keep out only when its field has no other (`docs/navigation-plan.md`).
+      // A rock inside a place set to keep out, or in flammable cloud, only when its field has no other
+      // (`docs/navigation-plan.md`; `docs/cloud-hazards-plan.md`, step 3).
       best = Infinity;
       let kept: Rock | null = null;
       let keptBest = Infinity;
       for (const rock of sim.rocks) {
         if (this.ignored.has(rock) || elsewhere(rock)) continue;
         const distance = Math.hypot(rock.x - ship.x, rock.y - ship.y) - rock.radius;
-        if (distance < keptBest && sim.keptOut(rock.x, rock.y)) {
-          keptBest = distance;
-          kept = rock;
+        // Nearer than neither pick so far: no need to ask where it lies.
+        if (distance >= best && distance >= keptBest) continue;
+        // One kept out is only ever the fallback, however near.
+        if (sim.keptOutOfMining(rock.x, rock.y)) {
+          if (distance < keptBest) {
+            keptBest = distance;
+            kept = rock;
+          }
           continue;
         }
         if (distance < best) {

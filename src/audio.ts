@@ -129,6 +129,10 @@ export class Audio {
           // A micro asteroid's tick on the hull: the player's only, short and high.
           if (event.player) this.burst(900, 0.06, 0.35);
           break;
+        case "ignite":
+          // Flammable cloud catching (`docs/cloud-hazards-plan.md`, step 3): a low, soft whump.
+          this.burst(160, 0.35, 0.3);
+          break;
         case "misfire":
           // A cold gun fumbling: a dull click with nothing after it (`docs/cloud-hazards-plan.md`, step 2).
           this.burst(520, 0.025, 0.09);

@@ -66,6 +66,7 @@ const CLOUD_EFFECT_NAMES: Record<CloudEffectKind, string> = {
   nanites: "nanites: mends the hull, then its worn modules, for nothing",
   grit: "micro asteroids: above a safe speed, hits land on the side a ship is moving toward",
   frozen: "frozen: what sits idle goes cold, so thrusters push weakly and cold guns misfire",
+  flammable: "flammable: a shot can start a fire, a ragged front of flame that runs out and hurts what it passes; miners keep out",
 };
 const MAX_OUT_ZOOM = 0.35;
 const DRAFT_KEY = "jam-world-draft";

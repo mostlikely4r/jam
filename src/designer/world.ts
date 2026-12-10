@@ -31,7 +31,7 @@ export type CloudLook = (typeof CLOUD_LOOKS)[number];
 export const CLOUD_LAYERS = ["back", "front"] as const;
 export type CloudLayer = (typeof CLOUD_LAYERS)[number];
 /** What a cloud can do to whatever is inside it, as the designer picks it. */
-export const CLOUD_EFFECT_KINDS: readonly CloudEffectKind[] = ["dampening", "nanites", "grit", "frozen"];
+export const CLOUD_EFFECT_KINDS: readonly CloudEffectKind[] = ["dampening", "nanites", "grit", "frozen", "flammable"];
 /**
  * The side a spawn point's ships are on (`docs/ai-hulls-plan.md`). For fighters it picks pirate or
  * defender; none leaves a fighter on its template role's own side. Cargo and drones fly on no side yet.

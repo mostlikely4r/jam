@@ -3,6 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-85 · Flammable: a shot lights a ragged front of flame
+- from: Q-133
+- plan: docs/cloud-hazards-plan.md
+- added: 2026-12-10
+
+1. `npm run dev` with `?dev`. In the dev panel (Tab), under Clouds, pick **flammable** and press **Cloud here**.
+2. Fire at a rock (or at nothing): sooner or later a shot catches, with a whump, and a ragged ring of flame runs
+   out from you. The HUD says `Burning!` while you're in its band.
+3. Punch through it to the burned-out side, or outrun it on full burn.
+4. Lure a pirate in and let it shoot. Watch the miners: they no longer pick rocks under the cloud.
+5. Does the front read as fire, and as something you can cross? Is 120 a second and a 300 band the right danger?
+
 ## Passed
 
 ## P-83 · The autopilot knows only the chart, and the question marks

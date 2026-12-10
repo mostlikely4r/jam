@@ -22,6 +22,7 @@ import { orbitState } from "./kepler";
 import { autoPlace, canPlace, cellsOf, entryDistance, floatsAfterRemoval, footprint, reachable, reachableCells, sticks, usedCells, type GridSpec, type Placed } from "./grid";
 import { pilotKind, type StepProfile } from "./profile/step";
 import { enteringBlock, entryPose, FEEL, looseCells, snapSpot, stepBay, type LooseBlock } from "./looseBay";
+import { type Fire, fireOut, heatAt, nearFront, startFire, stepFire } from "./fire";
 import { cloudAt, cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect, type CloudEffectKind, type CloudLookSpec } from "./clouds";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
 import { FlowMeter, WORLD, type Actor } from "./flowMeter";
@@ -72,6 +73,8 @@ const DEV_CLOUD_SIZE = 4000;
 const MISFIRE_WARM = 0.25;
 /** Frost: seconds a beam that flickers stays dark, so the flicker shows instead of strobing every tick. */
 const FLICKER_SECONDS = 0.1;
+/** Flammable (`docs/cloud-hazards-plan.md`, step 3): seconds between a held beam's rolls to start a fire. */
+const BEAM_SPARK_SECONDS = 1;
 
 /**
  * How far a ship's outline reaches from its middle, in world units, toward a direction in world
@@ -1806,6 +1809,8 @@ export type SimEvent =
    * a puff of frost instead.
    */
   | { type: "misfire"; x: number; y: number }
+  /** A shot started a fire in flammable cloud at (x, y) (`docs/cloud-hazards-plan.md`, step 3). */
+  | { type: "ignite"; x: number; y: number; player: boolean }
   | { type: "wreck"; x: number; y: number; player: boolean }
   | {
       type: "chatter";
@@ -2101,6 +2106,11 @@ export class Sim {
   /** Where each body is this tick. */
   private bodySpots: { body: SolidBody; x: number; y: number; vx: number; vy: number }[] = [];
   shots: Shot[] = [];
+  /**
+   * Fires burning in flammable cloud (`docs/cloud-hazards-plan.md`, step 3): ragged fronts a shot
+   * started. Cheap and few; they run everywhere, but only flown ships are hurt. Never saved.
+   */
+  fires: Fire[] = [];
   /** The beams lit this tick, for the renderer: worked out afresh every tick, never saved. */
   beams: Beam[] = [];
   /** Loose ore: what the tractor pulls and any ship takes by touching it. */
@@ -2257,6 +2267,8 @@ export class Sim {
   /** Picks up from a snapshot. Anything a newer ship has that the saved one lacks starts as new. */
   restore(saved: unknown): void {
     this.view = null;
+    // Fires aren't saved (`docs/cloud-hazards-plan.md`, step 3): one burning at a save is gone on load.
+    this.fires = [];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const data = saved as any;
     // Nothing may end up owning itself: a save where something does is turned away, unread.
@@ -2491,6 +2503,7 @@ export class Sim {
     this.blocks = [];
     this.sleeping = new Map();
     this.shots = [];
+    this.fires = [];
     this.ores = [];
     this.loot = [];
     this.itemFlow = new Map();
@@ -3269,12 +3282,24 @@ export class Sim {
     return places.length > 0 && places.some((place) => place.nav === "keep out" && insideObstacle(place, x, y));
   }
 
-  /** The choices left once those inside a keep-out place are dropped, or all of them when none would be left. */
-  choosable<T>(options: readonly T[], at: (option: T) => { x: number; y: number }): T[] {
-    if (options.length < 2 || this.navPlaces().length === 0) return [...options];
+  /**
+   * Whether a miner passes a spot over: inside a place set to keep out, or in flammable cloud,
+   * whatever that cloud's own setting (`docs/cloud-hazards-plan.md`, step 3). The rocks under a
+   * flammable cloud are left to the player.
+   */
+  keptOutOfMining(x: number, y: number): boolean {
+    return this.keptOut(x, y) || (this.clouds.length > 0 && this.cloudsAt(x, y).flammable > 0);
+  }
+
+  /**
+   * The choices left once those inside a keep-out place are dropped, or all of them when none would
+   * be left. With `mining`, flammable cloud counts as keep out too (`keptOutOfMining`).
+   */
+  choosable<T>(options: readonly T[], at: (option: T) => { x: number; y: number }, mining = false): T[] {
+    if (options.length < 2 || (this.navPlaces().length === 0 && !(mining && this.clouds.length > 0))) return [...options];
     const open = options.filter((option) => {
       const spot = at(option);
-      return !this.keptOut(spot.x, spot.y);
+      return !(mining ? this.keptOutOfMining(spot.x, spot.y) : this.keptOut(spot.x, spot.y));
     });
     return open.length > 0 ? open : [...options];
   }
@@ -5571,6 +5596,8 @@ export class Sim {
       // A still orbit (period 0) about the origin puts it where the player is now.
       orbits: [{ radius: Math.hypot(ship.x, ship.y), period: 0, phase: Math.atan2(ship.y, ship.x), sign: 1 }],
     };
+    // Flammable has no look of its own yet: a warm gas says it (`docs/cloud-hazards-plan.md`, step 3).
+    if (kind === "flammable") look.color = "#e6a35c";
     // A new list, so whatever reads the clouds by the list sees the change.
     this.clouds = [...this.clouds.filter((each) => each.id !== DEV_CLOUD_ID), cloud];
     return `A ${kind} cloud ${width} across round you`;
@@ -8896,6 +8923,8 @@ export class Sim {
     this.upkeepTargets(pilots);
     this.autoTarget([this.ship, ...pilots.map((pilot) => pilot.ship)], dt);
     this.moveShots(dt);
+    // Fires run on and burn whoever flown is in their band (`docs/cloud-hazards-plan.md`, step 3).
+    this.burnFires(riding ? pilots.map((pilot) => pilot.ship) : [this.ship, ...pilots.map((pilot) => pilot.ship)], dt);
     this.beams = [];
     lap?.("shots");
     if (!this.ship.riding) {
@@ -13076,6 +13105,73 @@ export class Sim {
   }
 
   /**
+   * When each beam may next roll to start a fire, by ship and mount (`docs/cloud-hazards-plan.md`,
+   * step 3). Not saved.
+   */
+  private beamSparks = new WeakMap<Ship, Map<MountId, number>>();
+
+  /**
+   * A shot fired at (x, y) in flammable cloud (`docs/cloud-hazards-plan.md`, step 3): a chance of
+   * `fireChance × amount` to start a fire there, never within `fireBand` of a burning front. Nothing
+   * is drawn from the seeded numbers outside flammable cloud, so a world without one runs as before.
+   */
+  private ignite(ship: Ship, x: number, y: number): void {
+    if (this.clouds.length === 0) return;
+    const amount = this.cloudsAt(x, y).flammable;
+    if (amount <= 0) return;
+    const { fireChance, fireBand } = this.tuning;
+    if (this.fires.some((fire) => nearFront(fire, fireBand, x, y))) return;
+    if (this.random() >= fireChance * amount) return;
+    this.fires.push(startFire(x, y, Math.floor(this.random() * 4294967296)));
+    this.events.push({ type: "ignite", x, y, player: ship === this.ship });
+  }
+
+  /**
+   * Fires (`docs/cloud-hazards-plan.md`, step 3): each front runs on through the flammable cloud and
+   * one that has gone out everywhere is dropped. A flown ship in a band takes
+   * `fireDamage × the band's heat` a second off its hull, and the same as wear on the module on the
+   * side facing the fire's start, which is where the flames come from. Docked ships are out of it.
+   */
+  private burnFires(flown: readonly Ship[], dt: number): void {
+    if (this.fires.length === 0) return;
+    const { fireSpeed, fireBand, fireReach, fireDamage } = this.tuning;
+    const rules = { speed: fireSpeed, band: fireBand, reach: fireReach };
+    const amountAt = (x: number, y: number) => this.cloudsAt(x, y).flammable;
+    for (const fire of this.fires) stepFire(fire, rules, amountAt, dt);
+    this.fires = this.fires.filter((fire) => !fireOut(fire));
+    if (this.fires.length === 0 || fireDamage <= 0) return;
+    for (const ship of flown) {
+      if (ship.hull <= 0 || this.isDocked(ship)) continue;
+      let heat = 0;
+      let from: Fire | null = null;
+      for (const fire of this.fires) {
+        const here = heatAt(fire, fireBand, ship.x, ship.y);
+        if (here > heat) {
+          heat = here;
+          from = fire;
+        }
+      }
+      if (!from) continue;
+      const damage = fireDamage * heat * dt;
+      const dx = from.x - ship.x;
+      const dy = from.y - ship.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const reach = shipReach(ship, dx / length, dy / length);
+      ship.hull -= damage;
+      ship.damageTaken += damage;
+      this.damageModule(ship, (dx / length) * reach, (dy / length) * reach, damage);
+      if (ship.hull <= 0) this.wreckShip(ship);
+    }
+  }
+
+  /** How hot the fires are where a ship is, 0 to 1: what the HUD reads. */
+  fireHeatAt(x: number, y: number): number {
+    let heat = 0;
+    for (const fire of this.fires) heat = Math.max(heat, heatAt(fire, this.tuning.fireBand, x, y));
+    return heat;
+  }
+
+  /**
    * What the thrusters that fired this tick took out of a ship's tanks. `firing` is every
    * thruster that really pushed, at the share of its full output it pushed with, so this is
    * the one burn rule for every thruster on every ship: the AI and the player pay alike.
@@ -14583,6 +14679,15 @@ export class Sim {
         return;
       }
     }
+    // A lit beam rolls to start a fire once a second while it's on (`docs/cloud-hazards-plan.md`, step 3).
+    if (this.clouds.length > 0) {
+      let rolls = this.beamSparks.get(ship);
+      if (!rolls) this.beamSparks.set(ship, (rolls = new Map()));
+      if ((rolls.get(mount.id) ?? -Infinity) <= this.now) {
+        rolls.set(mount.id, this.now + BEAM_SPARK_SECONDS);
+        this.ignite(ship, line.x, line.y);
+      }
+    }
     const mx = Math.cos(line.angle) * line.reach;
     const my = Math.sin(line.angle) * line.reach;
     let t = 1;
@@ -14663,6 +14768,8 @@ export class Sim {
     });
     this.events.push({ type: "shot", x: line.x, y: line.y });
     ship.shotAgo.set(mount.id, 0);
+    // In flammable cloud the shot may light it (`docs/cloud-hazards-plan.md`, step 3).
+    this.ignite(ship, line.x, line.y);
     return 1 / gun.perSecond;
   }
 

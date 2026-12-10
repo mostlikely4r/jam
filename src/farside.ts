@@ -87,6 +87,10 @@ export const STEP_PARTS: Record<string, FarSide> = {
   },
   moveShots: { out: "in view only", far: "Fights out of view are flown: the dice only say when one starts. Stray shots between traffic aren't modelled yet." },
   fireShots: { out: "in view only", far: "As for shots." },
+  burnFires: {
+    out: "everywhere",
+    note: "Fires run wherever they are; they're cheap and few. But out of view nobody fires a gun, so no fire starts there (`docs/cloud-hazards-plan.md`, step 3). A fire still burning when the camera leaves runs out on its own, as it does in view; only flown ships are in its band, so records never burn.",
+  },
   collectOre: { out: "in view only", far: "Records collect at the end of a mining stay, all at once (`takeOre`): plain ore and the field's drops, rolled per broken rock as in view." },
   packLoose: {
     out: "in view only",

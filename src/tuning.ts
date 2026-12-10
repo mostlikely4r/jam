@@ -311,6 +311,19 @@ export const DEFAULTS = {
   /** Frozen: the chance a fully cold gun has of misfiring on a shot: nothing fires, no round goes, and it warms by a quarter. */
   coldMisfire: 0.8,
   /**
+   * Flammable (`docs/cloud-hazards-plan.md`, step 3): the chance a shot fired in flammable cloud has
+   * of starting a fire at the muzzle, at a full cloud. A beam rolls it once a second while it's on.
+   */
+  fireChance: 0.3,
+  /** Flammable: how fast a fire's front runs at a full cloud, before each direction's own 0.6 to 1.4. Faster than a floater's cruise. */
+  fireSpeed: 120,
+  /** Flammable: how deep the band of flame behind a front is. Only the band hurts; behind it is burned out. */
+  fireBand: 300,
+  /** Flammable: how far from its start a fire runs before it dies, fading over the last fifth: about twice the screen at the widest zoom. */
+  fireReach: 6000,
+  /** Flammable: hull a ship in the band loses a second at full heat, and module wear on the side facing the fire. */
+  fireDamage: 3,
+  /**
    * Navigation (`docs/navigation-plan.md`): the margin a path keeps outside a place that ships go
    * round, so ordinary drift doesn't carry it inside.
    */
@@ -846,6 +859,11 @@ export const GROUPS: Group[] = [
       { key: "thawRate", label: "Frozen: warmth a second out of the cloud", min: 0, max: 1, step: 0.01 },
       { key: "coldThrust", label: "Frozen: the share of its push a thruster loses when cold", min: 0, max: 1, step: 0.05 },
       { key: "coldMisfire", label: "Frozen: a cold gun's chance of misfiring", min: 0, max: 1, step: 0.05 },
+      { key: "fireChance", label: "Flammable: a shot's chance of starting a fire, at a full cloud", min: 0, max: 1, step: 0.05 },
+      { key: "fireSpeed", label: "Flammable: how fast a fire's front runs", min: 0, max: 600, step: 5 },
+      { key: "fireBand", label: "Flammable: how deep the band of flame is", min: 0, max: 2000, step: 10 },
+      { key: "fireReach", label: "Flammable: how far a fire runs before it dies", min: 0, max: 30000, step: 100 },
+      { key: "fireDamage", label: "Flammable: hull and module wear a second in the band", min: 0, max: 30, step: 0.25 },
     ],
   },
   {

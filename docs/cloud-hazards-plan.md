@@ -1,7 +1,7 @@
 # Cloud hazards plan: micro asteroids, frozen and flammable
 
 Written 2026-12-09. This is the next round of effects after `docs/clouds-plan.md` (steps 1–4) and
-`docs/navigation-plan.md`. Steps 1 and 2 are *built* (2026-12-09, 2026-12-10); step 3 is not.
+`docs/navigation-plan.md`. All three steps are *built* (2026-12-09, 2026-12-10, 2026-12-10).
 
 ## Why
 
@@ -239,7 +239,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   second), and the `frozen` and `ice` cases in `src/clouds.test.ts` and
   `src/designer/world.test.ts`.
 
-### Step 3: flammable
+### Step 3: flammable — *built* 2026-12-10
 
 - `src/clouds.ts`: `"flammable"`.
 - New pure `src/fire.ts`: a fire's start, its seed, its 32 front distances, a step that advances
@@ -256,6 +256,39 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 - The **Cloud here** button gains flammable.
 
 **Stop here for the user to try.**
+
+**As built, and where it differs from the above:**
+
+- **`src/fire.ts`** holds a fire as its start, its age, and per ray a speed factor, a front distance and
+  a heat. The factors are four slow sine waves round the ring with seeded phases, mapped onto 0.6–1.4,
+  so neighbours are alike. A ray's heat is the flammable amount at its front, faded over the last
+  fifth of `fireReach`; under 0.03 it goes out **for good**, even if the cloud drifts back. A fire is
+  dropped once every ray is out. Its start is fixed in the world: a drifting cloud moves under it.
+- **Ignition** is `Sim.ignite`, called after a shot leaves `fireGun` (so a misfire lights nothing)
+  and from `burnBeam` once a second per beam (`BEAM_SPARK_SECONDS`, `Sim.beamSparks`), after the
+  frozen flicker. Nothing is drawn from the seeded numbers outside flammable cloud. Station guards
+  aren't ships and don't ignite.
+- **The fire step** is `Sim.burnFires`, right after `moveShots`. It burns the player (unless riding),
+  the flown AI ships and nothing docked. A ship in several bands takes the hottest one. Damage is
+  `fireDamage × heat × dt` each tick, on the hull and as wear on the module facing the fire's start.
+- **Out of view:** `burnFires` runs everywhere (`out: "everywhere"` in `src/farside.ts`): fires are
+  cheap, and no record is ever in a band.
+- **Miners:** `Sim.keptOutOfMining` is `keptOut` or any flammable amount; `choosable(…, mining)`
+  reads it for `pickField`, and the drones' ore and rock picks call it directly. Nobody else treats
+  flammable cloud as keep out. The rock pick also had a slip fixed on the way: a kept-out rock
+  farther than the nearest kept-out one could be taken as the best; now a kept-out rock is only ever
+  the fallback.
+- **`fireReach`** is 6000 (the widest zoom is 0.35, so a 1920×1080 screen's half-diagonal is about
+  3150 world units there).
+- **Drawing:** `Renderer.drawFires`, after the front cloud layer and before the markers. The front is
+  broken into four pieces a ray, each licking in and out by the clock; each piece of the band shades
+  from flame at the front to clear smoke inside, under a wide orange glow and a thin bright edge. An
+  `ignite` event gives a burst of orange sparks and a soft whump.
+- **HUD and dev tool:** the HUD shows `Flammable N%`, and `Burning!` while the player is in a band.
+  **Cloud here** gains flammable, drawn as a warm gas (`#e6a35c`) until it has a look of its own.
+- **Not saved:** `fires` is cleared on `reset` and `restore`.
+- Tests: `src/fire.test.ts` (8), `src/flammable.test.ts` (12, under a second, so it stays in
+  `test:fast`), and flammable cases in `src/clouds.test.ts` and `src/designer/world.test.ts`.
 
 ## How we'll know
 

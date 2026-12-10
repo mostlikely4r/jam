@@ -8,6 +8,7 @@ import { isItem, partOf } from "./parts";
 import { isOreItem } from "./items";
 import { pickOf } from "./programs";
 import { relativeLine, willCollide, type Motion } from "./relative";
+import { FIRE_RAYS, frontToward } from "./fire";
 import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
 import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
@@ -82,6 +83,8 @@ const GRIT_STREAK_RANGE = SHIP_RADIUS * 6;
 /** Radians a second an ice crystal turns, and how fast it twinkles (`docs/cloud-hazards-plan.md`, step 2). */
 const ICE_TURN = 0.35;
 const ICE_TWINKLE = 1.8;
+/** How many pieces each ray's stretch of a fire's front is broken into when drawn, so its edge is ragged. */
+const FIRE_SUBDIVIDE = 4;
 /** Each ship's own seed for its streaks, kept only here: the sim has no part in it. */
 const gritSeeds = new WeakMap<Ship, number>();
 function gritSeed(ship: Ship): number {
@@ -382,6 +385,10 @@ export class Renderer {
           this.burst(event.x, event.y, 9, "#fff1c4", 180, 0.35, 1.6);
           if (event.player) this.flash = Math.min(0.5, this.flash + event.damage / 80);
           break;
+        case "ignite":
+          // Flammable cloud catching at the muzzle (`docs/cloud-hazards-plan.md`, step 3).
+          this.burst(event.x, event.y, 16, "#ffb347", 140, 0.6, 2.2);
+          break;
         case "misfire":
           // A cold gun's misfire: a small puff of frost at the muzzle, and no shot (`docs/cloud-hazards-plan.md`, step 2).
           this.burst(event.x, event.y, 4, "#d8f0ff", 55, 0.3, 1.4);
@@ -533,6 +540,8 @@ export class Renderer {
     this.drawGritStreaks(sim, alpha, visible);
     // The front layer goes over every ship, which is the whole point of it: it hides things.
     this.drawClouds(sim, alpha, "front", visible);
+    // Fires burn over the ships and the front clouds, under the markers (`docs/cloud-hazards-plan.md`, step 3).
+    this.drawFires(sim, visible);
     this.drawRelative(sim, alpha);
     this.drawTargets(sim, alpha);
 
@@ -800,6 +809,85 @@ export class Renderer {
    * safe speed. From 80% of it a few streaks spark off the hull's leading edge as near misses, only
    * a look, so the danger shows before the first hit. Seeded per ship and by the clock: no sim state.
    */
+  /**
+   * Fires (`docs/cloud-hazards-plan.md`, step 3): each front a ragged band of flame along its rays,
+   * a hot edge on the outside and smoke fading toward the burned-out inside, which isn't drawn. The
+   * edge is broken up between the rays and flickers by the clock; it holds no state of its own.
+   */
+  private drawFires(sim: Sim, visible: (x: number, y: number, r: number) => boolean): void {
+    if (sim.fires.length === 0) return;
+    const { ctx, view } = this;
+    const time = sim.now;
+    const band = Math.max(1, sim.tuning.fireBand);
+    const steps = FIRE_RAYS * FIRE_SUBDIVIDE;
+    const px = 1 / view.scale;
+    ctx.save();
+    for (let f = 0; f < sim.fires.length; f++) {
+      const fire = sim.fires[f];
+      const most = Math.max(...fire.reach);
+      if (!visible(fire.x, fire.y, most + band)) continue;
+      const seed = Math.floor(fire.factors[0] * 1e6) ^ (f * 7919);
+      // The front and the inside edge of its band, broken up between the rays and licking in and out.
+      const outer: { x: number; y: number; heat: number }[] = [];
+      const inner: { x: number; y: number }[] = [];
+      for (let s = 0; s < steps; s++) {
+        const angle = (s / steps) * Math.PI * 2;
+        const front = frontToward(fire, angle);
+        const lick = (hash01(seed, s, 0) - 0.5) * 0.35 + Math.sin(time * (5 + hash01(seed, s, 1) * 4) + s * 1.7) * 0.2;
+        const out = Math.max(0, front.reach + lick * band * 0.5 * front.heat);
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        outer.push({ x: fire.x + cos * out, y: fire.y + sin * out, heat: front.heat });
+        const back = Math.max(0, front.reach - band);
+        inner.push({ x: fire.x + cos * back, y: fire.y + sin * back });
+      }
+      // Smoke and the body of the flame: each piece of band shades from flame at the front to nothing inside.
+      for (let s = 0; s < steps; s++) {
+        const t = (s + 1) % steps;
+        const heat = (outer[s].heat + outer[t].heat) / 2;
+        if (heat <= 0.01) continue;
+        const fromX = (outer[s].x + outer[t].x) / 2;
+        const fromY = (outer[s].y + outer[t].y) / 2;
+        const toX = (inner[s].x + inner[t].x) / 2;
+        const toY = (inner[s].y + inner[t].y) / 2;
+        const shade = ctx.createLinearGradient(fromX, fromY, toX, toY);
+        const flicker = 0.85 + 0.15 * Math.sin(time * 11 + s * 2.3);
+        shade.addColorStop(0, `rgba(255, 150, 60, ${(0.55 * heat * flicker).toFixed(3)})`);
+        shade.addColorStop(0.35, `rgba(200, 70, 30, ${(0.35 * heat).toFixed(3)})`);
+        shade.addColorStop(1, "rgba(40, 30, 28, 0)");
+        ctx.fillStyle = shade;
+        ctx.beginPath();
+        ctx.moveTo(outer[s].x, outer[s].y);
+        ctx.lineTo(outer[t].x, outer[t].y);
+        ctx.lineTo(inner[t].x, inner[t].y);
+        ctx.lineTo(inner[s].x, inner[s].y);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // The hot edge: a wide orange glow, and a thin bright line on it.
+      ctx.globalCompositeOperation = "lighter";
+      ctx.lineCap = "round";
+      for (const [width, color, share] of [
+        [10, "255, 140, 50", 0.35],
+        [3, "255, 230, 150", 0.9],
+      ] as const) {
+        ctx.lineWidth = width * px;
+        for (let s = 0; s < steps; s++) {
+          const t = (s + 1) % steps;
+          const heat = Math.min(outer[s].heat, outer[t].heat);
+          if (heat <= 0.01) continue;
+          ctx.strokeStyle = `rgba(${color}, ${(share * heat * (0.75 + 0.25 * Math.sin(time * 9 + s))).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(outer[s].x, outer[s].y);
+          ctx.lineTo(outer[t].x, outer[t].y);
+          ctx.stroke();
+        }
+      }
+      ctx.globalCompositeOperation = "source-over";
+    }
+    ctx.restore();
+  }
+
   private drawGritStreaks(sim: Sim, alpha: number, visible: (x: number, y: number, r: number) => boolean): void {
     if (sim.clouds.length === 0) return;
     const { ctx, view } = this;

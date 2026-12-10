@@ -71,10 +71,11 @@ const BANK_SWELL = 0.25;
 
 /**
  * What a cloud does to whatever is inside it: dampening as the penalty, nanites as the gift, grit
- * (micro asteroids) that hits a ship going faster than the safe speed, and frozen, which cools the
- * guns and thrusters that sit idle in it (`docs/cloud-hazards-plan.md`).
+ * (micro asteroids) that hits a ship going faster than the safe speed, frozen, which cools the
+ * guns and thrusters that sit idle in it, and flammable, which a shot can set burning
+ * (`docs/cloud-hazards-plan.md`).
  */
-export type CloudEffectKind = "dampening" | "nanites" | "grit" | "frozen";
+export type CloudEffectKind = "dampening" | "nanites" | "grit" | "frozen" | "flammable";
 
 /** One effect a cloud holds, and how much of its own strength it takes, 0 to 1. Effects stack. */
 export interface CloudEffect {
@@ -88,6 +89,7 @@ export interface CloudAmounts {
   nanites: number;
   grit: number;
   frozen: number;
+  flammable: number;
 }
 
 /** A cloud as the game holds it, with the effects on it: what `cloudEffects` reads. */
@@ -103,7 +105,7 @@ export interface CloudField extends CloudShape {
 }
 
 /** No cloud doing anything: what a ship outside every cloud feels. */
-export const NO_CLOUD_EFFECTS: CloudAmounts = { dampening: 0, nanites: 0, grit: 0, frozen: 0 };
+export const NO_CLOUD_EFFECTS: CloudAmounts = { dampening: 0, nanites: 0, grit: 0, frozen: 0, flammable: 0 };
 
 /** Where a cloud is at a moment: its centre, and how far it has turned. */
 export interface CloudAt {

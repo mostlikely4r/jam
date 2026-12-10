@@ -33,17 +33,18 @@ line, then the laser in the shop? And is the price and the wait worth what a las
 3. Swap back to Autopilot: the line is straight and the ship flies through.
 4. With Click to move and the Route planner, right-click past the cloud, then inside it.
 
+## Passed
+
 ## P-79 · Micro asteroids: streaks, near misses, then hits on your leading side
 - from: Q-131
 - plan: docs/cloud-hazards-plan.md
 - added: 2026-12-09
+- passed: 2026-12-10
 
 `npm run dev` with `?dev`. In the dev panel (Tab), under Clouds, pick micro asteroids and press **Cloud here**.
 Drift slowly: short streaks, no hits. Speed up: the streaks lengthen, near misses spark off your hull, then hits
 land on your leading side. Fly backwards through it and watch the engines take the hits. Does the warning come
 early enough to back off?
-
-## Passed
 
 ## P-76 · Ride a hauler: board, stay aboard through the Moon, get off
 - from: Q-102

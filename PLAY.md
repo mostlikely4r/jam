@@ -22,18 +22,19 @@ mine them at Red shoal, near Planet II) and sell them there. Expect the radio to
 then the laser in its shop, fundable; fund it, wait for the hauler, and buy one. Does the moment read: the radio
 line, then the laser in the shop? And is the price and the wait worth what a laser does?
 
+## Passed
+
 ## P-80 · Autopilot II and the Route planner bend round a round cloud
 - from: Q-128
 - plan: docs/navigation-plan.md
 - added: 2026-12-09
+- passed: 2026-12-10
 
 1. In the dev panel, give yourself Autopilot II.
 2. Open the chart and set a course to a field on the far side of the round cloud. The dashed line bends round it,
    and the ship flies that way.
 3. Swap back to Autopilot: the line is straight and the ship flies through.
 4. With Click to move and the Route planner, right-click past the cloud, then inside it.
-
-## Passed
 
 ## P-79 · Micro asteroids: streaks, near misses, then hits on your leading side
 - from: Q-131

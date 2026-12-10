@@ -618,7 +618,8 @@ class ShipPilot {
 
   /**
    * A trip by the route planner from one moving spot to another, round the body in the way
-   * nearest the start. The route is in that body's own frame, where it stands still, however
+   * nearest the start; with none in the way, in the frame of the body its target moves slowest
+   * against. The route is in that body's own frame, where it stands still, however
    * it moves along its orbit: `centre` is where the body is now, and `world` is the route's
    * corners and aim back in the world, each where the body is when the ship gets there.
    */
@@ -640,6 +641,26 @@ class ShipPilot {
         centre = circle;
         radius = circle.radius;
         at = (t) => sim.keepOutAt(body, t);
+      }
+    }
+    // With none in the way, the frame its target moves slowest in: a place on a planet's orbit is
+    // chased in the planet's frame, not the star's, where the planet can outrun a slow ship (Q-107).
+    if (radius === 0) {
+      const h = 0.5;
+      const before = end(sim.now - h);
+      const after = end(sim.now + h);
+      const moving = { x: (after.x - before.x) / (2 * h), y: (after.y - before.y) / (2 * h) };
+      let slowest = Math.hypot(moving.x, moving.y);
+      for (const body of sim.bodies) {
+        const now = sim.keepOutAt(body);
+        const later = sim.keepOutAt(body, sim.now + h);
+        const earlier = sim.keepOutAt(body, sim.now - h);
+        const speed = Math.hypot(moving.x - (later.x - earlier.x) / (2 * h), moving.y - (later.y - earlier.y) / (2 * h));
+        if (speed < slowest) {
+          slowest = speed;
+          centre = now;
+          at = (t) => sim.keepOutAt(body, t);
+        }
       }
     }
     const route = planRoute(
@@ -1698,15 +1719,25 @@ export class DronePilot extends ShipPilot {
   /**
    * The fields its tank covers, with what its dock is about to put in: out there and on to the
    * nearest dock, with the margin a pilot keeps for its trip home (`fuelReturn`), as a trade run is
-   * judged (`Sim.bestTrade`). With none in reach, the one that costs least. Every field with fuel off.
+   * judged (`Sim.bestTrade`). The way out is the route it would fly, not the straight line: a field
+   * whose route chases it round an orbit, or never settles, is out of reach (Q-107). With none in
+   * reach, the one that costs least. Every field with fuel off.
    */
   private fieldsInReach(sim: Sim, fields: MiningField[]): MiningField[] {
     if (!sim.tuning.fuel || fields.length < 2) return fields;
     const { ship } = this;
     const tank = ship.fuel + sim.fuelOnOffer(ship);
+    const rate = sim.fuelPerLength(ship) * Math.max(1, sim.tuning.fuelReturn);
     const away = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
-    const length = (field: MiningField) => away(ship, field.poi) + away(field.poi, sim.nearestDock(field.poi.x, field.poi.y));
-    const reach = fields.filter((field) => (length(field) / 1000) * sim.fuelPerLength(ship) * Math.max(1, sim.tuning.fuelReturn) <= tank);
+    const back = (field: MiningField) => away(field.poi, sim.nearestDock(field.poi.x, field.poi.y));
+    const length = (field: MiningField) => away(ship, field.poi) + back(field);
+    const here = { x: ship.x, y: ship.y };
+    const routed = (field: MiningField) => {
+      const { route, world } = this.plan(sim, () => here, (t) => sim.poiAt(field.poi, t));
+      return route.settled ? pathLength(world.path) + back(field) : Infinity;
+    };
+    // The straight line first, as it's cheap: only a field that passes it is planned.
+    const reach = fields.filter((field) => (length(field) / 1000) * rate <= tank && (routed(field) / 1000) * rate <= tank);
     return reach.length > 0 ? reach : [fields.reduce((a, b) => (length(b) < length(a) ? b : a))];
   }
 

@@ -48,11 +48,14 @@ const PLANET: SolidBody = {
   orbits: [],
 };
 
-/** A world with a second field on the first one's orbit, `apart` radians further round. */
-function world(apart: number, tuning: Partial<typeof WORLD> = {}): { sim: Sim; pilot: DronePilot } {
+/**
+ * A world with a second field on the first one's orbit, `apart` radians further round now. It goes
+ * round once in `period` seconds: the first field's, unless given.
+ */
+function world(apart: number, tuning: Partial<typeof WORLD> = {}, period = 10800): { sim: Sim; pilot: DronePilot } {
   const sim = homeSim(1, { ...WORLD, ...tuning });
   sim.bodies = [PLANET];
-  const home = Math.atan2(sim.field.y, sim.field.x) - (2 * Math.PI * sim.now) / 10800;
+  const home = Math.atan2(sim.field.y, sim.field.x) - (2 * Math.PI * sim.now) / period;
   const second: FieldSpec = {
     id: "second:0",
     name: "Second",
@@ -63,7 +66,7 @@ function world(apart: number, tuning: Partial<typeof WORLD> = {}): { sim: Sim; p
     carryFull: Infinity,
     carryNone: Infinity,
     rotationPeriod: 0,
-    orbits: [{ radius: 60000, period: 10800, phase: home + apart, sign: 1 }],
+    orbits: [{ radius: 60000, period, phase: home + apart, sign: 1 }],
   };
   sim.applyLayout(homeFields(sim, second));
   return { sim, pilot: sim.traffic[0] };
@@ -157,6 +160,35 @@ describe("traffic between fields", () => {
     expect(pick(0.15, true, 20, 0)).toBe("second:0");
     expect(pick(0.15, true, 1, 500)).toBe("second:0");
     expect(pick(0.15, true, 1, 0)).toBe(FIRST_FIELD);
+  });
+
+  it("leaves out a near field it can't catch: its route, not the straight line, has to fit the tank", () => {
+    // Round in 300 s it runs at over 1200 a second, far faster than any ship: a route there chases it.
+    const pick = (fuel: boolean) => {
+      const { sim, pilot } = world(0.15, { fieldWanderChance: 1, fuel }, 300);
+      sim.step();
+      Object.assign(pilot, { fuelCheckAt: 0, working: "none yet" });
+      return decide(sim, pilot);
+    };
+    expect(pick(true)).toBe(FIRST_FIELD);
+    expect(pick(false)).toBe("second:0");
+  });
+
+  it("plans a hop between two places riding a fast planet in the planet's frame, not chasing it round the star", () => {
+    // The planet runs round the star at over 1000 a second, faster than the ship cruises.
+    const { sim, pilot } = world(Math.PI);
+    const planet: SolidBody = { ...PLANET, orbits: [{ radius: 400000, period: 2400, phase: 0, sign: 1 }] };
+    sim.bodies = [planet];
+    const riding = (dx: number) => (t: number) => {
+      const at = sim.keepOutAt(planet, t);
+      return { x: at.x + 40000 + dx, y: at.y };
+    };
+    const { route, world: path } = pilot.plan(sim, riding(0), riding(8000));
+    expect(route.settled).toBe(true);
+    // About the time 8000 takes at cruise, not the time the planet takes to come round.
+    expect(route.arrive - route.depart).toBeLessThan((3 * 8000) / DEFAULTS.droneCruiseSpeed);
+    const there = riding(8000)(route.arrive);
+    expect(Math.hypot(path.aim.x - there.x, path.aim.y - there.y)).toBeLessThan(100);
   });
 
   describe("wandering, weighted by distance (laser plan, step 6)", () => {

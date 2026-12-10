@@ -3,6 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-82 · Planet base's floaters fly straight to their field
+- from: Q-107
+- plan: docs/fuel-plan.md
+- added: 2026-12-10
+
+`npm run dev`, new game, and fly to Planet base. Watch its two slow floaters leave the dock: each should cross the 8k
+to its field in a couple of minutes and mine there, rather than drift off along the planet's orbit. Does traffic
+round the planet look busy and purposeful now?
+
 ## P-81 · Ten crystals at Planet base unlock the laser
 - from: Q-106
 - plan: docs/laser-plan.md

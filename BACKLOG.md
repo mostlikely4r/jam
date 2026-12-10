@@ -1394,6 +1394,13 @@ what it burned since by task, and when it counted itself low. Sort the ships by 
 fixes, the biggest first. The probe scripts used so far were throwaway and are gone; a kept one
 belongs in `src/profile`, run in the background.
 
+**Done by Q-107 (2026-12-10):** the kept probe is `src/profile/dryships.ts`. The main cause was the route
+planner, not fuel: places side by side on a planet's orbit were planned in the star's frame, where the
+planet outruns a floater, so Planet base's floaters flew an hour-long chase (285k, 74 fuel) to a field 8k
+away. Fixed in `Pilot.plan` and `fieldsInReach`; details in `docs/fuel-plan.md`, "Added 2026-12-10".
+Left: a record re-checking its fuel mid-leg (Q-134), cruise speed by hull data (Q-135), and trips under
+way at the switch, which settle once fuel is on by default and the start is warmed with it.
+
 ## S-118 · Player bot runs as a standing test: supply, logistics, bot behaviour
 - status: building
 - plan: docs/bot-runs-plan.md

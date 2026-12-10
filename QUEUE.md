@@ -111,8 +111,33 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
-## Q-107 · Why ships run dry with fuel on · other
+## Q-134 · A trip record that runs low on fuel turns for a dock mid-leg · other
 - state: queued
+- who: strong
+- backlog: S-116
+- added: 2026-12-10
+- after: Q-107
+
+Found by Q-107: a record only weighs its fuel when a leg ends, so one that counts itself low flies its leg on (one
+did for about 1300 s). It should turn for a dock as a flown ship heading home does. Measure with
+`src/profile/dryships.ts` before and after; mind parity between flown and records.
+strong: records and flown ships have to keep deciding alike.
+
+## Q-135 · Cruise speed by hull data, not the hull's name · spec
+- state: queued
+- who: pair
+- backlog: S-116
+- added: 2026-12-10
+
+`Pilot.cruiseSpeed` gives "floater" the click speed and every other hull the drone speed, so `floaterCopy` cruises
+at 350 while it burns at a floater's rate. Make it a hull's own number. Which hulls are slow is the user's call.
+pair: the speeds per hull are the user's.
+
+## Done
+
+## Q-107 · Why ships run dry with fuel on · other
+- state: done
+- done: 2026-12-10
 - who: strong
 - backlog: S-116
 - added: 2026-12-02
@@ -120,8 +145,6 @@ pair: needs the user's picks.
 Trace every ship that runs dry from the warmed start, find the main causes, and propose fixes to the
 user before building any. What is known and ruled out is in S-116.
 strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
-
-## Done
 
 ## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
 - state: done

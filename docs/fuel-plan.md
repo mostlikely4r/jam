@@ -227,6 +227,25 @@ about to sell counted in; with none in reach, the one that costs least. It guard
 picks; it isn't why ships run dry. In one 15-minute run from the warmed start no pick was beyond the
 tank even without it, and 12 ships ran dry with it and 12 without.
 
+**Added 2026-12-10, why ships ran dry (Q-107):** traced with `src/profile/dryships.ts` (every ship
+that runs dry: its last stop, its burn since by task, when it counted itself low). With 12 traffic
+ships now, the warmed start had 3 dry in 15 minutes, all on trips under way at the switch, and 1 in
+the 30 minutes after settling; cold starts had 4 and 6 in 30 minutes. Every one was a record. The
+one cause that kept coming back was the route planner: with no body across the line, it planned in
+the star's frame, so Planet base and its field n9, 8k apart and both carried by the planet at about
+130 a second, were a chase a floater (cruising at 80) can't win, and the plan settled on waiting
+for the field to come round: 3,575 s, a 285k path, 74 fuel for a 20 tank. Two changes:
+
+- `Pilot.plan`: with no body in the way, the route is planned in the frame of the body the target
+  moves slowest against (the planet, here). The trip is now 109 s and 4.2 fuel. This holds with
+  fuel off too: those floaters had spent an hour on every trip to their field.
+- `DronePilot.fieldsInReach`: the way out is measured along the planned route, not the straight
+  line, and a route that never settles is out of reach.
+
+Left for later: a record re-checking its fuel mid-leg (Q-134; one flew on low for about 1300 s),
+`cruiseSpeed` by hull data rather than the name "floater" (Q-135), and trips under way when fuel
+is switched on in a running world.
+
 Where the build differs from this section:
 
 - **`src/hulls.json` is untouched, on purpose:** the user's own uncommitted hull work is in that

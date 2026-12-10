@@ -2385,6 +2385,8 @@ export class Sim {
     if (hub && into) for (const [id, n] of hub) this.addTo(into.stock, id, n);
     this.itemFlow = data.itemFlow ?? new Map();
     this.discovered = data.discovered ?? new Set();
+    // A save from before the star was always charted (`docs/uncharted-plan.md`) gains it.
+    this.chartStars();
     this.lockers = data.lockers ?? new Map();
     // A save from before fields slept has every rock awake: far fields fall asleep next tick.
     this.sleeping = new Map(((data.sleeping ?? []) as SleepingField[]).map((field) => [field.id, field]));
@@ -2483,6 +2485,7 @@ export class Sim {
     this.note = null;
     this.stats = { bestOre: this.stats.bestOre, topSpeed: 0 };
     this.discovered = new Set();
+    this.chartStars();
     this.lockers = new Map();
     // The fields first: the pirate base goes round the first.
     for (const extra of this.extraFields) {
@@ -3153,6 +3156,7 @@ export class Sim {
    * body's pull, or null if the straight line is clear. It's the next corner of a path
    * round the first body in the way, from where the bodies are now. `extra` widens the keep-out
    * by that much, for a ship flying wider than its own hull, such as one with a rock in its clamp.
+   * With `charted`, only bodies the player has charted count: the player's own pilots plan that way.
    */
   cornerToward(
     fromX: number,
@@ -3162,6 +3166,7 @@ export class Sim {
     extra = 0,
     avoid: readonly NavObstacle[] = [],
     bodies = true,
+    charted = false,
   ): { x: number; y: number } | null {
     let best: { x: number; y: number } | null = null;
     let bestAhead = Infinity;
@@ -3176,6 +3181,8 @@ export class Sim {
       best = corner;
     }
     for (const body of bodies ? this.bodies : []) {
+      // The player's pilots plan only round what the chart has (`docs/uncharted-plan.md`).
+      if (charted && !this.chartSeenBody(body)) continue;
       const at = bodyAt(body, this.clock);
       const keepOut = keepOutRadius(body) + extra;
       const from = { x: fromX - at.x, y: fromY - at.y };
@@ -3213,13 +3220,15 @@ export class Sim {
     const cache = this.navCache;
     if (cache && cache.clock === this.clock && cache.from.every((each, i) => each === from[i])) return cache.places;
     const places: NavObstacle[] = [];
-    const add = (id: string, nav: NavSetting | undefined, x: number, y: number, a: number, b: number, turn: number) => {
-      if (nav === "round" || nav === "keep out") places.push({ id, nav, x, y, a, b, turn });
+    // Each with its chart key, as `chartKey` names it, written out here so the list stays cheap with many fields.
+    const add = (id: string, nav: NavSetting | undefined, x: number, y: number, a: number, b: number, turn: number, chart?: string) => {
+      if (nav === "round" || nav === "keep out") places.push({ id, nav, x, y, a, b, turn, ...(chart ? { chart } : {}) });
     };
-    for (const { spec, poi } of this.extraFields) add(spec.id, spec.nav, poi.x, poi.y, spec.radius, spec.radius, 0);
-    for (const base of this.bases) add(base.id, base.spec.nav, base.body.x, base.body.y, base.body.reach, base.body.reach, 0);
+    for (const { spec, poi } of this.extraFields) add(spec.id, spec.nav, poi.x, poi.y, spec.radius, spec.radius, 0, `chart:extra:${spec.id}`);
+    for (const base of this.bases) add(base.id, base.spec.nav, base.body.x, base.body.y, base.body.reach, base.body.reach, 0, `chart:outpost:${base.spec.id}`);
     const pirates = this.pirateBase;
-    if (pirates && this.pirateSpec) add("pirate base", this.pirateSpec.nav, pirates.x, pirates.y, pirates.reach, pirates.reach, 0);
+    if (pirates && this.pirateSpec) add("pirate base", this.pirateSpec.nav, pirates.x, pirates.y, pirates.reach, pirates.reach, 0, "chart:pirate base");
+    // A cloud has no chart key until clouds step 4, so it counts as charted till then (`chartSeenCloud`).
     for (const cloud of this.clouds) {
       if (cloud.nav !== "round" && cloud.nav !== "keep out") continue;
       const at = cloudAt(cloud, this.clock);
@@ -3231,12 +3240,13 @@ export class Sim {
 
   /**
    * The places a ship bound for `destination` goes round now: every one set to round or keep out,
-   * less any whose shape holds the destination, since that is where it's going.
+   * less any whose shape holds the destination, since that is where it's going. With `charted`, only
+   * places the player has charted: the player's own pilots plan that way (`docs/uncharted-plan.md`).
    */
-  navObstaclesFor(destination: { x: number; y: number }): NavObstacle[] {
+  navObstaclesFor(destination: { x: number; y: number }, charted = false): NavObstacle[] {
     const places = this.navPlaces();
     if (places.length === 0) return places;
-    return places.filter((place) => !insideObstacle(place, destination.x, destination.y));
+    return places.filter((place) => (!charted || !place.chart || this.discovered.has(place.chart)) && !insideObstacle(place, destination.x, destination.y));
   }
 
   /** Whether a spot is inside a place set to keep out: nobody picks it while there's another choice. */
@@ -14016,9 +14026,12 @@ export class Sim {
     for (const poi of this.pois) {
       if (Math.hypot(ship.x - poi.x, ship.y - poi.y) < poi.reach) discovered.add(`chart:${this.chartKey(poi)}`);
     }
+    // A body is found by its pull too (`docs/uncharted-plan.md`): the ship feels it before it bites, so
+    // a course that plans only round what is charted swerves in time.
     for (const { body, x, y } of this.bodySpots) {
-      const sight = Math.max(body.radius * this.tuning.bodySight, body.atmosphere);
-      if (Math.hypot(ship.x - x, ship.y - y) < sight) discovered.add(`chart:body:${body.name}`);
+      const sight = Math.max(body.radius * this.tuning.bodySight, body.atmosphere, keepOutRadius(body) * this.tuning.bodyFeel);
+      // The star is always charted, whatever world was put in since the game began.
+      if (body.kind === "star" || Math.hypot(ship.x - x, ship.y - y) < sight) discovered.add(`chart:body:${body.name}`);
     }
     // An anchor is found when its size comes within the screen, so a size of zero is found too.
     const { halfWidth, halfHeight } = this.screen;
@@ -14028,6 +14041,32 @@ export class Sim {
         discovered.add(`chart:anchor:${anchor.id}`);
       }
     }
+  }
+
+  /** Every star is on the chart from the start (`docs/uncharted-plan.md`). */
+  private chartStars(): void {
+    for (const body of this.bodies) if (body.kind === "star") this.discovered.add(`chart:body:${body.name}`);
+  }
+
+  /** Whether a cloud is on the chart. Clouds have no chart key until clouds step 4, so each counts as charted till then. */
+  chartSeenCloud(_cloud: { id: string }): boolean {
+    return true;
+  }
+
+  /**
+   * For the dev panel (`docs/uncharted-plan.md`): forgets every chart key but the star's, to try the
+   * uncharted autopilot from any save.
+   */
+  devForgetChart(): void {
+    for (const key of [...this.discovered]) if (key.startsWith("chart:")) this.discovered.delete(key);
+    this.chartStars();
+  }
+
+  /** For the dev panel: charts every body, place and anchor, to get back from `devForgetChart`. */
+  devChartEverything(): void {
+    for (const body of this.bodies) this.discovered.add(`chart:body:${body.name}`);
+    for (const poi of this.allPois()) this.discovered.add(`chart:${this.chartKey(poi)}`);
+    for (const anchor of this.anchors) this.discovered.add(`chart:anchor:${anchor.id}`);
   }
 
   /** Whether the chart draws an anchor: found once any of it has been on screen. */

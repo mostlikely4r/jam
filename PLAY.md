@@ -3,6 +3,19 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-83 · The autopilot knows only the chart, and the question marks
+- from: Q-129
+- plan: docs/uncharted-plan.md
+- added: 2026-12-10
+
+1. `npm run dev` with `?dev`. In the dev panel (Tab), under Chart, press **Forget the chart**.
+2. Open the chart (C): the star is there. Fly toward the Planet and watch question marks appear as found things
+   show their partial orbits.
+3. Set an autopilot course across a **?**: the panel warns, and the ship says "Uncharted ahead".
+4. Let it fly. When the hidden body is found, the course swerves round it.
+5. Is the warning a tension, or a nag? Is the swerve in time? Bodies are now found at 4× their keep-out reach
+   (`bodyFeel`, in the tuning panel), not the plan's 1.5, which crashed a fast ship: does that find them too early?
+
 ## Passed
 
 ## P-82 · Planet base's floaters fly straight to their field

@@ -4,6 +4,9 @@ import { isOreItem, itemDef, oreItems, recipesFor } from "./items";
 import { isGood } from "./pricing";
 import { partOf, type PartId } from "./parts";
 import { bodyAt, DEPOSIT_REACH, orbitsAt, type Base, type OrbitRing, type Sim, type Target } from "./sim";
+import { centreAt, crossesUncharted, uncharted } from "./uncharted";
+
+export { crossesUncharted, uncharted, type UnchartedCircle } from "./uncharted";
 
 /**
  * The system chart, the starmap part's view of the whole world at once. A top-down map of
@@ -179,19 +182,8 @@ export class Chart {
 
   /** Whether what a ring's centre belongs to has been found: a body, an anchor or a place there. */
   private ringFound(sim: Sim, center: { x: number; y: number }): boolean {
-    for (const body of sim.bodies) {
-      const at = bodyAt(body, sim.now);
-      if (Math.hypot(at.x - center.x, at.y - center.y) < 1) return sim.chartSeenBody(body);
-    }
-    for (const poi of sim.allPois()) {
-      if (Math.hypot(poi.x - center.x, poi.y - center.y) < 1) return sim.chartSeenPoi(poi);
-    }
-    for (const anchor of sim.anchors) {
-      const at = orbitsAt(anchor.orbits, sim.now);
-      if (Math.hypot(at.x - center.x, at.y - center.y) < 1) return sim.chartSeenAnchor(anchor);
-    }
     // Empty space: nothing there to have found, so no full ring.
-    return false;
+    return centreAt(sim, center)?.found ?? false;
   }
 
   private positionOf(pick: ChartPick): { x: number; y: number } {
@@ -382,6 +374,27 @@ export class Chart {
       if (poi.orbits) drawRings(poi.rings, poi);
     }
 
+    // A question mark where something must be (`docs/uncharted-plan.md`): a faint circle round each
+    // hidden centre a found orbit goes round, and a big ? that keeps a size you can read zoomed out.
+    const circles = uncharted(sim);
+    for (const circle of circles) {
+      const { x, y } = to(circle.x, circle.y);
+      const pixels = circle.radius * view.scale * dpr;
+      ctx.strokeStyle = "rgba(240, 192, 96, 0.22)";
+      ctx.setLineDash([3, 6]);
+      ctx.beginPath();
+      ctx.arc(x, y, pixels, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const size = Math.max(18 * dpr, pixels * 0.9);
+      ctx.font = `${Math.round(size)}px system-ui, sans-serif`;
+      ctx.fillStyle = "rgba(240, 192, 96, 0.4)";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("?", x, y);
+      ctx.textBaseline = "alphabetic";
+    }
+
     // The bodies. Unfound ones stay dark: only their orbit arcs hint at them.
     for (const body of sim.bodies) {
       if (!sim.chartSeenBody(body)) continue;
@@ -496,10 +509,13 @@ export class Chart {
     // The course already being flown, if there is one.
     // Autopilot II's is the way it plans to fly, bends and all; every other is the straight line.
     const course = sim.clickPilot.target();
+    let crossing = false;
     if (course) {
       const now = performance.now();
       if (!this.planned || now - this.planned.at >= PLAN_EVERY) this.planned = { at: now, points: sim.clickPilot.plannedCourse(sim) };
       const way = this.planned.points ?? [sim.ship, course];
+      // The course still flies; the panel only says it might be dangerous.
+      crossing = crossesUncharted([sim.ship, ...way.slice(1, -1), course], circles);
       const from = to(sim.ship.x, sim.ship.y);
       const at = to(course.x, course.y);
       ctx.strokeStyle = "rgba(120, 200, 255, 0.5)";
@@ -561,7 +577,7 @@ export class Chart {
     for (const { x, y, text } of labels) ctx.fillText(text, x, y - 10);
 
     if (this.dev) for (const base of sim.bases) this.drawDevCard(base, to(base.body.x, base.body.y), dpr);
-    this.drawPanel(sim, dpr);
+    this.drawPanel(sim, dpr, crossing, circles);
   }
 
   /** A dev card beside a station on screen: its factories, each with a ring for its job, and its storage as bars. */
@@ -625,7 +641,7 @@ export class Chart {
   }
 
   /** The picked thing, in words: what it is, how far, and whether a course can end there. */
-  private drawPanel(sim: Sim, dpr: number): void {
+  private drawPanel(sim: Sim, dpr: number, crossing: boolean, circles: ReturnType<typeof uncharted>): void {
     const { ctx } = this;
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -638,6 +654,12 @@ export class Chart {
     const { innerHeight: height } = window;
     const left = 14;
     line("System chart - wheel: zoom, drag: pan, click: pick, right click: menu, C or Esc: close", left, height - 14, "rgba(150, 158, 170, 0.9)");
+    let y = height - 44;
+    // The course being flown crosses a question mark: it flies, but the player is told.
+    if (crossing) {
+      line(UNCHARTED_COURSE, left, y, WARN);
+      y -= 24;
+    }
     const pick = this.pick;
     if (!pick) return;
     const at = this.positionOf(pick);
@@ -652,16 +674,21 @@ export class Chart {
           ? ["Enter: fly there", "#9ee8a0"]
           : ["No autopilot fitted", "rgba(220, 224, 232, 0.5)"],
       );
+      // Before the course is set: the straight way there already crosses a question mark.
+      if (sim.autopilotOf(sim.ship) && !crossing && crossesUncharted([sim.ship, at], circles)) rows.push([UNCHARTED_COURSE, WARN]);
     } else {
       rows.push(["Nothing docks with a body", "rgba(220, 224, 232, 0.5)"]);
     }
-    let y = height - 44;
     for (const [text, color] of rows.reverse()) {
       line(text, left, y, color);
       y -= 18;
     }
   }
 }
+
+/** The chart's warning when a course crosses a question mark (`docs/uncharted-plan.md`). */
+export const UNCHARTED_COURSE = "Course crosses uncharted space";
+const WARN = "#f0c060";
 
 /** How often the chart plans Autopilot II's course again, in ms: often enough to follow, not every frame. */
 const PLAN_EVERY = 500;

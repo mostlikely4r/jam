@@ -317,6 +317,10 @@ export const DEFAULTS = {
   /** A body shows on the chart once the ship has been this many of its radii from it,
    * or inside its air, whichever reaches further. */
   bodySight: 4,
+  /** A body is charted from this many times the reach routes keep clear of (its pull and air), too:
+   * the ship feels the pull before it bites (`docs/uncharted-plan.md`). The plan's 1.5 was too late:
+   * a ship at cruise heading straight at a Planet-sized body hit it; 3 grazed it, 4 clears it. */
+  bodyFeel: 4,
   /** Credits the station holds back before spending on blueprints. */
   stationCashBuffer: 300,
   trafficBuffer: 400,
@@ -766,6 +770,7 @@ export const GROUPS: Group[] = [
       { key: "recordSpotPirate", label: "Chance a second a pirate out of view starts on a ship", min: 0, max: 0.01, step: 0.00002 },
       { key: "recordSpotDefender", label: "Chance a second a defender out of view starts on a ship", min: 0, max: 0.01, step: 0.00002 },
       { key: "bodySight", label: "Bodies show on the chart from this many radii", min: 1, max: 20, step: 0.5 },
+      { key: "bodyFeel", label: "Bodies show on the chart from this many of their keep-out reach", min: 1, max: 5, step: 0.1 },
     ],
     switches: [
       { key: "showTraffic", label: "Show traffic readouts and arrows" },

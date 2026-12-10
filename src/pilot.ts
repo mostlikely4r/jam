@@ -5,6 +5,7 @@ import { DRONE_BUY_ORDER, isProgram, type PartId, type ShipModel, type Want } fr
 import { pickOf } from "./programs";
 import { planRoute, travelTime, type Route, type Vec } from "./route";
 import { routeRound, type NavObstacle } from "./nav";
+import { crossesUncharted, uncharted } from "./uncharted";
 import {
   type Base,
   bodyAt,
@@ -583,7 +584,7 @@ class ShipPilot {
     const { ship } = this;
     // Round a body with room for the load, when there's a load and Tow control to keep it safe, and
     // round any place it goes round on the way (`docs/navigation-plan.md`).
-    const corner = sim.cornerToward(ship.x, ship.y, target.x, target.y, this.loadReach(), this.avoiding(sim, target));
+    const corner = sim.cornerToward(ship.x, ship.y, target.x, target.y, this.loadReach(), this.avoiding(sim, target), true, this.plansCharted());
     if (!corner) {
       this.flyTo(sim, target, slack, arrivalSpeed, exclude);
       return;
@@ -602,13 +603,21 @@ class ShipPilot {
   }
 
   /**
+   * Whether this pilot plans only round what the player has charted (`docs/uncharted-plan.md`). AI
+   * ships live here and know the system; the player's own pilot knows only the chart.
+   */
+  protected plansCharted(): boolean {
+    return false;
+  }
+
+  /**
    * As `flyTo`, but round any place it goes round on the way, for a pilot whose trips don't go round
    * bodies (a fighter's round): bodies stay as they were for it, and only places bend its way.
    */
   protected flyRound(sim: Sim, target: Mover, slack: number, arrivalSpeed: number, exclude: object | null): void {
     const { ship } = this;
     const avoid = this.avoiding(sim, target);
-    const corner = avoid.length > 0 ? sim.cornerToward(ship.x, ship.y, target.x, target.y, 0, avoid, false) : null;
+    const corner = avoid.length > 0 ? sim.cornerToward(ship.x, ship.y, target.x, target.y, 0, avoid, false, this.plansCharted()) : null;
     if (!corner) {
       this.flyTo(sim, target, slack, arrivalSpeed, exclude);
       return;
@@ -2545,6 +2554,12 @@ interface ClickOrder {
   place?: Deposit | Battery;
 }
 
+/** The ship's status word while its course heads into a question mark (`docs/uncharted-plan.md`). */
+export const UNCHARTED_AHEAD = "Uncharted ahead";
+
+/** Seconds between looks for a question mark ahead: well inside how long the status word shows. */
+const UNCHARTED_LOOK_EVERY = 0.5;
+
 /** The most corners the chart draws on a planned course: enough for an arc round a body and a few places. */
 const COURSE_CORNERS = 40;
 
@@ -2581,7 +2596,12 @@ export class ClickPilot extends ShipPilot {
     const plans = order.follow
       ? sim.autopilotOf(ship) === "autopilot2"
       : ship.parts.has("clickRoute") && !order.straight && !order.deliver && !order.place;
-    return plans ? sim.navObstaclesFor(destination) : [];
+    return plans ? sim.navObstaclesFor(destination, true) : [];
+  }
+
+  /** The player's pilots plan only round what the chart has (`docs/uncharted-plan.md`). */
+  protected override plansCharted(): boolean {
+    return true;
   }
 
   /**
@@ -2597,13 +2617,40 @@ export class ClickPilot extends ShipPilot {
     const points = [{ x: ship.x, y: ship.y }];
     let at = points[0];
     for (let step = 0; step < COURSE_CORNERS; step++) {
-      const corner = sim.cornerToward(at.x, at.y, target.x, target.y, this.loadReach(), avoid);
+      const corner = sim.cornerToward(at.x, at.y, target.x, target.y, this.loadReach(), avoid, true, true);
       if (!corner || Math.hypot(corner.x - at.x, corner.y - at.y) < 1) break;
       points.push(corner);
       at = corner;
     }
     points.push({ x: target.x, y: target.y });
     return points;
+  }
+
+  /** Sim time of the last look for question marks ahead, so it isn't worked out every tick. */
+  private unchartedLook = -Infinity;
+
+  /**
+   * On a course, the ship's status word says "Uncharted ahead" while the next stretch of its way
+   * enters a question-mark circle (`docs/uncharted-plan.md`): as far ahead as `routeAround` looks,
+   * toward the next corner it steers for. The course still flies.
+   */
+  private warnUncharted(sim: Sim, target: Mover, speed: number): void {
+    if (Math.abs(sim.now - this.unchartedLook) < UNCHARTED_LOOK_EVERY) return;
+    this.unchartedLook = sim.now;
+    const circles = uncharted(sim);
+    // Once the way ahead is clear again, the word goes at once rather than fading out.
+    const clear = (): void => {
+      if (sim.note?.text === UNCHARTED_AHEAD) sim.note = null;
+    };
+    if (circles.length === 0) return clear();
+    const { ship } = this;
+    const toward = sim.cornerToward(ship.x, ship.y, target.x, target.y, this.loadReach(), this.avoiding(sim, target), true, true) ?? target;
+    const length = Math.hypot(toward.x - ship.x, toward.y - ship.y);
+    if (length < 1) return clear();
+    const reach = Math.min(length, Math.max(AVOID_LOOK_AHEAD, this.stoppingDistance(sim, speed)));
+    const end = { x: ship.x + ((toward.x - ship.x) / length) * reach, y: ship.y + ((toward.y - ship.y) / length) * reach };
+    if (crossesUncharted([ship, end], circles)) sim.say(UNCHARTED_AHEAD);
+    else clear();
   }
 
   /** The player's own pilot isn't told about micro asteroids: it flies at the speed it was given. */
@@ -2964,7 +3011,10 @@ export class ClickPilot extends ShipPilot {
       if (order.follow) {
         const at = distance - order.follow.slack;
         if (at < ARRIVE_DISTANCE && speed < ARRIVE_SPEED) order.stage = "stopping";
-        else this.travel(sim, target, order.follow.slack, 0, null);
+        else {
+          this.travel(sim, target, order.follow.slack, 0, null);
+          this.warnUncharted(sim, target, speed);
+        }
       } else if (distance < ARRIVE_DISTANCE && speed < ARRIVE_SPEED) {
         order.stage = "stopping";
       } else {

@@ -1,7 +1,7 @@
 # Uncharted plan: the autopilot knows only the chart, and stations sell charts
 
-Written 2026-12-09, straight after the navigation plan (`docs/navigation-plan.md`). Nothing here is
-built yet.
+Written 2026-12-09, straight after the navigation plan (`docs/navigation-plan.md`). Step 1 *built*
+2026-12-10 (Q-129); step 2 not yet.
 
 ## Why
 
@@ -105,7 +105,30 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 ## What to build
 
-### Step 1: the autopilot knows only the chart, and the question marks
+### Step 1: the autopilot knows only the chart, and the question marks (*built* 2026-12-10)
+
+**What changed from the plan while building:**
+
+- **`bodyFeel` defaults to 4, not 1.5.** The long check (a ship on plain Autopilot at cruise, about
+  2,500 a second, heading straight at an unknown body the shipped Planet's size and pull) hit the
+  ground at 1.5, 2 and 2.5, grazed it at 3 (360 to spare) and cleared it at 4 (2,700 to spare). For
+  the shipped Planet, 4 × its keep-out is about 127,000, some ten radii. It is still a tweak (1 to
+  5); whether it finds things too early is part of the try.
+- **Clouds count as charted** for the player's pilots until clouds step 4 (Q-126) gives them a
+  chart key: `Sim.chartSeenCloud` says yes for now, so Autopilot II still bends round a round cloud
+  as P-80 passed. Fields, stations and the pirate base count only once charted
+  (`NavObstacle.chart`, read by `navObstaclesFor(destination, charted)`).
+- `uncharted`, `crossesUncharted` and `centreAt` live in a small module of their own,
+  `src/uncharted.ts`, which `src/chart.ts` re-exports. The pilot needs them for the status word,
+  and shouldn't pull in the chart's drawing code. The chart's `ringFound` now uses `centreAt`.
+- A hidden centre that is empty space (a frame's middle with nothing there) gets no question mark:
+  there is nothing to find, so it would never go away.
+- The panel warns about the course being flown (its planned way for Autopilot II, the straight line
+  for Autopilot) and, before a course is set, about the straight way to a picked place.
+- "Uncharted ahead" is looked for every half second of game time on a course, toward the next corner
+  the pilot steers for, as far ahead as `routeAround` looks.
+- Tests are in `src/uncharted.test.ts` rather than `sim.test.ts` and `chart.test.ts`. The long flight
+  past an unknown planet is in it behind `LONG`, and `npm run long` runs it.
 
 **Finding** (`src/sim.ts`, `src/tuning.ts`)
 

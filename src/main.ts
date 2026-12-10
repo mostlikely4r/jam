@@ -2088,6 +2088,13 @@ function buildTestTools(): void {
     );
   }
 
+  // The uncharted autopilot (`docs/uncharted-plan.md`): forget the chart but the star, from any save,
+  // to watch the question marks and the late swerve; and chart everything to get back.
+  section("Chart").append(
+    devButton("Forget the chart", () => sim.devForgetChart()),
+    devButton("Chart everything", () => sim.devChartEverything()),
+  );
+
   // Landing (`docs/landing-plan.md`, step 1): a spot 1,500 above the Moon, to let the pull take
   // you down and brake gently, with no flying out to find it.
   section("Landing").append(devButton("Above the Moon", () => {

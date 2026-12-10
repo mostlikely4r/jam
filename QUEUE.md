@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-132 · Cloud hazards, step 2: frozen and the ice look · build
-- state: queued
+- state: in progress
 - who: cheap
 - backlog: S-124
 - plan: docs/cloud-hazards-plan.md
@@ -13,18 +13,6 @@
 Cold per gun and thruster: idle in the cloud cools, use warms; cold thrusters weak, cold guns misfire; frost on the
 ship art, the ice look. Stops for the user to try.
 cheap: well specified, numbers given, and the tests cover it.
-
-## Q-129 · Uncharted, step 1: the autopilot knows only the chart, and question marks · build
-- state: queued
-- who: strong
-- backlog: S-123
-- plan: docs/uncharted-plan.md
-- added: 2026-12-09
-- after: Q-128
-
-The player's pilots plan only round charted things; bodies are found at their pull; the star starts charted; a ? at
-3/4 of a known orbit round a hidden centre, and a warning when a course crosses one. Stops for the user to try.
-strong: changes what the player's autopilot avoids, across ClickPilot and the chart.
 
 ## Q-133 · Cloud hazards, step 3: flammable · build
 - state: queued
@@ -134,6 +122,19 @@ at 350 while it burns at a floater's rate. Make it a hull's own number. Which hu
 pair: the speeds per hull are the user's.
 
 ## Done
+
+## Q-129 · Uncharted, step 1: the autopilot knows only the chart, and question marks · build
+- state: done
+- done: 2026-12-10
+- who: strong
+- backlog: S-123
+- plan: docs/uncharted-plan.md
+- added: 2026-12-09
+- after: Q-128
+
+The player's pilots plan only round charted things; bodies are found at their pull; the star starts charted; a ? at
+3/4 of a known orbit round a hidden centre, and a warning when a course crosses one. Stops for the user to try.
+strong: changes what the player's autopilot avoids, across ClickPilot and the chart.
 
 ## Q-107 · Why ships run dry with fuel on · other
 - state: done

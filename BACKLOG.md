@@ -1500,7 +1500,7 @@ second autopilot program go round; clouds by their true ellipse; the chase wins;
 inside. Next after it: the autopilot only plots round what the player has charted.
 
 ## S-123 · Uncharted: the autopilot knows only the chart, and stations sell charts
-- status: specced
+- status: building
 - area: World
 - plan: docs/uncharted-plan.md
 

@@ -1,6 +1,7 @@
 /**
  * The long runs `npm test` leaves out (S-90): the two-game-hour conservation seeds in
- * `src/items.test.ts` and the flown-versus-records comparison in `src/records.test.ts`. They stay
+ * `src/items.test.ts`, the flown-versus-records comparison in `src/records.test.ts`, and the
+ * uncharted autopilot's flight past an unknown planet in `src/uncharted.test.ts`. They stay
  * tests, written where their helpers are, behind `LONG` (`src/testing.ts`); this turns them on,
  * runs just them, and adds an entry to the log, as `npm run parity` does. It takes several
  * minutes and never gates done: run it in the background from time to time, ideally on a copy
@@ -15,8 +16,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const log = process.argv[2] || "docs/parity-log.md";
-const FILES = ["src/items.test.ts", "src/records.test.ts"];
-const NAMES = "conservation|sells about as much ore as flown traffic does";
+const FILES = ["src/items.test.ts", "src/records.test.ts", "src/uncharted.test.ts"];
+const NAMES = "conservation|sells about as much ore as flown traffic does|never touches an unknown planet";
 const report = join(tmpdir(), `jam-long-${process.pid}.json`);
 
 const started = Date.now();

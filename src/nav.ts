@@ -32,6 +32,8 @@ export interface NavObstacle {
   b: number;
   /** Radians, the way every turn in the game goes. */
   turn: number;
+  /** Its key in the player's chart (`docs/uncharted-plan.md`), if it has one: the player's pilots go round it only once charted. */
+  chart?: string;
 }
 
 /** A point in the obstacle's own frame, where its shape grown by `clearance` is the unit circle. */

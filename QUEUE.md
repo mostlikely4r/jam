@@ -14,6 +14,17 @@ Shots can start a ragged burning front that runs out to twice the screen and die
 flammable cloud, fighters don't. Stops for the user to try.
 strong: a new moving sim object, its drawing, and the miners' choices.
 
+## Q-126 · Clouds, step 4: clouds on the chart · build
+- state: queued
+- who: cheap
+- backlog: S-121
+- plan: docs/clouds-plan.md
+- added: 2026-12-09
+- after: Q-125
+
+Found once on screen, drawn as their turned outline where they are now, under every marker.
+cheap: small, well specified, and the tests cover it.
+
 ## Q-130 · Uncharted, step 2: buying charts at stations · build
 - state: queued
 - who: cheap
@@ -25,17 +36,6 @@ strong: a new moving sim object, its drawing, and the miners' choices.
 Each station knows its family and a bubble (1/10 of its nearest body's orbit, overridable in the designer); offers
 priced by sum of orbits squared; "Sold on charts" per thing; a Charts section in the dock shop.
 cheap: pure rules with worked numbers, and the tests cover them.
-
-## Q-126 · Clouds, step 4: clouds on the chart · build
-- state: queued
-- who: cheap
-- backlog: S-121
-- plan: docs/clouds-plan.md
-- added: 2026-12-09
-- after: Q-125
-
-Found once on screen, drawn as their turned outline where they are now, under every marker.
-cheap: small, well specified, and the tests cover it.
 
 ## Q-124 · Bot runs, second half: tell supply, logistics, prices and behaviour apart · spec
 - state: queued

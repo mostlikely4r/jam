@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-133 · Cloud hazards, step 3: flammable · build
-- state: queued
-- who: strong
-- backlog: S-124
-- plan: docs/cloud-hazards-plan.md
-- added: 2026-12-09
-- after: Q-132
-
-Shots can start a ragged burning front that runs out to twice the screen and dies; only the band hurts; miners skip
-flammable cloud, fighters don't. Stops for the user to try.
-strong: a new moving sim object, its drawing, and the miners' choices.
-
 ## Q-126 · Clouds, step 4: clouds on the chart · build
 - state: queued
 - who: cheap
@@ -62,6 +50,18 @@ each entry in `src/cast.json`. Gus and Pip get interviewed too. Needs the pack f
 until it is built, write the fields as the plan names them.
 pair: the answers are the user's.
 
+## Q-134 · A trip record that runs low on fuel turns for a dock mid-leg · other
+- state: queued
+- who: strong
+- backlog: S-116
+- added: 2026-12-10
+- after: Q-107
+
+Found by Q-107: a record only weighs its fuel when a leg ends, so one that counts itself low flies its leg on (one
+did for about 1300 s). It should turn for a dock as a flown ship heading home does. Measure with
+`src/profile/dryships.ts` before and after; mind parity between flown and records.
+strong: records and flown ships have to keep deciding alike.
+
 ## Q-41 · Face cast, steps 2–3: knobs, situations and dealing the cast · build
 - state: queued
 - who: strong
@@ -87,18 +87,6 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
-## Q-134 · A trip record that runs low on fuel turns for a dock mid-leg · other
-- state: queued
-- who: strong
-- backlog: S-116
-- added: 2026-12-10
-- after: Q-107
-
-Found by Q-107: a record only weighs its fuel when a leg ends, so one that counts itself low flies its leg on (one
-did for about 1300 s). It should turn for a dock as a flown ship heading home does. Measure with
-`src/profile/dryships.ts` before and after; mind parity between flown and records.
-strong: records and flown ships have to keep deciding alike.
-
 ## Q-135 · Cruise speed by hull data, not the hull's name · spec
 - state: queued
 - who: pair
@@ -110,6 +98,23 @@ at 350 while it burns at a floater's rate. Make it a hull's own number. Which hu
 pair: the speeds per hull are the user's.
 
 ## Done
+
+## Q-133 · Cloud hazards, step 3: flammable · build
+- state: done
+- who: strong
+- backlog: S-124
+- plan: docs/cloud-hazards-plan.md
+- added: 2026-12-09
+- after: Q-132
+- done: 2026-12-10
+
+Shots can start a ragged burning front that runs out to twice the screen and dies; only the band hurts; miners skip
+flammable cloud, fighters don't. Stops for the user to try.
+strong: a new moving sim object, its drawing, and the miners' choices.
+Built 2026-12-10 (strong lane): pure fronts in `src/fire.ts` (32 rays, seeded speeds, heat from the flammable
+amount, fading over the last fifth of `fireReach`), `Sim.ignite` on every shot and once a second per beam,
+`Sim.burnFires` after `moveShots` burning flown ships in a band, miners passing flammable cloud over through
+`keptOutOfMining`, `Renderer.drawFires`, `Burning!` on the HUD, and flammable in **Cloud here**. To try: P-85.
 
 ## Q-132 · Cloud hazards, step 2: frozen and the ice look · build
 - state: done

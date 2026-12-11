@@ -274,6 +274,8 @@ describe("the player's own pilot: Autopilot II and the Route planner", () => {
     const middle = { x: (ship.x + second.x) / 2, y: (ship.y + second.y) / 2 };
     const spec = cloud(middle.x, middle.y, nav, 9000, 9000);
     sim.clouds = [spec];
+    // Charted, as if seen before: the player's pilots plan only round what the chart holds (`docs/uncharted-plan.md`).
+    sim.discovered.add(`chart:cloud:${spec.id}`);
     return { sim, second, spec };
   }
   function secondField(sim: Sim) {
@@ -317,6 +319,12 @@ describe("the player's own pilot: Autopilot II and the Route planner", () => {
     const way = sim.clickPilot.plannedCourse(sim)!;
     expect(way.length).toBeGreaterThan(2);
     for (const corner of way) expect(insideObstacle(obstacle(sim), corner.x, corner.y)).toBe(false);
+    // A cloud the player hasn't found is no obstacle to the plan: the course runs straight through it.
+    sim.discovered.delete(`chart:cloud:${sim.clouds[0].id}`);
+    expect(sim.orderTravel(poi)).toBe(true);
+    const blind = sim.clickPilot.plannedCourse(sim);
+    expect(blind === null || blind.length === 2).toBe(true);
+    sim.discovered.add(`chart:cloud:${sim.clouds[0].id}`);
     // Plain Autopilot: no plan, the chart draws the straight line.
     sim.devSet(sim.ship, "autopilot2", false);
     sim.devSet(sim.ship, "autopilot", true);

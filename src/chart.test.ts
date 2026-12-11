@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { homeSim } from "./home";
-import { bodyAt, MAX_HULL, type SolidBody, Sim, TICK } from "./sim";
+import { roundTrip } from "./save";
+import { bodyAt, type CloudSpec, MAX_HULL, type SolidBody, Sim, TICK } from "./sim";
 import { DEFAULTS } from "./tuning";
 import { breathe, breatheNow } from "./testing";
 
@@ -108,6 +109,71 @@ describe("chart", () => {
     expect(sim.chartSeenAnchor(point)).toBe(true);
     await goTo(90000 - 3900, 0);
     expect(sim.chartSeenAnchor(wide)).toBe(true);
+  });
+
+  describe("clouds (docs/clouds-plan.md, step 4)", () => {
+    const cloudSpec = (x: number, y: number, id = "cloud:0"): CloudSpec => ({
+      id,
+      name: "Cloud",
+      looks: [{ kind: "gas", color: "#7fb2e6", opacity: 0.5, layer: "back", drawOrder: 0 }],
+      width: 6000,
+      height: 2000,
+      ringInner: 0,
+      falloff: 0,
+      arc: 360,
+      density: 0,
+      effects: [],
+      radius: 3000,
+      spinPeriod: 0,
+      spinPhase: 0,
+      orbits: [{ radius: Math.hypot(x, y), period: 0, phase: Math.atan2(y, x), sign: 1 as const }],
+    });
+    const goTo = async (sim: Sim, x: number, y: number) => {
+      sim.ship.x = sim.ship.px = x;
+      sim.ship.y = sim.ship.py = y;
+      sim.ship.vx = sim.ship.vy = 0;
+      await run(sim, 1);
+    };
+
+    it("a far cloud is off the chart; one whose edge reaches the screen is on it, without flying in", async () => {
+      const sim = homeSim(1, { ...ALONE });
+      const at = { x: sim.field.x + 200000, y: sim.field.y + 200000 };
+      const cloud = cloudSpec(at.x, at.y);
+      sim.clouds = [cloud];
+      sim.screen = { halfWidth: 1000, halfHeight: 500 };
+      await goTo(sim, at.x - 30000, at.y);
+      expect(sim.chartSeenCloud(cloud)).toBe(false);
+      // Its edge (`radius` 3000) is 900 past the screen's half-width: still unseen.
+      await goTo(sim, at.x - 4900, at.y);
+      expect(sim.chartSeenCloud(cloud)).toBe(false);
+      await goTo(sim, at.x - 3900, at.y);
+      expect(sim.chartSeenCloud(cloud)).toBe(true);
+      expect(Math.hypot(sim.ship.x - at.x, sim.ship.y - at.y)).toBeGreaterThan(cloud.radius);
+    });
+
+    it("a found cloud stays found through a save and load", async () => {
+      const sim = homeSim(1, { ...ALONE });
+      const at = { x: sim.field.x + 200000, y: sim.field.y };
+      sim.clouds = [cloudSpec(at.x, at.y)];
+      await goTo(sim, at.x, at.y);
+      expect(sim.discovered.has("chart:cloud:cloud:0")).toBe(true);
+      const into = homeSim(2, { ...ALONE });
+      into.clouds = [cloudSpec(at.x, at.y)];
+      roundTrip(sim, into);
+      expect(into.chartSeenCloud(into.clouds[0])).toBe(true);
+    });
+
+    it("finding a cloud over an unvisited place leaves the place off the chart", async () => {
+      const sim = homeSim(1, { ...ALONE });
+      const station = sim.station;
+      const cloud = { ...cloudSpec(station.x, station.y), width: 60000, height: 60000, radius: 30000 };
+      sim.clouds = [cloud];
+      sim.screen = { halfWidth: 1000, halfHeight: 500 };
+      // Out where the cloud's edge is on screen, but far from the station's reach.
+      await goTo(sim, station.x - 30500, station.y);
+      expect(sim.chartSeenCloud(cloud)).toBe(true);
+      expect(sim.chartSeenPoi(station)).toBe(false);
+    });
   });
 
   it("lists every place: the game's own three, the designer's outposts and fields", async () => {

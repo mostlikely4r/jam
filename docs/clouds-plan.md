@@ -1,6 +1,6 @@
 # Clouds plan
 
-Written 2026-11-24, after a talk about a new kind of place. Steps 1–2 built 2026-11-25 and 2026-11-30; steps 3–4 added 2026-12-09, step 3 built the same day.
+Written 2026-11-24, after a talk about a new kind of place. Steps 1–2 built 2026-11-25 and 2026-11-30; steps 3–4 added 2026-12-09, step 3 built the same day, step 4 built 2026-12-11.
 
 Clouds are soft, see-through places you fly into. They aren't solid. Later, each one can do
 something to whatever is inside it. The premise that a cloud makes normal mining feel different
@@ -402,6 +402,15 @@ there") and one that damps part of the field.
 **Stop here for the user to try.**
 
 ### Step 4: clouds on the chart
+
+*Built* 2026-12-11. What changed from the plan:
+
+- Navigation reads the key as well: a cloud set to round or keep out now carries `chart:cloud:<id>`
+  in `navPlaces`, so Autopilot II and the Route planner go round only the clouds the player has
+  found, as `docs/uncharted-plan.md` meant once this step landed. The navigation tests chart their
+  cloud first, and one checks that an unfound cloud is planned straight through.
+- `devChartEverything` (dev panel) charts every cloud too; `devForgetChart` already forgot them.
+- The chart draws a hole with an even-odd fill, so the hole stays empty.
 
 The chart (C, `src/chart.ts`) draws only what the player has found. Clouds join it the same way
 (*decided*).

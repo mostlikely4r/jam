@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-86 · Clouds on the chart: found once seen, drawn where they are now
+- from: Q-126
+- plan: docs/clouds-plan.md
+- added: 2026-12-11
+
+1. Start a new game, open the chart (C) and look for clouds before flying anywhere: none.
+2. Fly until a cloud's edge is on screen, then open the chart. It's there, in its colour, with any gap where the
+   wall's gap is now.
+3. Speed time up with the chart open and watch a turning wall's gap come round.
+
 ## P-85 · Flammable: a shot lights a ragged front of flame
 - from: Q-133
 - plan: docs/cloud-hazards-plan.md

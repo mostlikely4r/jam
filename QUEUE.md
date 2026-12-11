@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-126 · Clouds, step 4: clouds on the chart · build
-- state: queued
-- who: cheap
-- backlog: S-121
-- plan: docs/clouds-plan.md
-- added: 2026-12-09
-- after: Q-125
-
-Found once on screen, drawn as their turned outline where they are now, under every marker.
-cheap: small, well specified, and the tests cover it.
-
 ## Q-130 · Uncharted, step 2: buying charts at stations · build
 - state: queued
 - who: cheap
@@ -86,6 +75,18 @@ at 350 while it burns at a floater's rate. Make it a hull's own number. Which hu
 pair: the speeds per hull are the user's.
 
 ## Done
+
+## Q-126 · Clouds, step 4: clouds on the chart · build
+- state: done
+- done: 2026-12-11
+- who: cheap
+- backlog: S-121
+- plan: docs/clouds-plan.md
+- added: 2026-12-09
+- after: Q-125
+
+Found once on screen, drawn as their turned outline where they are now, under every marker.
+cheap: small, well specified, and the tests cover it.
 
 ## Q-134 · A trip record that runs low on fuel turns for a dock mid-leg · other
 - state: done

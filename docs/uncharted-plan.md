@@ -116,7 +116,7 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
   5); whether it finds things too early is part of the try.
 - **Clouds count as charted** for the player's pilots until clouds step 4 (Q-126) gives them a
   chart key: `Sim.chartSeenCloud` says yes for now, so Autopilot II still bends round a round cloud
-  as P-80 passed. Fields, stations and the pirate base count only once charted
+  as P-80 passed. (Step 4 built 2026-12-11: a cloud now counts only once found, `chart:cloud:<id>`.) Fields, stations and the pirate base count only once charted
   (`NavObstacle.chart`, read by `navObstaclesFor(destination, charted)`).
 - `uncharted`, `crossesUncharted` and `centreAt` live in a small module of their own,
   `src/uncharted.ts`, which `src/chart.ts` re-exports. The pilot needs them for the status word,

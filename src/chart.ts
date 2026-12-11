@@ -1,3 +1,5 @@
+import { cloudAt } from "./clouds";
+import { colorOf } from "./shipArt";
 import { orbitEllipse } from "./kepler";
 import { progressOf, targetOf } from "./factories";
 import { isOreItem, itemDef, oreItems, recipesFor } from "./items";
@@ -93,6 +95,11 @@ export class Chart {
       if (!sim.chartSeenAnchor(anchor)) continue;
       const at = orbitsAt(anchor.orbits, sim.now);
       extent = Math.max(extent, far(at.x, at.y, anchor.radius));
+    }
+    for (const cloud of sim.clouds) {
+      if (!sim.chartSeenCloud(cloud)) continue;
+      const at = cloudAt(cloud, sim.now);
+      extent = Math.max(extent, far(at.x, at.y, cloud.radius));
     }
     const { width, height } = this.canvas!.getBoundingClientRect();
     this.fitScale = (Math.min(width, height) / 2 / extent) * 0.92;
@@ -311,6 +318,43 @@ export class Chart {
       if (labels.some((other) => Math.hypot(other.x - spot.x, other.y - spot.y) < 18)) return;
       labels.push({ x: spot.x, y: spot.y, text });
     };
+
+    // Found clouds first, under everything else, so they never cover a marker (`docs/clouds-plan.md`,
+    // step 4): only the outline, where it is and how it is turned now, hole and gap included.
+    for (const cloud of sim.clouds) {
+      if (!sim.chartSeenCloud(cloud)) continue;
+      const at = cloudAt(cloud, sim.now);
+      const { x, y } = to(at.x, at.y);
+      const scale = view.scale * dpr;
+      const a = (Math.max(0, cloud.width) / 2) * scale;
+      const b = (Math.max(0, cloud.height) / 2) * scale;
+      if (Math.max(a, b) < 1) continue;
+      const inner = Math.max(0, Math.min(1, cloud.ringInner));
+      // The arc, each side of the cloud's own +x axis, as the game draws it.
+      const half = (Math.max(1, Math.min(360, cloud.arc)) * Math.PI) / 360;
+      ctx.beginPath();
+      if (half < Math.PI) {
+        ctx.ellipse(x, y, a, b, at.turn, -half, half);
+        if (inner > 0) ctx.ellipse(x, y, a * inner, b * inner, at.turn, half, -half, true);
+        else ctx.lineTo(x, y);
+        ctx.closePath();
+      } else {
+        ctx.ellipse(x, y, a, b, at.turn, 0, Math.PI * 2);
+        if (inner > 0) {
+          ctx.moveTo(x + a * inner * Math.cos(at.turn), y + a * inner * Math.sin(at.turn));
+          ctx.ellipse(x, y, a * inner, b * inner, at.turn, 0, Math.PI * 2, true);
+        }
+      }
+      const look = cloud.looks[0];
+      const [red, green, blue] = look ? colorOf(look.color, [159, 200, 255]) : [159, 200, 255];
+      if (look) {
+        ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${Math.min(0.25, look.opacity)})`;
+        ctx.fill("evenodd");
+      }
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = `rgb(${red}, ${green}, ${blue})`;
+      ctx.stroke();
+    }
 
     // The orbits of what has been found: a full ring round the body it orbits once that
     // body is found too, otherwise only a short arc round the orbiting thing, which way it moves.

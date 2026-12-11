@@ -3260,11 +3260,10 @@ export class Sim {
     for (const base of this.bases) add(base.id, base.spec.nav, base.body.x, base.body.y, base.body.reach, base.body.reach, 0, `chart:outpost:${base.spec.id}`);
     const pirates = this.pirateBase;
     if (pirates && this.pirateSpec) add("pirate base", this.pirateSpec.nav, pirates.x, pirates.y, pirates.reach, pirates.reach, 0, "chart:pirate base");
-    // A cloud has no chart key until clouds step 4, so it counts as charted till then (`chartSeenCloud`).
     for (const cloud of this.clouds) {
       if (cloud.nav !== "round" && cloud.nav !== "keep out") continue;
       const at = cloudAt(cloud, this.clock);
-      add(cloud.id, cloud.nav, at.x, at.y, cloud.width / 2, cloud.height / 2, at.turn);
+      add(cloud.id, cloud.nav, at.x, at.y, cloud.width / 2, cloud.height / 2, at.turn, `chart:cloud:${cloud.id}`);
     }
     this.navCache = { clock: this.clock, from, places };
     return places;
@@ -14224,6 +14223,13 @@ export class Sim {
         discovered.add(`chart:anchor:${anchor.id}`);
       }
     }
+    // A cloud the same way, by its centre and `radius` (`docs/clouds-plan.md`, step 4): no need to fly inside.
+    for (const cloud of this.clouds) {
+      const at = cloudAt(cloud, this.clock);
+      if (Math.abs(ship.x - at.x) < halfWidth + cloud.radius && Math.abs(ship.y - at.y) < halfHeight + cloud.radius) {
+        discovered.add(`chart:cloud:${cloud.id}`);
+      }
+    }
   }
 
   /** Every star is on the chart from the start (`docs/uncharted-plan.md`). */
@@ -14231,9 +14237,9 @@ export class Sim {
     for (const body of this.bodies) if (body.kind === "star") this.discovered.add(`chart:body:${body.name}`);
   }
 
-  /** Whether a cloud is on the chart. Clouds have no chart key until clouds step 4, so each counts as charted till then. */
-  chartSeenCloud(_cloud: { id: string }): boolean {
-    return true;
+  /** Whether the chart draws a cloud: found, like an anchor, once any of it has been on screen. */
+  chartSeenCloud(cloud: { id: string }): boolean {
+    return this.discovered.has(`chart:cloud:${cloud.id}`);
   }
 
   /**
@@ -14245,11 +14251,12 @@ export class Sim {
     this.chartStars();
   }
 
-  /** For the dev panel: charts every body, place and anchor, to get back from `devForgetChart`. */
+  /** For the dev panel: charts every body, place, anchor and cloud, to get back from `devForgetChart`. */
   devChartEverything(): void {
     for (const body of this.bodies) this.discovered.add(`chart:body:${body.name}`);
     for (const poi of this.allPois()) this.discovered.add(`chart:${this.chartKey(poi)}`);
     for (const anchor of this.anchors) this.discovered.add(`chart:anchor:${anchor.id}`);
+    for (const cloud of this.clouds) this.discovered.add(`chart:cloud:${cloud.id}`);
   }
 
   /** Whether the chart draws an anchor: found once any of it has been on screen. */

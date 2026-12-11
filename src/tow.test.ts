@@ -698,7 +698,7 @@ describe("tow traffic", () => {
   });
 
   it("takes a whole rock to the refinery, which pays it for the ore that comes out", async () => {
-    const sim = towWorld({ trafficFloaters: 1, clickSpeed: 200 });
+    const sim = towWorld({ trafficFloaters: 1, cruiseRoom: 260 });
     const pilot = sim.traffic[0];
     readyTow(sim, pilot);
     const field = sim.ownField(pilot.ship);
@@ -764,7 +764,7 @@ describe("tow traffic", () => {
   }
 
   it("a tow record takes a rock from a sleeping field and fills the refinery on arrival", async () => {
-    const sim = towWorld({ trafficFloaters: 1, clickSpeed: 200 });
+    const sim = towWorld({ trafficFloaters: 1, cruiseRoom: 260 });
     const pilot = sim.traffic[0];
     readyTow(sim, pilot);
     const field = sim.ownField(pilot.ship);
@@ -786,7 +786,7 @@ describe("tow traffic", () => {
   }, 30000);
 
   it("a tow record woken mid-trip is a flown ship holding its rock", async () => {
-    const sim = towWorld({ trafficFloaters: 1, clickSpeed: 200 });
+    const sim = towWorld({ trafficFloaters: 1, cruiseRoom: 260 });
     const pilot = sim.traffic[0];
     readyTow(sim, pilot);
     const field = sim.ownField(pilot.ship);
@@ -810,7 +810,7 @@ describe("tow traffic", () => {
   it("a block record takes a block from the pad and places it at the site", async () => {
     const sim = towWorld({
       trafficFloaters: 1,
-      clickSpeed: 200,
+      cruiseRoom: 260,
       depositParts: 20,
       depositPrice: 1000,
       depositBuildRate: 100,

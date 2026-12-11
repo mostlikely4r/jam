@@ -377,6 +377,22 @@ describe("drone", () => {
       expect(sim.traffic[1].ship.parts.has("gun2")).toBe(true);
     });
 
+    it("cruises as fast as its own thrust can stop it within the cruise room, whatever its hull is called", () => {
+      const sim = homeSim(1, { ...SOLO, testDrones: 0, trafficRacers: 1, trafficFloaters: 1, rockCount: 0, cruiseRoom: 200 });
+      for (const { ship } of sim.traffic) {
+        const cruise = sim.cruiseSpeed(ship);
+        // Its stopping distance at cruise, under its own thrust, is the room.
+        expect((cruise * cruise) / (2 * sim.tuning.thrust * sim.shipResponse(ship))).toBeCloseTo(200);
+      }
+      const [racer, floater] = sim.traffic.map((pilot) => pilot.ship);
+      // The weaker drive cruises slower: by its thrust, not a speed written for its name.
+      expect(sim.cruiseSpeed(floater)).toBeLessThan(sim.cruiseSpeed(racer));
+      // A rock in tow weighs on the thrust, so on the cruise too.
+      const alone = sim.cruiseSpeed(racer);
+      racer.tow = sim.makeRock(2, racer.x + 100, racer.y, 0, 0);
+      expect(sim.cruiseSpeed(racer)).toBeLessThan(alone);
+    });
+
     it("buys the upgrades it can use, never drones, and keeps a buffer", async () => {
       const sim = homeSim(1, { ...SOLO, testDrones: 0, trafficRacers: 1, rockCount: 0, trafficBuffer: 400 });
       const { ship } = sim.traffic[0];
@@ -939,7 +955,7 @@ describe("pirate and defender", () => {
       hauler.wanted = true;
       // 400 ahead of its nose, running across it at a hauler's cruise speed: the nose has to
       // turn hard to keep up, and the target leaves the 45° cone doing it.
-      const cruise = DEFAULTS.droneCruiseSpeed;
+      const cruise = sim.cruiseSpeed(hauler);
       const place = (t: number) => pin(hauler, ship.x + 400, ship.y - cruise * t);
       let t = 0;
       let held = 0;

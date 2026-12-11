@@ -714,9 +714,9 @@ class ShipPilot {
     return true;
   }
 
-  /** The speed it flies at between places. */
+  /** The speed it flies at between places: what its own thrust reaches in its cruise burn. */
   protected cruiseSpeed(sim: Sim): number {
-    return this.ship.model === "floater" ? sim.tuning.clickSpeed : sim.tuning.droneCruiseSpeed;
+    return sim.cruiseSpeed(this.ship);
   }
 
   /**
@@ -841,7 +841,6 @@ class ShipPilot {
   protected speedLimitHere(sim: Sim): number {
     const { ship } = this;
     const { tuning } = sim;
-    if (ship.model === "floater") return tuning.clickSpeed;
     const field = sim.extraFields.length > 0 ? sim.miningFieldAt(ship.x, ship.y) : sim.miningFields()[0];
     const outside = Math.hypot(ship.x - field.poi.x, ship.y - field.poi.y) - field.radius;
     const nearField = tuning.droneFieldSpeed + this.stoppingSpeed(sim, Math.max(0, outside));

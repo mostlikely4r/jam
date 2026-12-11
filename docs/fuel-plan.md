@@ -246,6 +246,11 @@ Left for later: a record re-checking its fuel mid-leg (Q-134; one flew on low fo
 `cruiseSpeed` by hull data rather than the name "floater" (Q-135), and trips under way when fuel
 is switched on in a running world.
 
+**Built 2026-12-11, cruise by thrust (Q-135):** an AI pilot's cruise is no longer a speed per name
+(80 for "floater", 350 for the rest) but what its own thrust can stop it from within `cruiseRoom`:
+√(2·accel·room), `Sim.cruiseSpeed`. A weak hull or one with a rock in tow cruises slower, by the
+square root of its thrust; lane haulers keep `laneCruiseSpeed`.
+
 **Built 2026-12-10, a record weighs its fuel mid-leg (Q-134):** a flown ship's mind checks its tank
 every tick and turns for a dock the moment it counts itself low; a record only asked at the end of a
 leg. Now a traffic, pirate or defender record bound out (to a field, or to fetch a rock to tow) that

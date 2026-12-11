@@ -142,6 +142,9 @@ describe("the drive", () => {
     drawHull(sim, { mains: 4, reverse: true, strafe: true, turnLever: 1.225, heavier: 30 });
     park(sim, 40000, 40000, 0);
     const { ship } = sim;
+    // A heavy hull cruises slowly by its own thrust (Q-135); this is about the shape of the trip,
+    // not its speed, so it gets the room to cruise at about what traffic does.
+    sim.tuning.cruiseRoom = 300 ** 2 / (2 * sim.tuning.thrust * sim.shipResponse(ship));
     const pilot = new Flier(ship);
     const to = { x: 52000, y: 40000 };
     let moving = 0;

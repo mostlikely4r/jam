@@ -64,17 +64,21 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
+## Done
+
 ## Q-135 · Cruise speed by hull data, not the hull's name · spec
-- state: queued
+- state: done
+- done: 2026-12-11
 - who: pair
 - backlog: S-116
 - added: 2026-12-10
 
-`Pilot.cruiseSpeed` gives "floater" the click speed and every other hull the drone speed, so `floaterCopy` cruises
-at 350 while it burns at a floater's rate. Make it a hull's own number. Which hulls are slow is the user's call.
+`Pilot.cruiseSpeed` gave "floater" the click speed and every other hull the drone speed, so `floaterCopy` cruised
+at 350 while it burns at a floater's rate. *Decided* 2026-12-11, built in the same thread: no speed per hull; an AI
+pilot cruises as fast as its own thrust can stop it within `cruiseRoom` (100), √(2·accel·room). A fixed burn
+time was tried first and dropped: it left weak hulls crawling (the Miner Mk3 at 7). Lane haulers keep their lane
+speed; a slower or more cautious pilot is persona work, later.
 pair: the speeds per hull are the user's.
-
-## Done
 
 ## Q-126 · Clouds, step 4: clouds on the chart · build
 - state: done

@@ -101,7 +101,7 @@ describe("traffic between fields", () => {
     const farTrip = far.pilot.tripSeconds(far.sim, far.sim.station, farField.poi);
     expect(farTrip).toBeGreaterThan(nearTrip * 3);
     // Straight through the planet would be 120,000 across; round its pull is further.
-    expect(farTrip).toBeGreaterThan(120000 / DEFAULTS.droneCruiseSpeed);
+    expect(farTrip).toBeGreaterThan(120000 / far.sim.cruiseSpeed(far.pilot.ship));
   });
 
   it("heads out when the first field is mined down, however far the other is", () => {
@@ -186,7 +186,7 @@ describe("traffic between fields", () => {
     const { route, world: path } = pilot.plan(sim, riding(0), riding(8000));
     expect(route.settled).toBe(true);
     // About the time 8000 takes at cruise, not the time the planet takes to come round.
-    expect(route.arrive - route.depart).toBeLessThan((3 * 8000) / DEFAULTS.droneCruiseSpeed);
+    expect(route.arrive - route.depart).toBeLessThan((3 * 8000) / sim.cruiseSpeed(pilot.ship));
     const there = riding(8000)(route.arrive);
     expect(Math.hypot(path.aim.x - there.x, path.aim.y - there.y)).toBeLessThan(100);
   });

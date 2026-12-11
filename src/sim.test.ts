@@ -1614,7 +1614,7 @@ describe("the new ship", () => {
     expect(sim.clickPilot.active).toBe(false);
     expect(Math.hypot(sim.ship.x - x, sim.ship.y - y)).toBeLessThan(60);
     expect(Math.hypot(sim.ship.vx, sim.ship.vy)).toBeLessThan(8);
-    expect(top).toBeLessThan(GAME_DEFAULTS.clickSpeed * 1.25);
+    expect(top).toBeLessThan(100);
   }, 30000);
 
   it("lets a long click move coast faster than the click speed", async () => {
@@ -1625,7 +1625,7 @@ describe("the new ship", () => {
       sim.step();
       top = Math.max(top, Math.hypot(sim.ship.vx, sim.ship.vy));
     }
-    expect(top).toBeGreaterThan(GAME_DEFAULTS.clickSpeed * 1.5);
+    expect(top).toBeGreaterThan(120);
   }, 30000);
 
   it("uses only the main thruster and rotation when that's all it has", async () => {

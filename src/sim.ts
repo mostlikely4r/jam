@@ -4238,6 +4238,15 @@ export class Sim {
   }
 
   /**
+   * The speed an AI pilot coasts at between places: the most its own thrust can stop it from
+   * within the cruise room, so a weak hull, or one with a rock in tow, cruises slower. Its hull's
+   * name has no say (Q-135).
+   */
+  cruiseSpeed(ship: Ship): number {
+    return Math.sqrt(2 * this.tuning.thrust * this.shipResponse(ship) * this.tuning.cruiseRoom);
+  }
+
+  /**
    * What `amount` of a thing goes for from `seller` to `buyer`: the one price function
    * (`src/pricing.ts`), on this world's tuning. Screens call it to show a number; the code doing
    * the trade moves the credits.
@@ -16031,7 +16040,7 @@ export class Sim {
   /** How far a rescuer would fly to reach a drifting caller: to where the drift takes it by the time it gets there. */
   private rescueDistance(caller: Ship, ship: Ship): number {
     const now = Math.hypot(caller.x - ship.x, caller.y - ship.y);
-    const seconds = now / Math.max(1, this.tuning.droneCruiseSpeed);
+    const seconds = now / Math.max(1, this.cruiseSpeed(ship));
     return Math.hypot(caller.x + caller.vx * seconds - ship.x, caller.y + caller.vy * seconds - ship.y);
   }
 

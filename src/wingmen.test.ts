@@ -162,7 +162,7 @@ describe("a wingman's job follows its parts", () => {
   });
 
   it("takes a whole rock from the field", async () => {
-    const { sim, pilot } = withWingman({ fieldRadius: 500, stationDistance: 1000, rockCount: 4, rockInflow: 0, clickSpeed: 200 });
+    const { sim, pilot } = withWingman({ fieldRadius: 500, stationDistance: 1000, rockCount: 4, rockInflow: 0, cruiseRoom: 260 });
     sim.devSet(pilot.ship, "clamp", true);
     sim.devSet(pilot.ship, "towControl", true);
     const field = sim.ownField(pilot.ship);

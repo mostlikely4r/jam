@@ -131,9 +131,6 @@ export const DEFAULTS = {
   /** The hull the start menu puts the player in. Empty: the floater, or the racer, by `floaterStart`. */
   startHull: "",
   floaterEngine: 0.2,
-  /** The floater's speed under a drone or traffic. A click move has its own rule, and its own
-   * top speed tweak, so this isn't in the tab menu: nothing a player flies reads it. */
-  clickSpeed: 80,
   /** A course's top speed. The burn out and the brake in keep the trip time right; this only
    * keeps a very long course sane, so stars sit near this and moons well under it. */
   autopilotSpeed: 20000,
@@ -566,7 +563,10 @@ export const DEFAULTS = {
   droneParts: 5,
   /** How full its bay an AI ship waits for before delivering. */
   deliverShare: 1,
-  droneCruiseSpeed: 350,
+  /** How short an AI pilot keeps its braking between places: it cruises no faster than its own
+   * thrust can stop it within this distance, so a sluggish hull cruises slower and a hot one
+   * faster, by the square root of its thrust (Q-135). At 100: a racer about 290, a floater 125. */
+  cruiseRoom: 100,
   droneFieldSpeed: 100,
 
   // Bay drones (`docs/drone-bay-plan.md`): gear that launches from a drone bay. Guesses, to tune.
@@ -987,7 +987,7 @@ export const GROUPS: Group[] = [
       { key: "dronePrice", label: "Price of a new wingman", min: 0, max: 5000, step: 50 },
       { key: "droneLimit", label: "Most wingmen allowed", min: 0, max: 10, step: 1 },
       { key: "deliverShare", label: "Delivers when this full", min: 0.1, max: 1, step: 0.05 },
-      { key: "droneCruiseSpeed", label: "Cruise speed", min: 100, max: 1000, step: 10 },
+      { key: "cruiseRoom", label: "AI cruise: distance it can stop within", min: 20, max: 1000, step: 10 },
       { key: "droneFieldSpeed", label: "Speed in the field", min: 30, max: 300, step: 5 },
     ],
   },

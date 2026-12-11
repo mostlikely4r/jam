@@ -9,7 +9,7 @@ import { isBody, pathTo, positions, reachOf, type World, type WorldNode } from "
 export const FLIGHTS: Record<string, { label: string; flight: Flight }> = {
   floater: { label: "Floater, burn and brake", flight: { accel: DEFAULTS.thrust * DEFAULTS.floaterEngine, cruise: Infinity } },
   racer: { label: "Racer, burn and brake", flight: { accel: DEFAULTS.thrust, cruise: Infinity } },
-  traffic: { label: "Traffic at cruise speed", flight: { accel: DEFAULTS.thrust, cruise: DEFAULTS.droneCruiseSpeed } },
+  traffic: { label: "Racer at AI cruise", flight: { accel: DEFAULTS.thrust, cruise: Math.sqrt(2 * DEFAULTS.thrust * DEFAULTS.cruiseRoom) } },
 };
 
 /**

@@ -59,6 +59,7 @@ describe("the shop grid", () => {
       "Fuel tanks",
       "Cockpits",
       "Programs",
+      "Charts",
       "Station",
     ]);
   });

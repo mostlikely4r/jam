@@ -344,6 +344,10 @@ export const DEFAULTS = {
    * the ship feels the pull before it bites (`docs/uncharted-plan.md`). The plan's 1.5 was too late:
    * a ship at cruise heading straight at a Planet-sized body hit it; 3 grazed it, 4 clears it. */
   bodyFeel: 4,
+  /** What a chart costs at `chartPriceAt` along the tree (`docs/uncharted-plan.md`, step 2); it grows with the square of the distance. */
+  chartPrice: 5,
+  /** The sum of orbits a chart costs `chartPrice` at: the home Station's neighbour fields. */
+  chartPriceAt: 43900,
   /** Credits the station holds back before spending on blueprints. */
   stationCashBuffer: 300,
   trafficBuffer: 400,
@@ -797,6 +801,8 @@ export const GROUPS: Group[] = [
       { key: "recordSpotDefender", label: "Chance a second a defender out of view starts on a ship", min: 0, max: 0.01, step: 0.00002 },
       { key: "bodySight", label: "Bodies show on the chart from this many radii", min: 1, max: 20, step: 0.5 },
       { key: "bodyFeel", label: "Bodies show on the chart from this many of their keep-out reach", min: 1, max: 5, step: 0.1 },
+      { key: "chartPrice", label: "Charts at a station cost this at the distance below", min: 1, max: 100, step: 1 },
+      { key: "chartPriceAt", label: "Distance along the orbits a chart costs that at", min: 5000, max: 500000, step: 100 },
     ],
     switches: [
       { key: "showTraffic", label: "Show traffic readouts and arrows" },

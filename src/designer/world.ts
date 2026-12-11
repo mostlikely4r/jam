@@ -12,6 +12,7 @@ import { framesFor, hullMounts, newGameHulls, shipModels, type FrameUse, type Mo
 import { type PartId, type ShipModel, type WantedId } from "../parts";
 import { PROGRAMS } from "../programs";
 import { DEFAULTS } from "../tuning";
+import { treeSum, type ChartStep } from "../charts";
 import { frameHas, override, partMount, partOn, readOverrides, resolveParts, type FramePart, type FramePartKind, type MaterialWant, type PartOverrides } from "../frameParts";
 import { readNav, type NavSetting } from "../nav";
 import { PATCHY_DEFAULTS, PATCHY_RANGES, type CloudEffect, type CloudEffectKind, type CloudLookSpec } from "../clouds";
@@ -146,6 +147,16 @@ export interface WorldNode {
    * a station whose parent is a body can be. Left out, it orbits.
    */
   ground?: boolean;
+  /**
+   * Stations only (`docs/uncharted-plan.md`, step 2): how far round it the station knows what is
+   * there, to sell charts of. 0 or missing is the default rule, `chartBubbleOf`.
+   */
+  chartBubble?: number;
+  /**
+   * Bodies and places: whether stations sell charts of it. Missing is the default, `chartSoldOf`:
+   * yes, but no for a pirate base. One set to no is still found by flying.
+   */
+  chartSold?: boolean;
   /** How many go round in this orbit, itself included. Copies are the same thing without children. */
   count: number;
   /** How far each copy may wander from even spacing, as a % of half the gap between them. */
@@ -909,6 +920,9 @@ export function parseWorld(text: string): World | null {
         faction: (SPAWN_FACTIONS as readonly unknown[]).includes(raw.faction) ? (raw.faction as SpawnFaction) : places.faction,
         homeLocked: typeof raw.homeLocked === "boolean" ? raw.homeLocked : places.homeLocked,
         ...(kind === "station" && raw.ground === true ? { ground: true } : {}),
+        // Kept only when it says something of its own, so a node without one is the node it always was.
+        ...(kind === "station" && typeof raw.chartBubble === "number" && Number.isFinite(raw.chartBubble) && raw.chartBubble > 0 ? { chartBubble: raw.chartBubble } : {}),
+        ...(typeof raw.chartSold === "boolean" && raw.chartSold !== chartSoldDefault(kind) ? { chartSold: raw.chartSold } : {}),
         count: Math.max(1, Math.floor(num("count", 1))),
         angleVariance: num("angleVariance"),
         orbitVariance: num("orbitVariance"),
@@ -936,7 +950,7 @@ export function parseWorld(text: string): World | null {
 const NODE_KEYS: (keyof WorldNode)[] = [
   "id", "name", "kind", "frame", "radius", "surface", "pull", "pullFull", "pullAccel", "atmosphere", "burnSpeed",
   "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "nav", "looks", "width", "height", "ringInner", "falloff", "arc", "density", "effects",
-  "template", "ships", "faction", "homeLocked", "ground",
+  "template", "ships", "faction", "homeLocked", "ground", "chartBubble", "chartSold",
   "count", "angleVariance", "orbitVariance", "orbitRadius", "eccentricity", "periapsisAngle", "orbitPeriod", "orbitPhase",
   "spinPeriod", "spinPhase", "children",
 ];
@@ -976,6 +990,9 @@ function ordered(node: Record<string, unknown>): Record<string, unknown> {
     if ((SPAWN_POINT_KEYS as string[]).includes(key) && node.kind !== "spawn point") continue;
     // Through is every place's default, and the only setting a kind without a reach has: left out.
     if (key === "nav" && (node.nav === "through" || !hasNav(node.kind as NodeKind))) continue;
+    // A chart bubble of the default rule, and charts sold as the kind's default, are left out.
+    if (key === "chartBubble" && (node.kind !== "station" || !((node.chartBubble as number) > 0))) continue;
+    if (key === "chartSold" && (node.chartSold === undefined || node.chartSold === chartSoldDefault(node.kind as NodeKind))) continue;
     out[key] = key === "looks" ? (node.looks as CloudLookSpec[]).map(orderedLook) : node[key];
   }
   for (const key of Object.keys(node)) if (!(NODE_KEYS as string[]).includes(key)) out[key] = node[key];
@@ -1073,4 +1090,69 @@ export function closestApproach(world: World, body: WorldNode, place: WorldNode)
     if (gap < best.gap) best = { gap, at };
   }
   return best;
+}
+
+// --- Charts for sale (`docs/uncharted-plan.md`, step 2) ---------------------------------------
+
+/** Whether stations sell charts of a kind of thing unless it says otherwise: everything but a pirate base. */
+export function chartSoldDefault(kind: NodeKind): boolean {
+  return kind !== "pirate base";
+}
+
+/** Whether stations sell charts of this thing: its own setting, or its kind's default. */
+export function chartSoldOf(node: Pick<WorldNode, "kind" | "chartSold">): boolean {
+  return node.chartSold ?? chartSoldDefault(node.kind);
+}
+
+/**
+ * How far a node is from its parent for a chart's price: its orbit radius, or for a station on its
+ * parent's surface, the parent's radius. The root's own orbit counts for nothing.
+ */
+function treeOrbit(world: World, node: WorldNode, parent: WorldNode | null): number {
+  return node === world.root ? 0 : placeShape(node, parent).radius;
+}
+
+/**
+ * The chain from the root down to a node, both included, each with its distance from its parent
+ * as `treeOrbit` measures it: what the game's specs carry to price charts. A copy (`copy` 1 and
+ * up) is its own last step, `<node>:<copy>`, at its original's distance: it counts as its original,
+ * but isn't it, so it is no one's ancestor.
+ */
+export function chartTreeOf(world: World, node: WorldNode, copy = 0): ChartStep[] {
+  const chain = pathTo(world, node);
+  return chain.map((each, i) => ({
+    node: each === node && copy > 0 ? `${each.id}:${copy}` : each.id,
+    orbit: treeOrbit(world, each, i > 0 ? chain[i - 1] : null),
+  }));
+}
+
+/**
+ * The distance between two nodes along the tree (`treeSum`): the sum of orbits from each up to
+ * their nearest common ancestor, that ancestor's own orbit not included. It doesn't change as
+ * things go round.
+ */
+export function orbitSum(world: World, a: WorldNode, b: WorldNode): number {
+  return treeSum(chartTreeOf(world, a), chartTreeOf(world, b));
+}
+
+/**
+ * How far round it a station knows what is there: its own override, or 1/10 of its nearest body's
+ * orbit round that body's parent. When the nearest body is the star (or there is no body above it),
+ * 1/10 of the station's own orbit sum up to it, so it doesn't change with time.
+ */
+export function chartBubbleOf(world: World, node: WorldNode): number {
+  if (node.chartBubble !== undefined && node.chartBubble > 0) return node.chartBubble;
+  return defaultChartBubble(world, node);
+}
+
+/** `chartBubbleOf` without the override: what the designer shows as the default. */
+export function defaultChartBubble(world: World, node: WorldNode): number {
+  const chain = pathTo(world, node);
+  for (let i = chain.length - 2; i >= 0; i--) {
+    const above = chain[i];
+    if (!isBody(above.kind)) continue;
+    if (above.kind === "star" || i === 0) return orbitSum(world, node, above) / 10;
+    return treeOrbit(world, above, chain[i - 1]) / 10;
+  }
+  return orbitSum(world, node, world.root) / 10;
 }

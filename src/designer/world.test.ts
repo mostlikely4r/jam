@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeStation, CLOUD_LOOK_COLORS, newCloudLook, closestApproach, cloudRadius, makeChild, ORE_FACTORY, parseWorld, positions, seedWorld, spinAngle, stationSettings, stringifyWorld, walk, type World, type WorldNode } from "./world";
+import { changeStation, chartSoldOf, CLOUD_LOOK_COLORS, newCloudLook, closestApproach, cloudRadius, makeChild, ORE_FACTORY, parseWorld, positions, seedWorld, spinAngle, stationSettings, stringifyWorld, walk, type World, type WorldNode } from "./world";
 import { MOON_PORT_PARTS } from "./recipes";
 import shipped from "./world.json";
 
@@ -355,5 +355,49 @@ describe("a station's factories in the designer", () => {
     changeStation(plain, { oreFactory: false });
     expect(plain.parts!.factory).toBeUndefined();
     expect(stationSettings(plain).oreFactory).toBe(false);
+  });
+});
+
+describe("charts sold at stations (`docs/uncharted-plan.md`, step 2)", () => {
+  it("keeps a station's chart bubble and a node's sold setting through a save, and writes neither at its default", () => {
+    const world = seedWorld();
+    const text = stringifyWorld(world);
+    expect(text).not.toContain("chartBubble");
+    expect(text).not.toContain("chartSold");
+    // Sold is every kind's default but a pirate base's.
+    expect(chartSoldOf(find(world, "field"))).toBe(true);
+    expect(chartSoldOf(find(world, "pirates"))).toBe(false);
+    find(world, "station").chartBubble = 25000;
+    find(world, "field").chartSold = false;
+    find(world, "pirates").chartSold = true;
+    const read = parseWorld(stringifyWorld(world))!;
+    expect(find(read, "station").chartBubble).toBe(25000);
+    expect(chartSoldOf(find(read, "field"))).toBe(false);
+    expect(chartSoldOf(find(read, "pirates"))).toBe(true);
+    expect(parseWorld(stringifyWorld(read))).toEqual(read);
+    // Set back to the default, they go from the file again.
+    find(world, "station").chartBubble = 0;
+    find(world, "field").chartSold = true;
+    find(world, "pirates").chartSold = false;
+    expect(stringifyWorld(world)).toBe(text);
+  });
+
+  it("reads a bubble only on a station, and only above 0", () => {
+    const world = seedWorld();
+    const raw = JSON.parse(stringifyWorld(world));
+    const node = (id: string) => {
+      const all: Record<string, unknown>[] = [];
+      const visit = (each: Record<string, unknown>) => {
+        all.push(each);
+        for (const child of each.children as Record<string, unknown>[]) visit(child);
+      };
+      visit(raw.root);
+      return all.find((each) => each.id === id)!;
+    };
+    node("field").chartBubble = 5000;
+    node("station").chartBubble = -3;
+    const read = parseWorld(JSON.stringify(raw))!;
+    expect(find(read, "field").chartBubble).toBeUndefined();
+    expect(find(read, "station").chartBubble).toBeUndefined();
   });
 });

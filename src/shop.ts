@@ -18,6 +18,7 @@ export const SHOP_CATEGORIES = [
   "Fuel tanks",
   "Cockpits",
   "Programs",
+  "Charts",
   "Station",
 ] as const;
 export type ShopCategory = (typeof SHOP_CATEGORIES)[number];

@@ -4,9 +4,10 @@
  * centred on whatever the first field orbits. Nothing goes through the tuning: the layout is
  * the one place a place is described (docs/home-pair-plan.md).
  */
+import type { ChartStep } from "../charts";
 import type { PartOverrides } from "../frameParts";
 import { laneRuns, stationHalves, TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type LaneSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type SpawnPointSpec, type StationSpec } from "../sim";
-import { shipChoices, copiesOf, isBody, parentOf, pathTo, walk, type Copy, type NodeKind, type World, type WorldNode } from "./world";
+import { chartBubbleOf, chartSoldOf, chartTreeOf, shipChoices, copiesOf, isBody, parentOf, pathTo, walk, type Copy, type NodeKind, type World, type WorldNode } from "./world";
 
 /** A whole layout as the game takes it. */
 export interface Layout {
@@ -109,6 +110,7 @@ export function bodiesFor(world: World): SolidBody[] {
         spinPhase: toRadians(node.spinPhase),
         orbits: place(node, copy),
         rings: ringsOf(world, place, node, copy),
+        ...charting(world, node, index),
       }));
     });
 }
@@ -144,6 +146,7 @@ export function fieldsFor(world: World): FieldSpec[] {
             spinPhase: toRadians(node.spinPhase),
             orbits: place(node, copy),
             rings: ringsOf(world, place, node, copy),
+            ...charting(world, node, index),
           };
         }),
     );
@@ -182,6 +185,9 @@ export function stationsFor(world: World): StationSpec[] {
           ...(node.nav !== "through" ? { nav: node.nav } : {}),
           // Its own parts over its frame's; copies share them.
           parts: JSON.parse(JSON.stringify(node.parts)) as PartOverrides,
+          ...charting(world, node, index),
+          // What it knows round it, to sell charts of: copies share it.
+          chartBubble: chartBubbleOf(world, node),
         };
       });
     });
@@ -246,6 +252,7 @@ export function cloudsFor(world: World): CloudSpec[] {
         spinPhase: toRadians(node.spinPhase),
         orbits: place(node, copy),
         ...(node.nav !== "through" ? { nav: node.nav } : {}),
+        ...charting(world, node, index),
       })),
     );
 }
@@ -367,7 +374,18 @@ export function pirateBaseFor(world: World): PirateBaseSpec | null {
     carryFull,
     carryNone,
     ...(node.nav !== "through" ? { nav: node.nav } : {}),
+    chartTree: chartTreeOf(world, node),
+    // The game's side reads a pirate base as not sold unless told so.
+    chartSold: chartSoldOf(node),
   };
+}
+
+/**
+ * What a thing's spec carries for charts sold at stations (`docs/uncharted-plan.md`, step 2): its
+ * chain in the tree, and that it isn't sold, when it isn't.
+ */
+function charting(world: World, node: WorldNode, copy: number): { chartTree: ChartStep[]; chartSold?: false } {
+  return { chartTree: chartTreeOf(world, node, copy), ...(chartSoldOf(node) ? {} : { chartSold: false as const }) };
 }
 
 function firstPirateBase(world: World): WorldNode | null {

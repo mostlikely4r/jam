@@ -1,7 +1,7 @@
 # Uncharted plan: the autopilot knows only the chart, and stations sell charts
 
 Written 2026-12-09, straight after the navigation plan (`docs/navigation-plan.md`). Step 1 *built*
-2026-12-10 (Q-129); step 2 not yet.
+2026-12-10 (Q-129); step 2 *built* 2026-12-11 (Q-130).
 
 ## Why
 
@@ -174,7 +174,30 @@ Items marked *decided* are the user's calls. The rest is my proposal, open to ve
 
 **Stop here for the user to try.**
 
-### Step 2: buying charts at stations
+### Step 2: buying charts at stations (*built* 2026-12-11)
+
+**What changed from the plan while building:**
+
+- **Every spec carries its tree chain**, not only stations': `chartTree`, root first, each step a node
+  id and its distance from its parent (`src/charts.ts`, `ChartStep`). Bodies, fields, stations, the
+  pirate base and clouds have one; `chartSold: false` rides along only when not sold, and the pirate
+  base always says which. A world without the designer (the plain home) has no chains and sells
+  nothing.
+- **Copies:** a copy's last step is its own, `<node>:<copy>`, at its original's orbit. So a copy
+  prices like its original from anywhere else, but isn't anyone's ancestor, and from its original it
+  is two orbits away.
+- **A grounded station** is its parent's radius from it, not its unused `orbitRadius`.
+- **Family** is every ancestor that can be sold, a field included (a station on a field knows it),
+  not only bodies. The star is charted from the start, so it never shows.
+- **The bubble** is measured centre to centre. Anchors and spawn points aren't sold.
+- The pure parts: `treeSum`, `chartPrice`, `chartOffers` in `src/charts.ts`; `orbitSum`,
+  `chartBubbleOf`, `defaultChartBubble`, `chartTreeOf`, `chartSoldOf` in `src/designer/world.ts`.
+  A purchase is booked in the flow meter as the good `chart`.
+- The map toggle reads **Chart bubbles**, to fit the time bar. Its checkboxes were stretched to the
+  label's width, which pushed the text over the clock (the Ships toggle had it too); fixed.
+- Worked numbers from today's world: as the plan says, except the Moon port is 12, not 16 (the world
+  has moved since).
+- Tests: `src/charts.test.ts` (in `npm run test:fast`) and two in `src/designer/world.test.ts`.
 
 **The world file** (`src/designer/world.ts`, `src/designer/designer.ts`, `src/designer/link.ts`)
 

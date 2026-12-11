@@ -31,6 +31,10 @@ import {
   SURFACES,
   SPAWN_FACTIONS,
   walk,
+  chartBubbleOf,
+  chartSoldDefault,
+  chartSoldOf,
+  defaultChartBubble,
   type NodeKind,
   type SpawnFaction,
   type Surface,
@@ -80,6 +84,8 @@ const GROUPS_KEY = "jam-designer-open";
 const TREE_KEY = "jam-designer-tree-open";
 /** Whether the other ships are shown on the map. */
 const SHIPS_KEY = "jam-designer-ships";
+/** Whether each station's chart bubble is drawn on the map (`docs/uncharted-plan.md`, step 2). */
+const BUBBLES_KEY = "jam-designer-chart-bubbles";
 /** Ships faster than this, units/s, get an arrow showing where they're going. */
 const ARROW_SPEED = 500;
 const SPEEDS = [1, 10, 60, 600, 3600, 36000];
@@ -138,6 +144,7 @@ const STYLE = `
 #designer .tree .fold { display: inline-block; width: 14px; color: #8fb4ff; }
 #designer .tree .fold:hover { color: #ffffff; }
 #designer .time label { display: inline; margin: 0; white-space: nowrap; }
+#designer .time label input { width: auto; }
 #designer label { display: block; margin: 8px 0 0; }
 #designer label input, #designer label select { width: 100%; box-sizing: border-box; margin-top: 2px; }
 #designer .hint { display: block; color: #ffd479; font-size: 12px; min-height: 1em; }
@@ -272,6 +279,7 @@ export class Designer {
   /** Objects on the way to the selection that were closed by hand, until the selection changes. */
   private readonly closedOnPath = new Set<string>();
   private showShips = loadStrings(SHIPS_KEY).length > 0;
+  private showBubbles = loadStrings(BUBBLES_KEY).length > 0;
 
   constructor(
     private readonly onClose: () => void,
@@ -347,7 +355,17 @@ export class Designer {
     });
     ships.title = `Other ships as the game has them now, cargo ships included. An arrow on any faster than ${ARROW_SPEED} units/s.`;
     ships.append(shipsBox, " Ships");
-    time.append(this.playButton, speed, this.button("Time 0", () => (this.t = 0)), this.button("Game time", () => (this.t = this.game.clock())), ships, this.clock);
+    const bubbles = document.createElement("label");
+    const bubblesBox = document.createElement("input");
+    bubblesBox.type = "checkbox";
+    bubblesBox.checked = this.showBubbles;
+    bubblesBox.addEventListener("change", () => {
+      this.showBubbles = bubblesBox.checked;
+      store(BUBBLES_KEY, JSON.stringify(this.showBubbles ? ["on"] : []));
+    });
+    bubbles.title = "Each station's chart bubble: what lies inside it now, and its family up to the star, is what its shop sells charts of.";
+    bubbles.append(bubblesBox, " Chart bubbles");
+    time.append(this.playButton, speed, this.button("Time 0", () => (this.t = 0)), this.button("Game time", () => (this.t = this.game.clock())), ships, bubbles, this.clock);
 
     this.element.append(side, this.canvas, time);
     document.body.append(this.element);
@@ -886,6 +904,9 @@ Layouts: ${layouts.join(", ")}`, "");
       );
     }
     if (hasNav(node.kind)) parts.push(...this.group("Ships", this.navFields(node)));
+    if (!isRoot && (isBody(node.kind) || node.kind === "field" || node.kind === "station" || node.kind === "pirate base" || node.kind === "cloud")) {
+      parts.push(...this.group("Charts", this.chartFields(node)));
+    }
     if (node.kind === "station") {
       // Its settings are the parts on its frame; what differs from the frame is kept as this place's own.
       const settings = stationSettings(node);
@@ -1462,6 +1483,81 @@ Layouts: ${layouts.join(", ")}`, "");
     ];
   }
 
+  /**
+   * What stations sell of this on charts (`docs/uncharted-plan.md`, step 2): whether it's sold at
+   * all, and for a station, how far round it it knows, worked out or set by hand.
+   */
+  private chartFields(node: WorldNode): HTMLElement[] {
+    const fields: HTMLElement[] = [];
+    const sold = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = chartSoldOf(node);
+    box.addEventListener("change", () => {
+      // The kind's default is kept as no setting at all, so the file says only what differs.
+      if (box.checked === chartSoldDefault(node.kind)) delete node.chartSold;
+      else node.chartSold = box.checked;
+      this.changed();
+    });
+    sold.append(box, " Sold on charts: stations that know it sell it. Off, it is found only by flying");
+    fields.push(sold);
+    if (node.kind !== "station") return fields;
+    const worked = defaultChartBubble(this.world, node);
+    const input = document.createElement("input");
+    input.type = "number";
+    input.step = "any";
+    input.min = "0";
+    input.placeholder = String(Math.round(worked));
+    input.value = node.chartBubble !== undefined && node.chartBubble > 0 ? String(node.chartBubble) : "";
+    const help = document.createElement("span");
+    help.className = "hint";
+    const tell = () => {
+      const own = node.chartBubble !== undefined && node.chartBubble > 0;
+      help.textContent = own ? `${readableDistance(chartBubbleOf(this.world, node))} round it, set here (the default is ${readableDistance(worked)})` : `${readableDistance(worked)} round it, the default`;
+    };
+    tell();
+    input.addEventListener("input", () => {
+      const next = Number(input.value);
+      // Empty, or 0, is the default rule.
+      if (input.value === "" || !Number.isFinite(next) || next <= 0) delete node.chartBubble;
+      else node.chartBubble = next;
+      tell();
+      this.changed();
+    });
+    fields.push(
+      this.text("Its chart bubble: what lies inside it when the shop opens, and its family up to the star, is what it sells. The default is 1/10 of its nearest body's orbit (or of its own way out to the star)."),
+      this.labelled("Chart bubble (empty: the default)", input),
+      help,
+    );
+    return fields;
+  }
+
+  /** Each station's chart bubble on the map, a faint circle round it and round each copy. */
+  private drawBubbles(at: Map<WorldNode, { x: number; y: number }>): void {
+    const { ctx } = this;
+    const copies = copyPositions(this.world, this.t, at);
+    ctx.save();
+    ctx.strokeStyle = "rgba(140, 200, 255, 0.35)";
+    ctx.fillStyle = "rgba(140, 200, 255, 0.04)";
+    ctx.lineWidth = 1;
+    for (const { node } of walk(this.world)) {
+      if (node.kind !== "station") continue;
+      const radius = chartBubbleOf(this.world, node) * this.scale;
+      if (radius < 2) continue;
+      const spots = [at.get(node), ...(copies.get(node) ?? [])];
+      for (const spot of spots) {
+        if (!spot) continue;
+        const p = this.toScreen(spot.x, spot.y);
+        if (p.x < -radius || p.y < -radius || p.x > this.width + radius || p.y > this.height + radius) continue;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
   /** How AI ships treat this place (`docs/navigation-plan.md`): one picker, each choice told in a line. */
   private navFields(node: WorldNode): HTMLElement[] {
     const words: Record<NavSetting, string> = {
@@ -2025,6 +2121,7 @@ Layouts: ${layouts.join(", ")}`, "");
     }
 
     this.drawLanes(at);
+    if (this.showBubbles) this.drawBubbles(at);
     if (this.showShips) this.drawShips(at);
     this.drawRoute(at);
     this.drawScreenBoxes();

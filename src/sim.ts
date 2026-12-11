@@ -23,6 +23,7 @@ import { autoPlace, canPlace, cellsOf, entryDistance, floatsAfterRemoval, footpr
 import { pilotKind, type StepProfile } from "./profile/step";
 import { enteringBlock, entryPose, FEEL, looseCells, snapSpot, stepBay, type LooseBlock } from "./looseBay";
 import { type Fire, fireOut, heatAt, nearFront, startFire, stepFire } from "./fire";
+import { chartOffers, type ChartStep } from "./charts";
 import { cloudAt, cloudEffects, NO_CLOUD_EFFECTS, type CloudAmounts, type CloudEffect, type CloudEffectKind, type CloudLookSpec } from "./clouds";
 import { applyTuning, changedTuning, DEFAULTS, type ThrusterId, type Tuning } from "./tuning";
 import { FlowMeter, WORLD, type Actor } from "./flowMeter";
@@ -1057,6 +1058,10 @@ export interface PirateBaseSpec {
   carryNone: number;
   /** How ships treat it (`docs/navigation-plan.md`). Without one, through. */
   nav?: NavSetting;
+  /** Its chain in the world tree, to price charts of it (`src/charts.ts`). Without one, no station sells it. */
+  chartTree?: ChartStep[];
+  /** False when no station sells charts of it. A pirate base is sold only when this says true. */
+  chartSold?: boolean;
 }
 
 /**
@@ -1083,6 +1088,10 @@ export interface FieldSpec {
   drops?: FieldDrop[];
   /** How ships treat it (`docs/navigation-plan.md`). Without one, through. */
   nav?: NavSetting;
+  /** Its chain in the world tree, to price charts of it (`src/charts.ts`). Without one, no station sells it. */
+  chartTree?: ChartStep[];
+  /** False when no station sells charts of it. Without one, they do. */
+  chartSold?: boolean;
 }
 
 /** An item a field's rocks drop, and the chance of it on each roll. */
@@ -1132,6 +1141,12 @@ export interface StationSpec {
    * has a shipyard, builds projects or is on the radio. Without any, the frame's parts as they come.
    */
   parts?: PartOverrides;
+  /** Its chain in the world tree (`src/charts.ts`): what it is priced from, and what it sells charts from. Without one, it sells none. */
+  chartTree?: ChartStep[];
+  /** How far round it it knows what is there, to sell charts of (`docs/uncharted-plan.md`, step 2). */
+  chartBubble?: number;
+  /** False when no station sells charts of it. Without one, they do. */
+  chartSold?: boolean;
 }
 
 /**
@@ -1425,6 +1440,10 @@ export interface SolidBody {
   orbits: Orbit[];
   /** Its own true orbit for the chart, when `orbits` can't show it. */
   rings?: OrbitRing[];
+  /** Its chain in the world tree, to price charts of it (`src/charts.ts`). Without one, no station sells it. */
+  chartTree?: ChartStep[];
+  /** False when no station sells charts of it. Without one, they do. */
+  chartSold?: boolean;
 }
 
 /** Routes keep this far from a body's centre: clear of its pull and air, or just its ground. */
@@ -1496,6 +1515,10 @@ export interface CloudSpec {
   orbits: Orbit[];
   /** How ships treat it (`docs/navigation-plan.md`). Without one, through. */
   nav?: NavSetting;
+  /** Its chain in the world tree, to price charts of it (`src/charts.ts`). Without one, no station sells it. */
+  chartTree?: ChartStep[];
+  /** False when no station sells charts of it. Without one, they do. */
+  chartSold?: boolean;
 }
 
 /** One true orbit for the chart: the chain to what it goes round, and how far out. A thing's own chain loses it when the thing is an ancestor of the frame's centre. */
@@ -7912,6 +7935,45 @@ export class Sim {
     this.chargeCredits(account, price, base);
     for (const id of pack.programs) if (!ship.software.has(id as PartId)) this.giveProgram(ship, id as PartId);
     if (player) this.buyRefused = null;
+    this.events.push({ type: "sale", x: ship.x, y: ship.y });
+    return true;
+  }
+
+  /**
+   * Buys the chart of one thing the dock offers (`docs/uncharted-plan.md`, step 2), by its chart key:
+   * the player's account pays the base, and the thing goes on the chart as if found. False, with the
+   * reason in `buyRefused`, when it isn't offered here or the credits are short.
+   */
+  buyChart(key: string): boolean {
+    const offer = chartOffers(this, this.baseAt(this.ship)).find((each) => each.key === key);
+    return offer ? this.payForCharts([offer]) : this.refuseCharts("Not sold here");
+  }
+
+  /** Buys every chart the dock offers, at the full sum: no discount. */
+  buyAllCharts(): boolean {
+    const offers = chartOffers(this, this.baseAt(this.ship));
+    return offers.length > 0 ? this.payForCharts(offers) : this.refuseCharts("Not sold here");
+  }
+
+  private refuseCharts(why: string): false {
+    this.buyRefused = why;
+    return false;
+  }
+
+  /** Takes the price of these charts from the player's account, booked as charts, and charts them. */
+  private payForCharts(offers: { key: string; price: number }[]): boolean {
+    const { ship } = this;
+    const base = this.baseAt(ship);
+    if (!base) return this.refuseCharts("Only in a dock");
+    const price = offers.reduce((sum, offer) => sum + offer.price, 0);
+    const short = this.shopRefusal(ship, price);
+    if (short) return this.refuseCharts(short);
+    const account = this.accountOf(ship);
+    account.credits -= price;
+    base.account.credits += price;
+    this.meterSale(account, "chart", offers.length, price, base);
+    for (const offer of offers) this.discovered.add(offer.key);
+    this.buyRefused = null;
     this.events.push({ type: "sale", x: ship.x, y: ship.y });
     return true;
   }

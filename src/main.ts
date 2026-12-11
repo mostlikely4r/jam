@@ -27,6 +27,7 @@ import { drawVectorShip, hullPictureSpan } from "./shipArt";
 import { type ShipModel } from "./parts";
 import { blueprintIcon, iconEl } from "./icons";
 import { canSupplyLine, partCategory, shopCellState, SHOP_CATEGORIES, type ShopBadge } from "./shop";
+import { chartOffers, type ChartOffer } from "./charts";
 import { setTip } from "./tooltip";
 import { shown } from "./shown";
 import { Inventory } from "./inventory";
@@ -1209,7 +1210,7 @@ function updateShop(): void {
   const locker = base ? sim.lockerAt(base) : null;
   fillShopBars();
   const orders = base ? sim.ordersAt(base).map((order) => `${order.makes}${order.progress >= 1 ? "!" : ""}`).join() : "";
-  const state = `${shopOpen} ${tuning.fuel} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""} ${wingmenState()} ${PACKAGES.map((pack) => `${pack.id}:${sim.packagePrice(base, pack.id, ship) ?? "no"}`).join()}`;
+  const state = `${shopOpen} ${tuning.fuel} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""} ${wingmenState()} ${PACKAGES.map((pack) => `${pack.id}:${sim.packagePrice(base, pack.id, ship) ?? "no"}`).join()} ${shopOpen && base ? chartOffers(sim, base).map((offer) => `${offer.key}:${offer.price}`).join() : ""}`;
   if (state === shopState) return;
   shopState = state;
   shop.hidden = !docked || !shopOpen;
@@ -1273,10 +1274,14 @@ function updateShop(): void {
           });
     // A package is no part: it sits beside the programs it holds, as one way to buy several.
     if (category === "Programs") cells.push(...packageCells());
+    const offers = category === "Charts" ? chartOffers(sim, base) : [];
+    if (category === "Charts") cells.push(...offers.map(chartCell));
     if (cells.length === 0) continue;
     const head = document.createElement("h2");
     head.textContent = category;
-    grid.append(head, ...cells);
+    grid.append(head);
+    if (category === "Charts") grid.append(buyAllCharts(offers));
+    grid.append(...cells);
   }
   shop.append(grid);
   appendWingmen();
@@ -1722,6 +1727,40 @@ function partLine(part: Part): ShopLine | null {
   const goes = replacedBy(part);
   if (goes) detail.push(goes);
   return saleLine(price, part.label, detail.join("\n"), part.id, part.icon);
+}
+
+/** A chart's tile, by what it is of (`docs/uncharted-plan.md`, step 2). */
+function chartIcon(offer: ChartOffer): PartIcon {
+  const border = "#9fc4ff";
+  if (offer.kind === "field") return { glyph: "diamond", primary: "#8a7a66", secondary: "#d8c8a8", border };
+  if (offer.kind === "station") return { glyph: "stationTurret", primary: "#4f6f8f", secondary: "#cfe3ff", border };
+  if (offer.kind === "pirate base") return { glyph: "crosshair", primary: "#b04a3a", secondary: "#ffb09a", border };
+  if (offer.kind === "cloud") return { glyph: "dome", primary: "#6f7f9a", secondary: "#e6eeff", border };
+  if (offer.what === "star") return { glyph: "star", primary: "#e8c050", secondary: "#fff2b0", border };
+  return { glyph: "dome", primary: offer.what === "moon" ? "#8f8f9a" : "#3f7f6a", secondary: "#e0f0e8", border };
+}
+
+/** One chart on offer: its name and price on the tooltip; a click buys it, dimmed when the credits are short. */
+function chartCell(offer: ChartOffer): HTMLButtonElement {
+  const short = sim.shopRefusal(sim.ship, offer.price);
+  const text = [`Chart: ${offer.what}, ${offer.price} credits`, short ?? "Click to buy it: it goes on your chart (C)"].join("\n");
+  return shopCell({ tag: short ? "not enough money" : "buy", style: short ? "poor" : "buy", label: offer.name, icon: chartIcon(offer), text, enabled: !short }, () => sim.buyChart(offer.key));
+}
+
+/** The Charts section's head: every chart on offer here at once, at the full sum. */
+function buyAllCharts(offers: ChartOffer[]): HTMLButtonElement {
+  const total = offers.reduce((sum, offer) => sum + offer.price, 0);
+  const button = document.createElement("button");
+  button.className = "small";
+  button.style.gridColumn = "1 / -1";
+  button.style.justifySelf = "start";
+  button.textContent = `Buy all (${total} credits)`;
+  button.disabled = sim.shopRefusal(sim.ship, total) !== null;
+  button.addEventListener("click", () => {
+    sim.buyAllCharts();
+    button.blur();
+  });
+  return button;
 }
 
 /** A package's tile: a crate, since it's a set of programs and has no icon of its own. */

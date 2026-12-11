@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-130 · Uncharted, step 2: buying charts at stations · build
-- state: queued
-- who: cheap
-- backlog: S-123
-- plan: docs/uncharted-plan.md
-- added: 2026-12-09
-- after: Q-129, Q-126
-
-Each station knows its family and a bubble (1/10 of its nearest body's orbit, overridable in the designer); offers
-priced by sum of orbits squared; "Sold on charts" per thing; a Charts section in the dock shop.
-cheap: pure rules with worked numbers, and the tests cover them.
-
 ## Q-124 · Bot runs, second half: tell supply, logistics, prices and behaviour apart · spec
 - state: queued
 - who: pair
@@ -65,6 +53,19 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-130 · Uncharted, step 2: buying charts at stations · build
+- state: done
+- done: 2026-12-11
+- who: cheap
+- backlog: S-123
+- plan: docs/uncharted-plan.md
+- added: 2026-12-09
+- after: Q-129, Q-126
+
+Each station knows its family and a bubble (1/10 of its nearest body's orbit, overridable in the designer); offers
+priced by sum of orbits squared; "Sold on charts" per thing; a Charts section in the dock shop.
+cheap: pure rules with worked numbers, and the tests cover them.
 
 ## Q-135 · Cruise speed by hull data, not the hull's name · spec
 - state: done

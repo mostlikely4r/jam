@@ -1544,3 +1544,119 @@ the next one. Earlier calls: an upgrade is a part on an outside mount; a bigger 
 Big ships and aliens from the vision guide. The user, 2026-12-23: they make me wonder what they will do, and inspire some
 interesting ways they can be used. Function over form: settle what each does before drawing it again. Aliens should be
 strange and do things differently, but once you see it work: "oh, so that's how that works".
+
+## S-128 · Real flames, turn puffs and trails where fuel was burned
+- status: idea
+- area: Ships and gear
+
+From the vision guide (`docs/vision-guide.html`, Flight), whose graphics the user called "really spot on". Plumes instead
+of the orange triangle, puffs in opposite pairs on a turn, and a ribbon only where fuel was burned, so a coasting ship
+leaves none. *Proposal:* smallest test is the drawing alone, behind a switch. Watch busy fields: trails should fade fast.
+
+## S-129 · Trails you can follow, and coasting to hide
+- status: idea
+- area: World
+
+From the vision guide (Flight, Tools). *Proposal:* a burn's trail cools with age and pirates and hunters can follow it;
+engines off leaves nothing. One rule for hunting and hiding, no detection meter. Changes the sim, so it comes after S-128.
+Smallest test: trails that last, with one pirate at the end of one.
+
+## S-130 · Coloured skies: every region its own flavour
+- status: idea
+- area: World
+
+From the vision guide (Skies). Six palettes, named as jam flavours in our own files. *Proposal:* a new game still opens on
+black with white dots, and the first colour is what you find on leaving the home field. Smallest test: one coloured place.
+Open: whether the user would miss the black. Clouds (S-121) are already there; this is the sky behind them.
+
+## S-131 · Scale: a camera that settles, and giants that arrive shadow first
+- status: idea
+- area: World
+
+From the vision guide (Size). *Proposal:* a bigger ship rests at a wider zoom, and the first undock in one settles slowly.
+Something huge is noticed in order: its sound, its shadow over your hull, an edge with windows, then the whole.
+Smallest test: a hauler's shadow passing over your ship.
+
+## S-132 · New radio heads that jam in character
+- status: idea
+- area: Comms
+
+From the vision guide (Radio). The user, 2026-12-23: today's heads are "the best I could get the agent make", "I like your
+own one much better", and "animate.. Jam.. personality". One drawing kit; each head looks at who speaks, its mouth moves by
+syllable, something loose follows late, and each jams its own way. People stay voices and heads: none are seen in the
+world (*decided*). First settle how it fits the face work under way (S-39, S-40, S-70), so there is one set of faces.
+
+## S-133 · Your own assistant on the radio
+- status: idea
+- area: Comms
+
+The user's idea, 2026-12-23: "perhaps the player can have it's own 'ai assistant' jamming". From the vision guide (Radio),
+*proposal:* the face of your ship's computer, a dot in the first ship and a face with a better computer. It mostly nods,
+says one dry line when something changed, and knows only what your ship knows, so it never gives away a hiding pirate.
+Builds on S-132.
+
+## S-134 · Music the game composes from riffs
+- status: idea
+- area: Sound
+
+The user, 2026-12-23: "how to make the music.. generate?.. some composing? How does it flow together". The vision guide
+(The score) has one to play with: short riffs as data, picked by ear, that the game arranges by place, key and tempo; one
+tune, recognisable everywhere. *Proposal:* a bench to keep or bin riffs comes first. Nobody has listened to it for long
+yet, and that is the test. Today's tracks (S-66) stay. Place tracks (S-67) and station personalities (S-69) could use it.
+
+## S-135 · The working yard plays along
+- status: idea
+- area: Sound
+
+From the vision guide (The band). *Proposal:* each job is an instrument, driven by what is really working, so a starving
+yard goes quiet before you read why. Never a warning about pirates. Smallest test: refinery and cargo clamps as
+percussion on the playing track's own tempo. The full version needs S-134.
+
+## S-136 · Jobs: being a small part of something bigger
+- status: idea
+- area: World
+
+The user's wish for the vision guide: taking part in a bigger world. The guide (Lives, Loops) has eight, each with its
+smallest test, among them a shift on a big ship, a patrol wing, crossing with a fleet and bounty hunting. *Proposal:* a
+shift is one clear task that ends with pay and can be left early. It must run fine at half attention, or it fights idle
+mining. Open: which one first, and one at a time. The big ships wait for S-127.
+
+## S-137 · A stake in what others run
+- status: idea
+- area: World
+
+From the vision guide (Lives: Shareholder, Moon works). *Proposal:* own a share of a station and tip what it builds next,
+or set the price at the Moon's fuel plant and watch traffic answer. Smallest test: two upgrades offered at one station.
+Goes with a station that grows (S-126) and owners that change hands (S-87).
+
+## S-138 · That was mine: goods that remember who handled them
+- status: idea
+- area: World
+
+From the vision guide (One rock). *Proposal:* a batch keeps the names of the hands it passed through, so a plate on a
+station reads back to a rock you broke. Stamp batches, not pieces, and only what passed through your hands or was built in.
+Serves pillar 1. Open: what it costs in the sim and the save.
+
+## S-139 · Tools that open places
+- status: idea
+- area: Ships and gear
+
+From the vision guide (Tools): a new part changes what the known map means, not how big your numbers are. Its examples are
+a drive that leaves no trail, an arm to swing on heavy things, a light for thick cloud, and a wreck you enter with your
+ship by matching its spin. *Proposal:* pick one place you can't use yet, then the part that opens it.
+
+## S-140 · The story as an album, neighbours and the quiet frequency
+- status: idea
+- area: World
+
+From the vision guide (Album); spoilers there. Eight steps, each a wider view of the world, with no quest log. Peoples with
+their own rhythm and language (see `docs/chatter-faces-plan.md`), and an unseen hand between two of them, after Solar
+Winds. All *proposal*; the user hasn't reacted to it yet. Far off: it needs neighbours first (S-127).
+
+## S-141 · Screens and touch: the world is the interface first
+- status: idea
+- area: Interface
+
+From the vision guide (Screen and media). *Proposal:* flat, bold screens like a record sleeve, with the console font kept to
+the dev panel; rare big moments are held, not clicked (undocking, signing); you hear things through your own hull. Buying a
+part shows it on your ship first. Smallest test: hold to undock, with the clamps letting go one by one.

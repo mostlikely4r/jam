@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JAM vision guide</title>
+<meta name="claude:search" content="Vision guide for JAM, a relaxed 2D space game that starts as an asteroid miner and slowly zooms out to stations, planets and a moving fleet. Covers look, engine trails, thrusters, music, jobs, loops, story and first steps. Has a long-zoom scene, a flight lab to fly four ships, and a working yard that plays funk. Also: game design bible, art direction guide, pitch.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#1c0f20;--deep:#26142b;--cream:#fff0dc;--soft:#d9bfc4;--apricot:#ff9d47;--rasp:#c9264f;--teal:#0f5a63;--line:#ffffff2b}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--ink);color:var(--cream);font:500 17px/1.6 "Zen Kaku Gothic New","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Dela Gothic One","Arial Black",sans-serif;font-weight:400;line-height:1.08;margin:0;text-wrap:balance}
+h2{font-size:clamp(30px,4.6vw,52px);max-width:19ch}
+h3{font-size:21px;line-height:1.2}
+p{margin:0;max-width:66ch}p+p{margin-top:.8em}
+b{font-weight:900}
+a{color:inherit}
+canvas{display:block;width:100%;touch-action:pan-y}
+.band{padding:clamp(48px,7vw,104px) max(5vw,18px)}
+.in{max-width:1240px;margin:auto;display:grid;gap:clamp(24px,3vw,44px)}
+.lead{font-size:clamp(18px,1.7vw,21px);line-height:1.55}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:start}
+.two>p+p,li>p+p{margin-top:0}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,44px)}
+.apr{background:var(--apricot);color:#2a1020}.ras{background:var(--rasp)}.tea{background:var(--teal)}.dep{background:var(--deep)}
+h3+p{margin-top:8px}
+.note{font-size:15px;opacity:.88}
+nav{position:sticky;top:0;z-index:9;background:#1c0f20;border-bottom:1px solid var(--line)}
+nav div{display:flex;gap:4px;overflow-x:auto;padding:0 max(3vw,10px);scrollbar-width:none}
+nav a{flex:none;text-decoration:none;font-weight:700;font-size:15px;padding:12px;min-height:48px}
+nav a:hover{color:var(--apricot)}
+button,.seg label{font:700 16px/1.2 "Zen Kaku Gothic New","Segoe UI",sans-serif;color:var(--cream);background:#1c0f20cc;border:2px solid #ffffff55;border-radius:99px;min-height:44px;padding:8px 18px;cursor:pointer}
+button:hover{border-color:#fff}button[aria-pressed=true]{background:var(--cream);color:var(--ink);border-color:var(--cream)}
+button.go{background:var(--apricot);color:#2a1020;border-color:#fff}
+.apr button.go{background:#2a1020;color:var(--cream)}
+:focus-visible{outline:3px solid #8ff0ff;outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=range]{accent-color:var(--apricot);height:44px;width:100%;margin:0}
+/* hero */
+#top{position:relative;height:min(100vh,900px);min-height:600px;overflow:hidden}
+#top canvas{position:absolute;inset:0;height:100%}
+#top .txt{position:absolute;left:max(5vw,18px);top:clamp(28px,6vh,72px);max-width:min(560px,88vw);text-shadow:0 2px 18px #1c0f20cc}
+#top h1{font-size:clamp(64px,13vw,168px);line-height:.86;letter-spacing:-.02em}
+#top .txt p{font-size:clamp(18px,1.9vw,23px);line-height:1.4;margin-top:18px;max-width:30ch;font-weight:700}
+#dock{position:absolute;left:0;right:0;bottom:0;padding:60px max(5vw,18px) 22px;background:linear-gradient(#1c0f2000,#1c0f20e6 60%)}
+#dock .in{gap:4px}
+#zcap{font-weight:700;min-height:3.2em;display:flex;align-items:flex-end}
+#stops{display:flex;justify-content:space-between;font-size:14px;font-weight:700}
+#stops button{background:none;border:0;padding:6px 2px;min-height:40px;font-size:14px;border-radius:6px;color:var(--soft)}
+#stops button[aria-current=true]{color:#fff;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:6px}
+/* stages */
+.stage{position:relative;overflow:hidden;border-radius:18px;background:#0b0710}
+.full{margin-inline:calc(-1*max(5vw,18px));border-radius:0}
+#lab{height:min(72vh,680px);min-height:430px;touch-action:none;cursor:crosshair}
+#yard{aspect-ratio:12/6;min-height:250px}
+#scale{aspect-ratio:12/5;min-height:230px}
+.over{position:absolute;left:16px;top:14px;right:16px;pointer-events:none;font-weight:700;text-shadow:0 1px 8px #000}
+.keys{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px}
+kbd{font:700 14px/1 ui-monospace,Consolas,monospace;border:1.5px solid currentColor;border-radius:5px;padding:3px 7px;margin-right:4px}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th{text-align:left;font-weight:900;font-size:15px}
+td,th{padding:11px 16px 11px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.apr td,.apr th{border-color:#2a102040}
+td:first-child{font-weight:900}
+.dot{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:9px;vertical-align:-1px}
+#jars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+#jars button{all:unset;cursor:pointer;display:grid;grid-template-rows:auto auto 1fr;gap:6px;align-content:start}
+#jars canvas{aspect-ratio:16/9;border-radius:14px;outline:3px solid transparent;outline-offset:3px}
+#jars button:hover canvas{outline-color:#ffffff66}#jars button[aria-pressed=true] canvas{outline-color:var(--apricot)}
+#jars button:focus-visible canvas{outline-color:#8ff0ff}
+#jars p{font-size:15.5px;line-height:1.45}
+.life{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr) minmax(0,4fr);gap:10px clamp(18px,3vw,44px);padding:24px 0;border-top:2px solid #ffffff3d}
+.life h3{font-size:clamp(22px,2.4vw,29px)}
+.life h3+p{margin-top:8px;font-weight:700}
+.life dl{margin:0;font-size:15px;line-height:1.45}.life dt{font-weight:900}.life dd{margin:0 0 8px}
+ol.trip{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px clamp(16px,2.4vw,34px)}
+.trip li{border-top:8px solid #2a1020;padding-top:12px}
+.trip b{display:block;font-size:18px;line-height:1.25;margin-bottom:4px}
+.trip span{display:block;font-size:15.5px;line-height:1.45}
+.tracks{margin:0;padding:0;list-style:none}
+.tracks li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:6px 36px;padding:20px 0;border-top:2px solid #ffffff40}
+.tracks h3{font-size:clamp(20px,2.2vw,27px)}
+.span{display:grid;gap:12px}
+.span div{display:grid;grid-template-columns:var(--w) minmax(0,1fr);gap:18px;align-items:center}
+.span i{font-style:normal;font-weight:900;background:var(--apricot);color:#2a1020;border-radius:0 99px 99px 0;padding:12px 16px;line-height:1.2}
+.span p{font-size:16px;line-height:1.45}
+#road{counter-reset:s;margin:0;padding:0;list-style:none}
+#road li{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr) minmax(0,4fr);gap:8px 34px;padding:20px 0;border-top:2px solid #2a102055}
+#pause{background:var(--ink);position:fixed;right:14px;bottom:14px;z-index:20;font-size:14px;min-height:40px;padding:6px 14px}
+@media(max-width:860px){.two,.three,.life,.tracks li,#road li{grid-template-columns:minmax(0,1fr)}#jars{grid-template-columns:repeat(2,minmax(0,1fr))}ol.trip{grid-template-columns:repeat(2,minmax(0,1fr))}.span div{grid-template-columns:minmax(0,1fr);gap:4px}.span i{width:var(--w);min-width:210px}}
+@media(max-width:600px){body{font-size:16px}#dock{padding-bottom:66px}table{font-size:15px}.stack thead{display:none}.stack tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td[data-l]::before{content:attr(data-l) ": ";font-weight:900}#jars,ol.trip{grid-template-columns:minmax(0,1fr)}#stops button{font-size:13px}}
+</style>
+</head>
+<body>
+
+<header id="top">
+  <canvas id="hero" aria-label="Live scene that zooms out from one small mining ship to a planet and a half-built gate"></canvas>
+  <div class="txt"><h1>JAM</h1><p>A small ship, an honest day's work, and a world that keeps turning out to be bigger.</p></div>
+  <div id="dock"><div class="in">
+    <div id="zcap" aria-live="polite">Your ship. One rock, eight blocks of cargo, a radio.</div>
+    <input type="range" id="zoom" min="0" max="1000" value="0" aria-label="Zoom out">
+    <div id="stops"></div>
+    <div class="row" style="margin-top:6px"><button class="go" id="play1">Play the band</button><button id="old">Today's look</button></div>
+  </div></div>
+</header>
+
+<nav aria-label="Sections"><div>
+<a href="#idea">The idea</a><a href="#band">The band</a><a href="#flight">Flight</a><a href="#light">Light</a><a href="#skies">Skies</a><a href="#size">Size</a><a href="#people">People</a><a href="#rock">One rock</a><a href="#lives">Lives</a><a href="#loops">Loops</a><a href="#tools">Tools</a><a href="#album">The album</a><a href="#screen">Screen and media</a><a href="#first">What first</a>
+</div></nav>
+
+<section class="band" id="idea"><div class="in">
+  <h2>You are one player in a very large band</h2>
+  <div class="two">
+    <div class="lead">
+      <p>JAM opens as just another asteroid miner. Rocks, a gun, a station. Then a hauler eight times your length slides past, on its way to somewhere, and it does not care that you are there.</p>
+      <p>That is the game: <b>finding out how much is going on, and finding your part in it.</b> You can own a piece of it. You can also just clock in, do your bit well, and drift home.</p>
+    </div>
+    <div>
+      <p>Everything in this guide follows from four sentences.</p>
+      <p><b>The world is the band.</b> Music is made by what is really working. A busy yard grooves. A starving one goes quiet.</p>
+      <p><b>Light is work.</b> Every glow, trail and lit window means somebody spent fuel, power or time.</p>
+      <p><b>Size is time.</b> Small things tick, big things swell. You feel a ship's mass before you see all of it.</p>
+      <p><b>Every place has a flavour.</b> You should know where you are from the colour of the sky.</p>
+    </div>
+  </div>
+  <p class="note">Your five pillars in <code>docs/vision.md</code> stand as they are. This guide is a proposal on top of them: it says what they could look, sound and play like. Nothing here is decided until you say so.</p>
+</div></section>
+
+<section class="band apr" id="band"><div class="in">
+  <div class="two"><h2>The economy plays the music</h2>
+  <div class="lead"><p>Each job is an instrument. The mining beam is the bass, the refinery is the clavinet, cargo clamps are the kick drum, and thruster puffs are the hi-hats. You already made sure nothing comes from nowhere. This does the same for the soundtrack.</p></div></div>
+  <div class="stage"><canvas id="yard" aria-label="A working yard: miner, refinery, hauler, tug and crew moving to the beat"></canvas></div>
+  <div class="row"><button class="go" id="play2">Play the band</button><button id="cut">Send the miner home</button><span id="ystate" aria-live="polite" style="font-weight:700"></span></div>
+  <div class="three">
+    <div><h3>You hear trouble first</h3><p>Send the miner home and listen. The bass stops at once. The refinery runs through its stock and drops out. Then the hauler has nothing to load. You heard a supply chain fail without opening a menu.</p></div>
+    <div><h3>Physics never waits for the beat</h3><p>Ships fly when they fly, and you never have to press anything in time. Only lamps, stamps, clamps and heads land on the beat. The groove is something you notice, never something you are scored on.</p></div>
+    <div><h3>Silence is a place too</h3><p>Leave the yard and the players fade one by one, until there is a soft chord and your own engine. That makes coming home feel like walking back into a room with a party in it.</p></div>
+  </div>
+  <div class="two">
+    <p><b>Your records stay.</b> The seven tracks in the game are finished mixes, so a single player can't drop out of them. Keep them as records on the ship's radio. The working sounds then play along as percussion, using the tempo already stored in <code>music.json</code>. The full band needs music written in separate parts, or generated in the game as it is here.</p>
+    <p><b>Pirates still get no danger music.</b> That would spoil hiding from them. But if a distant yard's kick drum stops and does not come back, something happened there, and you are free to wonder.</p>
+  </div>
+</div></section>
+
+<section class="band dep" id="flight"><div class="in">
+  <div class="two"><h2>Mass you can see before you feel it</h2>
+  <div class="lead"><p>Fly it. The Racer, Floater and Hauler use the outlines from <code>hulls.json</code>. Watch a turn: one pair of puffs to start, a silent swing, the opposite pair to stop. Then try the same click in the Marmalade.</p></div></div>
+  <div class="stage full"><canvas id="lab" tabindex="0" aria-label="Flight lab. Click to send the ship somewhere, or use W, S, Q, E, A and D"></canvas>
+    <div class="over"><span id="labsay"></span></div></div>
+  <div class="row" id="ships" role="group" aria-label="Ship"></div>
+  <div class="row" role="group" aria-label="What to show"><button id="look">Today's look</button><button id="tRcs" aria-pressed="true">Puffs</button><button id="tTrail" aria-pressed="true">Trails</button><button id="tLight" aria-pressed="true">Light on hulls</button></div>
+  <div class="keys"><span><kbd>Click</kbd>go there</span><span><kbd>W</kbd>main drive</span><span><kbd>Q</kbd><kbd>E</kbd>turn</span><span><kbd>A</kbd><kbd>D</kbd>slide</span><span><kbd>S</kbd>back</span><span class="note">Click the scene first, then use the keys.</span></div>
+  <div class="two">
+    <div><h3>What each feeling is made of</h3>
+      <p style="margin-top:10px"><b>From Kerbal and Space Engineers:</b> many small nozzles, short bursts, and the counter-burst. The rests between puffs carry the weight. A hiss that never stops says hovercraft.</p>
+      <p><b>From Homeworld:</b> dark hulls against painted skies, engines as the brightest thing on screen, and ribbons that draw every manoeuvre. Fighters scribble. Capital ships underline.</p>
+      <p><b>From JAM:</b> a trail only appears where fuel was burned. A coasting ship leaves nothing. So the trail is a record of how somebody flew.</p></div>
+    <div><h3>The trail is also a mechanic</h3>
+      <p style="margin-top:10px">If a burn leaves a mark, a hunter can follow it, and it cools with age. If coasting leaves none, you can cut your engines and vanish. Hunting pirates and hiding from them become the same rule seen from both sides, with no detection meter.</p>
+      <p><b>The sim does not need to change for the look.</b> Your game treats a turn as pure rotation, so drawing opposite puffs at bow and stern is the truer picture of what it already calculates.</p></div>
+  </div>
+  <div><h3 style="margin-bottom:12px">Numbers this lab flies with</h3><table class="stack" id="nums"><thead><tr><th>Ship</th><th>Length</th><th>Engine reaches full power in</th><th>Half turn takes</th><th>Trail stays</th><th>Character</th></tr></thead><tbody></tbody></table>
+  <p class="note" style="margin-top:10px">Length is in game hull units. The times are my starting values for this demo. They are not measured from your sim.</p></div>
+</div></section>
+
+<section class="band" id="light"><div class="in">
+  <div class="two"><h2>One meaning for every light</h2>
+  <div class="lead"><p>Your card guide already has this rule, and it is the best thing to carry over. If a colour always means the same thing, a glance at a crowded sky tells you a story.</p></div></div>
+  <table class="stack" id="lights"><thead><tr><th>Light</th><th>Means</th><th>Where you see it</th></tr></thead><tbody></tbody></table>
+  <div class="three">
+    <div><h3>One sun, real sides</h3><p>Each place has a sun direction. Every hull edge is lit by its angle to it, so a ship changes as it turns. That works on the outlines you already have, with no new art. Turn it off in the lab to see how much it does.</p></div>
+    <div><h3>Dark ships, bright skies</h3><p>Hulls sit darker than the sky behind them and get a thin lit edge. Windows are small and warm. On a big ship they are what gives away the scale.</p></div>
+    <div><h3>Save the rainbow</h3><p>The prismatic edge from your card mockups appears only when you changed the world for good: your first plate on a station, your first landing. If it shows up every hour, it is worth nothing.</p></div>
+  </div>
+</div></section>
+
+<section class="band dep" id="skies"><div class="in">
+  <div class="two"><h2>Six jars on the shelf</h2>
+  <div class="lead"><p>Regions are jam flavours. It is a daft internal name, which suits the game, and it is easy to work with: "make it more raspberry" is an instruction anyone can follow. Pick one and every scene on this page changes with it.</p></div></div>
+  <div id="jars"></div>
+  <p><b>The colour has to be earned.</b> A new game still opens on black with white dots, because looking like plain Asteroids is the joke. The first real sky is what you get for leaving the field. Switch <b>Today's look</b> on and off at the top of this page: that change is the moment.</p>
+</div></section>
+
+<section class="band" id="size"><div class="in">
+  <div class="two"><h2>The camera tells the story</h2>
+  <div class="lead"><p>These are true to scale with each other. The Ark and the Marmalade are proposals. The rest are the sizes in the game today.</p></div></div>
+  <div class="stage"><canvas id="scale" aria-label="Ships drawn to the same scale, from the Racer to the Ark"></canvas></div>
+  <div class="three">
+    <div><h3>Your ship sets the view</h3><p>A bigger ship rests at a wider zoom. The first time you undock in one, the camera takes a slow ten seconds to settle. The upgrade is that you can suddenly see more of the world.</p></div>
+    <div><h3>Shadow before shape</h3><p>Something huge always arrives in the same order. First its engine is in the music. Then its shadow crosses your hull. Then an edge, with windows. The whole ship comes last, and only if you back away.</p></div>
+    <div><h3>Never cut</h3><p>From the cockpit to the planet is one continuous move. No loading cards and no jump to a map screen. The map is simply the world from far enough away that ships have become lights.</p></div>
+  </div>
+</div></section>
+
+<section class="band tea" id="people"><div class="in">
+  <div class="two"><h2>People, seen through a window</h2>
+  <div class="lead"><p>Robot faces read as AI, and flat drawn busts read as a children's show. So show less. A lit window, a body, a habit. You know Gus by the nod long before you see the face.</p></div></div>
+  <div class="stage"><canvas id="crew" style="aspect-ratio:12/4;min-height:200px" aria-label="Four crew members seen as silhouettes in lit windows, moving to the beat"></canvas></div>
+  <div class="three">
+    <div><h3>At a distance: a silhouette</h3><p>One figure out on the hull with a mop, one with a mug, one drumming on the console, one asleep on shift. Suits and helmets, lit from behind. It is your astronaut polishing the ship, in our own drawing.</p></div>
+    <div><h3>On the radio: the call-sign</h3><p>The patch a pilot chose for themselves, plus the mood light. You parked that one with "looks decent", and it still fits. Aliens use the same frame, but you can't read the mood yet.</p></div>
+    <div><h3>When you know them: the visor goes up</h3><p>Work enough shifts with someone and one day the visor lifts. That is the only time you get a full painted portrait, in the warm style of your card mascot. One face you earned beats fifty you were handed.</p></div>
+  </div>
+  <p><b>The comedy lives here.</b> Never in the physics or the prices. Deadpan foremen, a hauler captain who names each crate, a station that hums along slightly flat. Nobody in the game thinks they are funny.</p>
+</div></section>
+
+<section class="band apr" id="rock"><div class="in">
+  <div class="two"><h2>Follow one rock to the end of the world</h2>
+  <div class="lead"><p>The best thing your game can say is "that was mine." A batch of goods keeps the names of the hands it passed through. Click any plate on any station and read back to a rock you broke on a slow evening.</p></div></div>
+  <ol class="trip" id="trip"></ol>
+  <div class="two"><p><b>Keep it cheap.</b> Stamp batches, not single pieces of ore, and only keep the full history for goods that passed through your hands or ended up in something built. The rest can stay a count.</p>
+  <p><b>Let things end.</b> Ammo is fired, fuel is burned, and ships are lost with their cargo. A graveyard is where the economy comes to rest, and it is stocked with things that were really made. Sample journey, written for this guide.</p></div>
+</div></section>
+
+<section class="band tea" id="lives"><div class="in">
+  <div class="two"><h2>Eight honest jobs</h2>
+  <div class="lead"><p>You can stop on any of these and call it your game. None is the tutorial for the next. Each needs its own daily rhythm, and must survive you looking away.</p></div></div>
+  <div id="life"></div>
+</div></section>
+
+<section class="band" id="loops"><div class="in">
+  <div class="two"><h2>From a breath to a discography</h2>
+  <div class="lead"><p>Every loop closes on something you can see, and opens the next with one thing that is close. Borrowed straight from your book mockup: opening gathers, closing promises.</p></div></div>
+  <div class="span" id="spans"></div>
+  <div class="three">
+    <div><h3>The shift</h3><p>The new piece that makes jobs work. You clock in, get one clear task and a place in the crew, and it ends after about three tracks. Pay, a line from the foreman, and what tomorrow brings. You can leave early. You just get paid less.</p></div>
+    <div><h3>Mastery without difficulty</h3><p>Nothing gets harder to press. A good pilot shows in the trail: one clean burn, one flip, no corrections. The game never scores it. Your foreman might mention it.</p></div>
+    <div><h3>Away is a way to play</h3><p>Come back after a night and the first thing you see is the difference: a new arm on the station, an empty berth, a note. It shows you in the world before any list of numbers does.</p></div>
+  </div>
+</div></section>
+
+<section class="band dep" id="tools"><div class="in">
+  <div class="two"><h2>Tools that open places, not bigger numbers</h2>
+  <div class="lead"><p>This is where Zelda comes in. One new tool changes what the whole map means, because you remember three places you couldn't use before. Each is a part on a mount, so it fits the framework you have.</p></div></div>
+  <table class="stack" id="toolt"><thead><tr><th>Tool</th><th>What it lets you do</th><th>The place you remember</th></tr></thead><tbody></tbody></table>
+  <div class="two">
+    <div><h3>A wreck is a dungeon made of physics</h3><p style="margin-top:10px">You stay in your ship. A dead carrier tumbles slowly, and the way in only faces you once a minute. Match its spin. Tow the jammed door free. Swing a fuel cell across to wake one section, and watch its lights come on. No reflexes needed: you look, plan, and commit.</p></div>
+    <div><h3>The hunt is a slow conversation</h3><p style="margin-top:10px">Read a cold trail. Ask who sold the parts. Choose a fit for that ship and that place. Then a long approach with engines off. The fight itself is range, course and turret speed, and both of you may decide to leave. One named target is worth ten nameless ones.</p></div>
+  </div>
+</div></section>
+
+<section class="band ras" id="album"><div class="in">
+  <div class="two"><h2>The story is an album</h2>
+  <div class="lead"><p>Eight tracks, each a wider view than the last. No quest log pushes you on. You move to the next track because you got curious.</p></div></div>
+  <ol class="tracks" id="tracks"></ol>
+  <div class="two">
+    <div><h3>Neighbours you learn by ear</h3><p style="margin-top:10px">Each people has its own time signature, and you hear them before you understand them. The words you buy, trade or overhear slowly turn noise into sentences.</p>
+    <p><b>The Lathe</b> count in seven. Their ships are turned like spindles, and they only trade in complete sets. <b>The Drift</b> have no beat at all, only long tones, and write to each other with their trails. <b>The Keepers</b> move in a slow waltz. They tend the graveyards, and they are the only ones who bring things back to the dead.</p></div>
+    <div><h3>The quiet frequency</h3><p style="margin-top:10px">Solar Winds, I believe, is the one you meant, and what stuck was an unseen hand pushing two peoples to war. In JAM you could find it with your ears. Under two hostile songs runs the same faint tone, and neither side is playing it.</p>
+    <p>You can expose it, sell it, or go back to mining. All three are answers. There is no ending screen, but there is one day when the Gate lights up, and part of it is yours.</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="screen"><div class="in">
+  <h2>On the screen, and out in the world</h2>
+  <div class="three">
+    <div><h3>Interface</h3><p>The world is the interface first: a full hold looks full, an open berth is lit. What remains is printed like a record sleeve, in one bold typeface with flat colour and big numbers. The console font stays in the dev panel. Buying a part shows it on your ship before you pay.</p></div>
+    <div><h3>Touch</h3><p>Big moments are held, as in your mockups. Hold to undock and the clamps let go one by one. Hold to sign a contract. Everyday actions stay a single click, because a hold you do fifty times a day is a chore.</p></div>
+    <div><h3>Sound of things</h3><p>You hear through your hull. Your own engine is a rumble, your clamps are a thud, and others reach you by radio or by touching you. That keeps space quiet and makes docking a physical event.</p></div>
+    <div><h3>Shape</h3><p>Miners are blunt and patched. Haulers are ribs with boxes. The military repeats one clean angle. Pirates are asymmetrical, because every piece came from someone else. You should know the job from the outline alone.</p></div>
+    <div><h3>What we show the public</h3><p>The first ship, rocks, and a very good bass line. The trailer is twenty seconds of honest mining. At second eighteen a shadow crosses the screen. Cut to the name. Everything else stays in these files.</p></div>
+    <div><h3>Pictures</h3><p>Painted art only for people and places you have earned, all from one style sheet: warm lamp light, clean line, calm faces. The sleeve of each track can be a poster. Music and art stay CC0, CC BY or our own, since the repo is public.</p></div>
+  </div>
+</div></section>
+
+<section class="band apr" id="first"><div class="in">
+  <div class="two"><h2>Start with the flame</h2>
+  <div class="lead"><p>If you do one thing, do this one: replace the orange triangle. Every ship in every one of those lives has an engine, so nothing else improves as much of the game for as little work.</p></div></div>
+  <ol id="road"></ol>
+  <div class="two">
+    <div><h3>Where I would push back</h3>
+      <p style="margin-top:10px"><b>This is a direction, not a list.</b> Eight lives is several games. Your own rule of taking one target at a time past "it closes" is what will keep it alive.</p>
+      <p><b>Jobs fight with idling.</b> A foreman who needs you is the opposite of looking away. A shift must run fine at half attention, or it breaks the life you like most.</p>
+      <p><b>Glow gets old.</b> If everything shines, nothing is special and rocks get hard to see. Trails should fade fast in a busy field.</p></div>
+    <div><h3>What I don't know yet</h3>
+      <p style="margin-top:10px"><b>Speed.</b> My preview window slows every page down, so I have no honest frame rate for the game today. Measure it on your machine before adding light, and again after.</p>
+      <p><b>Whether the band stays fun.</b> A two-bar loop is charming for five minutes. Hours of it need far more variation, or long rests.</p>
+      <p><b>Whether you want the colour.</b> You may find you love the black. The fastest way to know is to fly the lab for ten minutes, then open the game.</p></div>
+  </div>
+</div></section>
+
+<button id="pause">Pause motion</button>
+
+<script>
+{
+const $=i=>document.getElementById(i),TAU=Math.PI*2,{sin,cos,min,max,abs,hypot,sqrt,exp,log,floor,atan2,PI}=Math;
+const cl=(v,a=0,b=1)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,wrap=a=>atan2(sin(a),cos(a)),ss=(a,b,x)=>{x=cl((x-a)/(b-a));return x*x*(3-2*x)};
+const hash=(a,b=0,c=0)=>{let h=(a*374761393+b*668265263+c*2147483647)|0;h=Math.imul(h^h>>>13,1274126177);return((h^h>>>16)>>>0)/4294967296};
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),rgb=(c,a=1)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`,mixc=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
+
+/* ---------- content ---------- */
+const JARS=[
+ {id:'plum',name:'Blackcurrant',c:['#120c22','#33285c','#7a4a78','#c9b8ff'],sun:[-.7,-.7],where:'The home field.',say:'Nearly black, with colour you only notice after a while. Quiet, safe, a little lonely.'},
+ {id:'apricot',name:'Apricot',c:['#2b1a3d','#a3475a','#ff9a4a','#ffe3ae'],sun:[.85,-.5],where:'Near the giant planet.',say:'Endless late afternoon. Everything has a long shadow and nobody is in a hurry.'},
+ {id:'mint',name:'Gooseberry',c:['#0a2430','#176a6c','#7fc48a','#eaffc9'],sun:[-.3,-.95],where:'Yards and the busy lane.',say:'Clear, practical working light. Lots of traffic, lots of signs, the loudest band.'},
+ {id:'rasp',name:'Raspberry',c:['#260a24','#8a1c4c','#f0506a','#ffd0c4'],sun:[.6,.75],where:'The dense nebula.',say:'Thick and beautiful, and you can\'t see far. Good for hiding, on both sides.'},
+ {id:'ice',name:'Elderflower',c:['#17284a','#4a7fb0','#bfe0ea','#ffffff'],sun:[-.9,.3],where:'The frozen edge.',say:'Bright, thin and cold. Sounds arrive late and engines answer slowly.'},
+ {id:'fig',name:'Fig',c:['#17110f','#4a3336','#8f6a55','#e8c79a'],sun:[.95,.1],where:'The graveyard.',say:'Dust, old brass light and long gaps between sounds. Nothing here is in tune any more.'}];
+JARS.forEach(j=>j.k=j.c.map(hex));
+let jar=JARS[1];
+const LIGHTS=[['#ff9d47','Warm window','Somebody lives or works here','Homes, cockpits, an open berth'],['#e6f4ff','Short white puff','Precision: someone is lining up','Docking, hovering, a nervous pilot'],['#6fd8ff','Ribbon in an owner\'s colour','Who paid for that fuel','Every main drive, from racer to ark'],['#ff4d4d','Red','Heat or danger you can already see','Hot nozzles, fires, a gun that is ready'],['linear-gradient(90deg,#7df3ff,#ff8fd8,#ffe08a)','Prismatic edge','You changed something for good','Your plate, your landing, the visor'],['#4a3a50','No light','Empty, broke or dead','A starved station, a wreck, a coasting ship']];
+$('lights').tBodies[0].innerHTML=LIGHTS.map(l=>`<tr><td><span class="dot" style="background:${l[0]}"></span>${l[1]}</td><td data-l="Means">${l[2]}</td><td data-l="Seen in">${l[3]}</td></tr>`).join('');
+$('trip').innerHTML=[['You break a rock','Eight pieces of plain ore. You take six. A stranger picks up two and says thanks.'],['The station weighs it','The six sit in the station\'s hold as six visible blocks, with your mark.'],['The refinery stamps plate','On the beat, as it happens. Your ore is now part of batch 212.'],['A hauler takes it out','Forty plates, one tired captain. You can follow, or ride along.'],['The yard builds a truss','A builder sets it into the Ark\'s new spine. That builder could be you.'],['The Ark leaves','Nine days between stars, with people aboard who never met you.'],['Pirates meet the Ark','A section is lost. A defender buys time with everything it has.'],['A Keeper finds the plate','Years on, in a brown sky. It reads the batch, finds your mark, and hails you.']].map(t=>`<li><b>${t[0]}</b><span>${t[1]}</span></li>`).join('');
+$('life').innerHTML=[
+ ['Your own boss','Drift, mine, sell, sleep','One click and you hover by a good rock. The hold fills while the radio plays. Nobody is waiting for you, and that is the whole point.','A real decision every ten minutes or more','A ship you chose, and a place that knows you','Built. It needs a long play from a new game'],
+ ['Deckhand on the Marmalade','The big miner that never stops','A ship as long as a street ploughs through the belt in a straight line, pushing rock aside. You get a side of it. You feed its jaws, and after a few shifts you get to choose its next line.','One task per shift, shared pay at the end','Your name on the crew list, then the wheel','One slow ship on a straight path that pays you for towing rocks to it'],
+ ['Builder','The station you finish by hand','Trusses hang in the dark, waiting. You tow the next block in, line it up with small white puffs, and the clamps take it on the beat. The lights come on in a room that did not exist this morning.','One block, one trip, one visible change','A skyline with your blocks in it','Your second towing slice already points here'],
+ ['Wing','A patrol that is not about you','Four ships, one route, somebody else\'s orders. You choose your place in the formation and your fit. Most patrols find nothing. You learn your wingmates from what they say on the quiet ones.','A route of three stops, and a choice at each','Rank, trust, and better briefings','Fly along behind the defender you have now, with a reason to stop'],
+ ['Ark hand','Living on the way to somewhere','A fleet crosses to the next star over days. Pipes fail, people need rides, and a nozzle on ship three is stuck. It is a small town that happens to be moving, and it arrives whether you are there or not.','Small repairs and ferry runs, always optional','You step off in a new system with friends','Three ships in formation and one thing that breaks'],
+ ['Shareholder','A vote on what comes next','You own nine percent of a station. The board wants turrets, you want a second berth. Votes follow shares, money comes from real trade, and next month you fly past the thing you argued for.','One decision now and then, with weeks of effect','A station that is a bit like you','Offer two upgrades at one station and let your stake tip it'],
+ ['Moon works','The place everyone fills up','You run the fuel plant. Set the price too high and the haulers limp. Set it too low and you can\'t pay for repairs. You never see most of the ships that depend on you, but you hear them.','Check in, adjust, and let it run','The quiet power of being needed','Hand the player the moon\'s fuel price and watch the traffic for a day'],
+ ['Bounty hunter','One name, one trail','No empire and no staff. A name on a board, a rumour about red paint, and a cold ribbon of light heading behind the moon.','Long search, short fight, then a drink','The next name, and what the last one told you','Let trails last, and put one pirate at the end of one']
+].map(l=>`<article class="life"><div><h3>${l[0]}</h3><p>${l[1]}</p></div><p>${l[2]}</p><dl><dt>Rhythm</dt><dd>${l[3]}</dd><dt>What you get</dt><dd>${l[4]}</dd><dt>Smallest test</dt><dd>${l[5]}</dd></dl></article>`).join('');
+$('spans').innerHTML=[['26%','A breath: seconds','A burn, a coast, a counter-puff. Good to watch even when nothing is at stake.'],['36%','A track: about 5 minutes','One hold filled, one block placed, one stop on a patrol.'],['48%','A side: about 20 minutes','A shift or a trip. It ends with pay, one line of talk, and something that is now close.'],['60%','An album: an evening','You wanted something at the start and it is bolted to your ship at the end. Or you know where it is sold.'],['72%','A discography: weeks','A place has changed because of you, and you live differently than you did a month ago.']].map(s=>`<div style="--w:${s[0]}"><i>${s[1]}</i><p>${s[2]}</p></div>`).join('');
+$('toolt').tBodies[0].innerHTML=[['Cold drive','Burn without leaving a trail, weakly and for a short time','The lane where they were always waiting for you'],['Long arm','Grip something heavy and swing around it, or swing it','The door on the tumbling carrier'],['Anchor','Hold still where gravity should pull you down','The glint low over the giant planet'],['Lantern','See, and be seen, inside thick cloud','The raspberry fog you turned back from'],['Tuning fork','Hear which dead things still have power','A graveyard you thought was empty'],['Borrowed voice','Answer a neighbour in their own rhythm','The Lathe station that never opened its berth']].map(t=>`<tr><td>${t[0]}</td><td data-l="Lets you">${t[1]}</td><td data-l="Remember">${t[2]}</td></tr>`).join('');
+$('tracks').innerHTML=[['Just another asteroid miner','White lines on black. You, rocks, one station. It looks like an old arcade game and plays like a quiet afternoon.'],['Someone else\'s errand','A hauler passes and you wonder where it goes. You follow, and there is a second station, and the sky has colour in it.'],['Gravity well','A warning you have never seen. Then a horizon that does not end. The map you had in your head was one corner.'],['On the clock','You take a job on a ship too big for the screen, and find that being a small part of something is a good feeling.'],['A piece of it','A share, a vote, a moon. Things you decided keep happening while you sleep.'],['The long haul','You leave with the Ark. Nine days, a moving town, and no way to hurry. Behind you, home carries on without you.'],['Neighbours','Music in seven. A language you can\'t read. The best trade of your life, or a very expensive misunderstanding.'],['The quiet frequency','Two peoples are close to war, and someone is keeping them there. Meanwhile the Gate needs its last ring of plate.']].map(t=>`<li><h3>${t[0]}</h3><p>${t[1]}</p></li>`).join('');
+$('road').innerHTML=[['Flame, puffs and trails','Real plumes, opposite puffs on every turn, ribbons where fuel was burned. On the canvas you have, behind a switch, sim untouched.','Drop it if you turn it off again within an hour of play.'],['Light on hulls','Edges lit by the angle to the sun, using the outlines in the hull file.','Drop it if parts get harder to read at normal zoom.'],['The first sky','One coloured place, reached by leaving the home field. The start stays black.','Drop it if the black turns out to be what you love.'],['The yard plays along','Refinery, clamps and puffs as percussion on the tempo of the record that is on.','Drop it if you mute it on the second evening.'],['One shift on the Marmalade','A slow giant on a straight line, one task, shared pay. The first job that is not yours.','Drop it if you would rather mine alone, every time.']].map(r=>`<li><h3>${r[0]}</h3><p>${r[1]}</p><p style="font-weight:700">${r[2]}</p></li>`).join('');
+
+/* ---------- beat and band ---------- */
+const BPM=108,STEP=60/BPM/4;let ac,out,noise,t0=0,playing=false,nextStep=0,timer;
+const yard={miner:true,ore:3,plate:3,ref:true,haul:true};
+const hits={kick:0,clap:0,hat:0,bass:0,clav:0,chord:0,lead:0};// time each last sounded, for the picture
+const now=()=>performance.now()/1000;
+const beat=()=>playing?(ac.currentTime-t0)/60*BPM:clock/60*BPM;
+let clock=0;
+const since=k=>max(0,(playing?ac.currentTime:clock)-hits[k]);
+const f=m=>440*2**((m-69)/12);
+function env(g,t,a,p,d){g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(p,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d)}
+function osc(type,fr,t,d,p,dst,o2){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(fr,t);if(o2)o.frequency.exponentialRampToValueAtTime(o2,t+d*.6);env(g,t,.004,p,d);o.connect(g).connect(dst);o.start(t);o.stop(t+d+.05);return o}
+function nz(t,d,p,type,fr,q=1){const s=ac.createBufferSource(),b=ac.createBiquadFilter(),g=ac.createGain();s.buffer=noise;b.type=type;b.frequency.value=fr;b.Q.value=q;env(g,t,.002,p,d);s.connect(b).connect(g).connect(out);s.start(t,Math.random());s.stop(t+d+.05)}
+const flt=(type,from,to,t,d,q)=>{const b=ac.createBiquadFilter();b.type=type;b.Q.value=q;b.frequency.setValueAtTime(from,t);b.frequency.exponentialRampToValueAtTime(to,t+d);b.connect(out);return b};
+const BASS={0:40,3:52,6:50,7:52,10:40,12:43,14:45,16:45,19:57,22:55,23:57,26:45,28:43,30:42},CLAV={2:1,5:.6,7:.9,10:1,13:.6,15:.8,18:1,21:.6,23:.9,26:1,29:.7,31:.8};
+const LEAD={4:71,6:74,7:76,12:74,14:71,36:71,38:74,39:78,44:76,48:74,52:71,54:69};
+const PLAY={
+ kick:t=>osc('sine',150,t,.28,.85,out,44),
+ clap:t=>{nz(t,.13,.3,'bandpass',1700,1.1);nz(t+.012,.09,.2,'bandpass',2200,1.2)},
+ hat:(t,s)=>nz(t,s%4===2?.11:.035,s%4===2?.16:.09,'highpass',7800),
+ bass:(t,m)=>{const b=flt('lowpass',1500,190,t,.2,7);osc('sawtooth',f(m),t,.24,.34,b);osc('sine',f(m-12<33?m:m-12),t,.26,.3,out)},
+ clav:(t,v,bar)=>{const b=flt('bandpass',900,2600,t,.07,3);(bar%2?[61,64,67]:[62,67,71]).forEach(m=>osc('square',f(m),t,.09,.13*v,b))},
+ chord:(t,bar)=>{(bar%2?[55,61,64,66]:[55,59,62,66]).forEach((m,i)=>{osc('sine',f(m),t+i*.012,1.5,.085,out);osc('triangle',f(m)*2.003,t+i*.012,.5,.02,out)})},
+ lead:(t,m)=>{const b=flt('bandpass',700,1500,t,.12,4);osc('sawtooth',f(m),t,.26,.2,b);osc('sawtooth',f(m)*1.006,t,.26,.2,b)}};
+function barTick(){// the supply chain, once a bar
+ if(yard.miner)yard.ore=min(3,yard.ore+2);
+ if(yard.ore>0){yard.ore--;yard.ref=true;yard.plate=min(3,yard.plate+1)}else yard.ref=false;
+ if(yard.plate>0&&yard.ref||yard.plate>1){yard.plate--;yard.haul=true}else yard.haul=false;
+ say()}
+function stepAt(n,t){const s=n%32,bar=floor(n/16),h=k=>{hits[k]=t},go=(k,...a)=>{if(playing)PLAY[k](t,...a);h(k)};
+ if(n%16===0)barTick();
+ if(yard.haul&&s%4===0)go('kick');if(yard.haul&&s%8===4)go('clap');
+ if(s%2===0||s%16===15)go('hat',s);
+ if(yard.miner&&BASS[s])go('bass',BASS[s]);if(yard.ref&&CLAV[s])go('clav',CLAV[s],bar);
+ if(s%16===0)go('chord',bar);
+ if(yard.haul&&yard.ref&&bar%8>3&&LEAD[n%64])go('lead',LEAD[n%64])}
+const swing=n=>n%2?STEP*.16:0;
+const queue=[];
+function sched(){if(!playing)return;while(t0+nextStep*STEP<ac.currentTime+.14){stepSnd(nextStep,t0+nextStep*STEP+swing(nextStep));nextStep++}}
+function stepSnd(n,t){const save={...hits};stepAt(n,t);for(const k in hits)if(hits[k]!==save[k]){queue.push([k,hits[k]]);hits[k]=save[k]}}
+let silentStep=0;
+function pump(){// feed pictures: from the audio clock when it plays, otherwise a silent clock
+ if(playing){while(queue.length&&queue[0][1]<=ac.currentTime){const q=queue.shift();hits[q[0]]=q[1]}}
+ else while(silentStep*STEP<clock){stepAt(silentStep,silentStep*STEP);silentStep++}}
+function band(on){if(on===playing)return;
+ if(on){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createDynamicsCompressor();const g=ac.createGain();g.gain.value=.8;out.connect(g).connect(ac.destination);noise=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+  ac.resume();t0=ac.currentTime+.08;nextStep=0;queue.length=0;for(const k in hits)hits[k]=-9;playing=true;timer=setInterval(sched,30);sched()}
+ else{clearInterval(timer);playing=false;ac.suspend();for(const k in hits)hits[k]=-9;silentStep=Math.ceil(clock/STEP)}
+ for(const i of['play1','play2']){$(i).textContent=on?'Stop the band':'Play the band';$(i).setAttribute('aria-pressed',on)}}
+addEventListener('visibilitychange',()=>{if(document.hidden)band(false)});
+$('play1').onclick=$('play2').onclick=()=>band(!playing);
+function say(){const a=yard.miner?'Miner working':'Miner at home';$('ystate').textContent=`${a}. Refinery ${yard.ref?'running, '+yard.ore+' ore left':'out of ore'}. Hauler ${yard.haul?'loading':'waiting'}.`}
+$('cut').onclick=()=>{yard.miner=!yard.miner;$('cut').textContent=yard.miner?'Send the miner home':'Call the miner back';say()};say();
+
+/* ---------- sky, planet: WebGL drawn small, then used as pictures ---------- */
+const NOISE=`precision highp float;uniform vec2 r,p,s;uniform float t,m;uniform vec3 a,b,c,d;
+float h(vec2 x){x=fract(x*vec2(123.34,456.21));x+=dot(x,x+45.32);return fract(x.x*x.y);}
+float n(vec2 x){vec2 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float F(vec2 x){float v=0.,k=.5;for(int i=0;i<6;i++){v+=k*n(x);x=mat2(.8,.6,-.6,.8)*x*2.03+7.1;k*=.5;}return v;}`;
+const SKY=NOISE+`void main(){vec2 u=(gl_FragCoord.xy-.5*r)/r.y;u.y=-u.y;vec2 q=u*1.15+p;
+vec2 w=vec2(F(q*.9+t*.006),F(q*.9+5.2-t*.005));float v=F(q*1.1+w*1.9);float v2=F(q*1.1+w*1.9+s*.09);
+float band=.5+.5*sin(dot(u,vec2(.45,1.))*2.2+w.x*3.+.6);
+vec3 k=mix(a,b,smoothstep(.28,.72,v)*.75+band*.25);k=mix(k,c,pow(smoothstep(.42,.86,v*.72+band*.3),1.7)*.85);
+k+=d*max(v-v2,0.)*1.5;k=mix(k,a*.7,smoothstep(.52,.28,v)*.55);
+float g=length(u-s*vec2(.95,.62));k+=mix(c,d,.6)*(.55*exp(-g*3.2)+.18*exp(-g*1.1));
+k*=1.-.32*dot(u,u);k+=(h(gl_FragCoord.xy)-.5)/90.;gl_FragColor=vec4(k,1.);}`;
+const BALL=NOISE+`void main(){vec2 u=(gl_FragCoord.xy-.5*r)/r.y*2.16;u.y=-u.y;float l=length(u);vec3 L=normalize(vec3(s,.35));
+float z=sqrt(max(0.,1.-l*l));vec3 N=vec3(u,z);float tilt=.35;vec2 g=vec2(u.x*cos(tilt)+u.y*sin(tilt),-u.x*sin(tilt)+u.y*cos(tilt));
+float sw=F(vec2(g.x*2.2/(z+.45),g.y*7.));float bn=F(vec2(g.x*.7+sw*.7,g.y*9.+sw*2.6));
+vec3 k=mix(b,c,smoothstep(.3,.62,bn));k=mix(k,d,smoothstep(.55,.8,bn)*.7);k=mix(k,a,smoothstep(.45,.2,bn)*.5);
+float li=dot(N,L);k*=.05+1.05*smoothstep(-.12,.8,li);k=mix(k,a*.35,smoothstep(.12,-.25,li)*.8);
+float rim=pow(1.-z,3.2);k+=mix(c,d,.7)*rim*1.1*smoothstep(-.3,.5,li);
+float in_=smoothstep(1.,.994,l);float at=exp(-(l-1.)*26.)*step(1.,l)*smoothstep(-.35,.6,dot(normalize(u),normalize(s)));
+vec3 q=mix(mix(c,d,.6)*at*.9,k,in_);float A=max(in_,at*.75);gl_FragColor=vec4(q*step(.003,A),A);}`;
+const gc=document.createElement('canvas');let gl=null,prog={};
+try{gl=gc.getContext('webgl',{premultipliedAlpha:true,alpha:true});
+ if(gl){const mk=(ty,s)=>{const o=gl.createShader(ty);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o};
+ for(const[k,s]of[['sky',SKY],['ball',BALL]]){const p=gl.createProgram();gl.attachShader(p,mk(gl.VERTEX_SHADER,'attribute vec2 v;void main(){gl_Position=vec4(v,0,1);}'));gl.attachShader(p,mk(gl.FRAGMENT_SHADER,s));gl.bindAttribLocation(p,0,'v');gl.linkProgram(p);prog[k]={p,u:Object.fromEntries('r p s t m a b c d'.split(' ').map(n=>[n,gl.getUniformLocation(p,n)]))}}
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0)}}catch(e){console.warn(e);gl=null}
+function shade(kind,w,h,j,px=0,py=0,t=0,sun=j.sun){
+ if(gc.width!==w||gc.height!==h){gc.width=w;gc.height=h}
+ const{p,u}=prog[kind];gl.viewport(0,0,w,h);gl.useProgram(p);gl.uniform2f(u.r,w,h);gl.uniform2f(u.p,px,py);gl.uniform1f(u.t,t);const m=hypot(...sun);gl.uniform2f(u.s,sun[0]/m,sun[1]/m);
+ 'abcd'.split('').forEach((n,i)=>gl.uniform3f(u[n],...j.k[i].map(v=>v/255)));gl.drawArrays(gl.TRIANGLES,0,3);return gc}
+const copy=(src,w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(src,0,0,w,h);return c};
+// each scene keeps its own sky, redrawn a few times a second: it moves slowly and is soft
+function Sky(){let pic=null,last=-9,key='';return(g,w,h,px,py,t)=>{
+ if(!gl){const G=g.createLinearGradient(0,0,w,h);[0,.45,1].forEach((s,i)=>G.addColorStop(s,jar.c[i]));g.fillStyle=G;g.fillRect(0,0,w,h);return}
+ const W=480,H=max(120,Math.round(480*h/w));const k=jar.id+H;if(!pic||k!==key||t-last>.09){const s=shade('sky',W,H,jar,px,py,t);if(!pic||pic.height!==H){pic=copy(s,W,H)}else pic.getContext('2d').drawImage(s,0,0);last=t;key=k}
+ g.imageSmoothingQuality='high';g.drawImage(pic,0,0,w,h);g.imageSmoothingQuality='low'}}
+let ball=null,ballKey='';const planet=()=>{if(gl&&ballKey!==jar.id){ball=copy(shade('ball',1400,1400,jar),1400,1400);ballKey=jar.id}return ball};
+const STARS=[...Array(420)].map((_,i)=>({x:hash(i,1),y:hash(i,2),d:.15+hash(i,3)*.8,b:hash(i,4)}));
+function stars(g,w,h,cx,cy,old,t){for(const s of STARS){const x=((s.x*w-cx*s.d*.25)%w+w)%w,y=((s.y*h-cy*s.d*.25)%h+h)%h,z=(s.b>.93?2.2:s.b>.6?1.5:1)*h/700;
+ g.fillStyle=old?`rgba(230,232,240,${.25+s.b*.7})`:`rgba(255,246,232,${(.12+s.b*.6)*(.8+.2*sin(t*1.3+s.b*40))})`;g.fillRect(x,y,z,z);
+ if(!old&&s.b>.975){g.fillRect(x-4*z,y+z*.35,9*z,z*.3);g.fillRect(x+z*.35,y-4*z,z*.3,9*z)}}}
+
+/* ---------- hulls: any outline, lit edge by edge ---------- */
+function bevel(edge,d){let A=0;const n=edge.length;edge.forEach((p,i)=>{const q=edge[(i+1)%n];A+=p[0]*q[1]-q[0]*p[1]});const s=A>0?1:-1;
+ const N=edge.map((p,i)=>{const q=edge[(i+1)%n],l=hypot(q[0]-p[0],q[1]-p[1])||1;return[(q[1]-p[1])/l*s,-(q[0]-p[0])/l*s]});
+ const I=edge.map((p,i)=>{const a=N[(i+n-1)%n],b=N[i];let mx=a[0]+b[0],my=a[1]+b[1],k=2/max(.55,mx*mx+my*my);return[p[0]-mx*k*d,p[1]-my*k*d]});return{edge,N,I}}
+const poly=(g,P)=>{g.beginPath();P.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()};
+const quad=(x,y,w,h)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]];
+let lit=true;
+function tone(base,k){const sh=mixc(mixc(base,jar.k[0],.72),[0,0,0],.25),hi=mixc(base,jar.k[3],.62);return k<.5?mixc(sh,base,k*2):mixc(base,hi,(k-.5)*2)}
+function body(g,B,base,ang,px,old){// g is already in hull space
+ if(old){poly(g,B.edge);g.fillStyle=rgb(base);g.fill();return}
+ const c=cos(ang),s=sin(ang),m=hypot(...jar.sun),L=[jar.sun[0]/m,jar.sun[1]/m],n=B.edge.length;
+ poly(g,B.edge);g.fillStyle=rgb(tone(base,.4));g.fill();
+ for(let i=0;i<n;i++){const N=B.N[i],k=lit?(N[0]*c-N[1]*s)*L[0]+(N[0]*s+N[1]*c)*L[1]:0,j=(i+1)%n;poly(g,[B.edge[i],B.edge[j],B.I[j],B.I[i]]);g.fillStyle=rgb(tone(base,.44+.56*k));g.fill();
+  if(k>.25){g.strokeStyle=rgb(jar.k[3],cl(k)*.9);g.lineWidth=1.3/px;g.beginPath();g.moveTo(...B.edge[i]);g.lineTo(...B.edge[j]);g.stroke()}}
+ poly(g,B.I);g.fillStyle=rgb(tone(base,.42));g.fill()}
+const plate=(g,P,base,k)=>{poly(g,P);g.fillStyle=rgb(tone(base,k));g.fill()};
+function glow(g,x,y,r,c,a){const G=g.createRadialGradient(x,y,0,x,y,r);G.addColorStop(0,rgb(c,a));G.addColorStop(.35,rgb(c,a*.35));G.addColorStop(1,rgb(c,0));g.fillStyle=G;g.fillRect(x-r,y-r,2*r,2*r)}
+const WARM=[255,190,110];
+function windows(g,list,px,ph=0){for(let i=0;i<list.length;i++){const[x,y,w,h]=list[i],b=.75+.25*cos((beat()+ph+i*.13)*PI);g.fillStyle=rgb([255,205,135],b);g.fillRect(x,y,w,h)}}
+const R1=[205,212,226],R2=[214,204,190],R3=[150,128,118],R4=[196,120,66];
+const S={
+racer:{name:'Racer',edge:[[1.25,0],[-1,-.8],[-.55,0],[-1,.8]],b:.17,base:R1,len:2.25,main:[[-.62,0,1]],rcs:[[.62,.27,90],[.62,-.27,-90],[-.72,.72,90],[-.72,-.72,-90],[.9,.12,18],[.9,-.12,-18]],
+ k:{main:8,rcs:3.4,rot:9,w:4.2,v:17,spool:.08,near:3},px:27,trail:[.34,2.4],col:[90,205,255],say:'Nervous, eager, always correcting',
+ deco(g,px){plate(g,[[.55,0],[.05,-.17],[-.3,0],[.05,.17]],[60,84,120],.42);g.fillStyle='rgba(170,226,255,.9)';poly(g,[[.45,0],[.1,-.1],[.02,-.02]]);g.fill();plate(g,quad(-.62,-.52,.42,.09),R1,.3);plate(g,quad(-.62,.43,.42,.09),R1,.3)}},
+floater:{name:'Floater',edge:[[1,-.7],[-1,-1],[-1,1],[1,.7]],b:.15,base:R2,len:2,main:[[-1,0,1]],rcs:[[.78,.76,90],[.78,-.76,-90],[-.8,1,90],[-.8,-1,-90],[1,.45,0],[1,-.45,0]],
+ k:{main:3,rcs:1.3,rot:2.6,w:1.7,v:9,spool:.35,near:4},px:27,trail:[.42,3.4],col:[255,176,92],say:'Calm, a bit round, never late',
+ deco(g,px){plate(g,quad(-.72,-.5,.95,1),R2,.24);for(let i=0;i<3;i++)for(let j=0;j<3;j++){g.fillStyle=(i*3+j)<6?rgb(tone([232,140,70],.5+.1*((i+j)%2))):'rgba(20,12,24,.5)';g.fillRect(-.66+i*.29,-.44+j*.3,.25,.26)}plate(g,quad(.42,-.42,.26,.84),[60,84,120],.4);g.fillStyle='rgba(170,226,255,.85)';g.fillRect(.5,-.34,.09,.38)}},
+hauler:{name:'Hauler',edge:[[8,.6],[8,-.6],[8.05,-3.9],[-7.95,-3.95],[-7.95,3.95],[8.05,3.9]],b:.45,base:R3,len:16,main:[[-8,-3,2.1],[-8,-1,2.1],[-8,1,2.1],[-8,3,2.1]],rcs:[[6.6,3.9,90,2.6],[6.6,-3.9,-90,2.6],[-6.6,3.95,90,2.6],[-6.6,-3.95,-90,2.6],[8,2.6,0,2.6],[8,-2.6,0,2.6]],
+ k:{main:2.1,rcs:.75,rot:.34,w:.46,v:12,spool:1.3,near:13},px:11,trail:[.95,8],col:[255,140,70],say:'Heavy, polite, will not swerve for you',
+ deco(g,px){const C=[[214,92,62],[226,160,70],[70,132,138],[120,96,140]];for(let i=0;i<5;i++)for(let j=0;j<2;j++){const x=-6.9+i*2.3,y=j?.35:-2.95,b=C[(i*3+j*2)%4];plate(g,quad(x,y,2.1,2.6),b,.3);plate(g,quad(x,y,2.1,.3),b,.62);g.fillStyle='rgba(20,10,20,.28)';for(let q=1;q<4;q++)g.fillRect(x+q*.52,y+.3,.07,2.3)}
+  plate(g,quad(5.1,-3,2,6),R3,.55);plate(g,quad(5.5,-2.7,1.2,5.4),R3,.3);windows(g,[...Array(7)].map((_,i)=>[6.75,-2.4+i*.72,.2,.36]),px)}},
+marm:{name:'The Marmalade',edge:[[25,8],[24,4.6],[14,2.8],[14,-2.8],[24,-4.6],[25,-8],[15,-10.5],[-15,-10.5],[-20,-7.5],[-24,-6.5],[-24,6.5],[-20,7.5],[-15,10.5],[15,10.5]],b:1.3,base:R4,len:49,main:[[-24,-4.4,4.4],[-24,0,5],[-24,4.4,4.4]],rcs:[[17,10.2,90,6],[17,-10.2,-90,6],[-16,10.2,90,6],[-16,-10.2,-90,6],[25,6.4,0,5],[25,-6.4,0,5]],
+ k:{main:.95,rcs:.42,rot:.11,w:.24,v:7,spool:2.4,near:32},px:6.2,trail:[2,16],col:[255,120,60],say:'A place more than a ship. It has a kitchen',
+ deco(g,px){plate(g,quad(-17,-7.5,29,15),R4,.24);for(let i=0;i<6;i++){plate(g,quad(-16+i*4.6,-7.1,4.1,5.6),[140,78,62],.34+.08*(i%2));plate(g,quad(-16+i*4.6,1.5,4.1,5.6),[140,78,62],.42-.08*(i%2))}
+  plate(g,quad(-16.5,-1.1,29,2.2),[84,60,72],.5);windows(g,[...Array(26)].map((_,i)=>[-15.8+i*1.06,-.42,.5,.8]),px);windows(g,[...Array(9)].map((_,i)=>[-14+i*2.9,-8.9,1.1,.5]),px,.5);windows(g,[...Array(9)].map((_,i)=>[-14+i*2.9,8.4,1.1,.5]),px,.5);
+  const h=.55+.45*exp(-since('bass')*5);g.globalCompositeOperation='lighter';glow(g,15,0,7,[255,120,50],.55*h);g.globalCompositeOperation='source-over';for(let i=0;i<4;i++){plate(g,[[15+i*2.4,-3.1-i*.45],[16+i*2.4,-3.3-i*.45],[15.6+i*2.4,-1.7-i*.35]],R1,.6);plate(g,[[15+i*2.4,3.1+i*.45],[16+i*2.4,3.3+i*.45],[15.6+i*2.4,1.7+i*.35]],R1,.35)}}}
+};
+for(const k in S){S[k].B=bevel(S[k].edge,S[k].b);S[k].lever=max(...S[k].rcs.map(r=>abs(r[0])))}
+const plumes={};
+function plume(col){const k=col.join();if(plumes[k])return plumes[k];const W=256,H=96,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d'),d=g.createImageData(W,H);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const u=x/W,v=(y-H/2)/(H/2),w=.2+.5*sqrt(u)*(1-u*.55),fall=(1-u)**1.7*ss(0,.03,u+.02),b=exp(-((v/w)**2)*2.6)*fall,core=exp(-((v/(w*.42))**2)*3)*(1-u)**3*(1+.45*cos(u*34)*(1-u)),i=(y*W+x)*4,q=cl(core);
+  for(let j=0;j<3;j++)d.data[i+j]=mix(col[j],255,q);d.data[i+3]=255*cl(b*.85+core*.8)*ss(1,.82,abs(v))}
+ g.putImageData(d,0,0);return plumes[k]=c}
+const soft=(()=>{const c=document.createElement('canvas');c.width=c.height=64;glow(c.getContext('2d'),32,32,32,[232,244,255],1);return c})();
+function drawShip(g,s,x,y,ang,px,st={},old=false){g.save();g.translate(x,y);g.rotate(ang);g.scale(px,px);const th=st.th??0;
+ if(old){g.fillStyle='#ffae57';for(const[mx,my,sc]of s.main)if(th>.05){const l=sc*(.7+1.6*th)*(.8+Math.random()*.4);poly(g,[[mx,my-.17*sc],[mx-l,my],[mx,my+.17*sc]]);g.fill()}
+  s.rcs.forEach(([rx,ry,a,sc=1],i)=>{if(!st.on?.[i])return;const c=cos(a*PI/180),n=sin(a*PI/180),l=sc*.7;poly(g,[[rx-n*.13*sc,ry+c*.13*sc],[rx+c*l,ry+n*l],[rx+n*.13*sc,ry-c*.13*sc]]);g.fill()})}
+ else{g.globalCompositeOperation='lighter';for(const[mx,my,sc]of s.main){g.fillStyle='#000';if(th>.02){const l=sc*(1.6+4.2*th)*(1+.07*sin(clock*61+my*9)),w=sc*(.75+.45*th);g.save();g.translate(mx+.12*sc,my);g.rotate(PI);g.globalAlpha=cl(.35+th);g.drawImage(plume(s.col),0,-w/2,l,w);g.restore();glow(g,mx,my,sc*1.5*(.5+th),s.col,.5*th)}}g.globalCompositeOperation='source-over'}
+ for(const[mx,my,sc]of s.main){if(!old)plate(g,[[mx-.02,my-.26*sc],[mx+.34*sc,my-.17*sc],[mx+.34*sc,my+.17*sc],[mx-.02,my+.26*sc]],[70,62,76],.45)}
+ body(g,s.B,s.base,ang,px,old);if(old){poly(g,quad(-s.len*.2,-s.len*.1,s.len*.3,s.len*.2));g.fillStyle='rgba(60,66,80,.5)';g.fill()}else s.deco(g,px);
+ if(!old){s.rcs.forEach(([rx,ry,a,sc=1],i)=>{const c=cos(a*PI/180),n=sin(a*PI/180);g.fillStyle='rgba(30,18,34,.8)';g.fillRect(rx-.09*sc-c*.08*sc,ry-.09*sc-n*.08*sc,.18*sc,.18*sc);if(st.on?.[i]&&st.puffs!==false){g.globalCompositeOperation='lighter';g.save();g.translate(rx,ry);g.rotate(a*PI/180);g.globalAlpha=.95;g.drawImage(plume([190,220,255]),-.05*sc,-.36*sc,1.9*sc,.72*sc);g.restore();glow(g,rx,ry,.7*sc,[215,235,255],.55);g.globalCompositeOperation='source-over'}});
+  if(th>.1&&lit){g.globalCompositeOperation='lighter';glow(g,s.main[0][0]+s.len*.06,0,s.len*.3,s.col,.22*th);g.globalCompositeOperation='source-over'}
+  const b=exp(-((beat()%2)*2.2));g.globalCompositeOperation='lighter';glow(g,s.edge[0][0]*.86,s.edge[0][1]*.8,.12*s.len*.6+.16,[255,90,80],.8*b);g.globalCompositeOperation='source-over'}
+ g.restore()}
+
+/* ribbons: only where fuel was burned */
+class Trail{constructor(){this.n=[]}
+ add(x,y,e,t,gap){const l=this.n[this.n.length-1];if(l&&hypot(x-l.x,y-l.y)<gap&&(e>.05)===(l.e>.05))return;this.n.push({x,y,e,t});if(this.n.length>170)this.n.shift()}
+ draw(g,to,px,s,sc,t){const[w0,life]=s.trail,n=this.n;while(n.length&&t-n[0].t>life)n.shift();if(n.length<2)return;
+  const Q=n.map(p=>to(p)),N=Q.map((p,i)=>{const a=Q[max(0,i-1)],b=Q[min(Q.length-1,i+1)],l=hypot(b[0]-a[0],b[1]-a[1])||1;return[-(b[1]-a[1])/l,(b[0]-a[0])/l]}),A=n.map(p=>p.e*max(0,1-(t-p.t)/life)**1.5),W=n.map(p=>w0*sc*px*(.55+.75*(t-p.t)/life));
+  g.save();g.globalCompositeOperation='lighter';const white=mixc(s.col,[255,255,255],.65);
+  for(const[wm,al,c]of[[1.9,.07,s.col],[1.25,.11,s.col],[.75,.16,s.col],[.4,.2,s.col],[.17,.55,white]])for(let i=1;i<n.length;i++){const a=(A[i-1]+A[i])/2*al;if(a<.004)continue;const p=Q[i-1],q=Q[i],u=max(.5,W[i-1]*wm),v=max(.5,W[i]*wm),m=N[i-1],k=N[i];g.fillStyle=rgb(c,a);poly(g,[[p[0]+m[0]*u,p[1]+m[1]*u],[q[0]+k[0]*v,q[1]+k[1]*v],[q[0]-k[0]*v,q[1]-k[1]*v],[p[0]-m[0]*u,p[1]-m[1]*u]]);g.fill()}g.restore()}}
+
+/* rocks */
+const rockCache={};
+function rockShape(id){return rockCache[id]??=(()=>{const n=8+floor(hash(id,9)*4),P=[...Array(n)].map((_,i)=>{const a=(i+hash(id,i,1)*.55)/n*TAU,r=.8+hash(id,i,2)*.22;return[cos(a)*r,sin(a)*r]});return bevel(P,.24)})()}
+const ROCK=[118,100,104];
+// small rocks are pictures, one per shape, light and 15 degrees of turn; hundreds fit in a frame
+const rockPics=new Map();
+function rock(g,id,x,y,r,ang,old){if(old||r>34)return rockFull(g,id,x,y,r,ang,old);const st=TAU/24,b=((Math.round(ang/st)%24)+24)%24,key=jar.id+lit+(id%24)+'/'+b;let c=rockPics.get(key);
+ if(!c){if(rockPics.size>1200)rockPics.clear();c=document.createElement('canvas');c.width=c.height=92;rockFull(c.getContext('2d'),id%24,46,46,40,b*st,false);rockPics.set(key,c)}
+ const q=46*r/40;g.save();g.translate(x,y);g.rotate(ang-Math.round(ang/st)*st);g.drawImage(c,-q,-q,q*2,q*2);g.restore()}
+function rockFull(g,id,x,y,r,ang,old){g.save();g.translate(x,y);g.rotate(ang);g.scale(r,r);const B=rockShape(id%40);if(old){poly(g,B.edge);g.fillStyle='#17181d';g.fill();g.strokeStyle='#b8bcc6';g.lineWidth=1.6/r;g.stroke()}
+ else{const base=mixc(ROCK,jar.k[1],.28);body(g,B,base,ang,r,false);const n=B.I.length,pk=B.pk??=[(hash(id%40,51)-.5)*.42,(hash(id%40,52)-.5)*.42],m=hypot(...jar.sun);for(let i=0;i<n;i++){const N=B.N[i],a=atan2(N[1],N[0])+ang,k=lit?(cos(a)*jar.sun[0]+sin(a)*jar.sun[1])/m:0;poly(g,[B.I[i],B.I[(i+1)%n],pk]);g.fillStyle=g.strokeStyle=rgb(tone(base,.43+.2*k+.07*(hash(id%40,i,8)-.5)));g.lineWidth=.6/r;g.fill();g.stroke()}const ore=hash(id,77);if(ore>.7){g.fillStyle=rgb(ore>.9?[111,224,200]:[255,170,96],.85);for(let i=0;i<3;i++){const a=hash(id,i,5)*TAU,q=.42*hash(id,i,6);poly(g,[[cos(a)*q-.09,sin(a)*q],[cos(a)*q,sin(a)*q-.07],[cos(a)*q+.1,sin(a)*q+.01],[cos(a)*q,sin(a)*q+.08]]);g.fill()}}}g.restore()}
+
+/* ---------- scene runner ---------- */
+const scenes=[];let still=false,oldLook=false;
+function scene(id,draw){const c=$(id),g=c.getContext('2d'),s={c,g,draw,seen:false,w:0,h:0,dirty:true};new IntersectionObserver(e=>{s.seen=e[e.length-1].isIntersecting},{rootMargin:'60px'}).observe(c);
+ const fit=()=>{const d=min(devicePixelRatio||1,1.5),b=c.getBoundingClientRect();s.w=b.width;s.h=b.height;s.d=d;c.width=max(1,b.width*d);c.height=max(1,b.height*d);s.dirty=true};new ResizeObserver(fit).observe(c);fit();scenes.push(s);return s}
+let lastT=now();
+function frame(){const t=now(),dt=min(.05,t-lastT);lastT=t;if(!still)clock+=dt;pump();
+ for(const s of scenes)if(s.seen&&s.w>1&&(!still||s.dirty)){s.dirty=false;s.g.setTransform(s.d,0,0,s.d,0,0);s.g.globalAlpha=1;s.draw(s.g,s.w,s.h,still?0:dt)}
+ requestAnimationFrame(frame)}
+$('pause').onclick=e=>{still=!still;e.target.textContent=still?'Resume motion':'Pause motion';if(still)band(false)};
+const redraw=()=>scenes.forEach(s=>s.dirty=true);
+
+/* ---------- hero: one move from cockpit to gate ---------- */
+const STOPS=[['Your ship',26,[3,1.4],'Your ship. One rock, eight blocks of cargo, a radio.'],['The field',4.6,[26,-6],'The field. Others work here too, and one of them is as long as a street.'],['The station',.95,[-150,70],'The station. Everything mined here goes through this place, and leaves it again.'],['The planet',.12,[1500,-900],'The planet. It was there all along. You were too close to see it.'],['The Gate',.03,[1200,1500],'The Gate. Unfinished, waiting for plate. Some of that plate started as your rock.']];
+let zt=0,zv=0,auto=true;const NZ=STOPS.length-1;
+$('stops').innerHTML=STOPS.map((s,i)=>`<button data-i="${i}">${s[0]}</button>`).join('');
+$('stops').onclick=e=>{const b=e.target.closest('button');if(b){auto=false;zt=b.dataset.i/NZ}};
+$('zoom').oninput=e=>{auto=false;zt=e.target.value/1000};
+const hsky=Sky(),fieldRocks=[...Array(760)].map((_,i)=>{const a=hash(i,21)*TAU,d=9+sqrt(hash(i,22))*175;return{id:i,x:cos(a)*d+12,y:sin(a)*d*.62,r:.7+hash(i,23)**4*7,w:(hash(i,24)-.5)*.16}}).filter(r=>!(r.x>-30&&r.x<150&&abs(r.y+20+(-r.x+40)*0)<13+r.r));
+const heroShips=[{s:S.hauler,p:t=>[-260+((t*5.2)%620),44+sin(t*.05)*5]},{s:S.racer,p:t=>[30+cos(t*.42)*24,10+sin(t*.84)*11]},{s:S.racer,p:t=>[-40+cos(t*.3+2)*34,-44+sin(t*.6+2)*13]},{s:S.floater,p:t=>[-62+cos(t*.07)*12,22+sin(t*.09)*10]},{s:S.marm,p:t=>[62+t*.12%40,-20]}].map(o=>({...o,tr:new Trail()}));
+const LANES=[[[-400,170],[900,1500],[2600,300],[4400,-1700]],[[-400,170],[-2600,2600],[-3000,6200],[-5600,7600]],[[4400,-1700],[6000,2200],[0,7000],[-5600,7600]],[[-400,170],[-3800,-1200],[-7200,-3600],[-11000,-3200]],[[4400,-1700],[9000,-4600],[12000,-3200],[15000,-5000]]];
+const bez=(L,u)=>{const v=1-u;return[0,1].map(i=>v**3*L[0][i]+3*v*v*u*L[1][i]+3*v*u*u*L[2][i]+u**3*L[3][i])};
+function ring(g,x,y,r,t,old){g.save();g.translate(x,y);g.rotate(t*.01);for(let i=0;i<36;i++){const built=i<25,a=i/36*TAU,b=a+TAU/36*.86;g.beginPath();g.arc(0,0,r,a,b);g.arc(0,0,r*.86,b,a,true);g.closePath();const k=lit&&!old?cos(a+t*.01-atan2(jar.sun[1],jar.sun[0])):0;if(built){g.fillStyle=old?'#777d8a':rgb(tone([205,180,190],.52+.45*k));g.fill();if(!old&&hash(i,3)>.3){g.fillStyle=rgb([255,205,135],.9);const m=(a+b)/2;for(let q=-1;q<2;q++)g.fillRect(cos(m+q*.04)*r*.93-r*.004,sin(m+q*.04)*r*.93-r*.004,max(1,r*.012),max(1,r*.012))}}else{g.strokeStyle=old?'#555':rgb(jar.k[3],.45);g.lineWidth=1;g.stroke()}}
+ if(!old){g.globalCompositeOperation='lighter';glow(g,0,0,r*.95,jar.k[2],.18+.1*exp(-since('chord')*1.5));g.globalCompositeOperation='source-over'}g.restore()}
+function station(g,x,y,px,t,old){g.save();g.translate(x,y);g.rotate(t*.012);g.scale(px,px);const a=t*.012,B=station.B??=[bevel(quad(-12.5,-12.5,25,25),1.4),bevel(quad(-34,-3,68,6),.9),bevel(quad(-3,-30,6,60),.9),bevel([[7,0],[5,5],[0,7],[-5,5],[-7,0],[-5,-5],[0,-7],[5,-5]],1.4)],C=[128,112,132];
+ body(g,B[1],C,a,px,old);body(g,B[2],C,a,px,old);body(g,B[0],C,a,px,old);if(!old){body(g,B[3],[208,128,78],a,px);windows(g,[...Array(16)].map((_,i)=>[-10.6+i*1.4,i%2?-10.3:9.4,.7,.7]),px);windows(g,[...Array(14)].map((_,i)=>[(i<7?-32:15.5)+(i%7)*2.4,-.4,.9,.8]),px,.5);
+  g.globalCompositeOperation='lighter';for(const[lx,ly]of[[-34,0],[34,0],[0,-30],[0,30]])glow(g,lx,ly,5,[255,120,80],.75*exp(-(beat()%2)*2));g.globalCompositeOperation='source-over'}g.restore()}
+const player={tr:new Trail()};
+const hero=scene('hero',(g,w,h,dt)=>{const t=clock+20,old=oldLook;
+ if(auto){zt=.5-.5*cos(max(0,clock-5)*TAU/92);}
+ zv+=(zt-zv)*(1-exp(-dt*1.6));if(still)zv=zt;$('zoom').value=auto?zv*1000:zt*1000;
+ const f1=zv*NZ,i=min(NZ-1,floor(f1)),u=f1-i,e=ss(0,1,u),near=Math.round(f1),K=w<700?.62:min(1.25,w/1300);
+ const px=exp(mix(log(STOPS[i][1]),log(STOPS[i+1][1]),u))*K,cw=1/STOPS[i][1],cn=1/STOPS[i+1][1],cu=cl((K/px-cw)/(cn-cw)),cx=mix(STOPS[i][2][0],STOPS[i+1][2][0],cu),cy=mix(STOPS[i][2][1],STOPS[i+1][2][1],cu);
+ if(near!==hero.near){hero.near=near;$('zcap').textContent=STOPS[near][3];[...$('stops').children].forEach((b,q)=>b.setAttribute('aria-current',q===near))}
+ const ox=w*(w>900?.58:.5),oy=h*(w>900?.44:.5),X=x=>(x-cx)*px+ox,Y=y=>(y-cy)*px+oy,to=p=>[X(p.x),Y(p.y)],vis=(x,y,r)=>x>-r&&x<w+r&&y>-r&&y<h+r;
+ if(old){g.fillStyle='#05060a';g.fillRect(0,0,w,h)}else hsky(g,w,h,zv*.5,zv*.2,t);stars(g,w,h,cx*min(px,2)*.3,cy*min(px,2)*.3,old,t);
+ {const R=3000,x=X(4400),y=Y(-1700),r=R*px;if(vis(x,y,r)&&r<6000&&r>2){if(old){g.fillStyle='#20344f';g.beginPath();g.arc(x,y,r,0,TAU);g.fill()}else{const b=planet();if(b){const q=r*1.08;g.drawImage(b,x-q,y-q,q*2,q*2)}else{g.fillStyle=jar.c[2];g.beginPath();g.arc(x,y,r,0,TAU);g.fill()}}}}
+ if(px<.5)ring(g,X(-5600),Y(7600),2300*px,t,old);
+ const la=ss(.6,.16,px);if(la>0&&!old){g.save();g.globalCompositeOperation='lighter';LANES.forEach((L,li)=>{for(let q=0;q<9;q++){const u0=((t*.0045+q/9+li*.13)%1),tail=.05;const c=li%2?[255,160,90]:[120,215,255];let p=bez(L,u0);for(let z=1;z<=10;z++){const v=max(0,u0-tail*z/10),n=bez(L,v);g.strokeStyle=rgb(c,la*.55*(1-z/11));g.lineWidth=2.6*(1-z/12);g.beginPath();g.moveTo(X(p[0]),Y(p[1]));g.lineTo(X(n[0]),Y(n[1]));g.stroke();p=n}const a=bez(L,u0);glow(g,X(a[0]),Y(a[1]),7,c,.9*la)}});g.restore()}
+ const arkx=X(6500),arky=Y(3200);if(px<.35&&!old)for(let q=0;q<5;q++){const r=max(1.4,(q?90:220)*px);const ax=arkx-q*240*px*(q%2?1:.8),ay=arky+(q%2?-1:1)*q*110*px;g.globalCompositeOperation='lighter';g.drawImage(plume([255,170,100]),0,0,1,1);g.save();g.translate(ax,ay);g.rotate(-.35+PI);g.globalAlpha=.9;g.drawImage(plume([255,170,100]),0,-r*.7,r*9,r*1.4);g.restore();g.globalCompositeOperation='source-over';g.save();g.translate(ax,ay);g.rotate(-.35);plate(g,[[r,0],[r*.6,-r*.3],[-r,-r*.3],[-r,r*.3],[r*.6,r*.3]],[190,170,170],.62);g.restore()}
+ {const x=X(-400),y=Y(170);if(vis(x,y,40*px+60)){if(px>.09)station(g,x,y,px,t,old);if(!old){g.globalCompositeOperation='lighter';glow(g,x,y,max(12,34*px),WARM,.4*ss(1.2,.1,px)+.12);g.globalCompositeOperation='source-over'}}}
+ if(px>.2)for(const r of fieldRocks){const x=X(r.x),y=Y(r.y),q=r.r*px;if(!vis(x,y,q))continue;if(q<1.6){g.fillStyle=old?'#9a9da6':rgb(tone(ROCK,.8),.85);g.fillRect(x,y,max(.8,q),max(.8,q))}else rock(g,r.id,x,y,q,t*r.w,old)}
+ if(px>.12)for(const o of heroShips){const a=o.p(t),b=o.p(t+.05),dx=b[0]-a[0],dy=b[1]-a[1];if(hypot(dx,dy)>5)o.tr.n.length=0;const an=o.an=o.an===undefined||hypot(dx,dy)>5?atan2(dy,dx):o.an+wrap(atan2(dy,dx)-o.an)*.2;const m=o.s.main[0][0];o.tr.add(a[0]+cos(an)*m,a[1]+sin(an)*m,o.s===S.marm?.5:.75,t,o.s.len*.12);
+  if(!old)o.tr.draw(g,to,px,o.s,o.s===S.hauler||o.s===S.marm?1.9:1,t);const x=X(a[0]),y=Y(a[1]),l=o.s.len*px;if(!vis(x,y,l*2))continue;if(l>3)drawShip(g,o.s,x,y,an,px,{th:o.s===S.marm?.45:.6},old);else{g.fillStyle=old?'#ccd':'#ffe6c4';g.fillRect(x-1,y-1,2.4,2.4)}}
+ if(px>.6){const rx=5.2,ry=.4,bob=sin(t*.7)*.12,x=X(0),y=Y(bob);rock(g,3,X(rx+1.6),Y(ry),2.3*px,t*.03,old);const on=[0,1,2,3].map(q=>since('hat')<.09&&floor(beat()*2)%4===q);
+  if(!old){const p=exp(-since('bass')*7);g.save();g.globalCompositeOperation='lighter';g.lineCap='round';for(const[lw,al]of[[.5,.12],[.2,.3],[.06,.95]]){g.strokeStyle=rgb(lw<.1?[255,240,220]:[255,120,80],al*(.35+.65*p));g.lineWidth=lw*px;g.beginPath();g.moveTo(X(1),y);g.lineTo(X(5.05),Y(ry*.7));g.stroke()}glow(g,X(5.05),Y(ry*.7),px*(1+p),[255,160,90],.7*(.3+.7*p));g.restore();
+   for(let q=0;q<7;q++){const u=(t*.16+q/7)%1,ox=mix(5,1,u),oy=ry+sin(q*2.4)*(1-u)*1.5;g.save();g.translate(X(ox),Y(oy));g.rotate(t+q);const z=.17*px;poly(g,[[-z,0],[0,-z*.8],[z,0],[0,z*.9]]);g.fillStyle=rgb([255,170,96]);g.fill();g.restore()}}
+  drawShip(g,S.floater,x,y,.03*sin(t*.5),px,{th:0,on},old)}
+});
+$('hero').style.touchAction='pan-y';
+const setOld=v=>{oldLook=v;for(const i of['old','look']){$(i).setAttribute('aria-pressed',v)}redraw()};
+$('old').onclick=$('look').onclick=()=>setOld(!oldLook);setOld(false);
+
+/* ---------- flight lab ---------- */
+const lab={k:'floater',x:0,y:0,vx:0,vy:0,a:-.4,w:0,th:0,cmd:[0,0,0],on:[],tgt:null,phase:'',cam:[0,0],px:27,tr:new Trail(),puff:[],keys:{},manual:-9,wp:0,rcs:true,trail:true};
+$('ships').innerHTML=Object.keys(S).map(k=>`<button data-k="${k}" aria-pressed="${k===lab.k}">${S[k].name}</button>`).join('');
+$('ships').onclick=e=>{const b=e.target.closest('button');if(!b)return;lab.k=b.dataset.k;[...$('ships').children].forEach(c=>c.setAttribute('aria-pressed',c===b));Object.assign(lab,{vx:0,vy:0,w:0,th:0,tgt:null,manual:-9});lab.tr=new Trail();lab.puff=[];redraw()};
+for(const[i,k]of[['tRcs','rcs'],['tTrail','trail']])$(i).onclick=e=>{lab[k]=!lab[k];e.target.setAttribute('aria-pressed',lab[k])};
+$('tLight').onclick=e=>{lit=!lit;e.target.setAttribute('aria-pressed',lit);redraw()};
+const go=(x,y)=>{lab.tgt=[x,y];lab.phase='burn'};
+const half=k=>k.w*k.w/k.rot>PI?2*sqrt(PI/k.rot):PI/k.w+k.w/k.rot;
+function pilot(L,k,dt){let F=[0,0],T=0,M=0,want=L.a;const sp=hypot(L.vx,L.vy);
+ if(L.tgt){const dx=L.tgt[0]-L.x,dy=L.tgt[1]-L.y,d=hypot(dx,dy),flip=half(k)*1.14+k.spool*1.7;const ux=dx/(d||1),uy=dy/(d||1);
+  if(L.phase==='burn'){if(d<k.near)L.phase='settle';const ex=ux*k.v-L.vx,ey=uy*k.v-L.vy;want=atan2(ey,ex);const along=L.vx*ux+L.vy*uy;if(abs(wrap(want-L.a))<.2&&along<k.v*.96)M=1;if(along>=k.v*.96)want=L.a;if(along>0&&along*along/(2*k.main*.8)+along*flip>=d)L.phase='brake'}
+  if(L.phase==='brake'){want=atan2(-L.vy,-L.vx);if(abs(wrap(want-L.a))<.25&&sp*sp/(2*k.main*.88)+sp*k.spool>=d-k.near*.25)M=1;if(sp<k.rcs*.9||L.vx*ux+L.vy*uy<0)L.phase='settle'}
+  if(L.phase==='settle'){want=L.hold??=L.a;const len=S[L.k].len,there=d<.3*len,v=there?0:min(k.rcs*2.4,sqrt(2*k.rcs*.4*d)),ex=ux*v-L.vx,ey=uy*v-L.vy,c=cos(L.a),s=sin(L.a),q=k.rcs*.22;if(hypot(ex,ey)>(L.nudge?q*.4:q)){L.nudge=true;const m=hypot(ex,ey);F=[(ex*c+ey*s)/m,(-ex*s+ey*c)/m].map(v=>abs(v)>.3?v:0)}else L.nudge=false;if(d>k.near*3.2)L.phase='burn';if(there&&sp<q*1.2){L.vx*=.94;L.vy*=.94;L.rest=(L.rest??0)+dt}}else{L.hold=undefined;L.rest=0}}
+ const K=L.keys,man=K.w||K.a||K.s||K.d||K.q||K.e;if(man){L.manual=clock;L.tgt=null}
+ if(clock-L.manual<6&&!L.tgt){M=K.w?1:0;if(K.s)F[0]=-1;if(K.a)F[1]=-1;if(K.d)F[1]=1;if(K.q)T=-1;if(K.e)T=1;if(K.q||K.e){if(abs(L.w)>k.w&&T*L.w>0)T=0}else if(abs(L.w)>k.rot*.03)T=-Math.sign(L.w);else L.w*=.8}
+ else{const er=wrap(want-L.a),wd=Math.sign(er)*min(k.w,sqrt(2*k.rot*.62*abs(er))),e=wd-L.w;if(abs(e)>k.w*(L.turning?.05:.13)&&(abs(er)>.02||abs(L.w)>.02*k.w)){T=Math.sign(e);L.turning=true}else{L.turning=false;if(abs(er)<.03)L.w*=.9}}
+ return[F,T,M]}
+function stepLab(L,s,dt){const k=s.k;if(!L.tgt&&clock-L.manual>6||L.rest>1.1){L.rest=0;L.hold=undefined;L.wp++;const v=k.near*3.4+s.len*2,a=L.wp*2.25+.5;go(cos(a)*v*(1+.5*(L.wp%2)),sin(a)*v*.62)}
+ const[F,T,M]=pilot(L,k,dt);L.th+=(M-L.th)*(1-exp(-dt/k.spool));if(!M&&L.th<.01)L.th=0;const c=cos(L.a),n=sin(L.a),ax=F[0]*k.rcs+L.th*k.main,ay=F[1]*k.rcs;
+ L.vx+=(ax*c-ay*n)*dt;L.vy+=(ax*n+ay*c)*dt;L.w+=T*k.rot*dt;L.x+=L.vx*dt;L.y+=L.vy*dt;L.a=wrap(L.a+L.w*dt);
+ L.on=s.rcs.map(([rx,ry,a])=>{const fx=-cos(a*PI/180),fy=-sin(a*PI/180),tq=(rx*fy-ry*fx)/s.lever;return fx*F[0]+fy*F[1]+tq*T>.3});
+ if(L.rcs)s.rcs.forEach(([rx,ry,a,sc=1],i)=>{if(!L.on[i]||Math.random()>.75)return;const b=L.a+a*PI/180+(Math.random()-.5)*.35,v=sc*(3.5+Math.random()*4);L.puff.push({x:L.x+rx*c-ry*n,y:L.y+rx*n+ry*c,vx:L.vx+cos(b)*v,vy:L.vy+sin(b)*v,t:0,l:(.28+.3*Math.random())*sqrt(sc),r:.16*sc})});
+ L.puff=L.puff.filter(p=>(p.t+=dt)<p.l).slice(-420);for(const p of L.puff){p.x+=p.vx*dt;p.y+=p.vy*dt}
+ s.main.length&&L.tr.add(L.x+c*s.main[0][0],L.y+n*s.main[0][0],L.th,clock,s.len*.09)}
+const lsky=Sky(),WORD={burn:'Burning toward the mark.',brake:'Flipped. Braking on the main drive.',settle:'Small puffs, settling in.'};
+const labS=scene('lab',(g,w,h,dt)=>{const L=lab,s=S[L.k],old=oldLook,P=s.px*(w<700?.62:min(1.25,w/1200));for(let q=0;q<2&&dt;q++)stepLab(L,s,dt/2);
+ L.px+=(P-L.px)*(dt?1-exp(-dt*1.4):1);const px=L.px,lead=.35;L.cam[0]+=(L.x+L.vx*lead-L.cam[0])*(dt?1-exp(-dt*1.9):1);L.cam[1]+=(L.y+L.vy*lead-L.cam[1])*(dt?1-exp(-dt*1.9):1);
+ const X=x=>(x-L.cam[0])*px+w/2,Y=y=>(y-L.cam[1])*px+h*.54,to=p=>[X(p.x),Y(p.y)];
+ if(old){g.fillStyle='#05060a';g.fillRect(0,0,w,h)}else lsky(g,w,h,L.cam[0]*px*.00012,L.cam[1]*px*.00012,clock);stars(g,w,h,L.cam[0]*px*.5,L.cam[1]*px*.5,old,clock);
+ const cs=270/px*(px/L.px),c0=floor((L.cam[0]-w/2/px)/cs)-1,c1=floor((L.cam[0]+w/2/px)/cs)+1,r0=floor((L.cam[1]-h/px*.6)/cs)-1,r1=floor((L.cam[1]+h/px*.6)/cs)+1;
+ const CS=270/s.px;const a0=floor((L.cam[0]-w/2/px)/CS)-1,a1=floor((L.cam[0]+w/2/px)/CS)+1,b0=floor((L.cam[1]-h*.6/px)/CS)-1,b1=floor((L.cam[1]+h*.6/px)/CS)+1;
+ for(let i=a0;i<=a1;i++)for(let j=b0;j<=b1;j++){const q=hash(i+99,j+57,3);if(q<.52)continue;const id=abs(i*31+j*17),r=(q-.45)**2*3.1*CS*.32,x=(i+.2+.6*hash(i,j,5))*CS,y=(j+.2+.6*hash(i,j,6))*CS;rock(g,id,X(x),Y(y),r*px,clock*(hash(i,j,7)-.5)*.18*sqrt(27/s.px)**-1,old)}
+ if(!old&&L.trail)L.tr.draw(g,to,px,s,s.main[0][2]*(s.main.length>1?1.5:1),clock);
+ if(L.tgt){const x=X(L.tgt[0]),y=Y(L.tgt[1]),r=8+5*exp(-(beat()%1)*3);g.strokeStyle=old?'rgba(143,180,255,.8)':'rgba(255,240,220,.8)';g.lineWidth=1.5;g.beginPath();g.arc(x,y,r,0,TAU);g.stroke()}
+ if(!old){g.save();g.globalCompositeOperation='lighter';for(const p of L.puff){const q=p.t/p.l,r=p.r*px*(1+q*5);g.globalAlpha=.42*(1-q)**1.6;g.drawImage(soft,X(p.x)-r,Y(p.y)-r,r*2,r*2)}g.restore()}
+ drawShip(g,s,X(L.x),Y(L.y),L.a,px,{th:L.th,on:L.on,puffs:L.rcs},old);
+ const coast=L.th<.05&&hypot(L.vx,L.vy)>s.k.v*.3&&L.phase!=='settle',m=clock-L.manual<6&&!L.tgt?'You have the controls.':coast?'Coasting. No fuel, no trail.':WORD[L.phase]||'';if(m!==L.said)$('labsay').textContent=L.said=m;
+});
+const LC=$('lab');LC.onpointerdown=e=>{const b=LC.getBoundingClientRect(),L=lab;LC.focus({preventScroll:true});L.manual=-9;L.hold=undefined;L.rest=0;go((e.clientX-b.left-b.width/2)/L.px+L.cam[0],(e.clientY-b.top-b.height*.54)/L.px+L.cam[1])};
+const KEY={ArrowUp:'w',ArrowDown:'s',ArrowLeft:'q',ArrowRight:'e'},kk=e=>KEY[e.key]||e.key.toLowerCase();
+LC.onkeydown=e=>{const k=kk(e);if('wasdqe'.includes(k)&&k.length===1&&!e.ctrlKey&&!e.metaKey){lab.keys[k]=true;e.preventDefault()}};LC.onkeyup=e=>{lab.keys[kk(e)]=false};LC.onblur=()=>{lab.keys={}};
+$('nums').tBodies[0].innerHTML=Object.values(S).map(s=>`<tr><td>${s.name}</td><td data-l="Length">${s.len}</td><td data-l="Full power in">${(s.k.spool*3).toFixed(1)} s</td><td data-l="Half turn">about ${half(s.k).toFixed(1)} s</td><td data-l="Trail stays">${s.trail[1]} s</td><td data-l="Character">${s.say}</td></tr>`).join('');
+
+/* ---------- people: suits, lit from behind ---------- */
+function limb(g,P,w){g.lineWidth=w;g.lineCap=g.lineJoin='round';g.beginPath();P.forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p));g.stroke()}
+function suit(g,x,y,h,o,fill,rim){// joints in units of body height, y up is negative
+ const draw=(c,dx,dy,ex)=>{g.save();g.translate(x+dx,y+dy);g.scale(h*(o.flip?-1:1),h);g.rotate(o.lean||0);g.strokeStyle=g.fillStyle=c;const J=o.j;limb(g,J.legA,.13+ex);limb(g,J.legB,.13+ex);limb(g,[[0,-.42],[0,-.62]],.3+ex);g.beginPath();g.roundRect(-.24-ex/2,-.74-ex/2,.15+ex,.34+ex,.05);g.fill();limb(g,J.armA,.105+ex);limb(g,J.armB,.105+ex);g.translate(J.head[0],J.head[1]);g.rotate(o.nod||0);g.beginPath();g.ellipse(0,0,.165+ex/2,.155+ex/2,0,0,TAU);g.fill();g.restore()};
+ const m=hypot(...jar.sun);draw(rgb(rim),jar.sun[0]/m*h*.014,jar.sun[1]/m*h*.014,.004);draw(rgb(fill),0,0,0);
+ g.save();g.translate(x,y);g.scale(h*(o.flip?-1:1),h);g.rotate(o.lean||0);g.translate(...o.j.head);g.rotate(o.nod||0);const G=g.createLinearGradient(-.02,-.1,.14,.1);G.addColorStop(0,rgb(jar.k[3],.95));G.addColorStop(.45,rgb(jar.k[2],.95));G.addColorStop(1,rgb(jar.k[1],.95));g.fillStyle=G;g.beginPath();g.ellipse(.045,.005,.108,.088,.08,0,TAU);g.fill();g.fillStyle='rgba(255,255,255,.75)';g.beginPath();g.ellipse(.005,-.04,.028,.014,-.6,0,TAU);g.fill();g.restore()}
+function mopper(g,x,y,h,fill,rim){const b=beat(),s=sin(b*PI),d=-abs(cos(b*PI))*.02,hx=.3+s*.12;const o={lean:.05+s*.07,nod:.12*sin(b*PI+.6),j:{legA:[[-.04,-.42+d],[-.1-s*.03,-.21],[-.14,0]],legB:[[.05,-.42+d],[.14-s*.02,-.2],[.1,0]],armA:[[.02,-.66+d],[.16,-.55],[hx,-.5]],armB:[[-.02,-.64+d],[.12,-.46],[hx-.05,-.36]],head:[.03,-.9+d]}};
+ g.save();g.translate(x,y);g.scale(h,h);g.strokeStyle=rgb([255,232,200]);limb(g,[[hx-.06,-.8],[hx+.26+s*.16,-.05]],.034);limb(g,[[hx+.15+s*.16,-.035],[hx+.4+s*.16,-.035]],.075);g.restore();suit(g,x,y,h,o,fill,rim)}
+
+/* ---------- the yard ---------- */
+const ysky=Sky();
+scene('yard',(g,w,h)=>{const old=false,t=clock,k=w/1200,H=h/k;ysky(g,w,h,.8,.35,t);stars(g,w,h,t*3,0,false,t);g.save();g.scale(k,k);g.translate(0,(H-600)/2);
+ const P=q=>exp(-since(q)*9),kick=yard.haul?P('kick'):0,clav=yard.ref?P('clav'):0,bass=yard.miner?P('bass'):0,hat=P('hat');
+ if(yard.haul){g.save();g.globalAlpha=.9;g.restore()}
+ // rock and miner
+ rock(g,11,120,392,86,t*.02,false);rock(g,20,60,150,34,-t*.05,false);rock(g,7,1120,96,46,t*.04,false);rock(g,31,520,70,18,t*.09,false);
+ const my=yard.miner?0:-1,mv=yard.leave=(yard.leave??0)+((yard.miner?0:1)-(yard.leave??0))*.02,mx=330+mv*60,myy=372-mv*330;
+ if(yard.miner&&mv<.2){g.save();g.globalCompositeOperation='lighter';g.lineCap='round';for(const[lw,al]of[[22,.12],[9,.3],[2.6,1]]){g.strokeStyle=rgb(lw<4?[255,240,220]:[255,110,80],al*(.25+.75*bass));g.lineWidth=lw;g.beginPath();g.moveTo(mx-52,myy);g.lineTo(196,384);g.stroke()}glow(g,196,384,40+30*bass,[255,160,90],.35+.6*bass);g.restore()}
+ drawShip(g,S.floater,mx,myy+sin(t*.8)*3,PI+mv*1.6,48,{th:mv>.05&&mv<.9?.6:0,on:[hat>.6,0,0,hat>.6]},false);
+ // ore stream
+ for(let i=0;i<8;i++){if(i>=yard.ore*2.6)continue;const u=(t*.12+i/8)%1,x=mix(392,560,u),y=mix(372,356,u)+sin(u*PI)*-34;g.save();g.translate(x,y);g.rotate(t*2+i);poly(g,[[-8,0],[0,-7],[9,1],[1,8]]);g.fillStyle=rgb([255,172,98]);g.fill();g.restore()}
+ // station with refinery
+ const C=[120,104,130],B=yard.B??={deck:bevel(quad(0,0,640,44),8),body:bevel([[0,30],[26,0],[300,0],[326,30],[326,170],[0,170]],12),tower:bevel(quad(0,0,86,150),9),arm:bevel(quad(0,0,250,22),5)};
+ const put=(b,x,y,c)=>{g.save();g.translate(x,y);body(g,b,c,0,1,false);g.restore()};
+ put(B.tower,700,196,C);put(B.body,560,300,C);put(B.deck,540,466,C);put(B.arm,884,330,C);
+ windows(g,[...Array(12)].map((_,i)=>[716+(i%3)*20,214+floor(i/3)*24,11,13]),1);windows(g,[...Array(20)].map((_,i)=>[562+i*30,482,14,10]),1,.5);
+ {const a=yard.ref?.35+.65*clav:.05;plate(g,quad(600,350,180,84),[60,44,62],.3);g.save();g.beginPath();g.rect(600,350,180,84);g.clip();g.globalCompositeOperation='lighter';glow(g,690,440,120,[255,130,60],a);g.globalCompositeOperation='source-over';const d=yard.ref?clav*26:0;plate(g,quad(630,340+d,120,34),[170,150,160],.55);plate(g,quad(640,374+d,100,8),[210,190,190],.75);g.fillStyle=rgb([255,180,110],a);g.fillRect(646,418,88,10);g.restore();if(clav>.4){g.save();g.globalCompositeOperation='lighter';for(let i=0;i<6;i++)glow(g,690+(hash(i,floor(hits.clav*50))-.5)*150,414-hash(i,floor(hits.clav*50),2)*50*(1-clav+.4),6,[255,210,130],clav);g.restore()}}
+ for(let i=0;i<yard.plate;i++)plate(g,quad(806+i*0,430-i*13,58,10),[214,150,96],.6);
+ // berth and hauler (nose up)
+ const hx=1010,hy=250+(yard.haul?0:26);g.save();const cx=kick*9;drawShip(g,S.hauler,hx+50,hy+20,-PI/2,21,{th:0,on:[]},false);plate(g,quad(944+cx,318,30,46),[230,150,80],.62);plate(g,quad(1144-cx,318,30,46),[230,150,80],.4);g.globalCompositeOperation='lighter';if(yard.haul){glow(g,974+cx,341,46,[255,200,120],kick*.8);glow(g,1144-cx,341,46,[255,200,120],kick*.8)}g.restore();
+ if(yard.haul){const u=(beat()/4)%1;plate(g,quad(mix(866,918,ss(.1,.7,u)),318,46,9),[214,150,96],.65)}
+ // tug, hovering on puffs
+ const tx=560+sin(t*.35)*46,ty=196+sin(t*.9)*8,q=floor(beat()*2)%4;drawShip(g,S.racer,tx,ty,.12*sin(t*.6),30,{th:0,on:[0,1,2,3].map(i=>hat>.45&&(i===q||i===(q^3)))},false);
+ mopper(g,640,302,92,mixc(jar.k[0],[0,0,0],.35),jar.k[3]);
+ g.restore()});
+
+/* ---------- four windows ---------- */
+scene('crew',(g,w,h)=>{const n=w<620?2:4,W=w/n,b=beat(),dark=mixc(jar.k[0],[10,4,12],.55);g.fillStyle=rgb(tone([70,58,80],.35));g.fillRect(0,0,w,h);
+ for(let i=0;i<n;i++){const m=W*.07,x=i*W+m,ww=W-2*m,y=h*.1,hh=h*.8,s=min(hh*.95,ww*1.15);g.save();g.beginPath();g.roundRect(x,y,ww,hh,h*.12);g.save();g.clip();const G=g.createLinearGradient(0,y,0,y+hh),A=[[jar.k[2],jar.k[1]],[[255,196,120],[196,92,70]],[[126,200,190],[30,90,100]],[[120,100,160],[40,28,66]]][i];G.addColorStop(0,rgb(mixc(A[0],[255,255,255],.12)));G.addColorStop(1,rgb(A[1]));g.fillStyle=G;g.fillRect(x,y,ww,hh);
+  const cx=x+ww/2,base=y+hh,d=-abs(cos(b*PI))*.025,sw=sin(b*PI);
+  if(i===0){g.fillStyle=rgb(dark);g.fillRect(x,base-s*.1,ww,s*.1);mopper(g,cx-s*.1,base-s*.1,s*.8,dark,[255,240,220])}
+  if(i===1){suit(g,cx,base+s*.18,s,{lean:sw*.04,nod:.1*sin(b*PI*.5),j:{legA:[[0,-.42],[0,0]],legB:[[.05,-.42],[.05,0]],armA:[[.04,-.64],[.2,-.5],[.24,-.68+d]],armB:[[-.06,-.62],[-.2,-.48],[-.12,-.36]],head:[.02,-.9+d]}},dark,[255,226,170]);const mx=cx+s*.27,my=base+s*.18-s*(.72-d);g.fillStyle='#fff0dc';g.fillRect(mx-s*.045,my-s*.04,s*.09,s*.09);g.strokeStyle='rgba(255,240,220,.5)';g.lineWidth=2;for(let q=0;q<2;q++){g.beginPath();for(let z=0;z<9;z++)g.lineTo(mx+(q-.5)*s*.04+sin(z*.8+clock*2+q)*s*.012,my-s*.05-z*s*.014);g.stroke()}}
+  if(i===2){const k1=abs(sin(b*PI)),k2=abs(cos(b*PI));suit(g,cx,base+s*.2,s,{lean:sw*.06,nod:.22*k1-.08,j:{legA:[[0,-.42],[0,0]],legB:[[.05,-.42],[.05,0]],armA:[[.06,-.64],[.2,-.62+k1*.1],[.31,-.44-k1*.14]],armB:[[-.06,-.64],[.02,-.5+k2*.06],[.2,-.42-k2*.12]],head:[.05,-.9+k1*.02]}},dark,[214,255,240]);g.fillStyle=rgb(dark);g.fillRect(cx+s*.1,base-s*.2,ww,s*.3);for(let q=0;q<4;q++){g.fillStyle=rgb([255,170,96],(floor(b*2)%4===q)?1:.3);g.fillRect(cx+s*(.16+q*.08),base-s*.15,s*.05,s*.04)}}
+  if(i===3){const br=sin(clock*1.1)*.01;suit(g,cx-s*.08,base+s*.2,s,{lean:.3,nod:.5,j:{legA:[[0,-.42],[.2,-.4],[.3,-.2]],legB:[[.05,-.42],[.26,-.36],[.34,-.18]],armA:[[.02,-.62],[.12,-.46],[.02,-.36]],armB:[[-.04,-.62],[.08,-.44],[-.02,-.34]],head:[.03,-.88+br]}},dark,[214,190,255]);g.fillStyle='rgba(255,240,220,.85)';g.font=`700 ${s*.08}px "Zen Kaku Gothic New",sans-serif`;for(let q=0;q<3;q++){const u=(clock*.22+q/3)%1;g.globalAlpha=sin(u*PI);g.fillText('z',cx+s*(.2+u*.14),base-s*(.62+u*.24))}g.globalAlpha=1}
+  g.restore();g.beginPath();g.roundRect(x,y,ww,hh,h*.12);g.strokeStyle=rgb(tone([150,124,130],.6));g.lineWidth=h*.035;g.stroke();g.restore()}});
+
+/* ---------- true scale ---------- */
+scene('scale',(g,w,h)=>{const LEN=420,px=w*.92/LEN,y0=h*.33;if(!scale.sky)scale.sky=Sky();scale.sky(g,w,h,2.1,.4,clock);stars(g,w,h,0,0,false,clock);
+ const C=[176,150,146],B=scale.B??=bevel([[200,0],[178,-20],[120,-30],[60,-30],[46,-38],[-40,-38],[-54,-30],[-150,-30],[-176,-38],[-200,-30],[-200,30],[-176,38],[-150,30],[-54,30],[-40,38],[46,38],[60,30],[120,30],[178,20]],5);
+ g.save();g.translate(w*.5,y0);g.scale(px,px);g.globalCompositeOperation='lighter';for(const y of[-22,-8,8,22]){g.save();g.translate(-198,y);g.rotate(PI);g.drawImage(plume([255,160,90]),0,-9,70,18);g.restore()}g.globalCompositeOperation='source-over';body(g,B,C,0,px,false);
+ plate(g,quad(-140,-20,250,40),C,.26);for(let i=0;i<9;i++){g.save();g.beginPath();g.ellipse(-122+i*27,0,11,15,0,0,TAU);g.fillStyle=rgb(i%3===1?[150,214,150]:[255,206,140],.85);g.fill();g.restore()}windows(g,[...Array(60)].map((_,i)=>[-146+i*4.5,-26,2,1.6]),px);windows(g,[...Array(60)].map((_,i)=>[-146+i*4.5,24.4,2,1.6]),px,.5);g.restore();
+ const fs=max(12,min(17,w*.0145));g.font=`700 ${fs}px "Zen Kaku Gothic New",sans-serif`;g.textAlign='center';g.fillStyle='#fff';const lab=(s,x,y)=>{g.fillStyle='rgba(20,8,22,.55)';const m=g.measureText(s).width+14;g.beginPath();g.roundRect(x-m/2,y-fs,m,fs*1.5,8);g.fill();g.fillStyle='#fff0dc';g.fillText(s,x,y+fs*.12)};
+ lab('The Ark, about 400 (proposal)',w*.5,y0-40*px-fs);const y1=h*.73;
+ drawShip(g,S.marm,w*.2,y1,0,px,{th:.6});lab(w<560?'Marmalade, 49':'The Marmalade, 49 (proposal)',w*.2,y1+14*px+fs*1.6);
+ station(g,w*.45,y1,px*.9999,clock,false);lab(w<560?'Station, 25':'Station core, 25',w*.45,min(h-fs*.9,y1+36*px+fs*1.2));
+ drawShip(g,S.hauler,w*.68,y1,0,px,{th:.6});lab('Hauler, 16',w*.68,y1+8*px+fs*1.8);
+ drawShip(g,S.floater,w*.88,y1,0,px,{th:0});g.strokeStyle='#fff0dc';g.lineWidth=1.5;g.beginPath();g.arc(w*.88,y1,max(9,6*px),0,TAU);g.stroke();lab('You, 2',w*.88,y1+6*px+fs*2)});
+function scale(){}
+
+/* ---------- jars ---------- */
+$('jars').innerHTML=JARS.map(j=>`<button data-j="${j.id}" aria-pressed="${j===jar}"><canvas width="480" height="270"></canvas><h3>${j.name}</h3><p><b>${j.where}</b> ${j.say}</p></button>`).join('');
+JARS.forEach((j,i)=>{const c=$('jars').children[i].firstChild,g=c.getContext('2d');if(gl)g.drawImage(shade('sky',480,270,j,i*1.7+.4,i*.9,0),0,0);else{g.fillStyle=j.c[2];g.fillRect(0,0,480,270)}
+ const was=jar;jar=j;stars(g,480,270,i*90,0,false,1);rock(g,i*3+2,96,196,26,i,false);rock(g,i*3+5,398,62,13,i*2,false);S[['floater','hauler','hauler','racer','floater','marm'][i]]&&drawShip(g,S[['floater','hauler','hauler','racer','floater','marm'][i]],270,146,-.32,[21,9,8,24,21,4][i],{th:i===5?0:.8});jar=was});
+$('jars').onclick=e=>{const b=e.target.closest('button');if(!b)return;jar=JARS.find(j=>j.id===b.dataset.j);[...$('jars').children].forEach(c=>c.setAttribute('aria-pressed',c===b));redraw()};
+window.vision={get audio(){return{ac,out}},scenes,lab,stepLab:dt=>{clock+=dt;stepLab(lab,S[lab.k],dt)},STOPS,yard,goto:v=>{auto=false;zt=zv=v},hits};
+document.fonts?.ready.then(redraw);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

@@ -1546,7 +1546,7 @@ interesting ways they can be used. Function over form: settle what each does bef
 strange and do things differently, but once you see it work: "oh, so that's how that works".
 
 ## S-128 · Real flames, turn puffs and trails where fuel was burned
-- status: specced
+- status: built
 - plan: docs/real-flames-plan.md
 - area: Ships and gear
 

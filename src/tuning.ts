@@ -336,6 +336,10 @@ export const DEFAULTS = {
   chatter: true,
   /** Hull edges and rock faces lit from the star (`docs/working-look-plan.md`, steps 1 and 2). Off draws as before. */
   litLook: false,
+  /** Plumes, puffs and trails from the thrusters that fire (`docs/real-flames-plan.md`). Off draws as before. */
+  realFlames: false,
+  /** How long a main engine's trail lasts, in seconds of sim time; at 0, plumes and puffs and no trails. */
+  trailSeconds: 4,
   haulers: true,
   /** The shop only sells what the station has bought a blueprint for. */
   stationUnlocks: false,
@@ -805,6 +809,7 @@ export const GROUPS: Group[] = [
       { key: "bodyFeel", label: "Bodies show on the chart from this many of their keep-out reach", min: 1, max: 5, step: 0.1 },
       { key: "chartPrice", label: "Charts at a station cost this at the distance below", min: 1, max: 100, step: 1 },
       { key: "chartPriceAt", label: "Distance along the orbits a chart costs that at", min: 5000, max: 500000, step: 100 },
+      { key: "trailSeconds", label: "Trails last (seconds)", min: 0, max: 20, step: 0.5 },
     ],
     switches: [
       { key: "showTraffic", label: "Show traffic readouts and arrows" },
@@ -815,6 +820,7 @@ export const GROUPS: Group[] = [
       { key: "sightLines", label: "Rocks block sight" },
       { key: "chatter", label: "Radio chatter" },
       { key: "litLook", label: "Lit hulls and rocks" },
+      { key: "realFlames", label: "Real flames, puffs and trails" },
       { key: "haulers", label: "Lane haulers run the trade lanes" },
       { key: "stationUnlocks", label: "Shop needs blueprints the station pays for" },
     ],

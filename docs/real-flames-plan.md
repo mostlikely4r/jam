@@ -50,7 +50,7 @@ In `src/render.ts`:
 
 ## The build
 
-### 1. The switch, and plumes
+### 1. The switch, and plumes (*built* 2026-12-23)
 
 **The switch.** `realFlames` in `src/tuning.ts`, a checkbox beside `litLook`, labelled "Real flames,
 puffs and trails", **default off**. Off draws exactly what is drawn today. It stands apart from
@@ -80,7 +80,7 @@ transparency (`alpha`) doesn't dim its plume: light isn't a part. Under 10 pixel
 plume without its breathing and nothing else. The shop, the start cards and the hull designer draw no
 flames today and still don't.
 
-### 2. Puffs from the small thrusters
+### 2. Puffs from the small thrusters (*built* 2026-12-23)
 
 Turn, strafe and reverse thrusters burn short, cold and white (blue-white, about `190,220,255`):
 
@@ -94,7 +94,7 @@ Turn, strafe and reverse thrusters burn short, cold and white (blue-white, about
 
 So precision looks like precision: a careful docking is a row of small white taps.
 
-### 3. Trails where the main engine burned
+### 3. Trails where the main engine burned (*built* 2026-12-23)
 
 **What it looks like.** A ribbon from each main nozzle, in the plume's own colour with a thin pale core,
 widening a little and fading with age. Where the engine was off there is a gap. Its brightness follows
@@ -178,12 +178,50 @@ If it is over, draw fewer points first, then fewer layers. Write the numbers her
 4. Slide **Trails last** to 0, then to 15. Which would you keep?
 5. Mine for ten minutes with it on. If you want to turn it off, that is the answer.
 
+## As built (2026-12-23)
+
+- **Where:** `src/exhaust.ts` holds the maths and the memory (`Exhaust`: trail points per main
+  mount, lingering jets, drifting puffs; `nozzles`, `glowColor`, `plumePixels`, `plumeSize`,
+  `breath`). `src/render.ts` draws: `drawExhaust` from `drawShip`, `drawPlume`, `drawJet`,
+  `drawTrails` (after the back clouds), `drawPuffs` (before the first ships). `realFlames` and
+  `trailSeconds` are in `src/tuning.ts`, in the dev panel's Traffic box.
+- **A trail line runs up to the nozzle** while the engine burns: the newest point is the nozzle
+  now, not kept, so the ribbon doesn't lag a tenth of a second behind.
+- **Puffs** leave at about 14 a second at full level (a faint trim still makes some), each pushed
+  3.5 to 7.5 radii a second the way the jet goes, plus the ship's own speed, kept in its frame
+  the same way as trail points.
+- **The breathing** is two slow sines (about 2 Hz and 0.8 Hz), not the guide's 10 Hz, which read as
+  a flicker.
+- **Under 10 pixels of ship** (zoomed far out): the plume holds still, and there are no jets and
+  no puffs. Trails still draw: a reading of "nothing else" as the plume's extras, since far out is
+  where trails are most worth seeing. Change it if that reads wrong.
+- **Switching it off** clears the memory, so nothing old shows when it is ticked again.
+- **Sizes** are the guide's at two thirds, as proposed, and not yet set by eye in play: a hauler's
+  plumes look short for its size, which is its mounts' scale. `plumeSize` and `TRAIL_LAYERS` are
+  the knobs.
+
+**Cost** (measured 2026-12-23 in the browser preview, pane hidden, so a rough guide): the new
+drawing (`drawExhaust`, `drawTrails`, `drawPuffs` together) took 0.95 ms a frame with 13 ships about
+and 4 s trails, before the trail was batched. Trails alone on a test memory of ribbons all in view:
+
+| Trails | Points in view | First draw | Batched fills, 3 layers | And every other old point |
+|---|---|---|---|---|
+| 20 s, 30 ships burning | 6000 | 17 ms | 9.4 ms | 6.0 ms |
+| 4 s, 30 ships burning | 1200 | | | 1.7 ms |
+| 4 s, 8 ships burning | 320 | | | 0.4 ms |
+
+So at the default 4 s it keeps under the 2 ms target even with 30 ships burning in view. At 15 to
+20 s with a crowd burning it doesn't: that is the slider's far end, there for trying.
+
 ## Needs first
 
 Nothing. `ship.firing`, mounts with roles, the ship's `frame` and `frameShare`, and `litLook`'s pattern are all built. The
 next slice of `docs/working-look-plan.md` (Q-137) touches the same drawing code, so build one at a time.
 
 ## Not in this build
+
+- **A cost measured with the game in front of someone**, the pane visible and nothing else heavy
+  running. The numbers above come from a hidden preview.
 
 - **Following a trail, and coasting to hide** (S-129). That is a rule for the sim and needs these to be
   liked first. Nothing here is read by any pilot.

@@ -3,6 +3,20 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-89 · Real flames, puffs and trails
+- from: Q-141
+- plan: docs/real-flames-plan.md
+- added: 2026-12-23
+
+`npm run dev`, open with `?dev`, press Tab and tick **Real flames, puffs and trails**.
+
+1. Fly the Racer: burn, let go, burn again. The line should have a gap where you coasted.
+2. Turn a quarter and stop. A puff on one side, quiet, then one on the other. Does it feel like a small
+   nozzle doing work?
+3. Press **Hauler here** and watch it leave. Does it feel heavier than you?
+4. Slide **Trails last** to 0, then to 15. Which would you keep?
+5. Mine for ten minutes with it on. If you want to turn it off, that is the answer.
+
 ## P-88 · Lit hulls and rocks
 - from: Q-136
 - plan: docs/working-look-plan.md

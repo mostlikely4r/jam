@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-141 · Real flames: plumes, puffs and trails, behind a switch · build
-- state: queued
-- who: strong
-- backlog: S-128
-- plan: docs/real-flames-plan.md
-- added: 2026-12-23
-
-`realFlames`, default off, drawing only. One slice, stops for the user to try. Touches the same drawing code as Q-137:
-build one at a time. strong: it is a look, judged by eye, and trails must hold still in fields that move and turn.
-
 ## Q-137 · Working look, steps 3–4: pods on the hauler, two parts that move · build
 - state: queued
 - who: cheap
@@ -95,6 +85,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-141 · Real flames: plumes, puffs and trails, behind a switch · build
+- state: done
+- done: 2026-12-23
+- who: strong
+- backlog: S-128
+- plan: docs/real-flames-plan.md
+- added: 2026-12-23
+
+Built: `src/exhaust.ts` (trail, jet and puff memory) and plumes, jets, puffs and trails in `src/render.ts`, behind
+`realFlames` with a `trailSeconds` slider. Plan: `docs/real-flames-plan.md`. Play item P-89.
 
 ## Q-142 · Real flames: plumes, puffs and trails, behind a switch · spec
 - state: done

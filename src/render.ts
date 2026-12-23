@@ -12,6 +12,7 @@ import { FIRE_RAYS, frontToward } from "./fire";
 import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
 import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtLight, setArtState, setArtTime } from "./shipArt";
 import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
+import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
 import { canvasTip } from "./tooltip";
@@ -48,6 +49,14 @@ import {
 const ROCK_LIT_MIN_PIXELS = 8;
 /** How often a damaged part sparks, as the share of frames it does. A broken one sparks every frame. */
 const DAMAGED_SPARKS = 0.08;
+/** A trail's layers, wide and soft to thin: width against the ribbon's, alpha, and whether it is the pale core. */
+/** How finely a trail's brightness is stepped, so segments alike share one fill. */
+const TRAIL_SHADES = 64;
+const TRAIL_LAYERS: readonly (readonly [number, number, boolean])[] = [
+  [1.5, 0.1, false],
+  [0.55, 0.24, false],
+  [0.17, 0.5, true],
+];
 /** How long one pulse of a fuel call's ring takes to spread out, in milliseconds. */
 const FUEL_CALL_PULSE_MS = 1600;
 const ORE_COLORS = ["#ff9d5c", "#6fe0c8", "#e9d36a"];
@@ -272,6 +281,13 @@ export class Renderer {
    * once a frame so everything on screen agrees; from the upper left with no star.
    */
   private light: number | null = null;
+  /** Trails, lingering jets and drifting puffs, with `realFlames` on (`docs/real-flames-plan.md`). Never saved. */
+  private exhaust = new Exhaust();
+  /** Plume pictures and glows, made once per colour. */
+  private plumes = new Map<string, HTMLCanvasElement>();
+  private glows = new Map<string, HTMLCanvasElement>();
+  /** The sim time being drawn this frame: `sim.now` less the part of a tick still to come. */
+  private drawnNow = 0;
   /** Whether tanks are in play this frame: the fuel switch is on. */
   private showFuel = false;
   /** Where each station came out this frame, so its tooltip can be found from the pointer. */
@@ -461,7 +477,12 @@ export class Renderer {
     this.showFuel = tuning.fuel;
     const shipX = lerp(ship.px, ship.x, alpha);
     const shipY = lerp(ship.py, ship.y, alpha);
+    // A new game, or a load, remembers no exhaust from the last one.
+    if (sim !== this.sim) this.exhaust.clear();
     this.sim = sim;
+    this.drawnNow = sim.now - (1 - alpha) * TICK;
+    if (!tuning.realFlames) this.exhaust.clear();
+    else this.exhaust.prune(this.drawnNow, tuning.trailSeconds);
     if (this.wreck) this.wreck.age += frameSeconds;
     if (this.wreck && this.wreck.age > WRECK_WATCH_SECONDS + WRECK_FADE_SECONDS * 2) this.wreck = null;
     const onWreck = this.wreck !== null && this.wreck.age < WRECK_WATCH_SECONDS + WRECK_FADE_SECONDS;
@@ -490,6 +511,8 @@ export class Renderer {
 
     this.drawBodies(sim, alpha, visible);
     this.drawClouds(sim, alpha, "back", visible);
+    // Trails go under stations, rocks and ships, so one never hides something to click.
+    if (tuning.realFlames) this.drawTrails(sim, alpha, visible);
     this.stationSpots = [];
     this.findRoofed(sim);
     for (const base of sim.bases) this.drawStation(sim, base, alpha);
@@ -520,6 +543,8 @@ export class Renderer {
       if (other === ship) continue;
       this.drawTractor(sim, other, lerp(other.px, other.x, alpha), lerp(other.py, other.y, alpha), alpha, false);
     }
+    // Puffs from small thrusters drift under the ships that blew them.
+    if (tuning.realFlames) this.drawPuffs(alpha);
     for (const pilot of sim.traffic) {
       // A trip record is always far out of view: nothing to draw.
       if (pilot.record) continue;
@@ -540,7 +565,7 @@ export class Renderer {
     for (const pilot of sim.fighters) if (!pilot.record) this.drawFighter(sim, pilot, alpha);
     for (const drone of sim.drones) this.drawDrone(sim, drone, alpha);
     // Bay drones (`docs/drone-bay-plan.md`): small ships of the player's colour family.
-    for (const pilot of sim.bayDrones) this.drawShip(pilot.ship, lerp(pilot.ship.px, pilot.ship.x, alpha), lerp(pilot.ship.py, pilot.ship.y, alpha), alpha, OWNED_DRONE_COLOR);
+    for (const pilot of sim.bayDrones) this.drawShip(pilot.ship, lerp(pilot.ship.px, pilot.ship.x, alpha), lerp(pilot.ship.py, pilot.ship.y, alpha), alpha, OWNED_DRONE_COLOR, false);
     if (!sim.down?.exploded) this.drawShip(ship, shipX, shipY, alpha, [200, 215, 235]);
     this.drawNote(sim, shipX, shipY);
     this.drawFuelCall(sim, shipX, shipY);
@@ -1822,7 +1847,7 @@ export class Renderer {
     const { ship } = drone;
     const x = lerp(ship.px, ship.x, alpha);
     const y = lerp(ship.py, ship.y, alpha);
-    this.drawShip(ship, x, y, alpha, ship.owner ? OWNED_DRONE_COLOR : DRONE_COLOR);
+    this.drawShip(ship, x, y, alpha, ship.owner ? OWNED_DRONE_COLOR : DRONE_COLOR, false);
     this.drawTask(sim, drone, x, y, ship.owner ? "#8fc8ff" : "#f2c572");
   }
 
@@ -1962,8 +1987,15 @@ export class Renderer {
     ctx.translate(lerp(market.px, market.x, alpha), lerp(market.py, market.y, alpha));
     ctx.rotate(market.angle);
     // Burning forward speeds it up; braking fires from the nose.
-    if (market.burn > 0) this.drawFlame(-half - 4, 0, Math.PI, 3, 12);
-    if (market.burn < 0) this.drawFlame(half + 4, 0, 0, 3, 12);
+    if (sim.tuning.realFlames) {
+      // The same plume as a ship's, in its stripe's red.
+      const red = glowColor([184, 72, 60]);
+      if (market.burn > 0) this.drawPlume(-half + 6, 0, Math.PI, 1, 2.4, red, 0);
+      if (market.burn < 0) this.drawPlume(half - 6, 0, 0, 1, 2.4, red, 0);
+    } else {
+      if (market.burn > 0) this.drawFlame(-half - 4, 0, Math.PI, 3, 12);
+      if (market.burn < 0) this.drawFlame(half + 4, 0, 0, 3, 12);
+    }
     ctx.fillStyle = "#2a2226";
     ctx.strokeStyle = "#7a3a3a";
     ctx.lineWidth = 3;
@@ -2024,6 +2056,8 @@ export class Renderer {
     y: number,
     alpha: number,
     [red, green, blue]: number[],
+    /** Whether it leaves a trail: drones don't, or a swarm would scribble the screen full. */
+    trail = true,
   ): void {
     if (this.roofed.has(ship)) return;
     const { ctx } = this;
@@ -2057,9 +2091,10 @@ export class Renderer {
     ctx.rotate(angle);
 
     const r = SHIP_RADIUS;
+    if (this.sim?.tuning.realFlames) this.drawExhaust(ship, x, y, angle, alpha, [red, green, blue], trail);
     // A flame's size shows its throttle. Even the faintest trim stays visible. Each comes out of
     // its thruster, the way it faces.
-    for (const mount of hullMounts(ship.model)) {
+    else for (const mount of hullMounts(ship.model)) {
       if (!mount.role || !works(ship.fit[mount.id])) continue;
       const level = ship.firing.get(mount.role as ThrusterId);
       if (level === undefined) continue;
@@ -2410,6 +2445,183 @@ export class Renderer {
     ctx.font = "14px Consolas, monospace";
     ctx.textAlign = "center";
     ctx.fillText("Out of fuel: calling for help", x, y - SHIP_RADIUS - 14);
+  }
+
+  /**
+   * Real flames on a ship (`docs/real-flames-plan.md`), drawn in its own frame before the hull goes
+   * over: a plume from each main engine that fires, a short white jet from each small thruster that
+   * fired in the last moment. It also tells the exhaust memory what it saw, for trails and puffs.
+   */
+  private drawExhaust(ship: Ship, x: number, y: number, angle: number, alpha: number, color: number[], trail: boolean): void {
+    const sim = this.sim!;
+    const now = this.drawnNow;
+    const list = nozzles(hullMounts(ship.model), (id) => works(ship.fit[id as keyof typeof ship.fit]), ship.firing, SHIP_RADIUS);
+    // Too small to see a nozzle: the plume alone, holding still.
+    const tiny = SHIP_RADIUS * 2 * this.view.scale < 10;
+    const glow = glowColor(color);
+    this.exhaust.observe(ship, { x, y, angle, vx: ship.vx, vy: ship.vy, carried: ship, alpha }, list, now, {
+      trailSeconds: sim.tuning.trailSeconds,
+      trail,
+      puffs: !tiny,
+      color: glow,
+    });
+    const phase = this.phaseOf(ship);
+    for (const nozzle of list) {
+      if (nozzle.role === "thrusterMain") {
+        if (nozzle.level !== null) this.drawPlume(nozzle.x, nozzle.y, nozzle.direction, nozzle.level, nozzle.scale, glow, tiny ? null : phase);
+        continue;
+      }
+      if (tiny) continue;
+      const strength = this.exhaust.jet(ship, nozzle.id, now);
+      if (strength > 0) this.drawJet(nozzle.x, nozzle.y, nozzle.direction, strength, nozzle.scale, nozzle.role === "thrusterReverse");
+    }
+  }
+
+  /** A soft tongue of light from a nozzle in the current frame, `level` 0 to 1; a null phase holds it still. */
+  private drawPlume(x: number, y: number, direction: number, level: number, scale: number, color: Color, phase: number | null): void {
+    const { ctx } = this;
+    const { length, width } = plumeSize(level);
+    const r = SHIP_RADIUS * scale;
+    const long = length * r * (phase === null ? 1 : breath(this.drawnNow, phase));
+    const wide = width * r;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.translate(x, y);
+    ctx.rotate(direction);
+    // A little into the hull, which goes over it, so it starts at the nozzle's mouth.
+    ctx.globalAlpha = Math.min(1, 0.35 + level);
+    ctx.drawImage(this.plumeOf(color), -0.12 * r, -wide / 2, long, wide);
+    const halo = r * 1.2 * (0.5 + level);
+    ctx.globalAlpha = 0.5 * level;
+    ctx.drawImage(this.glowOf(color), -halo, -halo, halo * 2, halo * 2);
+    ctx.restore();
+  }
+
+  /** A small thruster's short cold jet; a reverse thruster's is twice as long, being a brake. */
+  private drawJet(x: number, y: number, direction: number, strength: number, scale: number, brake: boolean): void {
+    const { ctx } = this;
+    const r = SHIP_RADIUS * scale;
+    const long = 1.3 * r * (0.35 + 0.65 * strength) * (brake ? 2 : 1);
+    const wide = 0.5 * r;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.translate(x, y);
+    ctx.rotate(direction);
+    ctx.globalAlpha = Math.min(1, 0.25 + 0.7 * strength);
+    ctx.drawImage(this.plumeOf(PUFF_COLOR), -0.05 * r, -wide / 2, long, wide);
+    const halo = r * 0.6;
+    ctx.globalAlpha = 0.5 * strength;
+    ctx.drawImage(this.glowOf([215, 235, 255]), -halo, -halo, halo * 2, halo * 2);
+    ctx.restore();
+  }
+
+  /** Each main engine's ribbon, where it burned: the plume's colour round a thin pale core, fading with age. */
+  private drawTrails(sim: Sim, alpha: number, visible: (x: number, y: number, r: number) => boolean): void {
+    const { ctx } = this;
+    const life = sim.tuning.trailSeconds;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const { color, scale, points: all } of this.exhaust.ribbons(this.drawnNow, alpha, life)) {
+      // The older, fainter part with every other point: nobody sees the corners there.
+      const points = all.filter((p, i) => i === 0 || i === all.length - 1 || p.age < 0.35 || i % 2 === 0);
+      // Off screen as a whole: skip it.
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const p of points) {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+      }
+      if (!visible((minX + maxX) / 2, (minY + maxY) / 2, Math.max(maxX - minX, maxY - minY) / 2 + 40)) continue;
+      const n = points.length;
+      const normals = points.map((_, i) => {
+        const a = points[Math.max(0, i - 1)];
+        const b = points[Math.min(n - 1, i + 1)];
+        const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        return [-(b.y - a.y) / l, (b.x - a.x) / l];
+      });
+      const strength = points.map((p) => p.level * (1 - p.age) ** 1.5);
+      const width = points.map((p) => 0.3 * SHIP_RADIUS * scale * (0.55 + 0.75 * p.age));
+      const pale = mix(color, [255, 255, 255], 0.65);
+      for (const [spread, alphaOf, [red, green, blue]] of TRAIL_LAYERS.map(([w, a, core]) => [w, a, core ? pale : color] as const)) {
+        // Neighbouring segments of about the same brightness go in one fill: a trail fades slowly.
+        let shade = -1;
+        for (let i = 1; i < n; i++) {
+          const a = Math.round(((strength[i - 1] + strength[i]) / 2) * alphaOf * TRAIL_SHADES) / TRAIL_SHADES;
+          if (a !== shade) {
+            if (shade > 0) ctx.fill();
+            shade = a;
+            if (a <= 0) continue;
+            ctx.fillStyle = `rgba(${red}, ${green}, ${blue}, ${a})`;
+            ctx.beginPath();
+          }
+          if (a <= 0) continue;
+          const p = points[i - 1];
+          const q = points[i];
+          const u = Math.max(0.5, width[i - 1] * spread);
+          const v = Math.max(0.5, width[i] * spread);
+          const [mx, my] = normals[i - 1];
+          const [kx, ky] = normals[i];
+          ctx.moveTo(p.x + mx * u, p.y + my * u);
+          ctx.lineTo(q.x + kx * v, q.y + ky * v);
+          ctx.lineTo(q.x - kx * v, q.y - ky * v);
+          ctx.lineTo(p.x - mx * u, p.y - my * u);
+          ctx.closePath();
+        }
+        if (shade > 0) ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** The puffs that drifted off small thrusters: soft round white, growing and fading. */
+  private drawPuffs(alpha: number): void {
+    const { ctx } = this;
+    const soft = this.glowOf([232, 244, 255]);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const puff of this.exhaust.drifting(this.drawnNow, alpha)) {
+      ctx.globalAlpha = puff.alpha;
+      ctx.drawImage(soft, puff.x - puff.radius, puff.y - puff.radius, puff.radius * 2, puff.radius * 2);
+    }
+    ctx.restore();
+  }
+
+  /** A plume's picture in a colour, made once and kept. */
+  private plumeOf(color: Color): HTMLCanvasElement {
+    const key = color.join();
+    let canvas = this.plumes.get(key);
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 96;
+      const context = canvas.getContext("2d")!;
+      const image = context.createImageData(256, 96);
+      image.data.set(plumePixels(color, 256, 96));
+      context.putImageData(image, 0, 0);
+      this.plumes.set(key, canvas);
+    }
+    return canvas;
+  }
+
+  /** A soft round glow in a colour, made once and kept. */
+  private glowOf(color: Color): HTMLCanvasElement {
+    const key = color.join();
+    let canvas = this.glows.get(key);
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 64;
+      const context = canvas.getContext("2d")!;
+      const [red, green, blue] = color;
+      const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gradient.addColorStop(0, `rgba(${red}, ${green}, ${blue}, 1)`);
+      gradient.addColorStop(0.35, `rgba(${red}, ${green}, ${blue}, 0.35)`);
+      gradient.addColorStop(1, `rgba(${red}, ${green}, ${blue}, 0)`);
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, 64, 64);
+      this.glows.set(key, canvas);
+    }
+    return canvas;
   }
 
   /** Exhaust in the ship's local space: `direction` is where the flame points. */

@@ -8,6 +8,7 @@ import { firedLit, isLow, quietState, type ArtState } from "./artState";
 import { APPROACH_RANGE, DEFAULT_BROKEN_AT, DEFAULT_DAMAGED_AT, decalOf, wearLevel, type WearLevel, facing, hullEdge, hullMounts, hullShapes, isTurretGun, LOW_SHARE, PART_ART, spinPivot, type ArtShape, type HullPoint, type Module, type Mount, type MountId, type ShapeBlink, type ShapeDrive } from "./fitting";
 import { partOf, type PartId, type PartKind, type ShipModel, type ThrusterRole } from "./parts";
 import type { Box } from "./grid";
+import { bevel, facing as faceLight, lightTone } from "./litLook";
 
 const R = 12;
 
@@ -130,6 +131,18 @@ let artTime: number | null = null;
 /** Sets the art's clock, in seconds, or `null` to draw still art. */
 export function setArtTime(seconds: number | null): void {
   artTime = seconds;
+}
+
+/**
+ * Where the light on a hull comes from (`docs/working-look-plan.md`, step 1): an angle in the ship's
+ * own frame, or null for today's flat drawing. Only the game view sets it, with `litLook` on, so the
+ * shop icons, start cards, blueprint and hull designer don't change.
+ */
+let artLight: number | null = null;
+
+/** Sets the light on hulls, already turned into the ship's frame, or `null` for the flat drawing. */
+export function setArtLight(angle: number | null): void {
+  artLight = angle;
 }
 
 /**
@@ -733,6 +746,10 @@ export function drawHull(ctx: CanvasRenderingContext2D, model: ShipModel, hull: 
   const edge = hullEdge(model);
   if (edge.length < 3) return;
   const palette = hullPalette(hull);
+  if (artLight !== null && !tooSmallToLight(ctx, edge)) {
+    drawLitHull(ctx, model, edge, palette, artLight);
+    return;
+  }
   ctx.fillStyle = rgb(palette.body);
   path(ctx, edge.map(([x, y]): Point => [x * R, y * R]));
   ctx.fill();
@@ -745,6 +762,60 @@ export function drawHull(ctx: CanvasRenderingContext2D, model: ShipModel, hull: 
   path(ctx, edge.map(([x, y]): Point => [x * R, y * R]));
   ctx.stroke();
   // Anything drawn over the lit edge, such as the floater's pale front edge.
+  drawShapes(ctx, shapes.filter((each) => each.role === "rim"), palette, edge);
+}
+
+/** Under this many pixels long on screen, a hull draws flat even with the light on: the bands would be noise. */
+const LIT_MIN_PIXELS = 10;
+/** How deep a lit hull's edge bands are, as a share of half the hull's width. */
+const BAND_SHARE = 0.13;
+
+/** Whether a hull is too small on screen to light. A context that can't say its scale is taken as big enough. */
+function tooSmallToLight(ctx: CanvasRenderingContext2D, edge: HullPoint[]): boolean {
+  const transform = typeof ctx.getTransform === "function" ? ctx.getTransform() : undefined;
+  if (!transform) return false;
+  const scale = Math.hypot(transform.a, transform.b);
+  const xs = edge.map(([x]) => x);
+  return (Math.max(...xs) - Math.min(...xs)) * R * scale < LIT_MIN_PIXELS;
+}
+
+/**
+ * A hull lit from one side (`docs/working-look-plan.md`, step 1): its outline filled a little darker,
+ * a band along each edge bright where it faces the light and dark where it faces away, clipped to
+ * the outline, and a thin pale line on the edges that face it, in place of the all-round rim. The
+ * hull's painted shadows (role `shade`) are left out: the real one would argue with them.
+ */
+function drawLitHull(ctx: CanvasRenderingContext2D, model: ShipModel, edge: HullPoint[], palette: ShapePalette, light: number): void {
+  const outline = edge.map(([x, y]): Point => [x * R, y * R]);
+  const halfWidth = Math.max(...edge.map(([, y]) => Math.abs(y)));
+  const { normals, inner } = bevel(outline, BAND_SHARE * halfWidth * R);
+  const n = outline.length;
+  ctx.fillStyle = rgb(lightTone(palette.body, 0.4));
+  path(ctx, outline);
+  ctx.fill();
+  ctx.save();
+  path(ctx, outline);
+  ctx.clip();
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    ctx.fillStyle = rgb(lightTone(palette.body, 0.44 + 0.56 * faceLight(normals[i], light)));
+    path(ctx, [outline[i], outline[j], inner[j], inner[i]]);
+    ctx.fill();
+  }
+  ctx.restore();
+  const shapes = hullShapes(model).filter((each) => each.role !== "shade");
+  drawShapes(ctx, shapes.filter((each) => each.role !== "rim"), palette, edge);
+  ctx.lineWidth = EDGE_WIDTH;
+  for (let i = 0; i < n; i++) {
+    const k = faceLight(normals[i], light);
+    if (k <= 0.25) continue;
+    const j = (i + 1) % n;
+    ctx.strokeStyle = rgba(palette.rim, Math.min(1, k) * 0.9);
+    ctx.beginPath();
+    ctx.moveTo(outline[i][0], outline[i][1]);
+    ctx.lineTo(outline[j][0], outline[j][1]);
+    ctx.stroke();
+  }
   drawShapes(ctx, shapes.filter((each) => each.role === "rim"), palette, edge);
 }
 

@@ -334,6 +334,8 @@ export const DEFAULTS = {
   recordSpotPirate: 0.00026,
   recordSpotDefender: 0.0004,
   chatter: true,
+  /** Hull edges and rock faces lit from the star (`docs/working-look-plan.md`, steps 1 and 2). Off draws as before. */
+  litLook: false,
   haulers: true,
   /** The shop only sells what the station has bought a blueprint for. */
   stationUnlocks: false,
@@ -812,6 +814,7 @@ export const GROUPS: Group[] = [
       { key: "fighterRecords", label: "Pirates and defenders out of view run as trip records" },
       { key: "sightLines", label: "Rocks block sight" },
       { key: "chatter", label: "Radio chatter" },
+      { key: "litLook", label: "Lit hulls and rocks" },
       { key: "haulers", label: "Lane haulers run the trade lanes" },
       { key: "stationUnlocks", label: "Shop needs blueprints the station pays for" },
     ],

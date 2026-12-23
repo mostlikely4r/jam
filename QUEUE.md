@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-136 · Working look, steps 1–2: light on hulls and rocks, behind a switch · build
-- state: queued
-- who: strong
-- backlog: S-125
-- plan: docs/working-look-plan.md
-- added: 2026-12-23
-
-`litLook`, default off: hull edges and rock faces lit from the star, on today's outlines. Stops for the user to try.
-strong: it is a look, judged by eye, and it draws every frame.
-
 ## Q-137 · Working look, steps 3–4: pods on the hauler, two parts that move · build
 - state: queued
 - who: cheap
@@ -95,6 +85,20 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-136 · Working look, steps 1–2: light on hulls and rocks, behind a switch · build
+- state: done
+- done: 2026-12-23
+- who: strong
+- backlog: S-125
+- plan: docs/working-look-plan.md
+- added: 2026-12-23
+
+`litLook`, default off: hull edges and rock faces lit from the star, on today's outlines. Stops for the user to try.
+strong: it is a look, judged by eye, and it draws every frame.
+
+Built: the `litLook` switch (default off), hull edge bands and a lit edge line from the nearest star, rocks cut
+into faces on an off-centre ring. See the plan for what changed.
 
 ## Q-140 · Working look: ships, hauler, stations and rocks that show what they do · spec
 - state: done

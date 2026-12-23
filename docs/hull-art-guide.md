@@ -49,10 +49,13 @@ not decoration. Before fading a mount, ask where this hull sits in the game and 
 already knows at that point; this is pillar 4 — looks simple, turns deep — drawn rather than
 written.
 
-## Flair by character, not by symmetry (*decided*)
+## Symmetry by default (*decided* 2026-12-23)
 
-An off-centre part, one cockpit shape, a swept nozzle is what makes a hull feel drawn instead of
-extruded. Don't mirror everything out of tidiness.
+The user changed this rule on 2026-12-23, after the vision guide (`docs/working-look-plan.md`,
+rule 2): "maybe I am a stickler for symmetry". A hull is mirrored by default. A part out of line
+needs a job that explains it, such as a gun offset so it clears the cab. The offset mounts already
+drawn, such as the racer's gun, stay. Character comes from what a part does, not from making a
+ship lopsided.
 
 ## Tests guard ability, not tuning (*decided* 2026-11-23)
 

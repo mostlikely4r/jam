@@ -10,7 +10,8 @@ import { pickOf } from "./programs";
 import { relativeLine, willCollide, type Motion } from "./relative";
 import { FIRE_RAYS, frontToward } from "./fire";
 import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
-import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtState, setArtTime } from "./shipArt";
+import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtLight, setArtState, setArtTime } from "./shipArt";
+import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
 import { canvasTip } from "./tooltip";
@@ -43,6 +44,8 @@ import {
   type CloudSpec,
 } from "./sim";
 
+/** Under this many pixels across on screen, a rock draws flat even with the light on (`docs/working-look-plan.md`, step 2). */
+const ROCK_LIT_MIN_PIXELS = 8;
 /** How often a damaged part sparks, as the share of frames it does. A broken one sparks every frame. */
 const DAMAGED_SPARKS = 0.08;
 /** How long one pulse of a fuel call's ring takes to spread out, in milliseconds. */
@@ -263,6 +266,12 @@ export class Renderer {
     return this.wreck !== null && this.wreck.age < WRECK_WATCH_SECONDS + WRECK_FADE_SECONDS;
   }
   private view = { camX: 0, camY: 0, scale: 1, dpr: 1, width: 0, height: 0 };
+  /**
+   * Where the light comes from this frame, as a world angle, or null with `litLook` off
+   * (`docs/working-look-plan.md`, step 1): from the view's middle toward the nearest star, worked out
+   * once a frame so everything on screen agrees; from the upper left with no star.
+   */
+  private light: number | null = null;
   /** Whether tanks are in play this frame: the fuel switch is on. */
   private showFuel = false;
   /** Where each station came out this frame, so its tooltip can be found from the pointer. */
@@ -464,6 +473,7 @@ export class Renderer {
     const camY = onWreck ? this.wreck!.y : pod ? podY : shipY + ship.vy * tuning.lookahead;
     const scale = tuning.zoom * dpr;
     this.view = { camX, camY, scale, dpr, width, height };
+    this.light = tuning.litLook ? this.lightAt(sim, camX, camY, alpha) : null;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#05070d";
@@ -1496,9 +1506,60 @@ export class Renderer {
     ctx.setLineDash([]);
   }
 
-  /** One rock's outline, as its dice shaped it, filled by its tier. */
+  /** The light's world angle from a point: toward the nearest star, or from the upper left with none. */
+  private lightAt(sim: Sim, x: number, y: number, alpha: number): number {
+    const time = sim.now - (1 - alpha) * TICK;
+    let best: { x: number; y: number } | null = null;
+    let gap = Infinity;
+    for (const body of sim.bodies) {
+      if (body.kind !== "star") continue;
+      const at = bodyAt(body, time);
+      const d = Math.hypot(at.x - x, at.y - y);
+      if (d < gap) [gap, best] = [d, at];
+    }
+    // The light shines from the star, so a face toward it is lit: the angle points at the star.
+    return best && gap > 0 ? Math.atan2(best.y - y, best.x - x) : DEFAULT_LIGHT;
+  }
+
+  /** One rock's outline, as its dice shaped it, filled by its tier; with the light on, cut into lit faces. */
   private drawRockShape(x: number, y: number, angle: number, radius: number, shape: number[], tier: number): void {
     const { ctx } = this;
+    const grey: [number, number, number] = tier === 2 ? [60, 66, 78] : tier === 1 ? [74, 80, 93] : [90, 96, 109];
+    if (this.light !== null && radius * 2 * this.view.scale >= ROCK_LIT_MIN_PIXELS) {
+      // The faces turn with the rock, the light stays put, so the light in the rock's frame turns back.
+      const light = this.light - angle;
+      const cos = Math.cos(angle) * radius;
+      const sin = Math.sin(angle) * radius;
+      for (const face of rockFaces(shape)) {
+        ctx.beginPath();
+        face.points.forEach(([fx, fy], i) => {
+          const px = x + fx * cos - fy * sin;
+          const py = y + fx * sin + fy * cos;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+        const [r, g, b] = lightTone(grey, rockFaceLight(face, light));
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fill();
+        // A hairline of the same colour closes the seams the canvas leaves between faces.
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      for (let i = 0; i < shape.length; i++) {
+        const a = angle + (i / shape.length) * Math.PI * 2;
+        const r = radius * shape[i];
+        if (i === 0) ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+        else ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(124, 132, 148, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      return;
+    }
     ctx.beginPath();
     for (let i = 0; i < shape.length; i++) {
       const a = angle + (i / shape.length) * Math.PI * 2;
@@ -2017,6 +2078,8 @@ export class Renderer {
     const now = performance.now() / 1000;
     setArtTime(now + this.phaseOf(ship));
     setArtState(this.artStateOf(ship, now));
+    // The light in the ship's own frame: the world's, turned back by the ship's heading.
+    setArtLight(this.light === null ? null : this.light - angle);
     const hurt = drawVectorShip(ctx, ship, tint, this.tankFill(ship));
     // A broken part sparks all the time; a damaged one now and then.
     for (const { at: [bx, by], broken } of hurt) if (broken || Math.random() < DAMAGED_SPARKS) this.drawSparks(bx, by);
@@ -2052,6 +2115,7 @@ export class Renderer {
     ctx.restore();
     setArtTime(null);
     setArtState(null);
+    setArtLight(null);
     this.drawStanding(ship, x, y);
   }
 

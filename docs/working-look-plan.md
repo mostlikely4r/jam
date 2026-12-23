@@ -1,7 +1,7 @@
 # Working look plan
 
 Written 2026-12-23, out of the vision guide (`docs/vision-guide.html`) and the user's answer to its
-Shapes section. Nothing here is built yet, and nothing is set in stone (the user's words): each
+Shapes section. Steps 1 and 2 are *built* (2026-12-23, Q-136); the rest isn't yet. Nothing is set in stone (the user's words): each
 slice ends with the user trying it.
 
 ## Why
@@ -62,7 +62,13 @@ Build on this; don't draw it twice.
 
 ## The build
 
-### 1. Light on the hulls, behind a switch
+### 1. Light on the hulls, behind a switch (*built* 2026-12-23)
+
+*As built:* the maths is in `src/litLook.ts` (`bevel`, `lightTone`, `facing`), the drawing in
+`drawLitHull` in `src/shipArt.ts`, and the light angle in `Renderer.lightAt` (`src/render.ts`), set
+once a frame. Changed from the plan: with several stars in the world it is the **nearest** star to
+the view's middle. Drawing flat below 10 pixels reads the canvas's own scale (`getTransform`); a
+context that can't say, as in the tests, is taken as big enough.
 
 **The switch.** `litLook` in `src/tuning.ts`, a checkbox like `chatter`, labelled "Lit hulls and
 rocks", **default off**. Off draws exactly what is drawn today. It stays off until the user says
@@ -99,7 +105,12 @@ and the pirate base use `drawFrame` and are left for step 5.
 not by symmetry" says not to mirror out of tidiness. Rewrite it to rule 2 above, dated, saying the
 user changed it on 2026-12-23.
 
-### 2. Light on the rocks
+### 2. Light on the rocks (*built* 2026-12-23)
+
+*As built:* `rockFaces` and `rockFaceLight` in `src/litLook.ts`, drawn in `drawRockShape`. Faces
+are zipped to the ring: each outline edge to the ring corner it faces, with a triangle across where
+that corner changes. Each face also gets a hairline in its own colour to close the canvas's seams,
+and the outline keeps its stroke, dimmer (0.55), so a rock still reads against the dark.
 
 The user's note on the guide: the shading on the plain lump and the pair was the weak spot, and
 the other rocks were better. Those two were shaded as slices meeting in one middle point, like an
@@ -227,6 +238,12 @@ it on their own station.
 view, several runs each, with nothing else heavy running. Target: at most 2 ms a frame more on the
 user's machine. If it's over, raise the sizes under which things draw flat. Write the numbers here.
 
+*Slice 1, 2026-12-23, rough:* `Renderer` isn't reachable from the page, so this timed the whole
+frame callback (sim and draw) in the dev preview, Floater beside a rock with 9 rocks near, 2.5 s a
+run, 3 runs each. Off: medians 19.6, 18.1, 17.4 ms. On: 18.1, 19.7, 17.0 ms. The difference is
+inside the noise. Not yet measured in a dense field with traffic on screen: do that if the user
+keeps it on.
+
 **Try it**
 
 - *Slice 1:* `npm run dev`, open with `?dev`, fly the Floater to a rock. Tab, tick **Lit hulls and rocks**.
@@ -244,6 +261,9 @@ All built: live shapes and states (`docs/live-shapes-plan.md`), station frames, 
 berths and the refinery. Slices 2 and 3 wait for the slice before to be played.
 
 ## Not in this build
+
+- *After slice 1:* a cost measure in a dense field with traffic, and turning `litLook` on by
+  default, both waiting on the user's look (P-88).
 
 - **The home station really growing** (S-126): what adds a part, who pays, what it gives, how the
   player takes a stake. Its own spec, after slice 3 is played. Earlier calls that hold: an upgrade is a

@@ -1546,11 +1546,12 @@ interesting ways they can be used. Function over form: settle what each does bef
 strange and do things differently, but once you see it work: "oh, so that's how that works".
 
 ## S-128 · Real flames, turn puffs and trails where fuel was burned
-- status: idea
+- status: specced
+- plan: docs/real-flames-plan.md
 - area: Ships and gear
 
 From the vision guide (`docs/vision-guide.html`, Flight), whose graphics the user called "really spot on". Plumes instead
-of the orange triangle, puffs in opposite pairs on a turn, and a ribbon only where fuel was burned, so a coasting ship
+of the orange triangle, puffs that start and stop a turn, and a ribbon only where fuel was burned, so a coasting ship
 leaves none. *Proposal:* smallest test is the drawing alone, behind a switch. Watch busy fields: trails should fade fast.
 
 ## S-129 · Trails you can follow, and coasting to hide

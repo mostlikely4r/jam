@@ -4,6 +4,34 @@
 
 ## Done
 
+## Q-107 · Why ships run dry with fuel on · other
+- state: done
+- done: 2026-12-10
+- who: strong
+- backlog: S-116
+- added: 2026-12-02
+
+Trace every ship that runs dry from the warmed start, find the main causes, and propose fixes to the
+user before building any. What is known and ruled out is in S-116.
+strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
+
+## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
+- state: done
+- done: 2026-12-09
+- who: cheap
+- backlog: S-114
+- plan: docs/laser-plan.md
+- added: 2026-12-02
+- after: Q-105
+
+Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
+cheap: well specified, and the tests cover it.
+Built 2026-12-09: the shop part's `wants` list, checked as goods come in (`Sim.noteMaterials`,
+`buyOre` and `putInto`) with a radio line, the designer's Ideas for materials rows, the workshop
+counting the ore store (`heldAt`, `takeFrom`), the laser's recipe at 10 red crystal, 8 steel and 5
+silicon carbide in 372 s, Planet base's idea for the laser, and the **Give 10 crystals** dev button.
+Tests in `src/laserUnlock.test.ts`.
+
 ## Q-128 · Navigation, step 2: Autopilot II and the Route planner · build
 - state: done
 - done: 2026-12-09

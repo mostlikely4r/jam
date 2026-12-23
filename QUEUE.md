@@ -2,6 +2,16 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-141 · Real flames: plumes, puffs and trails, behind a switch · build
+- state: queued
+- who: strong
+- backlog: S-128
+- plan: docs/real-flames-plan.md
+- added: 2026-12-23
+
+`realFlames`, default off, drawing only. One slice, stops for the user to try. Touches the same drawing code as Q-137:
+build one at a time. strong: it is a look, judged by eye, and trails must hold still in fields that move and turn.
+
 ## Q-137 · Working look, steps 3–4: pods on the hauler, two parts that move · build
 - state: queued
 - who: cheap
@@ -85,6 +95,14 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-142 · Real flames: plumes, puffs and trails, behind a switch · spec
+- state: done
+- done: 2026-12-23
+- who: pair
+- backlog: S-128
+- plan: docs/real-flames-plan.md
+- added: 2026-12-23
 
 ## Q-136 · Working look, steps 1–2: light on hulls and rocks, behind a switch · build
 - state: done
@@ -215,31 +233,3 @@ and the new cases in `src/clouds.test.ts` and `src/designer/world.test.ts`. To t
 The player's pilots plan only round charted things; bodies are found at their pull; the star starts charted; a ? at
 3/4 of a known orbit round a hidden centre, and a warning when a course crosses one. Stops for the user to try.
 strong: changes what the player's autopilot avoids, across ClickPilot and the chart.
-
-## Q-107 · Why ships run dry with fuel on · other
-- state: done
-- done: 2026-12-10
-- who: strong
-- backlog: S-116
-- added: 2026-12-02
-
-Trace every ship that runs dry from the warmed start, find the main causes, and propose fixes to the
-user before building any. What is known and ruled out is in S-116.
-strong: long runs, and the cause crosses pilots, records, refuelling and supply. Heavy, for later.
-
-## Q-106 · Laser, slice 3: Planet base unlocks and builds it · build
-- state: done
-- done: 2026-12-09
-- who: cheap
-- backlog: S-114
-- plan: docs/laser-plan.md
-- added: 2026-12-02
-- after: Q-105
-
-Ten crystals put the laser on the wanted list; the workshop builds from the ore store.
-cheap: well specified, and the tests cover it.
-Built 2026-12-09: the shop part's `wants` list, checked as goods come in (`Sim.noteMaterials`,
-`buyOre` and `putInto`) with a radio line, the designer's Ideas for materials rows, the workshop
-counting the ore store (`heldAt`, `takeFrom`), the laser's recipe at 10 red crystal, 8 steel and 5
-silicon carbide in 372 s, Planet base's idea for the laser, and the **Give 10 crystals** dev button.
-Tests in `src/laserUnlock.test.ts`.

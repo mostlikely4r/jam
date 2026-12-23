@@ -1,0 +1,95 @@
+# Watch mode plan: the bot as something to look at, and what it found
+
+*2026-12-23. Backlog S-144. Nothing here is built. Builds on the player bot (`docs/player-bot-plan.md`) and the bot
+runs (`docs/bot-runs-plan.md`).*
+
+## Why
+
+The user glances at the J bot when they can't play, and wants more of it (2026-12-23): variation in what it
+does, a log and a short reel of what happened, findings that flow back to the agents, and several views to focus
+on or cycle through. They did this before with WoW bots, nine views on one screen, and are "a bot fanatic".
+
+What exists: J flies the ship on any save, with one routine (mine, sell, shop). Its log goes to the console when it
+stops. Only `npm run botruns` keeps files and a report.
+
+Measured 2026-12-23, sim only: one full game with the bot takes 45 % of one thread, four take 152 %. So **several
+full games at once don't fit on the page's one thread**. One game with several things to look at does.
+
+## The picture
+
+- **A few routines, at random or in turn** (*decided*).
+- **What happened, kept after the run** (*decided*).
+- **Findings flow back when conditions are met** (*decided*). Which conditions, and where to, is proposal.
+- **One game, a camera that cycles** (proposal): traffic ships are bots with real errands already. Following
+  one from its rock to its station costs next to nothing.
+- **PC and phone** (*decided*): live with short glances on the PC, a longer recording on the phone.
+
+## What to build
+
+### Slice 1: watch
+
+**1. Watch mode.** A **Watch** button in the dev panel, and `?dev&watch`. It starts a **new game of its own** and
+never writes a save: the autosave in `main.ts` is off while it runs. Leaving it goes back to the start menu.
+
+**2. The camera follows any ship.** `Renderer` gains `follow: Ship | null`; null is the player, as now.
+`sim.setView(renderer.viewArea())` already wakes the world around what the camera shows. A followed ship that is
+destroyed is watched for as long as the player's own wreck is, then the camera moves on.
+
+**3. Routines** (`src/bot/watch.ts`, new), each a few minutes, the next picked by seeded dice and never the
+same twice running:
+
+- the bot mines and sells; the bot on its hull's journey; the bot mining the other way (`grab`);
+- follow a miner from its rock to its station; follow a lane hauler to its next stop;
+- follow the nearest fight, when there is one.
+
+The bot keeps flying the player's ship while the camera is elsewhere. Keys: next view, hold this one, back to
+the bot. The build picks free ones and shows them on screen.
+
+**4. What just happened.** A large line says who you're watching and what it is doing. Under it, the last five
+moments: a sale, a purchase, a part broken, a wreck, a stall, a fight. They come from `BotLog` and `sim.events`.
+
+**5. The end of a run.** Stopping shows "this is what happened": length, credits earned, purchases, wrecks,
+stalls, and the moments with their times. The dev server keeps it as `runs/watch/<date time>.json` with the seed and
+commit, and the page lists the last ten.
+
+**Stop here for the user to try.** Whether it is still nice to glance at after an hour is the question.
+
+### Slice 2: the reel of a run, and findings
+
+**6. Clips.** While watching, record in pieces of 20 s, and keep the pieces around a moment. At the end, those are the
+run's reel: at most 10 minutes, the rarest kinds of moment first, shown in order of time. It uses the recorder,
+the folder rules and the vibeview page of `docs/demo-reel-plan.md`, steps 7 and 8. Keep the last five runs' clips.
+Measure the frame time with and without recording first, and write it here. If it costs too much, record
+at 960x540.
+
+**7. Findings become inbox notes, not tasks** (proposal). A task made by a bot would skip the user's say, and noise
+would fill the queue.
+
+- **What counts:** a stall, a snag or a `broke` end with the same reason, seen on two or more seeds. Watch runs and
+  `npm run botruns` both count. The reason is compared with its numbers and ship names taken out.
+- **The note:** what the bot was doing, the reason in its own words, each seed with commit and game time, and the
+  command that repeats it.
+- **Once each:** `runs/findings.json` remembers what was sent. A known one adds to its count there and sends nothing.
+- **At most three notes a run.** The rest are named in the report.
+- Sent through vibeview's inbox op. With vibeview not running, they wait in `runs/findings.json`.
+
+**Stop here for the user to try.**
+
+## How we'll know
+
+- **Tests:** the routine dice never repeat and are the same for a seed. The camera falls back when its ship is
+  gone. Moments come out of a small world the test builds. Two seeds with one reason make one note, a third
+  makes none, one seed alone makes none, and a fourth new reason in a run is only named.
+- **In the running game:** the save slots in storage are byte for byte the same after a watch run.
+- **Try it, slice 1:** open `?dev&watch` on the second screen for an evening of other work. Do you still look?
+- **Try it, slice 2:** watch a run's reel on the phone, and read the notes it left. Were they worth a note?
+
+## Needs first
+
+- Slice 1: nothing. The bot, its log and `setView` are built.
+- Slice 2: `docs/demo-reel-plan.md`, slice 2.
+
+## Not in this build
+
+- **A wall of full games** (S-145): each needs a thread of its own.
+- **Bot characters, and "while you were away"** (S-146).

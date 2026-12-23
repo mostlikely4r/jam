@@ -1661,3 +1661,41 @@ Winds. All *proposal*; the user hasn't reacted to it yet. Far off: it needs neig
 From the vision guide (Screen and media). *Proposal:* flat, bold screens like a record sleeve, with the console font kept to
 the dev panel; rare big moments are held, not clicked (undocking, signing); you hear things through your own hull. Buying a
 part shows it on your ship first. Smallest test: hold to undock, with the clamps letting go one by one.
+
+## S-142 · Demo reel: play items that show themselves
+- status: specced
+- plan: docs/demo-reel-plan.md
+- area: Testing
+
+The user, 2026-12-23: little time to test, so let the bot demo each built thing in the game, with text, pointers and
+pass/comment. Live for glances at the PC, recorded for longer watching on the phone. No playing on the phone.
+
+## S-143 · Play items block less
+- status: specced
+- plan: docs/play-gate-plan.md
+- area: Testing
+
+The user, 2026-12-23: every item needing a pass before we go on is good for quality and bad for motivation. A vibeview change.
+
+## S-144 · Watch mode: bot routines, a cycling camera, and what it found
+- status: specced
+- plan: docs/watch-mode-plan.md
+- area: Testing
+
+The user, 2026-12-23: variation to glance at, a log and small history reel after a run, and findings that flow back to
+the agents.
+
+## S-145 · A wall of bots: several full games at once
+- status: idea
+- area: Testing
+
+The user, 2026-12-23, with a picture of their WoW bots: nine views on one screen, focus on one or cycle. Measured that day,
+sim only: one full game with the bot takes 45 % of a thread and four take 152 %, so each game needs a thread of its own,
+and drawing has to work there too. After watch mode (S-144) is liked. A wall of small scenes fits already.
+
+## S-146 · More uses for the bot: characters, and while you were away
+- status: idea
+- area: Testing
+
+*Proposal*, 2026-12-23; the user hasn't reacted yet. Characters: a cautious, a greedy and a wandering bot on the same
+seed, compared. While you were away: a bot flies a copy of your save and shows what happened, without touching the save.

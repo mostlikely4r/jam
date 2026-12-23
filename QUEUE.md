@@ -2,6 +2,58 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-143 · Play items block less: only when the answer matters · build
+- state: queued
+- who: strong
+- backlog: S-143
+- plan: docs/play-gate-plan.md
+- added: 2026-12-23
+
+The work is in `~/Desktop/vibeview`, not here. Frees Q-137.
+strong: changes a rule and prompts that all projects share, beside uncommitted work in vibeview.
+
+## Q-144 · Demo reel, steps 1–6: play items as live scenes with Pass and Comment · build
+- state: queued
+- who: strong
+- backlog: S-142
+- plan: docs/demo-reel-plan.md
+- added: 2026-12-23
+
+The reel page, scenes for P-88 and P-89, off and on side by side. Stops for the user to try.
+strong: staging a moment that reads at a glance takes an eye.
+
+## Q-145 · Demo reel, steps 7–9: the same scenes recorded for the phone · build
+- state: queued
+- who: strong
+- after: Q-144
+- backlog: S-142
+- plan: docs/demo-reel-plan.md
+- added: 2026-12-23
+
+Records scenes to mp4 and shows them on vibeview's play cards. Stops for the user to try on the phone.
+strong: serves files through the tunnel, in two repos.
+
+## Q-146 · Watch mode, steps 1–5: routines, a camera that cycles, what happened · build
+- state: queued
+- who: strong
+- backlog: S-144
+- plan: docs/watch-mode-plan.md
+- added: 2026-12-23
+
+Its own new game, never the user's save. Stops for the user to try.
+strong: touches the main loop, the camera and the autosave.
+
+## Q-147 · Watch mode, steps 6–7: a run's reel, and findings to the inbox · build
+- state: queued
+- who: strong
+- after: Q-145, Q-146
+- backlog: S-144
+- plan: docs/watch-mode-plan.md
+- added: 2026-12-23
+
+Clips around moments, and one note for a snag seen on two seeds. Stops for the user to try.
+strong: writes into the user's inbox, so what counts must be right.
+
 ## Q-137 · Working look, steps 3–4: pods on the hauler, two parts that move · build
 - state: queued
 - who: cheap

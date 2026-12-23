@@ -2,6 +2,48 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-136 · Working look, steps 1–2: light on hulls and rocks, behind a switch · build
+- state: queued
+- who: strong
+- backlog: S-125
+- plan: docs/working-look-plan.md
+- added: 2026-12-23
+
+`litLook`, default off: hull edges and rock faces lit from the star, on today's outlines. Stops for the user to try.
+strong: it is a look, judged by eye, and it draws every frame.
+
+## Q-137 · Working look, steps 3–4: pods on the hauler, two parts that move · build
+- state: queued
+- who: cheap
+- after: Q-136
+- backlog: S-125
+- plan: docs/working-look-plan.md
+- added: 2026-12-23
+
+A lane hauler's real load as ten coloured pods; a gun kicks, a nozzle warms. Stops for the user to try.
+cheap: well specified, and the tests cover the sharing of pods. Touches the user's `src/hulls.json`: add only `pods`.
+
+## Q-138 · Working look, steps 5–6: a station shows what it does · build
+- state: queued
+- who: strong
+- after: Q-137
+- backlog: S-125
+- plan: docs/working-look-plan.md
+- added: 2026-12-23
+
+Tanks, refinery, factory and shop drawn outside the stations that have them, and a dev slider to see one grow.
+strong: placing pieces clear of mouths and berths takes an eye.
+
+## Q-139 · The home station really grows · spec
+- state: queued
+- who: pair
+- after: Q-138
+- backlog: S-126
+- added: 2026-12-23
+
+What adds a part, who pays, what it gives, and the player's stake. Start from what the user says after Q-138.
+pair: all of it is the user's to decide.
+
 ## Q-124 · Bot runs, second half: tell supply, logistics, prices and behaviour apart · spec
 - state: queued
 - who: pair
@@ -53,6 +95,14 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-140 · Working look: ships, hauler, stations and rocks that show what they do · spec
+- state: done
+- done: 2026-12-23
+- who: pair
+- backlog: S-125
+- plan: docs/working-look-plan.md
+- added: 2026-12-23
 
 ## Q-130 · Uncharted, step 2: buying charts at stations · build
 - state: done
@@ -189,16 +239,3 @@ Built 2026-12-09: the shop part's `wants` list, checked as goods come in (`Sim.n
 counting the ore store (`heldAt`, `takeFrom`), the laser's recipe at 10 red crystal, 8 steel and 5
 silicon carbide in 372 s, Planet base's idea for the laser, and the **Give 10 crystals** dev button.
 Tests in `src/laserUnlock.test.ts`.
-
-## Q-128 · Navigation, step 2: Autopilot II and the Route planner · build
-- state: done
-- done: 2026-12-09
-- who: strong
-- backlog: S-122
-- plan: docs/navigation-plan.md
-- added: 2026-12-09
-- after: Q-127
-
-A second autopilot program that plans round places, the Route planner reading the setting, and the bent course on
-the chart.
-strong: works inside the player's ClickPilot, the most tangled pilot.

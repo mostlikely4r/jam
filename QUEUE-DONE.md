@@ -4,6 +4,19 @@
 
 ## Done
 
+## Q-128 · Navigation, step 2: Autopilot II and the Route planner · build
+- state: done
+- done: 2026-12-09
+- who: strong
+- backlog: S-122
+- plan: docs/navigation-plan.md
+- added: 2026-12-09
+- after: Q-127
+
+A second autopilot program that plans round places, the Route planner reading the setting, and the bent course on
+the chart.
+strong: works inside the player's ClickPilot, the most tangled pilot.
+
 ## Q-131 · Cloud hazards, step 1: micro asteroids, streaks and the grit look · build
 - state: done
 - done: 2026-12-09

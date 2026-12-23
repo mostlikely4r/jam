@@ -1519,3 +1519,28 @@ orbits squared. The first system stays a small learning place; transports take y
 The user, 2026-12-09: the first clouds that hurt, now that ships can go round (S-122). Micro asteroids above a safe
 speed with streaks that warn, frozen guns and thrusters that misfire and lag, and a ragged burning front a shot can
 start. Grit and ice join the looks. Counters are their own specs.
+
+## S-125 · Working look: ships, hauler, stations and rocks that show what they do
+- status: specced
+- plan: docs/working-look-plan.md
+- area: World
+
+The user, 2026-12-23, after the vision guide: love the lit look, keep the hulls' own outlines, symmetry by default, and
+see things be there with a reason. Cargo pods on the hauler, stations that look like their work, better light on plain rocks.
+
+## S-126 · The home station grows, part by part
+- status: idea
+- area: World
+
+The guide's growing station (a core and a berth, then a place to stay, tanks, a refinery, a ring) is "spot on what I'd
+love to have" (the user, 2026-12-23). Open: what adds a part, who pays, what it gives, and buying a stake with a say in
+the next one. Earlier calls: an upgrade is a part on an outside mount; a bigger frame is built from goods
+(`docs/station-frames-plan.md`). Step 6 of `docs/working-look-plan.md` lets the user see it first.
+
+## S-127 · What the Marmalade, the Ark and the Lathe do
+- status: idea
+- area: World
+
+Big ships and aliens from the vision guide. The user, 2026-12-23: they make me wonder what they will do, and inspire some
+interesting ways they can be used. Function over form: settle what each does before drawing it again. Aliens should be
+strange and do things differently, but once you see it work: "oh, so that's how that works".

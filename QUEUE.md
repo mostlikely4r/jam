@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-144 · Demo reel, steps 1–6: play items as live scenes with Pass and Comment · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: S-142
 - plan: docs/demo-reel-plan.md

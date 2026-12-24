@@ -35,7 +35,7 @@ Clips around moments, and one note for a snag seen on two seeds. Stops for the u
 strong: writes into the user's inbox, so what counts must be right.
 
 ## Q-139 · The home station really grows · spec
-- state: queued
+- state: in progress
 - who: pair
 - after: Q-138
 - backlog: S-126

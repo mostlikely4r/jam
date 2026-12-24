@@ -1,4 +1,5 @@
 import { ShipDemo } from "./demo";
+import type { Reel } from "./reel/reel";
 import { Chart } from "./chart";
 import type { Bot } from "./bot/bot";
 import { HullDesigner } from "./designer/hulls";
@@ -294,6 +295,22 @@ async function toggleBot(): Promise<void> {
   console.log(`bot: playing the ${sim.ship.model}, ${plan?.name ?? "no journey"}`);
   keys.clear();
 }
+/**
+ * Dev only: the demo reel (`docs/demo-reel-plan.md`), open play items as live scenes with Pass and
+ * Comment. Loaded when first opened, from the dev panel or with `?dev&reel`, so it never reaches the
+ * shipped game. The game holds still behind it.
+ */
+let reel: Reel | null = null;
+
+async function openReel(): Promise<void> {
+  if (!dev) return;
+  if (!reel) {
+    const { Reel } = await import("./reel/reel");
+    reel ??= new Reel(() => keys.clear());
+  }
+  keys.clear();
+  reel.open();
+}
 /** The system chart, for whoever has the starmap part. It lives over the game, which keeps running. */
 const chart = new Chart(sim, dev);const startOverlay = document.getElementById("start") as HTMLDivElement;
 const startBox = document.querySelector("#start .box") as HTMLDivElement;
@@ -471,7 +488,7 @@ const keys = new Set<string>();
 let paused = false;
 let timeScale = 1;
 /** The menu is up, or the designer covers the game. */
-const pausedNow = () => paused || (designer?.isOpen ?? false) || (hullDesigner?.isOpen ?? false) || (faceGallery?.isOpen ?? false);
+const pausedNow = () => paused || (designer?.isOpen ?? false) || (hullDesigner?.isOpen ?? false) || (faceGallery?.isOpen ?? false) || (reel?.isOpen ?? false);
 
 /**
  * The world new games start in, already running for a while (npm run warm makes it). Only
@@ -1965,7 +1982,10 @@ function buildEveryday(): void {
     keys.clear();
     flowPage?.open();
   });
-  body.append(devRow(fast, money, flow));
+  // Open play items as live scenes, to judge at a glance (`docs/demo-reel-plan.md`).
+  const reelButton = devButton("Demo reel", () => void openReel());
+  reelButton.title = "Play items as live scenes, with Pass and Comment. Also ?dev&reel";
+  body.append(devRow(fast, money, flow, reelButton));
   navReadout = document.createElement("p");
   navReadout.className = "value";
   navReadout.textContent = navText();
@@ -2376,7 +2396,7 @@ window.addEventListener("keydown", (event) => {
   // Picking a ship comes first.
   if (!startOverlay.hidden) return;
   // The designer has its own keys, and the game holds still behind it.
-  if (designer?.isOpen || hullDesigner?.isOpen || faceGallery?.isOpen || mindsPage?.isOpen || flowPage?.isOpen) return;
+  if (designer?.isOpen || hullDesigner?.isOpen || faceGallery?.isOpen || mindsPage?.isOpen || flowPage?.isOpen || reel?.isOpen) return;
   if (!botPlay) botSaid = null;
   if (event.code === "KeyJ" && dev && !event.repeat) {
     void toggleBot();
@@ -2759,7 +2779,9 @@ function frame(now: number): void {
   lastTime = now;
   if (seconds > 0) fps += (1 / seconds - fps) * 0.05;
 
-  for (const demo of demos) demo.update(seconds);
+  // The reel covers the start menu's cards: no need to run them under it.
+  if (reel?.isOpen) reel.update(seconds);
+  else for (const demo of demos) demo.update(seconds);
   autosaveTimer -= seconds;
   if (autosaveTimer <= 0) {
     autosaveTimer = AUTOSAVE_SECONDS;
@@ -2919,6 +2941,8 @@ void loadNamedLayout().then(() => {
   layOut();
   showStart();
   requestAnimationFrame(frame);
+  // `?dev&reel`: straight to the demo reel, past the start menu, to sit on a second screen.
+  if (dev && new URLSearchParams(location.search).has("reel")) void openReel();
 });
 
 // Same commands a player uses, for automated tests and LLMs driving the game.

@@ -3,10 +3,20 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-90 · Demo reel: judge play items at a glance
+- from: Q-144
+- plan: docs/demo-reel-plan.md
+- added: 2026-12-24
+
+`npm run dev`, open `http://localhost:5173/?dev&reel` on your second screen and work on something else. When you
+glance over, can you tell in a few seconds what you're looking at? Pass or comment on one, and see it leave the reel.
+(vibeview must be running for Pass and Comment; Undo shows for 10 s after a Pass.)
+
 ## P-89 · Real flames, puffs and trails
 - from: Q-141
 - plan: docs/real-flames-plan.md
 - added: 2026-12-23
+- demo: real-flames
 
 `npm run dev`, open with `?dev`, press Tab and tick **Real flames, puffs and trails**.
 
@@ -21,6 +31,7 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - from: Q-136
 - plan: docs/working-look-plan.md
 - added: 2026-12-23
+- demo: lit-hulls
 
 `npm run dev`, open with `?dev`, fly the Floater to a rock. Tab, tick **Lit hulls and rocks**. Turn on
 the spot: the bright edge should stay on the star's side while the ship turns under it. Look at the

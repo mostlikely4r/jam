@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-144 · Demo reel, steps 1–6: play items as live scenes with Pass and Comment · build
-- state: in progress
-- who: strong
-- backlog: S-142
-- plan: docs/demo-reel-plan.md
-- added: 2026-12-23
-
-The reel page, scenes for P-88 and P-89, off and on side by side. Stops for the user to try.
-strong: staging a moment that reads at a glance takes an eye.
-
 ## Q-145 · Demo reel, steps 7–9: the same scenes recorded for the phone · build
 - state: queued
 - who: strong
@@ -127,6 +117,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-144 · Demo reel, steps 1–6: play items as live scenes with Pass and Comment · build
+- state: done
+- who: strong
+- backlog: S-142
+- plan: docs/demo-reel-plan.md
+- added: 2026-12-23
+- done: 2026-12-24
+
+Built the reel (`?dev&reel`, or Demo reel in the dev panel), scenes for P-88 and P-89, Pass, Comment and Later
+through vibeview. Plan: `docs/demo-reel-plan.md`.
 
 ## Q-143 · Play items block less: only when the answer matters · build
 - state: done

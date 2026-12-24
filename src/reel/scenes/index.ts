@@ -1,0 +1,10 @@
+/** Every scene of the demo reel, by id. A play item names one with `- demo: <id>`. */
+import type { Scene } from "../scene";
+import { litHulls } from "./lit-hulls";
+import { realFlames } from "./real-flames";
+
+export const SCENES: readonly Scene[] = [litHulls, realFlames];
+
+export function sceneById(id: string): Scene | null {
+  return SCENES.find((scene) => scene.id === id) ?? null;
+}

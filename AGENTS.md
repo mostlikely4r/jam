@@ -78,6 +78,8 @@ Read by `/spec` and `/build`.
   without: a button in the dev panel (Tab with `?dev`), a `?dev` overlay, a `dev*` method on the
   sim. Keep it behind `?dev`, out of what a new player sees, and name it in the plan and the reply
   so the user can use it too.
+- **Demo reel:** a build with something to see adds a scene for it (`src/reel/scenes/`, see
+  `docs/demo-reel-plan.md`) and names it in its play item with `- demo: <scene id>`.
 - **Quick check:** `npm run test:fast`.
 - **Full check:** `npm test`, then `npm run build`. Both must pass.
 - **Background only:** `npm run parity` and the `src/profile` scripts, with output to a log.

@@ -3,7 +3,9 @@ import { defineConfig, type Plugin } from "vite";
 import { configDefaults } from "vitest/config";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { playMiddleware } from "./src/reel/playProxy";
 
 /** Where the system designer keeps its layout, which the built game ships with. */
 const WORLD_FILE = fileURLToPath(new URL("./src/designer/world.json", import.meta.url));
@@ -19,12 +21,37 @@ const CAST_FILE = fileURLToPath(new URL("./src/cast.json", import.meta.url));
 /** Layouts made by recipes (npm run layout), for trying out. Never shipped. */
 const LAYOUTS = fileURLToPath(new URL("./src/designer/layouts/", import.meta.url));
 
+/**
+ * The main checkout, where vibeview reads and writes `PLAY.md`, also when the game runs from a
+ * worktree (`docs/demo-reel-plan.md`, step 4).
+ */
+function mainCheckout(): string {
+  const here = fileURLToPath(new URL(".", import.meta.url));
+  try {
+    const common = execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: here, encoding: "utf8" }).trim();
+    return dirname(common);
+  } catch {
+    return here;
+  }
+}
+
 /** Lets the system designer read and write its world file while developing. Not in the built game. */
 function worldFile(): Plugin {
   return {
     name: "world-file",
     apply: "serve",
     configureServer(server) {
+      // The demo reel's Pass, Comment and Undo, passed on to vibeview (`docs/demo-reel-plan.md`, step 4).
+      // REEL_PLAY_DIR and REEL_VIBEVIEW point it at a copy, for trying Pass and Undo without touching the real PLAY.md.
+      const playFile = join(process.env.REEL_PLAY_DIR || mainCheckout(), "PLAY.md");
+      server.middlewares.use(
+        "/__play",
+        playMiddleware({
+          vibeview: process.env.REEL_VIBEVIEW || "http://127.0.0.1:4870",
+          project: "space-game",
+          readPlay: () => readFile(playFile, "utf8").catch(() => null),
+        }),
+      );
       server.middlewares.use("/__layouts", async (_req, res) => {
         const names = await readdir(LAYOUTS).catch(() => [] as string[]);
         res.setHeader("Content-Type", "application/json");

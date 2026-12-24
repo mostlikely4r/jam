@@ -1,6 +1,6 @@
 # Demo reel plan: play items that show themselves, on the PC and on the phone
 
-*2026-12-23. Backlog S-142. Nothing here is built. Its sisters: `docs/play-gate-plan.md` (play items block
+*2026-12-23. Backlog S-142. Slice 1 (steps 1–6) built 2026-12-24; slice 2 is not. Its sisters: `docs/play-gate-plan.md` (play items block
 less) and `docs/watch-mode-plan.md` (the bot as something to watch).*
 
 ## Why
@@ -38,7 +38,7 @@ Where the premises come from:
 
 ### Slice 1: the live reel
 
-**1. A scene** (`src/reel/scene.ts`, new; scenes in `src/reel/scenes/<id>.ts`, one file each). Data plus two
+**1. A scene** (*built* 2026-12-24) (`src/reel/scene.ts`, new; scenes in `src/reel/scenes/<id>.ts`, one file each). Data plus two
 functions:
 
 - `id`, `title`, `seconds` (20 to 40), and `captions`: `{ from, text }`, one short sentence each.
@@ -49,7 +49,7 @@ functions:
   `controls`), or hands the ship to a `DronePilot`, as `src/demo.ts` does.
 - `reached(sim)`: whether the thing it is there to show has happened. Read by the test in step 5.
 
-**2. The reel page** (`src/reel/reel.ts`, new). Full screen over the game, which holds still behind it, as it
+**2. The reel page** (*built* 2026-12-24) (`src/reel/reel.ts`, new). Full screen over the game, which holds still behind it, as it
 does behind the designers. One `Renderer` per variant.
 
 - Opened by a **Demo reel** button in the dev panel, and by `?dev&reel`, which goes straight there past the
@@ -59,11 +59,11 @@ does behind the designers. One `Renderer` per variant.
 - With nothing open to show, it says so.
 - Stepped with a fixed `TICK`, as `ShipDemo.update` does. It never saves and never touches the game's own sim.
 
-**3. Which scenes play.** An open item in `PLAY.md` names its scene with `- demo: <scene id>`. vibeview already
+**3. Which scenes play** (*built* 2026-12-24). An open item in `PLAY.md` names its scene with `- demo: <scene id>`. vibeview already
 keeps fields it doesn't know. Open items with a scene play, newest first. A name with no scene behind it is
 listed on the page as missing, not dropped.
 
-**4. Pass, Comment, Later.**
+**4. Pass, Comment, Later** (*built* 2026-12-24).
 
 - **Pass** passes the item. **Undo** shows for 10 s and reopens it.
 - **Comment** opens a text box and holds the reel. Sending marks the item off, with the text as an inbox note.
@@ -79,7 +79,7 @@ listed on the page as missing, not dropped.
   buttons say why they are off.
 - An agent never presses them. They are the user's word.
 
-**5. The first two scenes, and the test.**
+**5. The first two scenes, and the test** (*built* 2026-12-24).
 
 - `lit-hulls` for P-88: a floater beside a rock, turning on the spot. `litLook` off and on. A pointer to the
   bright edge. A home world has no star, so the light comes from the upper left; the caption says so.
@@ -89,11 +89,41 @@ listed on the page as missing, not dropped.
 - `src/reel/scenes.test.ts` runs every scene without drawing and checks that `reached` comes true within
   `seconds`. Passed scenes stay in the repo, so this also says when a later build breaks an old demo.
 
-**6. House rules.** `src/reel/` is a dev tool: loaded on demand from `main.ts`, and added to the pattern in
+**6. House rules** (*built* 2026-12-24). `src/reel/` is a dev tool: loaded on demand from `main.ts`, and added to the pattern in
 `scripts/boundaries.mjs`. In `AGENTS.md`, Workflow, outside the vibeview blocks, one line: a build with
 something to see adds a scene and names it in its play item.
 
 **Stop here for the user to try.** That a glance is enough to judge by is a guess until then.
+
+#### What slice 1 changed from the plan (2026-12-24)
+
+- **The scene's shape.** `act(sim, seconds)` gets the seconds since the showing began. What a scene keeps
+  between ticks lives per world (`sceneState` in `scene.ts`), since every showing makes fresh worlds.
+  `SceneRun` steps one variant; the reel and the test both use it. `markInFrame` keeps a spot in the
+  field's turning frame, so a pointer at something left behind stays on it. `QUIET` is the tuning every
+  scene starts from: no pirates, traffic, haulers or chatter. All scenes are listed in `scenes/index.ts`.
+- **`lit-hulls`:** rocks held still (no drift, no inflow), so the Floater sits 40 off one without flying;
+  a quarter turn every 5 s; zoom 1.25, so the rock is in the picture. Pointers: the bright edge, then a
+  rock's lit side.
+- **`real-flames`:** 20 s. Short burns (0.25 s), and the view lags behind the ship (`lookahead` −0.3, zoom 1.5)
+  so the line it leaves stays on screen. A quarter turn and back, at half turning power, so each puffing
+  lasts long enough to catch. Puffs ride along with the ship and live half a second, so their pointers
+  follow the ship's tail while it puffs, rather than a spot it left.
+- **Pointers** are a ring on the place and a line out to the label, which stays up and to the left
+  unless that runs off the pane, so it doesn't jump sides as the place crosses the middle.
+- **Commented items leave the reel.** An item marked off stays open in `PLAY.md`, but it waits for a fix,
+  not another look; the page lists it as commented. The plan didn't say.
+- **"The mouse over the page holds the current one"** is read as: the scene it is on keeps looping
+  instead of moving on. Time doesn't stop. Writing a comment does stop it.
+- **`/__play` GET** reads `PLAY.md` itself, from the main checkout, with vibeview's version when it answers
+  and the same hash when it doesn't, so the reel knows what to play with vibeview down. POST also
+  refuses a request with no `Origin` or a cross-site `Sec-Fetch-Site`. The checks live in
+  `src/reel/playProxy.ts`, which `vite.config.ts` mounts.
+- **Trying it on a copy:** `REEL_PLAY_DIR=<folder> REEL_VIBEVIEW=http://127.0.0.1:<port> npx vite` points the
+  reel at a copy, with a second vibeview (`VIBEVIEW_CONFIG=<config> node src/server/main.ts` in vibeview)
+  serving that copy. Pass, Undo and Comment were tried that way, never on the real `PLAY.md`.
+- **A page that isn't on screen crawls:** the browser holds back its frames, and the reel steps at most
+  0.1 s a frame. Fine on a second screen; slice 2's recording is paced by a timer for this reason.
 
 ### Slice 2: the same scenes on the phone
 
@@ -128,6 +158,8 @@ A failed recording is named in the reply and never holds up the build.
 - **In the running game:** the reel plays both scenes, side by side and in step. Try Pass and Undo against a
   copy of the project's files, never the user's own `PLAY.md`.
 - **Cost:** the frame time with two variants on screen, written here. Target: 60 frames a second on the user's machine.
+  Measured 2026-12-24 in the app's browser pane, two variants at 1920x900, a busy machine: `lit-hulls` 4.2 ms a
+  frame (stepping and drawing), `real-flames` 2.5 ms; drawing alone about 2.7 ms. Well inside 16.7 ms.
 - **Try it, slice 1:** `npm run dev`, open `http://localhost:5173/?dev&reel` on your second screen and work on
   something else. When you glance over, can you tell in a few seconds what you're looking at? Pass or comment
   on one, and see it leave the reel.

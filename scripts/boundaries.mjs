@@ -2,7 +2,8 @@
  * The system editors stay reachable from main.ts alone, so the game can later load them on
  * demand instead of shipping them, and so nothing in the game grows an accidental dependency
  * on the tooling. The no-player bot is the same: a dev tool that plays the game's own ship,
- * reachable only through the switch in main.ts, never a part of the game itself.
+ * reachable only through the switch in main.ts, never a part of the game itself. So is the demo
+ * reel (`src/reel/`, `docs/demo-reel-plan.md`).
  *
  * Everything else that is not itself a designer or bot module may not import them.
  *
@@ -14,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../src/", import.meta.url));
 /** The editors and the bot, by the tail of whatever path a game module might import. */
-const EDITORS = /(^|\/)(designer\/(hulls|designer|faces|roll|minds|rooms|flow)|bot\/(bot|field|hands|log|plan|shopping))$/;
+const EDITORS = /(^|\/)(designer\/(hulls|designer|faces|roll|minds|rooms|flow)|bot\/(bot|field|hands|log|plan|shopping)|reel\/[\w/-]+)$/;
 /** The one module allowed to reach them: the entry point that mounts them behind `?dev`. */
 const ALLOWED = new Set(["main.ts"]);
 
@@ -32,7 +33,7 @@ const offenders = [];
 for (const file of files) {
   const name = relative(ROOT, file).replaceAll("\\", "/");
   // A designer module may import its siblings; the rule is about the game reaching in.
-  if (ALLOWED.has(name) || name.startsWith("designer/") || name.startsWith("bot/")) continue;
+  if (ALLOWED.has(name) || name.startsWith("designer/") || name.startsWith("bot/") || name.startsWith("reel/")) continue;
   for (const line of (await readFile(file, "utf8")).split("\n")) {
     const imported = line.match(/^\s*(?:import|export)\b.*?\bfrom\s+"([^"]+)"/);
     const specifier = imported?.[1];

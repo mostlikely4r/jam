@@ -57,6 +57,12 @@ export interface Mount {
    */
   framePart?: FramePartKind;
   data?: Record<string, unknown>;
+  /**
+   * A frame's mount: where what's on it shows outside the frame, in hull radii, or nowhere without
+   * one (`docs/working-look-plan.md`, step 5). The spot is where the piece touches the frame's edge,
+   * and `angle` is which way is out from there, in degrees as the mount's.
+   */
+  outside?: MountPlace;
 }
 
 /**
@@ -483,7 +489,17 @@ function readMount(raw: Partial<Mount>, index: number): Mount {
   if (raw.decal === true) mount.decal = true;
   if (typeof raw.framePart === "string" && (FRAME_PART_KINDS as readonly string[]).includes(raw.framePart)) mount.framePart = raw.framePart;
   if (raw.data && typeof raw.data === "object" && !Array.isArray(raw.data)) mount.data = JSON.parse(JSON.stringify(raw.data)) as Record<string, unknown>;
+  const outside = readOutside(raw.outside);
+  if (outside) mount.outside = outside;
   return mount;
+}
+
+/** A mount's outside place read from a file: a finite spot, its angle 0 and its scale 1 unless it says so, or none. */
+function readOutside(raw: unknown): MountPlace | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { x, y, angle, scale } = raw as Partial<MountPlace>;
+  const at = { x: finite(x, NaN), y: finite(y, NaN), angle: finite(angle, 0), scale: finite(scale, 1) };
+  return Number.isFinite(at.x) && Number.isFinite(at.y) && at.scale > 0 ? at : undefined;
 }
 
 /** A hull's settings read from a file, with anything missing or unknown left out. */

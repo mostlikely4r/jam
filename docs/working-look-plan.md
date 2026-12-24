@@ -1,8 +1,8 @@
 # Working look plan
 
 Written 2026-12-23, out of the vision guide (`docs/vision-guide.html`) and the user's answer to its
-Shapes section. Steps 1 to 4 are *built* (steps 1 and 2 on 2026-12-23, Q-136; steps 3 and 4 on
-2026-12-24, Q-137); the rest isn't yet. Nothing is set in stone (the user's words): each
+Shapes section. All six steps are *built* (steps 1 and 2 on 2026-12-23, Q-136; steps 3 and 4 on
+2026-12-24, Q-137; steps 5 and 6 on 2026-12-24, Q-138). Nothing is set in stone (the user's words): each
 slice ends with the user trying it.
 
 ## Why
@@ -195,7 +195,23 @@ Neither depends on `litLook`. Still art (`artTime` null) shows neither.
 
 **Stop here for the user to try** (steps 3 and 4 are one slice).
 
-### 5. A station shows what it does
+### 5. A station shows what it does (*built* 2026-12-24)
+
+*As built:* `Mount.outside` in `src/fitting.ts` (`readOutside`); the pieces in `src/stationPieces.ts`
+(`stationPieces` picks them from the fitted parts, `drawPiece` draws one), drawn by `drawStationArt`
+under the frame. A piece's place is where it touches the edge, and its angle is which way is out.
+Placed on the `station` frame: the refinery's jaw in the middle of the pad side with the shop beside it
+toward the mouth, tanks and factory either side of the tube below. They reach 40 to 70 units out, under
+the quarter (75).
+
+- **Factories share one block**, with a row of lamps for each factory part; the lit lamp runs along the
+  row of a part at work. All three factory mounts carry the same place, so whichever is fitted shows it.
+- **Tanks only with fuel on**, which is off by default. The old gauge stays for a frame with fuel but no
+  place for tanks (the moon port).
+- **`roundStation` has no places yet**: nothing in the world uses it, and its mouth opens on its
+  refinery pad's side, so that needs a look of its own first.
+- **Lit frames** (`drawLitFrame` in `src/stationArt.ts`): stations and deposits. Their own rim stays,
+  dimmer (0.55), as on rocks. The pirate base has no shapes, so there is nothing to light.
 
 An upgrade is a part on an outside mount (*decided* earlier, `docs/station-frames-plan.md`). Six
 stations share one frame today and look alike, though their parts differ. Draw the parts a station
@@ -223,7 +239,12 @@ Windows are only ever lights: nobody is seen in them (*decided*). Every station 
 this from its own parts, and one with no refinery shows none. With `litLook` on, frame and pieces take
 the light as hulls do; off, they draw flat in the station's greys.
 
-### 6. See it grow
+### 6. See it grow (*built* 2026-12-24)
+
+*As built:* `Renderer.stationShown`, 0 to 1, set by **Station parts shown** in the dev panel under
+Feature test tools, Station growth. `shownPieces` gives each piece the station has an equal part of the
+slider. The demo reel scene is `station-works`: tanks draining and filling, a rock refined and two
+factories at work, flat and lit side by side.
 
 The user wants the home station's progression as the guide showed it (*decided* as a direction): a core
 and a berth, then a place to stay, tanks, a refinery, more. Before building the real thing, let them see
@@ -272,8 +293,9 @@ keeps it on.
 - *Slice 2:* dock at the Station, press **Hauler here** in the dev panel. Watch the pods go on and off,
   then follow it to its next stop. Can you tell what it carries? Then fire your gun and look for the
   kick, and burn to see the nozzle warm.
-- *Slice 3:* fly round the Station, then to the Planet base. Can you tell what each does? Drag **Station
-  parts shown** from left to right. Is that the growth you had in mind, and what should come next?
+- *Slice 3:* `?dev`, and tick **Fuel** in the dev panel (the tanks only show with it). Fly round the
+  Station, then to the Planet base. Can you tell what each does? In the panel, Feature test tools,
+  Station growth, drag **Station parts shown** from left to right. Is that the growth you had in mind, and what should come next?
 
 ## Needs first
 

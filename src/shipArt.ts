@@ -145,6 +145,16 @@ export function setArtLight(angle: number | null): void {
   artLight = angle;
 }
 
+/** The light as it is set now, for art drawn outside this file (`src/stationArt.ts`). */
+export function artLightNow(): number | null {
+  return artLight;
+}
+
+/** The art's clock as it is set now, or null for still art. */
+export function artTimeNow(): number | null {
+  return artTime;
+}
+
 /**
  * How lit a shape's colour change is at `seconds`: 1 is the flash colour, 0 the rest colour. A snap
  * is full for `on` seconds and dark for `off`; a fade rises to full at half of `on` and back. With
@@ -810,15 +820,48 @@ export function drawHull(ctx: CanvasRenderingContext2D, model: ShipModel, hull: 
 /** Under this many pixels long on screen, a hull draws flat even with the light on: the bands would be noise. */
 const LIT_MIN_PIXELS = 10;
 /** How deep a lit hull's edge bands are, as a share of half the hull's width. */
-const BAND_SHARE = 0.13;
+export const BAND_SHARE = 0.13;
 
 /** Whether a hull is too small on screen to light. A context that can't say its scale is taken as big enough. */
-function tooSmallToLight(ctx: CanvasRenderingContext2D, edge: HullPoint[]): boolean {
+export function tooSmallToLight(ctx: CanvasRenderingContext2D, edge: HullPoint[]): boolean {
   const transform = typeof ctx.getTransform === "function" ? ctx.getTransform() : undefined;
   if (!transform) return false;
   const scale = Math.hypot(transform.a, transform.b);
   const xs = edge.map(([x]) => x);
   return (Math.max(...xs) - Math.min(...xs)) * R * scale < LIT_MIN_PIXELS;
+}
+
+/** The bands along an outline (world units), `depth` deep, bright where they face the light and dark where they face away, clipped to it. */
+export function drawLitBands(ctx: CanvasRenderingContext2D, outline: Point[], body: Color, depth: number, light: number): void {
+  const { normals, inner } = bevel(outline, depth);
+  const n = outline.length;
+  ctx.save();
+  path(ctx, outline);
+  ctx.clip();
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    ctx.fillStyle = rgb(lightTone(body, 0.44 + 0.56 * faceLight(normals[i], light)));
+    path(ctx, [outline[i], outline[j], inner[j], inner[i]]);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** The thin pale line on an outline's edges that face the light. */
+export function drawLitEdges(ctx: CanvasRenderingContext2D, outline: Point[], rim: Color, light: number, width = EDGE_WIDTH): void {
+  const { normals } = bevel(outline, 0);
+  const n = outline.length;
+  ctx.lineWidth = width;
+  for (let i = 0; i < n; i++) {
+    const k = faceLight(normals[i], light);
+    if (k <= 0.25) continue;
+    const j = (i + 1) % n;
+    ctx.strokeStyle = rgba(rim, Math.min(1, k) * 0.9);
+    ctx.beginPath();
+    ctx.moveTo(outline[i][0], outline[i][1]);
+    ctx.lineTo(outline[j][0], outline[j][1]);
+    ctx.stroke();
+  }
 }
 
 /**
@@ -830,34 +873,13 @@ function tooSmallToLight(ctx: CanvasRenderingContext2D, edge: HullPoint[]): bool
 function drawLitHull(ctx: CanvasRenderingContext2D, model: ShipModel, edge: HullPoint[], palette: ShapePalette, light: number): void {
   const outline = edge.map(([x, y]): Point => [x * R, y * R]);
   const halfWidth = Math.max(...edge.map(([, y]) => Math.abs(y)));
-  const { normals, inner } = bevel(outline, BAND_SHARE * halfWidth * R);
-  const n = outline.length;
   ctx.fillStyle = rgb(lightTone(palette.body, 0.4));
   path(ctx, outline);
   ctx.fill();
-  ctx.save();
-  path(ctx, outline);
-  ctx.clip();
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    ctx.fillStyle = rgb(lightTone(palette.body, 0.44 + 0.56 * faceLight(normals[i], light)));
-    path(ctx, [outline[i], outline[j], inner[j], inner[i]]);
-    ctx.fill();
-  }
-  ctx.restore();
+  drawLitBands(ctx, outline, palette.body, BAND_SHARE * halfWidth * R, light);
   const shapes = hullShapes(model).filter((each) => each.role !== "shade");
   drawShapes(ctx, shapes.filter((each) => each.role !== "rim"), palette, edge);
-  ctx.lineWidth = EDGE_WIDTH;
-  for (let i = 0; i < n; i++) {
-    const k = faceLight(normals[i], light);
-    if (k <= 0.25) continue;
-    const j = (i + 1) % n;
-    ctx.strokeStyle = rgba(palette.rim, Math.min(1, k) * 0.9);
-    ctx.beginPath();
-    ctx.moveTo(outline[i][0], outline[i][1]);
-    ctx.lineTo(outline[j][0], outline[j][1]);
-    ctx.stroke();
-  }
+  drawLitEdges(ctx, outline, palette.rim, light);
   drawShapes(ctx, shapes.filter((each) => each.role === "rim"), palette, edge);
 }
 

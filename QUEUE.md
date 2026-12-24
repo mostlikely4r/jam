@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-138 · Working look, steps 5–6: a station shows what it does · build
-- state: in progress
-- who: strong
-- after: Q-137
-- backlog: S-125
-- plan: docs/working-look-plan.md
-- added: 2026-12-23
-
-Tanks, refinery, factory and shop drawn outside the stations that have them, and a dev slider to see one grow.
-strong: placing pieces clear of mouths and berths takes an eye.
-
 ## Q-145 · Demo reel, steps 7–9: the same scenes recorded for the phone · build
 - state: queued
 - who: strong
@@ -106,6 +95,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-138 · Working look, steps 5–6: a station shows what it does · build
+- state: done
+- done: 2026-12-24
+- who: strong
+- after: Q-137
+- backlog: S-125
+- plan: docs/working-look-plan.md
+- added: 2026-12-23
+
+Built: tanks, refinery, factory and shop outside the stations that have them, the light on frames, and a dev slider; play item P-92 and scene `station-works`. Plan: `docs/working-look-plan.md`.
 
 ## Q-137 · Working look, steps 3–4: pods on the hauler, two parts that move · build
 - state: done

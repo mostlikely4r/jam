@@ -11,7 +11,9 @@
 import { hullEdge, hullShapes } from "./fitting";
 import type { Opening, Point, Wall } from "./interior";
 import type { ShipModel } from "./parts";
-import { drawShapes, type Color, type ShapePalette } from "./shipArt";
+import { artLightNow, BAND_SHARE, drawLitBands, drawLitEdges, drawShapes, tooSmallToLight, type Color, type ShapePalette } from "./shipArt";
+import { lightTone } from "./litLook";
+import { drawPiece, type PieceLook } from "./stationPieces";
 
 /** The grey a station's deck is drawn in, and the paler grey of its edge. */
 export const STATION_BODY: Color = [0x6b, 0x72, 0x80];
@@ -39,7 +41,37 @@ const rgb = (c: Color) => `rgb(${c[0]},${c[1]},${c[2]})`;
  * outline first (`drawHull`), but a frame is only its shapes, so it looks exactly as they say.
  */
 export function drawFrame(ctx: CanvasRenderingContext2D, model: ShipModel, palette: ShapePalette = standingPalette()): void {
-  drawShapes(ctx, hullShapes(model), palette, hullEdge(model));
+  const edge = hullEdge(model);
+  const light = artLightNow();
+  // The pirate base has no body to light: bare as shipped.
+  if (light !== null && edge.length >= 3 && hullShapes(model).some((each) => each.role === "body") && !tooSmallToLight(ctx, edge)) {
+    drawLitFrame(ctx, model, palette, light);
+    return;
+  }
+  drawShapes(ctx, hullShapes(model), palette, edge);
+}
+
+/** How strongly a lit frame's own rim shapes show, as a lit rock's outline: dimmer, so the light says which side is which. */
+const LIT_RIM_ALPHA = 0.55;
+
+/**
+ * A frame lit from one side, as hulls are (`docs/working-look-plan.md`, step 5): its deck a little
+ * darker, bands along its outline, then the rest of its shapes, and a pale line where it faces the
+ * light. Painted shadows are left out, as on hulls.
+ */
+function drawLitFrame(ctx: CanvasRenderingContext2D, model: ShipModel, palette: ShapePalette, light: number): void {
+  const edge = hullEdge(model);
+  const outline = edge.map(([x, y]): [number, number] => [x * 12, y * 12]);
+  const { w, h } = frameBox(model);
+  const shapes = hullShapes(model).filter((each) => each.role !== "shade");
+  drawShapes(ctx, shapes.filter((each) => each.role === "body"), { ...palette, body: lightTone(palette.body, 0.4) }, edge);
+  drawLitBands(ctx, outline, palette.body, (BAND_SHARE * Math.min(w, h)) / 2, light);
+  drawShapes(ctx, shapes.filter((each) => each.role !== "body" && each.role !== "rim"), palette, edge);
+  ctx.save();
+  ctx.globalAlpha *= LIT_RIM_ALPHA;
+  drawShapes(ctx, shapes.filter((each) => each.role === "rim"), palette, edge);
+  ctx.restore();
+  drawLitEdges(ctx, outline, palette.rim, light, 3);
 }
 
 /** A frame's box, from its outline, in world units. */
@@ -144,6 +176,8 @@ export interface StationLook {
   half: number;
   /** Its own tank, where fuel is on, out on the side away from the dock: how full its stock is, or null for none. */
   tank: number | null;
+  /** What its parts show outside, where its frame has places for them (`docs/working-look-plan.md`, step 5). */
+  pieces?: PieceLook[];
   /** Its interior, where it has one (`docs/docking-plan.md`). */
   interior?: InteriorLook | null;
   /** Its service ring, where it has one (`docs/docking-plan.md`, step 3). */
@@ -344,6 +378,8 @@ export function drawStationArt(ctx: CanvasRenderingContext2D, look: StationLook)
   }
   for (const berth of look.berths ?? []) drawBerthArms(ctx, berth);
   if (look.ring) drawRingField(ctx, look.ring);
+  // Under the frame, so they read as bolted on.
+  for (const piece of look.pieces ?? []) drawPiece(ctx, piece, standingPalette());
   const interior = look.interior;
   if (interior?.open) {
     // Inside: the roof is a faint outline over the rooms.

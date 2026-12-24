@@ -1521,7 +1521,7 @@ speed with streaks that warn, frozen guns and thrusters that misfire and lag, an
 start. Grit and ice join the looks. Counters are their own specs.
 
 ## S-125 · Working look: ships, hauler, stations and rocks that show what they do
-- status: building
+- status: built
 - plan: docs/working-look-plan.md
 - area: World
 

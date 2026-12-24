@@ -2268,6 +2268,35 @@ function buildTestTools(): void {
   }
 
   {
+    // The working look (`docs/working-look-plan.md`, step 6): what the nearest station's parts look
+    // like outside, from its bare frame to everything it has. The drawing only; a reload resets it.
+    const body = section("Station growth");
+    const label = document.createElement("label");
+    const name = document.createElement("span");
+    name.textContent = "Station parts shown";
+    const value = document.createElement("span");
+    value.className = "value";
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = "0";
+    input.max = "100";
+    const shown = () => (value.textContent = `${Math.round(renderer.stationShown * 100)}%`);
+    input.value = String(Math.round(renderer.stationShown * 100));
+    input.addEventListener("input", () => {
+      renderer.stationShown = Number(input.value) / 100;
+      shown();
+    });
+    input.addEventListener("change", () => input.blur());
+    shown();
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(name, value);
+    label.append(row, input);
+    label.title = "The station nearest you, from its bare frame to every part it has: shop, storage, factory, refinery. Only how it's drawn";
+    body.append(label);
+  }
+
+  {
     const body = section("Haulers and the wanted");
     const said = document.createElement("p");
     // Lanes (`docs/lanes-prices-plan.md`): lose a lane hauler without waiting for pirates, to see it replaced.

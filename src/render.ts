@@ -13,6 +13,7 @@ import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt,
 import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtLight, setArtState, setArtTime } from "./shipArt";
 import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
 import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
+import { shownPieces, stationPieces } from "./stationPieces";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, WarmMemory, type ArtState, type HeldApproach } from "./artState";
 import { haulerPods, PodBoard, podLayout } from "./pods";
@@ -31,6 +32,7 @@ import {
   shipReach,
   mountSpot,
   STATION_HALF,
+  working,
   zoneOf,
   ringOf,
   TICK,
@@ -316,6 +318,12 @@ export class Renderer {
   private flash = 0;
   /** Shows what strangers shouldn't need: pointers to every ship. */
   dev = false;
+  /**
+   * Dev only: how much of the station nearest the player shows outside, 0 its bare frame to 1
+   * everything it has (`docs/working-look-plan.md`, step 6). Drawing only: never saved, and the sim
+   * doesn't know.
+   */
+  stationShown = 1;
   /** The player's wreck, watched for a moment before the view returns to the rebuilt ship. */
   private wreck: { x: number; y: number; age: number } | null = null;
   /** Which way the escape pod points: the way it last moved. */
@@ -1075,7 +1083,10 @@ export class Renderer {
     // Its lights read what's happening to it: a ship closing on its dock.
     setArtTime(performance.now() / 1000);
     setArtState(stationArtState(sim, station));
+    setArtLight(this.light === null ? null : this.light - rotation);
     const zone = zoneOf(station);
+    const fuel = sim.tuning.fuel ? sim.fuelShare(base) : null;
+    const pieces = stationPieces(station.frame, working(station) ? station.parts : [], { fuel, refining: base.refining !== null, factories: base.factories });
     drawStationArt(ctx, {
       frame: station.frame,
       zone: zone && { x: zone.x, y: zone.y, size: zone.size, inUse: sim.dockedAt() === station },
@@ -1084,13 +1095,27 @@ export class Renderer {
       parts: sim.partsHeld(base),
       half: STATION_HALF,
       // Its fuel stock against its target: it drains as ships fill up and the hauler is late.
-      tank: sim.tuning.fuel ? sim.fuelShare(base) : null,
+      // Its tanks outside show it where the frame has a place for them.
+      tank: pieces.some((piece) => piece.kind === "storage") ? null : fuel,
+      pieces: this.stationShown < 1 && this.nearestStation(sim) === base ? shownPieces(pieces, this.stationShown) : pieces,
       interior: this.interiorLook(sim, base),
       ring: this.ringLook(sim, base),
     });
     setArtTime(null);
     setArtState(null);
+    setArtLight(null);
     ctx.restore();
+  }
+
+  /** The station nearest the player, for the dev slider. */
+  private nearestStation(sim: Sim): Base | null {
+    let best: Base | null = null;
+    let gap = Infinity;
+    for (const base of sim.bases) {
+      const d = Math.hypot(base.body.x - sim.ship.x, base.body.y - sim.ship.y);
+      if (d < gap) [gap, best] = [d, base];
+    }
+    return best;
   }
 
   /** A station's berths as drawn: a lane hauler's cargo moves while it loads, any other ship's while its hold is sold off. */
@@ -1162,6 +1187,7 @@ export class Renderer {
   private drawDeposits(sim: Sim, alpha: number): void {
     const { ctx } = this;
     const here = sim.depositAt();
+    setArtLight(this.light);
     for (const deposit of sim.deposits) {
       ctx.save();
       ctx.translate(lerp(deposit.px, deposit.x, alpha), lerp(deposit.py, deposit.y, alpha));
@@ -1175,6 +1201,7 @@ export class Renderer {
       });
       ctx.restore();
     }
+    setArtLight(null);
   }
 
   /** Turrets: faint while being built, with a barrel once finished. POI zones also show their reach. */
@@ -1267,7 +1294,9 @@ export class Renderer {
     const { ctx } = this;
     ctx.save();
     ctx.translate(lerp(base.px, base.x, alpha), lerp(base.py, base.y, alpha));
+    setArtLight(this.light);
     drawPirateBaseArt(ctx, { frame: base.frame, radius: PIRATE_BASE_RADIUS, ore: sim.oreCount(sim.pirateOre) });
+    setArtLight(null);
     ctx.restore();
   }
 

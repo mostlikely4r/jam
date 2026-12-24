@@ -2135,7 +2135,13 @@
           "y": -6,
           "angle": 0,
           "scale": 1,
-          "framePart": "storage"
+          "framePart": "storage",
+          "outside": {
+            "x": -7.6,
+            "y": 12.5,
+            "angle": 90,
+            "scale": 1
+          }
         },
         {
           "id": "trade",
@@ -2187,6 +2193,12 @@
                 "n": 30
               }
             ]
+          },
+          "outside": {
+            "x": -12.5,
+            "y": -8.4,
+            "angle": 180,
+            "scale": 1
           }
         },
         {
@@ -2199,7 +2211,13 @@
           "y": 6,
           "angle": 0,
           "scale": 1,
-          "framePart": "refinery"
+          "framePart": "refinery",
+          "outside": {
+            "x": -12.5,
+            "y": 0,
+            "angle": 180,
+            "scale": 1
+          }
         },
         {
           "id": "repair",
@@ -2262,6 +2280,12 @@
             "kind": "workshop",
             "speed": 20,
             "mode": "order"
+          },
+          "outside": {
+            "x": 7.6,
+            "y": 12.5,
+            "angle": 90,
+            "scale": 1
           }
         },
         {
@@ -2273,7 +2297,13 @@
           "x": 6,
           "y": -12,
           "angle": 0,
-          "scale": 1
+          "scale": 1,
+          "outside": {
+            "x": 7.6,
+            "y": 12.5,
+            "angle": 90,
+            "scale": 1
+          }
         },
         {
           "id": "factory2",
@@ -2284,7 +2314,13 @@
           "x": -6,
           "y": -12,
           "angle": 0,
-          "scale": 1
+          "scale": 1,
+          "outside": {
+            "x": 7.6,
+            "y": 12.5,
+            "angle": 90,
+            "scale": 1
+          }
         },
         {
           "id": "refineryPad",

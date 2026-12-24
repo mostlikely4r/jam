@@ -2,6 +2,16 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-148 · Station growth, steps 1–4: a station short of ammo builds its own factory · build
+- state: queued
+- who: strong
+- backlog: S-126
+- plan: docs/station-growth-plan.md
+- added: 2026-12-24
+
+One kind of expansion, first at Planet yard. Stops for the user to try; the answer changes what comes next.
+strong: changes the save format, station prices and what stations buy.
+
 ## Q-145 · Demo reel, steps 7–9: the same scenes recorded for the phone · build
 - state: in progress
 - who: strong
@@ -33,16 +43,6 @@ strong: touches the main loop, the camera and the autosave.
 
 Clips around moments, and one note for a snag seen on two seeds. Stops for the user to try.
 strong: writes into the user's inbox, so what counts must be right.
-
-## Q-139 · The home station really grows · spec
-- state: in progress
-- who: pair
-- after: Q-138
-- backlog: S-126
-- added: 2026-12-23
-
-What adds a part, who pays, what it gives, and the player's stake. Start from what the user says after Q-138.
-pair: all of it is the user's to decide.
 
 ## Q-124 · Bot runs, second half: tell supply, logistics, prices and behaviour apart · spec
 - state: queued
@@ -95,6 +95,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-139 · The home station really grows · spec
+- state: done
+- done: 2026-12-24
+- who: pair
+- after: Q-138
+- backlog: S-126
+- plan: docs/station-growth-plan.md
+- added: 2026-12-23
+
+Specced: growth comes from need, so the first expansion is an ammo factory at Planet yard, not home. Plan: `docs/station-growth-plan.md`.
 
 ## Q-138 · Working look, steps 5–6: a station shows what it does · build
 - state: done

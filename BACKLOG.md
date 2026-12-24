@@ -1529,13 +1529,19 @@ The user, 2026-12-23, after the vision guide: love the lit look, keep the hulls'
 see things be there with a reason. Cargo pods on the hauler, stations that look like their work, better light on plain rocks.
 
 ## S-126 · The home station grows, part by part
-- status: idea
+- status: specced
+- plan: docs/station-growth-plan.md
 - area: World
 
 The guide's growing station (a core and a berth, then a place to stay, tanks, a refinery, a ring) is "spot on what I'd
 love to have" (the user, 2026-12-23). Open: what adds a part, who pays, what it gives, and buying a stake with a say in
 the next one. Earlier calls: an upgrade is a part on an outside mount; a bigger frame is built from goods
 (`docs/station-frames-plan.md`). Step 6 of `docs/working-look-plan.md` lets the user see it first.
+
+*Decided* 2026-12-24: the starting stations begin as they are, or with an expansion they need already under way; new
+stations can start as a core; the first expansion goes where the need is; the player brings what's missing and is paid
+for it, with a stake later (S-137); iron stays scarce. Left for after the first one is played: an expansion for home
+(*proposal*: a berth for a crew that goes after iron) and a new station that grows from a core.
 
 ## S-127 · What the Marmalade, the Ark and the Lathe do
 - status: idea

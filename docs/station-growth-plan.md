@@ -1,0 +1,200 @@
+# Station growth plan
+
+Written 2026-12-24, from the spec talk for Q-139 (backlog S-126). It follows `docs/working-look-plan.md`
+(steps 5 and 6: a station shows its parts outside, and a slider to see it grow), which the user has
+tried and passed. Not built yet.
+
+## Why
+
+A station that grows is "spot on what I'd love to have" (the user, 2026-12-23). It serves *alive without
+you* and *nothing comes from nowhere* in `docs/vision.md`: something changes while you look away, for a
+reason you can trace, out of real parts.
+
+What each premise rests on:
+
+- **Growth comes from need:** the user's call (below).
+- **Planet yard runs low on ammo:** read on 2026-12-24 in `src/start.json`, the world a new game begins in
+  after its hour of warm-up. It holds 10 boxes of a target of 30, the least of the stations that trade in it.
+  In both no-player logs of 2026-12-06 (`docs/parity-log.md`), it and Innerside
+  reach 0 within three hours. The lanes have changed since those logs.
+- **Steel is the scarce part:** the same logs. Planet base, the only station that makes it, falls from 10 to
+  1 of its target of 100, because hardly any iron arrives. Carbon fibre is plentiful.
+- **That one station slowly gaining one part is good to watch is a guess.** So this build is one kind of
+  expansion, and then it stops for the user.
+
+## The picture
+
+*Decided*, all by the user on 2026-12-24:
+
+- **The stations a new game begins with start as they are today**, or with an expansion they need soon
+  already under way, before things stall.
+- **New stations can start as a core.** None is built in this plan.
+- **The first expansion goes where the need is**, even if that isn't the home station.
+- **The player's role in this version is bringing what's missing** and being paid as any trader is.
+  No shares, votes or credits put in.
+- **Iron stays as scarce as it is.** An expansion may wait a long time for steel if nobody brings iron.
+
+Earlier calls that hold: an upgrade is a part on a mount of the station's own frame
+(`docs/station-frames-plan.md`), and it is built from goods, not bought.
+
+The rest is my proposal, open to veto:
+
+- **A need starts it.** A station short of something for ten minutes, that a part it has room for would
+  make, starts building that part.
+- **It costs parts, not credits:** 40 carbon fibre and 8 steel. (The talk said about 5 steel. Planet yard
+  can spare 4 at the start, so 5 would hardly wait at all.) The station buys them at its usual prices.
+- **It makes the steel itself, from iron.** A player can't buy steel at any shop, and no lane joins Planet base to
+  Planet yard or Innerside, so "bring steel" would be a dead end. But Planet yard's ore factory can run
+  the steel recipe, and it lies at the Planet field, which holds iron. While it builds, the station wants
+  steel, so its factory makes some whenever iron comes in, and its price for iron goes up by itself.
+- **You see it:** a dashed outline outside the station that fills up, and a tooltip that says what it waits for.
+
+## The question
+
+**Is a station that slowly gains a part, for a reason you can see, something you want to follow and
+help along?**
+
+It fails if you never notice it, or if it reads as a timer: the reason and what's missing must be clear
+from the station itself.
+
+## The build
+
+One slice, in four steps.
+
+### 1. What a station can build
+
+A new file, `src/expansions.ts`: data, and logic on what it's handed, so it is tested without a world.
+
+- An **expansion** is an entry: `id`, `label`, the frame part it adds with its data (`part`, as a
+  `PartOverride` in `src/frameParts.ts`), the item it `cures` a shortage of, its `inputs` (item and number, as in
+  a recipe), and `feeds`: stock targets its other factories get once it stands.
+- One entry now, `ammoFactory`: label "Ammo factory"; part `factory`, kind `ammo`, speed 1, mode `stock`, target
+  40 ammo (what Planet base and Ringside have); cures `ammo`; 40 `carbonFibre` and 8 `steel`; feeds 10 `steel`.
+  The feed is there because ammo is made from steel: without it the new factory would stand still.
+- **Which stations can have it:** any whose frame has a free mount that takes the part, that has no factory making the
+  cured item, that has a target for that item, and that isn't a hole. Ask those things; never ask which
+  station it is. The Moon port is a hole that holds 0 ammo, and must not qualify.
+- `feeds` and the target below count only for a factory whose kind can run the recipe. Without one, the station
+  has to wait for the part to be brought.
+
+### 2. Needing, building, having
+
+On `Base` (`src/sim.ts`):
+
+- `shortFor: Map<PartId, number>`: seconds each curable item has been under a **quarter** of `goodsTarget`. Back
+  above it, the count goes to 0.
+- `expansion: { id, mount, left: Map<PartId, number> } | null`: the one being built. One at a time.
+- `grown: PartOverrides`: the parts it has gained, by mount.
+
+**Start.** At **600 s** short, and with no expansion under way, it takes the first entry that cures the item, on
+the first free mount in the frame's order.
+
+**While it builds**, in `buildProjects`, beside the station's own turrets, which already go in straight from stock:
+
+- Each tick, for each item still to go: take what the station can spare past `stationReserveParts`, up to
+  `depositBuildRate` a second for all together, with `spendParts(base, …, "construction")` so the ledger and the flow
+  meter book it. Each item goes in on its own, so carbon fibre doesn't wait for steel.
+- `goodsTarget` for an item still to go is its usual target plus what is left, so quotes rise and haulers, traders and the
+  player are asked for it. `needsItem` agrees with it.
+- An item one of its to-stock factories could make gets a target there of `stationReserveParts` plus what is left, if
+  that is more than it has. Do this where the sim reads a factory's data (`factoryData`), so `pickStockJob`,
+  `oreMakes` and `goodsTarget` all see the same. `pickStockJob` already passes over a recipe with no inputs, so
+  Planet yard goes on making wafers while it has no iron. `factoryData` is read often: don't build a new
+  object each call when nothing is added.
+
+**Done.** When nothing is left, the part goes in `grown`, `expansion` is null, and the station's parts and
+factories are read again.
+
+- `fitBody` resolves parts from `spec.parts` at every fit. A base's must be resolved from `spec.parts` with
+  `grown` on top, everywhere: `makeBase`, `fitBody`, `placeInterior` in `fitBase`. Never write into `spec`: that is the layout.
+- Reading the parts again mid-game must not move the station: `fitBody` also sets its place and `px`/`py`, so split the
+  parts out of it. The dock, berth, ring, pad and interior caches are keyed by the `parts` array, so it needs a new
+  array. Factories at work keep their jobs (`syncFactories` keeps them by mount).
+
+**Edge cases**
+
+- The designer later fits something on a grown mount: the layout wins. Drop the grown part on load.
+- An expansion saved under an id that no longer exists: drop it. Its parts are gone.
+- The shortage ends by itself while it builds: carry on. It needed it once.
+- A station in debt still builds from what it holds. It buys as it does today.
+
+**Tuning** (`src/tuning.ts`, a "Station growth" group): `stationGrowth` (on), `growthShortShare` 0.25,
+`growthShortSeconds` 600. Off: nothing starts and nothing under way goes on; what has grown stays.
+
+**Saves.** `takeSaved` reads the three fields, empty when missing, so an older save goes on and can grow.
+Raise `SAVE_VERSION`, and re-warm the start with `npm run warm -- 60 1 --ship`. That leaves the world
+file alone.
+
+**In the warm-up** a station may start an expansion, but no parts go in. So a new game can begin with one under way
+and never with one already finished. Set a flag inside `warmUp`, cleared when it ends.
+
+### 3. Seeing it
+
+- **Its own place outside.** Today all factory mounts carry the same `outside` place and share one block, so a
+  second factory only adds a row of lamps. Give `factory2` on the `station` frame in `src/hulls.json` its own place:
+  `x -12.5, y 8.4, angle 180, scale 1`, on the pad side, mirroring the shop with the refinery's jaw between them.
+  Check on screen that it clears the jaw and the corner. `src/hulls.json` is the user's: change only that field,
+  and if it holds changes that aren't yours, stop and ask.
+- `stationPieces` (`src/stationPieces.ts`) then draws one block for each different place, each with a row of lamps for the
+  factories that share it. Planet base and Ringside, which have a second factory, get a second block too.
+- **Under way:** the piece of the part being built, at its mount's place, with `shown` as the share of all its parts that
+  are in, from 0.02 so the outline shows at once. `drawArriving` already draws that. It is drawn from the
+  sim's state and has nothing to do with the dev slider, which still works on finished pieces.
+- **The tooltip** (`stationTip`): `Building: Ammo factory, 44 of 48 parts`, and under it, for what it can't get
+  on with, `Waiting for 4 steel`. If its own factory could make that and lacks an ore, name it:
+  `Waiting for 4 steel (needs iron)`.
+- A frame whose mount has no place outside still builds, with only the tooltip to show it.
+
+### 4. Trying it quickly
+
+- **Dev panel**, in the "Station growth" section that has the slider, for the station you're docked at, else the
+  nearest: **Start expansion** (skips the ten minutes) and **Bring its parts** (puts what's left in its
+  stock, with no credits moved, so it fills at its usual rate). Both say what they did, or why they can't.
+- **Demo reel scene** `station-grows` (`src/reel/scenes/`, on `homeSim`): a station low on ammo starts its
+  factory, the carbon fibre goes in, it waits for steel, iron is sold to it, its ore factory makes the steel, the
+  block fills, and its lamps run. The captions say what it waits for.
+
+**Stop here for the user to try.** The answer changes what comes next, so its play item blocks.
+
+## How we'll know
+
+**Tests**, `src/expansions.test.ts` and the sim, on small worlds the tests build themselves:
+
+- Short for under ten minutes starts nothing; a refill in between starts the count again; ten minutes starts one.
+- None starts at a hole, at a station with no free mount, at one that already makes the item, or with the switch off.
+- Parts go in only past the reserve, item by item, and the ledger adds up: parts taken are parts in.
+- While it builds the station's target and its quote for steel are higher, and with an ore factory its price for iron is too.
+- With iron sold to it, its ore factory makes the steel and the expansion finishes. With none it waits, and its factory goes
+  on making its other product.
+- Finished, the station has the part, makes ammo from steel, and hasn't moved. The layout's `spec` is unchanged.
+- It survives saving and loading half built and finished. A save without the fields loads.
+- A grown part on a mount the layout has since filled is dropped.
+- After a warm-up no station has a finished expansion.
+- Pieces: two factories at one place share a block, at two places they get two; one under way shows its share.
+
+**In the background:** `npm run flow -- 4 <seed>` on seeds 1 to 3, before and after. Write here when Planet yard and
+Innerside started, how far each got with no player, and whether Planet base got less iron. A station that is
+still waiting after four hours is a finding, not a failure.
+
+**Try it**
+
+1. `npm run dev`, open with `?dev`, start a new game and fly to Planet yard (opposite Planet base). Hover it. If it isn't
+   building yet, press **Start expansion** in the dev panel, Station growth.
+2. Look at the side with the refinery's jaw: a dashed block, filling. The tooltip says what it waits for.
+3. Mine iron in the Planet field and sell it there, or press **Bring its parts**. Watch it finish, and its lamps start.
+4. Did you want to help it along? Was it clear why it was building? What should a station grow next?
+
+## Needs first
+
+All built: station frames and parts, factories and recipes, the pieces outside, the demo reel, and the four ores and six parts.
+
+## Not in this build
+
+- **An expansion for the home station.** It isn't short of ammo. What it lacks is steel, and the part that would fit
+  that is a berth for a crew that goes after iron: new behaviour, my suggestion for the second expansion.
+- **A new station that starts as a core** and grows from there (*decided* as a direction), for instance at the crystal fields.
+- **A stake:** shares, payouts, a say in what comes next (S-137). It needs two or three expansions to choose between.
+- **More iron, or a lane that carries steel to these stations.** What the runs say about supply belongs to Q-124.
+- Bigger frames, a ring, and a place to stay.
+- A radio line or news when a station starts or finishes one.
+- Buying parts such as steel over the counter.

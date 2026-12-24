@@ -13,12 +13,12 @@ reason you can trace, out of real parts.
 What each premise rests on:
 
 - **Growth comes from need:** the user's call (below).
-- **Planet yard runs low on ammo:** read on 2026-12-24 in `src/start.json`, the world a new game begins in
-  after its hour of warm-up. It holds 10 boxes of a target of 30, the least of the stations that trade in it.
-  In both no-player logs of 2026-12-06 (`docs/parity-log.md`), it and Innerside
-  reach 0 within three hours. The lanes have changed since those logs.
-- **Steel is the scarce part:** the same logs. Planet base, the only station that makes it, falls from 10 to
-  1 of its target of 100, because hardly any iron arrives. Carbon fibre is plentiful.
+- **Planet yard runs low on ammo, but doesn't run out:** measured 2026-12-24 on today's world, four game hours with
+  no player on seeds 1 to 3 (`npm run flow`). Of a target of 30 boxes it holds 2 to 15 at the hourly marks,
+  mostly about 10. Innerside comes next, 14 to 20. The logs of 2026-12-06, where both fell to 0, are from before
+  the lanes changed.
+- **Steel is the scarce part:** the same runs. Planet base, the only station that makes it, holds 15 to 21 of its
+  target of 100. Planet yard stays at 9 or 10 of 40, of which it keeps 5 back, and hardly any more arrives.
 - **That one station slowly gaining one part is good to watch is a guess.** So this build is one kind of
   expansion, and then it stops for the user.
 
@@ -81,10 +81,13 @@ A new file, `src/expansions.ts`: data, and logic on what it's handed, so it is t
 
 On `Base` (`src/sim.ts`):
 
-- `shortFor: Map<PartId, number>`: seconds each curable item has been under a **quarter** of `goodsTarget`. Back
+- `shortFor: Map<PartId, number>`: seconds each curable item has been under **half** of `goodsTarget`. Back
   above it, the count goes to 0.
 - `expansion: { id, mount, left: Map<PartId, number> } | null`: the one being built. One at a time.
 - `grown: PartOverrides`: the parts it has gained, by mount.
+
+Half, not less: at a quarter (7 boxes) today's Planet yard would seldom start, and the user wants an expansion under
+way before things stall. Innerside sits just under half in most runs, so it may start one too, later. That's fine.
 
 **Start.** At **600 s** short, and with no expansion under way, it takes the first entry that cures the item, on
 the first free mount in the frame's order.
@@ -118,7 +121,7 @@ factories are read again.
 - The shortage ends by itself while it builds: carry on. It needed it once.
 - A station in debt still builds from what it holds. It buys as it does today.
 
-**Tuning** (`src/tuning.ts`, a "Station growth" group): `stationGrowth` (on), `growthShortShare` 0.25,
+**Tuning** (`src/tuning.ts`, a "Station growth" group): `stationGrowth` (on), `growthShortShare` 0.5,
 `growthShortSeconds` 600. Off: nothing starts and nothing under way goes on; what has grown stays.
 
 **Saves.** `takeSaved` reads the three fields, empty when missing, so an older save goes on and can grow.
@@ -172,7 +175,8 @@ and never with one already finished. Set a flag inside `warmUp`, cleared when it
 - After a warm-up no station has a finished expansion.
 - Pieces: two factories at one place share a block, at two places they get two; one under way shows its share.
 
-**In the background:** `npm run flow -- 4 <seed>` on seeds 1 to 3, before and after. Write here when Planet yard and
+**In the background:** `npm run flow -- 4 <seed>` on seeds 1 to 3, after. Before, at 4 h, seeds 1, 2, 3:
+Planet yard ammo 10, 10, 2 and steel 9, 9, 10; Innerside ammo 14, 14, 14; Planet base steel 18, 16, 15. Write here when Planet yard and
 Innerside started, how far each got with no player, and whether Planet base got less iron. A station that is
 still waiting after four hours is a finding, not a failure.
 

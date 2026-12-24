@@ -3,17 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-91 · Working look: pods on the hauler, a gun kick and a warm nozzle
 - from: Q-137
 - plan: docs/working-look-plan.md
 - added: 2026-12-24
 - demo: working-look
+- passed: 2026-12-24
 
 `npm run dev`, open with `?dev`, dock at the Station, press **Hauler here** in the dev panel. Watch the pods go on
 and off, then follow it to its next stop. Can you tell what it carries? Then fire your gun and look for the kick,
 and burn to see the nozzle warm.
-
-## Passed
 
 ## P-85 · Flammable: a shot lights a ragged front of flame
 - from: Q-133

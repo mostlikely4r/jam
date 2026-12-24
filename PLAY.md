@@ -3,17 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-92 · Working look: a station shows what it does, and grows
 - from: Q-138
 - plan: docs/working-look-plan.md
 - added: 2026-12-24
 - demo: station-works
+- passed: 2026-12-24
 
 `npm run dev`, open with `?dev`, and tick **Fuel** in the dev panel (the tanks only show with it). Fly round the
 Station, then to the Planet base. Can you tell what each does? In the panel, Feature test tools, Station growth, drag
 **Station parts shown** from left to right. Is that the growth you had in mind, and what should come next?
-
-## Passed
 
 ## P-91 · Working look: pods on the hauler, a gun kick and a warm nozzle
 - from: Q-137

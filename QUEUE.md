@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-143 · Play items block less: only when the answer matters · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: S-143
 - plan: docs/play-gate-plan.md

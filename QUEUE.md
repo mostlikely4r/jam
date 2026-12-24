@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-138 · Working look, steps 5–6: a station shows what it does · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-137
 - backlog: S-125

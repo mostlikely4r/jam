@@ -2,6 +2,17 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-138 · Working look, steps 5–6: a station shows what it does · build
+- state: queued
+- who: strong
+- after: Q-137
+- backlog: S-125
+- plan: docs/working-look-plan.md
+- added: 2026-12-23
+
+Tanks, refinery, factory and shop drawn outside the stations that have them, and a dev slider to see one grow.
+strong: placing pieces clear of mouths and berths takes an eye.
+
 ## Q-145 · Demo reel, steps 7–9: the same scenes recorded for the phone · build
 - state: queued
 - who: strong
@@ -33,17 +44,6 @@ strong: touches the main loop, the camera and the autosave.
 
 Clips around moments, and one note for a snag seen on two seeds. Stops for the user to try.
 strong: writes into the user's inbox, so what counts must be right.
-
-## Q-138 · Working look, steps 5–6: a station shows what it does · build
-- state: queued
-- who: strong
-- after: Q-137
-- backlog: S-125
-- plan: docs/working-look-plan.md
-- added: 2026-12-23
-
-Tanks, refinery, factory and shop drawn outside the stations that have them, and a dev slider to see one grow.
-strong: placing pieces clear of mouths and berths takes an eye.
 
 ## Q-139 · The home station really grows · spec
 - state: queued

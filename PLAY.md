@@ -3,15 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-90 · Demo reel: judge play items at a glance
-- from: Q-144
-- plan: docs/demo-reel-plan.md
-- added: 2026-12-24
-
-`npm run dev`, open `http://localhost:5173/?dev&reel` on your second screen and work on something else. When you
-glance over, can you tell in a few seconds what you're looking at? Pass or comment on one, and see it leave the reel.
-(vibeview must be running for Pass and Comment; Undo shows for 10 s after a Pass.)
-
 ## P-89 · Real flames, puffs and trails
 - from: Q-141
 - plan: docs/real-flames-plan.md
@@ -73,6 +64,16 @@ plain rocks: cut stone, or still an umbrella? Tick it off and on a few times. Do
 5. Does the front read as fire, and as something you can cross? Is 120 a second and a 300 band the right danger?
 
 ## Passed
+
+## P-90 · Demo reel: judge play items at a glance
+- from: Q-144
+- plan: docs/demo-reel-plan.md
+- added: 2026-12-24
+- passed: 2026-12-24
+
+`npm run dev`, open `http://localhost:5173/?dev&reel` on your second screen and work on something else. When you
+glance over, can you tell in a few seconds what you're looking at? Pass or comment on one, and see it leave the reel.
+(vibeview must be running for Pass and Comment; Undo shows for 10 s after a Pass.)
 
 ## P-83 · The autopilot knows only the chart, and the question marks
 - from: Q-129

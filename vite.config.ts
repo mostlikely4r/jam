@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { execFile, execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { playMiddleware } from "./src/reel/playProxy";
+import { reelMiddleware, type Commit } from "./src/reel/recordings";
 
 /** Where the system designer keeps its layout, which the built game ships with. */
 const WORLD_FILE = fileURLToPath(new URL("./src/designer/world.json", import.meta.url));
@@ -35,6 +36,17 @@ function mainCheckout(): string {
   }
 }
 
+/** The commit the game is running from, for a recording's note. */
+function currentCommit(): Commit | null {
+  try {
+    const line = execFileSync("git", ["log", "-1", "--format=%h %cI"], { cwd: fileURLToPath(new URL(".", import.meta.url)), encoding: "utf8" }).trim();
+    const [hash, date] = line.split(" ");
+    return { hash, date };
+  } catch {
+    return null;
+  }
+}
+
 /** Lets the system designer read and write its world file while developing. Not in the built game. */
 function worldFile(): Plugin {
   return {
@@ -43,7 +55,8 @@ function worldFile(): Plugin {
     configureServer(server) {
       // The demo reel's Pass, Comment and Undo, passed on to vibeview (`docs/demo-reel-plan.md`, step 4).
       // REEL_PLAY_DIR and REEL_VIBEVIEW point it at a copy, for trying Pass and Undo without touching the real PLAY.md.
-      const playFile = join(process.env.REEL_PLAY_DIR || mainCheckout(), "PLAY.md");
+      const reelHome = process.env.REEL_PLAY_DIR || mainCheckout();
+      const playFile = join(reelHome, "PLAY.md");
       server.middlewares.use(
         "/__play",
         playMiddleware({
@@ -52,6 +65,8 @@ function worldFile(): Plugin {
           readPlay: () => readFile(playFile, "utf8").catch(() => null),
         }),
       );
+      // Recorded scenes, for vibeview's play cards on the phone (step 7).
+      server.middlewares.use("/__reel", reelMiddleware({ dir: join(reelHome, "runs", "reel"), commit: currentCommit }));
       server.middlewares.use("/__layouts", async (_req, res) => {
         const names = await readdir(LAYOUTS).catch(() => [] as string[]);
         res.setHeader("Content-Type", "application/json");

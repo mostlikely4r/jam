@@ -302,7 +302,7 @@ async function toggleBot(): Promise<void> {
  */
 let reel: Reel | null = null;
 
-async function openReel(): Promise<void> {
+async function openReel(record: string | null = null): Promise<void> {
   if (!dev) return;
   if (!reel) {
     const { Reel } = await import("./reel/reel");
@@ -310,6 +310,7 @@ async function openReel(): Promise<void> {
   }
   keys.clear();
   reel.open();
+  if (record !== null) void reel.record(record);
 }
 /** The system chart, for whoever has the starmap part. It lives over the game, which keeps running. */
 const chart = new Chart(sim, dev);const startOverlay = document.getElementById("start") as HTMLDivElement;
@@ -2971,7 +2972,9 @@ void loadNamedLayout().then(() => {
   showStart();
   requestAnimationFrame(frame);
   // `?dev&reel`: straight to the demo reel, past the start menu, to sit on a second screen.
-  if (dev && new URLSearchParams(location.search).has("reel")) void openReel();
+  // With `&record=<scene id>` it records that scene for the phone first.
+  const query = new URLSearchParams(location.search);
+  if (dev && query.has("reel")) void openReel(query.get("record"));
 });
 
 // Same commands a player uses, for automated tests and LLMs driving the game.

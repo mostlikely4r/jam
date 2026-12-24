@@ -1669,7 +1669,7 @@ the dev panel; rare big moments are held, not clicked (undocking, signing); you 
 part shows it on your ship first. Smallest test: hold to undock, with the clamps letting go one by one.
 
 ## S-142 · Demo reel: play items that show themselves
-- status: building
+- status: built
 - plan: docs/demo-reel-plan.md
 - area: Testing
 

@@ -1,6 +1,6 @@
 # Demo reel plan: play items that show themselves, on the PC and on the phone
 
-*2026-12-23. Backlog S-142. Slice 1 (steps 1–6) built 2026-12-24; slice 2 is not. Its sisters: `docs/play-gate-plan.md` (play items block
+*2026-12-23. Backlog S-142. Slice 1 (steps 1–6) and slice 2 (steps 7–9) built 2026-12-24. Its sisters: `docs/play-gate-plan.md` (play items block
 less) and `docs/watch-mode-plan.md` (the bot as something to watch).*
 
 ## Why
@@ -127,7 +127,7 @@ something to see adds a scene and names it in its play item.
 
 ### Slice 2: the same scenes on the phone
 
-**7. Record.** A **Record** button on the reel page, and `?dev&reel&record=<scene id>` for an agent.
+**7. Record** (*built* 2026-12-24). A **Record** button on the reel page, and `?dev&reel&record=<scene id>` for an agent.
 
 - Draws scenes to a 1280x720 canvas, captions and pointers included, and records it with `MediaRecorder` as mp4,
   or webm where mp4 isn't supported.
@@ -137,7 +137,7 @@ something to see adds a scene and names it in its play item.
 - Written in the **main checkout**, also from a worktree (`git rev-parse --git-common-dir`), since that is the
   folder vibeview serves.
 
-**8. Watch on the vibeview page** (in `~/Desktop/vibeview`, its own commit).
+**8. Watch on the vibeview page** (*built* 2026-12-24) (in `~/Desktop/vibeview`, its own commit).
 
 - `GET /api/projects/:id/reel/<file>`: only `.mp4` and `.webm` inside that project's `runs/reel`, with range
   requests, so a phone can seek. It sits behind the same access check as the rest.
@@ -145,10 +145,30 @@ something to see adds a scene and names it in its play item.
   date, so an old recording can be told from a new one.
 - **Watch all** plays the open ones in a row, with the buttons under the video.
 
-**9. Agents record.** The line in `AGENTS.md` from step 6 grows: record the scene at the end of the build.
+**9. Agents record** (*built* 2026-12-24). The line in `AGENTS.md` from step 6 grows: record the scene at the end of the build.
 A failed recording is named in the reply and never holds up the build.
 
 **Stop here for the user to try, on the phone.**
+
+#### What slice 2 changed from the plan (2026-12-24)
+
+- **The timer runs in a worker** (`src/reel/record.ts`). A page's own timers slow to about one a second in a
+  hidden tab; a worker's don't. A late frame is caught up in full, so the video keeps real time. Measured in
+  the app's browser pane: 30 frames a second on all four scenes, about 4 MB for 20 seconds.
+- **H.264 is asked for by name.** A bare `video/mp4` lets the browser pick a codec a phone may not play.
+- **Laid out for a phone held upright:** the caption is 44 px in a strip of its own under the picture, and
+  labels and pointers are larger than on the live page. Each half is laid out 733 by 685 and scaled
+  to 637 by 596. Tried wider (the ships too small) and unscaled (it cropped the station in `station-works`).
+- **The live scenes hold still while one records**, and the recording shows in their place.
+- **The note** also has the commit's date and the frames a second, so a choppy recording can be told. The commit
+  is the one checked out, which is why `AGENTS.md` says to record once the build is committed.
+- **`/__reel`** takes only a video from the game's own page (the same check as `/__play`, in
+  `src/reel/recordings.ts`), at most 80 MB, and writes it beside before moving it into place. A new recording
+  replaces the scene's old one in either format. With `REEL_PLAY_DIR` it writes into that copy.
+- **Watch all** plays like the live reel: newest first, twice each, nothing that is marked off. The last one
+  loops. Its button says which item it passes ("Pass P-93"), and the buttons rest for 0.7 s when the video
+  changes, so a tap meant for one doesn't land on the next.
+- **vibeview** reads the recordings in `src/server/reel.ts`; the page's part is `src/web/Watch.tsx`.
 
 ## How we'll know
 

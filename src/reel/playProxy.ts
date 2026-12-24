@@ -42,14 +42,20 @@ export function playVersion(text: string | null): string {
   return text === null ? "none" : createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex").slice(0, 16);
 }
 
+/** Whether a request comes from the game's own page, not from another site or a bare script. */
+export function fromOwnPage(request: { origin: string | undefined; host: string | undefined; fetchSite: string | undefined }): boolean {
+  const { origin, host, fetchSite } = request;
+  const sameOrigin = origin !== undefined && host !== undefined && (origin === `http://${host}` || origin === `https://${host}`);
+  return sameOrigin && (fetchSite === undefined || fetchSite === "same-origin");
+}
+
 /**
  * Whether a POST may go on to vibeview, and the op to send, rebuilt from only the fields it needs.
  * It must come from the page's own origin, be JSON, and be one of the three ops on a play item.
  */
 export function checkPost(request: PlayRequest): { op: ReelOp } | { status: number; error: string } {
   if (request.method !== "POST") return { status: 405, error: "GET or POST only" };
-  const sameOrigin = request.origin !== undefined && request.host !== undefined && (request.origin === `http://${request.host}` || request.origin === `https://${request.host}`);
-  if (!sameOrigin || (request.fetchSite !== undefined && request.fetchSite !== "same-origin")) return { status: 403, error: "only from the game's own page" };
+  if (!fromOwnPage(request)) return { status: 403, error: "only from the game's own page" };
   if (!(request.contentType ?? "").startsWith("application/json")) return { status: 415, error: "expected application/json" };
   let sent: Record<string, unknown>;
   try {

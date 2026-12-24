@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-93 · Demo reel on the phone: watch a build and pass it
+- from: Q-145
+- plan: docs/demo-reel-plan.md
+- added: 2026-12-24
+- demo: station-works
+
+Open vibeview on the phone, press **Watch all**, and pass this one from the couch. The video is an example, the
+station from P-92. Can you read the captions with the phone upright, and tell what you're looking at? Does it
+play smoothly over mobile data, and can you skip back in it?
+
 ## Passed
 
 ## P-92 · Working look: a station shows what it does, and grows

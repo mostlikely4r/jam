@@ -12,17 +12,6 @@
 One kind of expansion, first at Planet yard. Stops for the user to try; the answer changes what comes next.
 strong: changes the save format, station prices and what stations buy.
 
-## Q-145 · Demo reel, steps 7–9: the same scenes recorded for the phone · build
-- state: in progress
-- who: strong
-- after: Q-144
-- backlog: S-142
-- plan: docs/demo-reel-plan.md
-- added: 2026-12-23
-
-Records scenes to mp4 and shows them on vibeview's play cards. Stops for the user to try on the phone.
-strong: serves files through the tunnel, in two repos.
-
 ## Q-146 · Watch mode, steps 1–5: routines, a camera that cycles, what happened · build
 - state: queued
 - who: strong
@@ -95,6 +84,18 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-145 · Demo reel, steps 7–9: the same scenes recorded for the phone · build
+- state: done
+- who: strong
+- after: Q-144
+- backlog: S-142
+- plan: docs/demo-reel-plan.md
+- added: 2026-12-23
+- done: 2026-12-24
+
+Built Record on the reel (`?dev&reel&record=<scene id>` for agents), and in vibeview the video on a play card and
+Watch all. Plan: `docs/demo-reel-plan.md`.
 
 ## Q-139 · The home station really grows · spec
 - state: done

@@ -79,7 +79,10 @@ Read by `/spec` and `/build`.
   sim. Keep it behind `?dev`, out of what a new player sees, and name it in the plan and the reply
   so the user can use it too.
 - **Demo reel:** a build with something to see adds a scene for it (`src/reel/scenes/`, see
-  `docs/demo-reel-plan.md`) and names it in its play item with `- demo: <scene id>`.
+  `docs/demo-reel-plan.md`) and names it in its play item with `- demo: <scene id>`. Once the build
+  is committed, record the scene for the phone: open `?dev&reel&record=<scene id>` in the preview and
+  wait for the page's "Recorded …" line (it takes as long as the scene). It writes `runs/reel/`, which
+  git ignores. If it fails, say so in the reply; it never holds up the build.
 - **Quick check:** `npm run test:fast`.
 - **Full check:** `npm test`, then `npm run build`. Both must pass.
 - **Background only:** `npm run parity` and the `src/profile` scripts, with output to a log.

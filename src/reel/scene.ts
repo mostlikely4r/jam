@@ -14,6 +14,17 @@ export interface Caption {
   text: string;
 }
 
+/** Breaks a caption into lines no wider than `width`. */
+export function wrap(text: string, width: number, measure: (text: string) => number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(" ")) {
+    const last = lines.length - 1;
+    if (last >= 0 && measure(`${lines[last]} ${word}`) <= width) lines[last] += ` ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
+
 /** A labelled arrow at a place in the world, from `from` until `until` seconds into the scene. */
 export interface Pointer {
   from: number;

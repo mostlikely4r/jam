@@ -1,14 +1,17 @@
 /**
- * The demo reel (`docs/demo-reel-plan.md`, slice 1): the open play items that name a scene, played
+ * The demo reel (`docs/demo-reel-plan.md`): the open play items that name a scene, played
  * as live scenes over the game, which holds still behind it. Made to be glanced at on a second
  * screen: big captions, the item's id and title, and Pass, Comment and Later for the user's word.
+ * Record makes a video of a scene, for vibeview's play cards on the phone.
  *
  * A dev tool: `main.ts` loads it on demand behind `?dev`. It never saves and never touches the
  * game's own world; every scene runs in worlds of its own.
  */
 import { Renderer } from "../render";
 import { TICK } from "../sim";
+import { drawPane, type Pane } from "./draw";
 import { playlist, type PlayEntry } from "./playlist";
+import { recordScene, saveRecording } from "./record";
 import { SceneRun, type Scene } from "./scene";
 import { sceneById } from "./scenes";
 
@@ -16,8 +19,6 @@ import { sceneById } from "./scenes";
 const SHOWINGS = 2;
 /** Seconds Undo stays after a Pass. */
 const UNDO_SECONDS = 10;
-/** A pointer's ring, in pixels: wide enough to leave what it rings in sight. */
-const RING = 24;
 /** The most frame time stepped at once, so a tab that slept doesn't race through a scene. */
 const MAX_FRAME = 0.1;
 
@@ -28,14 +29,6 @@ interface PlayState {
   why: string | null;
 }
 
-/** One variant's half of the stage: its world, its canvas and how it's drawn. */
-interface Pane {
-  run: SceneRun;
-  pane: HTMLDivElement;
-  canvas: HTMLCanvasElement;
-  renderer: Renderer;
-}
-
 const STYLE = `
 #reel { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; background: #05070d;
   color: #e6ecf5; font: 16px/1.35 system-ui, sans-serif; }
@@ -44,11 +37,12 @@ const STYLE = `
 #reel header .title { font-size: 30px; font-weight: 600; flex: 1; }
 #reel header .count { font-size: 22px; color: #9aa6b8; }
 #reel header button { font-size: 18px; }
-#reel .stage { flex: 1; display: flex; gap: 6px; min-height: 0; padding: 0 6px; }
+#reel .stage { flex: 1; position: relative; display: flex; gap: 6px; min-height: 0; padding: 0 6px; }
 #reel .pane { flex: 1; position: relative; min-width: 0; border: 1px solid #1c2433; }
 #reel .pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #reel .pane .label { position: absolute; left: 12px; top: 8px; font-size: 24px; font-weight: 700; color: #ffd27a;
   text-shadow: 0 0 6px #000; pointer-events: none; }
+#reel canvas.recording { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; background: #05070d; z-index: 1; }
 #reel .caption { min-height: 2.6em; padding: 10px 22px 4px; font-size: 30px; font-weight: 600; }
 #reel .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 22px 14px; }
 #reel .bar button { font-size: 18px; padding: 6px 16px; }
@@ -84,6 +78,7 @@ export class Reel {
   private readonly commentButton = element("button", "", "Comment");
   private readonly laterButton = element("button", "", "Later");
   private readonly tryButton = element("button", "", "What to try");
+  private readonly recordButton = element("button", "", "Record");
   private readonly undoButton = element("button", "", "Undo");
   private readonly tryPanel = element("div", "tryit");
   private readonly commentPanel = element("div", "comment");
@@ -103,6 +98,8 @@ export class Reel {
   private hovered = false;
   private busy = false;
   private open_ = false;
+  /** The scene being recorded, which holds the live ones, or null. */
+  private recording: string | null = null;
 
   constructor(private readonly onClose: () => void) {
     const style = element("style");
@@ -113,7 +110,7 @@ export class Reel {
     close.addEventListener("click", () => this.close());
     this.header.append(this.idLine, this.titleLine, this.countLine, close);
     const bar = element("div", "bar");
-    bar.append(this.passButton, this.undoButton, this.commentButton, this.laterButton, this.tryButton, this.status);
+    bar.append(this.passButton, this.undoButton, this.commentButton, this.laterButton, this.tryButton, this.recordButton, this.status);
     this.undoButton.hidden = true;
     this.tryPanel.hidden = true;
     this.commentPanel.hidden = true;
@@ -140,6 +137,11 @@ export class Reel {
       this.commentPanel.hidden = false;
       this.tryPanel.hidden = true;
       this.commentText.focus();
+    });
+    this.recordButton.title = "Records this scene as a video for the play card in vibeview. Also ?dev&reel&record=<scene id>";
+    this.recordButton.addEventListener("click", () => {
+      const current = this.queue[this.index];
+      if (current) void this.record(current.scene.id);
     });
     cancel.addEventListener("click", () => {
       this.commentPanel.hidden = true;
@@ -212,7 +214,8 @@ export class Reel {
     if (!current) {
       this.panes = [];
       const empty = element("div", "empty", this.state.text === null ? `No PLAY.md to read (${this.state.why ?? "unknown"}).` : "Nothing open to show: no open play item names a scene.");
-      this.stage.replaceChildren(empty);
+      for (const child of [...this.stage.children]) if (!child.classList.contains("recorder")) child.remove();
+      this.stage.prepend(empty);
       this.idLine.textContent = "";
       this.titleLine.textContent = "Demo reel";
       this.countLine.textContent = "";
@@ -226,13 +229,18 @@ export class Reel {
     this.countLine.textContent = `${this.index + 1} of ${this.queue.length}`;
     this.tryPanel.textContent = entry.body || "(no text)";
     this.panes = scene.variants.map((variant) => {
-      const pane = element("div", "pane");
       const canvas = element("canvas");
-      pane.append(canvas);
-      if (scene.variants.length > 1) pane.append(element("div", "label", variant.label));
-      return { run: new SceneRun(scene, variant), canvas, renderer: new Renderer(canvas), pane };
+      return { run: new SceneRun(scene, variant), canvas, renderer: new Renderer(canvas) };
     });
-    this.stage.replaceChildren(...this.panes.map((pane) => pane.pane));
+    const halves = this.panes.map((pane) => {
+      const half = element("div", "pane");
+      half.append(pane.canvas);
+      if (scene.variants.length > 1) half.append(element("div", "label", pane.run.variant.label));
+      return half;
+    });
+    // A recording under way keeps its own canvas over whatever plays below it.
+    for (const child of [...this.stage.children]) if (!child.classList.contains("recorder")) child.remove();
+    this.stage.prepend(...halves);
     this.setButtons();
   }
 
@@ -249,8 +257,8 @@ export class Reel {
     }
     const first = this.panes[0];
     if (!first) return;
-    // Writing a comment holds the scene still.
-    const holding = !this.commentPanel.hidden;
+    // Writing a comment holds the scene still, and so does recording one.
+    const holding = !this.commentPanel.hidden || this.recording !== null;
     if (!holding) {
       this.accumulator += seconds;
       while (this.accumulator >= TICK) {
@@ -258,13 +266,7 @@ export class Reel {
         this.accumulator -= TICK;
       }
     }
-    for (const pane of this.panes) {
-      const { sim } = pane.run;
-      pane.renderer.addEvents(sim.events);
-      sim.events.length = 0;
-      pane.renderer.draw(sim, holding ? 1 : this.accumulator / TICK, holding ? 0 : seconds);
-      this.drawPointers(pane);
-    }
+    if (this.recording === null) for (const pane of this.panes) drawPane(pane, holding ? 1 : this.accumulator / TICK, holding ? 0 : seconds);
     this.captionLine.textContent = first.run.caption() ?? "";
     if (!first.run.over || holding) return;
     // Twice, then the next; the mouse over the page keeps the one it is on.
@@ -276,44 +278,6 @@ export class Reel {
     }
   }
 
-  /** Each pointer as a ring on its place and a line out to its label, toward the middle of the pane. */
-  private drawPointers(pane: Pane): void {
-    const ctx = pane.canvas.getContext("2d");
-    if (!ctx) return;
-    const width = pane.canvas.clientWidth;
-    const height = pane.canvas.clientHeight;
-    const dpr = window.devicePixelRatio || 1;
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const pointer of pane.run.pointers()) {
-      const at = pane.renderer.worldToScreen(pointer.x, pointer.y);
-      if (at.x < 0 || at.y < 0 || at.x > width || at.y > height) continue;
-      ctx.font = "600 22px system-ui, sans-serif";
-      const wide = ctx.measureText(pointer.label).width;
-      // Up and to the left, unless that runs off the pane: a label that kept jumping sides as its
-      // place crossed the middle would be hard to follow. Pulled in so the whole label stays on.
-      const right = at.x < width * 0.3;
-      const lx = right ? Math.min(at.x + 90, width - 10 - wide) : Math.max(at.x - 90, 10 + wide);
-      const ly = at.y + (at.y < height * 0.25 ? 80 : -80);
-      ctx.strokeStyle = "#ffd27a";
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(at.x, at.y, RING, 0, Math.PI * 2);
-      const away = Math.atan2(ly - at.y, lx - at.x);
-      ctx.moveTo(at.x + Math.cos(away) * RING, at.y + Math.sin(away) * RING);
-      ctx.lineTo(lx, ly);
-      ctx.stroke();
-      ctx.textAlign = right ? "left" : "right";
-      ctx.textBaseline = ly < at.y ? "bottom" : "top";
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = "#05070d";
-      ctx.strokeText(pointer.label, lx, ly);
-      ctx.fillStyle = "#ffd27a";
-      ctx.fillText(pointer.label, lx, ly);
-    }
-    ctx.restore();
-  }
-
   private setButtons(): void {
     const has = this.queue[this.index] !== undefined;
     const off = !this.state.vibeview || this.busy;
@@ -321,6 +285,7 @@ export class Reel {
     this.commentButton.disabled = !has || off;
     this.laterButton.disabled = !has;
     this.tryButton.disabled = !has;
+    this.recordButton.disabled = !has || this.recording !== null;
     this.undoButton.hidden = this.undo === null;
     this.undoButton.disabled = off;
     const why = this.state.vibeview ? "" : `Pass and Comment are off: ${this.state.why ?? "vibeview isn't running"}`;
@@ -363,6 +328,34 @@ export class Reel {
     } finally {
       this.busy = false;
       this.setButtons();
+    }
+  }
+
+  /**
+   * Records one showing of a scene, open play item or not, and hands it to the dev server. How it went
+   * is on the status line and in the console, where an agent reads it.
+   */
+  async record(id: string): Promise<void> {
+    if (this.recording !== null) return;
+    const host = element("div", "recorder");
+    try {
+      const scene = sceneById(id);
+      if (!scene) throw new Error("there is no scene by that id");
+      this.recording = id;
+      this.stage.append(host);
+      const recorded = await recordScene(scene, host, (done) => this.showStatus(`Recording ${id}: ${Math.round(done * 100)} %`));
+      const saved = await saveRecording(id, recorded);
+      const message = `Recorded ${saved.file}, ${saved.seconds} s at ${saved.fps} frames a second.`;
+      console.log(`reel: ${message}`);
+      this.recording = null;
+      this.showStatus(message);
+    } catch (error) {
+      const message = `Recording ${id} failed: ${error instanceof Error ? error.message : String(error)}`;
+      console.error(`reel: ${message}`);
+      this.recording = null;
+      this.showStatus(message, true);
+    } finally {
+      host.remove();
     }
   }
 

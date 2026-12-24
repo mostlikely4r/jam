@@ -3,12 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-94 · A station short of ammo builds its own factory
 - from: Q-148
 - plan: docs/station-growth-plan.md
 - added: 2026-12-24
 - demo: station-grows
 - blocks: yes
+- passed: 2026-12-24
 
 1. `npm run dev`, open with `?dev`, start a new game and fly to Planet yard (opposite Planet base). Hover it. It should be
    building already; if not, press **Start expansion** in the dev panel, Station growth.
@@ -16,8 +19,6 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 3. Mine what the tooltip says it needs (iron, or carbon) and sell it there, or press **Bring its parts**. Watch it
    finish, and its lamps start.
 4. Did you want to help it along? Was it clear why it was building? What should a station grow next?
-
-## Passed
 
 ## P-93 · Demo reel on the phone: watch a build and pass it
 - from: Q-145
@@ -126,17 +127,3 @@ plain rocks: cut stone, or still an umbrella? Tick it off and on a few times. Do
 `npm run dev`, open `http://localhost:5173/?dev&reel` on your second screen and work on something else. When you
 glance over, can you tell in a few seconds what you're looking at? Pass or comment on one, and see it leave the reel.
 (vibeview must be running for Pass and Comment; Undo shows for 10 s after a Pass.)
-
-## P-83 · The autopilot knows only the chart, and the question marks
-- from: Q-129
-- plan: docs/uncharted-plan.md
-- added: 2026-12-10
-- passed: 2026-12-10
-
-1. `npm run dev` with `?dev`. In the dev panel (Tab), under Chart, press **Forget the chart**.
-2. Open the chart (C): the star is there. Fly toward the Planet and watch question marks appear as found things
-   show their partial orbits.
-3. Set an autopilot course across a **?**: the panel warns, and the ship says "Uncharted ahead".
-4. Let it fly. When the hidden body is found, the course swerves round it.
-5. Is the warning a tension, or a nag? Is the swerve in time? Bodies are now found at 4× their keep-out reach
-   (`bodyFeel`, in the tuning panel), not the plan's 1.5, which crashed a fast ship: does that find them too early?

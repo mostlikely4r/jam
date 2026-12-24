@@ -1,7 +1,7 @@
 # Play gate plan: a play item blocks only when the answer matters
 
-*2026-12-23. Backlog S-143. Not built. The change is in `~/Desktop/vibeview`, not in the game; the plan is here
-because the talk was.*
+*2026-12-23. Backlog S-143. Built 2026-12-24 (Q-143), vibeview commit e53f606. The change is in
+`~/Desktop/vibeview`, not in the game; the plan is here because the talk was.*
 
 ## Why
 
@@ -28,13 +28,13 @@ With this in, Q-137 can run at once, and Q-138 waits until P-88 or Q-137's own i
 
 ## What to build
 
-1. **`src/shared/lanes.ts`, `readiness`:** the rule above. The chain is followed through done entries, archived ones
+1. *built.* **`src/shared/lanes.ts`, `readiness`:** the rule above. The chain is followed through done entries, archived ones
    included, by their own `after:`; it must survive a loop. A new reason, `stack`, beside `not done` and `play`,
    and `describeWaits` says it: "waits on Q-137 (two unplayed: P-88, P-90)".
-2. **`src/server/play.ts`** and the types: `blocks` is a known field, `yes` or absent. Anything else is a warning.
-3. **The page:** a play card that blocks says what it holds up.
-4. **`FORMAT.md`:** the `after` paragraph, the `PLAY.md` fields and "For agents".
-5. **`prompts/spec.md` and `prompts/build.md`:** a "stop here for the user to try" step says whether the answer
+2. *built.* **`src/server/play.ts`** and the types: `blocks` is a known field, `yes` or absent. Anything else is a warning.
+3. *built.* **The page:** a play card that blocks says what it holds up.
+4. *built.* **`FORMAT.md`:** the `after` paragraph, the `PLAY.md` fields and "For agents".
+5. *built.* **`prompts/spec.md` and `prompts/build.md`:** a "stop here for the user to try" step says whether the answer
    changes the next slice, and the build sets `blocks: yes` only then. Then `node scripts/sync-prompts.ts`.
 
 **This changes all the user's projects**, since the format and prompts are shared. The sync writes into their
@@ -53,6 +53,21 @@ the reply.
 
 Nothing. vibeview had uncommitted changes on 2026-12-23, `src/web/Lanes.tsx` and `Project.tsx` among them. They are
 the user's: don't fold them into this commit.
+
+## What changed from the plan
+
+- **A holding item deeper in the chain holds too** (from review): if a done entry under the `after:` id has an
+  open item with `blocks: yes` or `off` (say it was marked off after the next slice was built), the entry waits
+  with reason `play`, naming that item. Otherwise a third build could still land on top of a dislike.
+- The chain counts open items through played entries too: a passed entry in the middle doesn't reset it.
+- A `blocks` value other than `yes` shows the item raw with a warning, like a bad `from`, so it holds nothing
+  until it is fixed.
+- The page: a play card shows a `blocks` chip and "holds Q-137, Q-138" (the entries it holds, by id); a
+  queue entry's waits chip marks `stack` waits with ▶ like `play` ones. `check.ts --ready` lists `· blocks`.
+- The prompt sync went out early: another thread ran `sync-prompts.ts` while these prompt edits were
+  uncommitted, and committed them into every project with its own claim-at-once change (here `81b86a6`). The
+  `· blocks` line in `check.ts` likewise landed in that thread's vibeview commit `a1e5974`.
+- **Checked:** the space game's queue, read by `check.ts --ready`: Q-137 can run.
 
 ## Not doing
 

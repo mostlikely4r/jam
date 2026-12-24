@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-143 · Play items block less: only when the answer matters · build
-- state: in progress
-- who: strong
-- backlog: S-143
-- plan: docs/play-gate-plan.md
-- added: 2026-12-23
-
-The work is in `~/Desktop/vibeview`, not here. Frees Q-137.
-strong: changes a rule and prompts that all projects share, beside uncommitted work in vibeview.
-
 ## Q-144 · Demo reel, steps 1–6: play items as live scenes with Pass and Comment · build
 - state: queued
 - who: strong
@@ -137,6 +127,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-143 · Play items block less: only when the answer matters · build
+- state: done
+- who: strong
+- backlog: S-143
+- plan: docs/play-gate-plan.md
+- added: 2026-12-23
+- done: 2026-12-24
+
+Built in vibeview (e53f606): a play item holds the next entry only with `blocks: yes`, `off`, or two unplayed
+builds stacked; plan docs/play-gate-plan.md.
 
 ## Q-141 · Real flames: plumes, puffs and trails, behind a switch · build
 - state: done

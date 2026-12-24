@@ -1671,7 +1671,7 @@ The user, 2026-12-23: little time to test, so let the bot demo each built thing 
 pass/comment. Live for glances at the PC, recorded for longer watching on the phone. No playing on the phone.
 
 ## S-143 · Play items block less
-- status: building
+- status: built
 - plan: docs/play-gate-plan.md
 - area: Testing
 

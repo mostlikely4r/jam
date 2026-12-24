@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-145 · Demo reel, steps 7–9: the same scenes recorded for the phone · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-144
 - backlog: S-142

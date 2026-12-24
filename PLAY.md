@@ -3,19 +3,6 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
-## P-87 · Charts for sale at stations
-- from: Q-130
-- plan: docs/uncharted-plan.md
-- added: 2026-12-11
-
-1. With **Forget the chart** pressed (dev panel, Tab, with `?dev`) and the System chart fitted, dock at the home
-   Station. A Charts section offers a few things, from 1 to about 160 credits.
-2. Buy one and open the chart: it's there. Press **Buy all**.
-3. Ride or fly to the Planet base, dock, and see a different, pricier list.
-4. In the designer (O), turn on **Chart bubbles**, widen the home Station's bubble, and see its list grow. Set a
-   field to not sold, and it's gone from every list.
-5. Do the prices feel right? Is what a station knows too little, or too much?
-
 ## P-85 · Flammable: a shot lights a ragged front of flame
 - from: Q-133
 - plan: docs/cloud-hazards-plan.md
@@ -29,6 +16,20 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 5. Does the front read as fire, and as something you can cross? Is 120 a second and a 300 band the right danger?
 
 ## Passed
+
+## P-87 · Charts for sale at stations
+- from: Q-130
+- plan: docs/uncharted-plan.md
+- added: 2026-12-11
+- passed: 2026-12-24
+
+1. With **Forget the chart** pressed (dev panel, Tab, with `?dev`) and the System chart fitted, dock at the home
+   Station. A Charts section offers a few things, from 1 to about 160 credits.
+2. Buy one and open the chart: it's there. Press **Buy all**.
+3. Ride or fly to the Planet base, dock, and see a different, pricier list.
+4. In the designer (O), turn on **Chart bubbles**, widen the home Station's bubble, and see its list grow. Set a
+   field to not sold, and it's gone from every list.
+5. Do the prices feel right? Is what a station knows too little, or too much?
 
 ## P-86 · Clouds on the chart: found once seen, drawn where they are now
 - from: Q-126

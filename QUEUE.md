@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-148 · Station growth, steps 1–4: a station short of ammo builds its own factory · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: S-126
 - plan: docs/station-growth-plan.md

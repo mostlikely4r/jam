@@ -1529,7 +1529,7 @@ The user, 2026-12-23, after the vision guide: love the lit look, keep the hulls'
 see things be there with a reason. Cargo pods on the hauler, stations that look like their work, better light on plain rocks.
 
 ## S-126 · The home station grows, part by part
-- status: specced
+- status: building
 - plan: docs/station-growth-plan.md
 - area: World
 

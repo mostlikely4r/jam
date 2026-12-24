@@ -13,7 +13,7 @@ import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt,
 import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtLight, setArtState, setArtTime } from "./shipArt";
 import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
 import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
-import { shownPieces, stationPieces } from "./stationPieces";
+import { arrivingPiece, shownPieces, stationPieces } from "./stationPieces";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, WarmMemory, type ArtState, type HeldApproach } from "./artState";
 import { haulerPods, PodBoard, podLayout } from "./pods";
@@ -1087,6 +1087,9 @@ export class Renderer {
     const zone = zoneOf(station);
     const fuel = sim.tuning.fuel ? sim.fuelShare(base) : null;
     const pieces = stationPieces(station.frame, working(station) ? station.parts : [], { fuel, refining: base.refining !== null, factories: base.factories });
+    // What it's building is the sim's to say: the dev slider only works on what stands.
+    const arriving = arrivingPiece(station.frame, station.parts, sim.growthLook(base));
+    const standing = this.stationShown < 1 && this.nearestStation(sim) === base ? shownPieces(pieces, this.stationShown) : pieces;
     drawStationArt(ctx, {
       frame: station.frame,
       zone: zone && { x: zone.x, y: zone.y, size: zone.size, inUse: sim.dockedAt() === station },
@@ -1097,7 +1100,7 @@ export class Renderer {
       // Its fuel stock against its target: it drains as ships fill up and the hauler is late.
       // Its tanks outside show it where the frame has a place for them.
       tank: pieces.some((piece) => piece.kind === "storage") ? null : fuel,
-      pieces: this.stationShown < 1 && this.nearestStation(sim) === base ? shownPieces(pieces, this.stationShown) : pieces,
+      pieces: arriving ? [...standing, arriving] : standing,
       interior: this.interiorLook(sim, base),
       ring: this.ringLook(sim, base),
     });

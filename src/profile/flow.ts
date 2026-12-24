@@ -5,7 +5,7 @@
  * moved in and out, the traffic it's home to; per lane, what its haulers moved and how many wait
  * idle; and the traders' runs and the lane haulers' waits that hour. From the flow meter
  * (`docs/flow-view-plan.md`, step 5): the ore and fuel loop, each actor's credits, and the hole's
- * balance. Written to docs/parity-log.md
+ * balance. When a station starts or finishes an expansion, and how far each is (`docs/station-growth-plan.md`). Written to docs/parity-log.md
  * (newest first, under the header) and printed. A station starving is measured, never a failure.
  *
  * Background only, never gates done:
@@ -13,6 +13,7 @@
  */
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { expansionDef, growthCount } from "../expansions";
 import { actorName, loopInput } from "../flowMeter";
 import { LOOP_ACTORS, runLoop, type Said } from "../loop";
 import { isGood } from "../pricing";
@@ -68,6 +69,21 @@ function flowed(): void {
   accounts = new Map(sim.bases.map((base) => [base.id, base.account.credits]));
 }
 
+/** Station growth as it was at the last look, by base: the expansion under way, and the parts grown. */
+const growth = new Map<string, { id: string | null; grown: number }>();
+
+/** Says when a station has started or finished an expansion since the last look, a game minute ago. */
+function grew(): void {
+  for (const base of sim.bases) {
+    const was = growth.get(base.id) ?? { id: null, grown: 0 };
+    const now = { id: base.expansion?.id ?? null, grown: Object.keys(base.grown).length };
+    growth.set(base.id, now);
+    const at = `${(sim.now / 3600).toFixed(2)} h  ${sim.baseName(base.id)}`;
+    if (now.grown > was.grown) say(`  growth: ${at} finished its ${was.id ?? "expansion"}`);
+    if (now.id && now.id !== was.id) say(`  growth: ${at} started its ${now.id}`);
+  }
+}
+
 /** One hour's lines: the counts since the last, each station, each lane. */
 function hour(): void {
   const counts = sim.flowCounts;
@@ -86,6 +102,11 @@ function hour(): void {
     const was = moved.get(base.id) ?? { in: 0, out: 0 };
     const home = sim.traffic.filter((pilot) => pilot.ship.home === base.id).length;
     say(`       ${sim.baseName(base.id)}: traffic ${home}, moved +${base.moved.in - was.in}/-${base.moved.out - was.out}; ${stocks.join(", ") || "no goods"}`);
+    const def = base.expansion && expansionDef(base.expansion.id);
+    if (base.expansion && def) {
+      const { total, in: put } = growthCount(def, base.expansion);
+      say(`         building ${def.id}: ${Math.floor(put + 1e-6)} of ${total} parts, still to go ${[...base.expansion.left].map(([id, n]) => `${id} ${n.toFixed(1)}`).join(", ")}`);
+    }
     moved.set(base.id, { ...base.moved });
   }
   for (const lane of sim.lanes) {
@@ -102,7 +123,9 @@ for (let done = 0; done < hours; done++) {
   for (let i = 0; i < ticks; i++) {
     sim.step();
     sim.events.length = 0;
+    if (i % Math.round(60 / TICK) === 0) grew();
   }
+  grew();
   hour();
   flowed();
 }

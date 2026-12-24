@@ -3,6 +3,20 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-94 · A station short of ammo builds its own factory
+- from: Q-148
+- plan: docs/station-growth-plan.md
+- added: 2026-12-24
+- demo: station-grows
+- blocks: yes
+
+1. `npm run dev`, open with `?dev`, start a new game and fly to Planet yard (opposite Planet base). Hover it. It should be
+   building already; if not, press **Start expansion** in the dev panel, Station growth.
+2. Look at the side with the refinery's jaw: a dashed block, filling. The tooltip says what it waits for.
+3. Mine what the tooltip says it needs (iron, or carbon) and sell it there, or press **Bring its parts**. Watch it
+   finish, and its lamps start.
+4. Did you want to help it along? Was it clear why it was building? What should a station grow next?
+
 ## Passed
 
 ## P-93 · Demo reel on the phone: watch a build and pass it

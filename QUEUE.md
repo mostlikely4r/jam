@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-148 · Station growth, steps 1–4: a station short of ammo builds its own factory · build
-- state: in progress
-- who: strong
-- backlog: S-126
-- plan: docs/station-growth-plan.md
-- added: 2026-12-24
-
-One kind of expansion, first at Planet yard. Stops for the user to try; the answer changes what comes next.
-strong: changes the save format, station prices and what stations buy.
-
 ## Q-146 · Watch mode, steps 1–5: routines, a camera that cycles, what happened · build
 - state: queued
 - who: strong
@@ -84,6 +74,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-148 · Station growth, steps 1–4: a station short of ammo builds its own factory · build
+- state: done
+- done: 2026-12-24
+- who: strong
+- backlog: S-126
+- plan: docs/station-growth-plan.md
+- added: 2026-12-24
+
+Built: a station short of ammo for ten minutes builds an ammo factory from its own stock, shown outside as it fills.
+Plan: `docs/station-growth-plan.md`.
 
 ## Q-145 · Demo reel, steps 7–9: the same scenes recorded for the phone · build
 - state: done

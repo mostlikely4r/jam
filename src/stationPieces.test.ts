@@ -11,7 +11,7 @@ import { homeSim } from "./home";
 import { saveGame } from "./save";
 import { setArtLight, setArtTime } from "./shipArt";
 import { drawFrame, drawStationArt, standingPalette } from "./stationArt";
-import { drawPiece, PIECE_KINDS, shownPieces, stationPieces, type PieceKind, type PieceLook, type PieceState } from "./stationPieces";
+import { arrivingPiece, drawPiece, PIECE_KINDS, shownPieces, stationPieces, type PieceKind, type PieceLook, type PieceState } from "./stationPieces";
 import { DEFAULTS } from "./tuning";
 
 type Point = [number, number];
@@ -164,6 +164,32 @@ describe("a station's pieces outside", () => {
     const early = drawn(look(true, false), 0);
     expect(early).not.toEqual(idle);
     expect(drawn(look(true, false), 0.5)).not.toEqual(early);
+  });
+
+  it("gives factories a block each at places of their own, and one to share at the same place", () => {
+    const both: PartOverrides = { two: { part: "factory" } };
+    const state = { factories: [factory("one", false), factory("two", true)] };
+    const second = hullMounts(FRAME).find((each) => each.id === "two")!;
+    second.outside = { x: 5, y: 10, angle: 90, scale: 2 };
+    expect(pieces(state, both).filter((each) => each.kind === "factory").map((each) => each.rows)).toEqual([[false, true]]);
+    second.outside = { x: -10, y: 5, angle: 180, scale: 1 };
+    const blocks = pieces(state, both).filter((each) => each.kind === "factory");
+    expect(blocks.map((each) => [each.x, each.y, each.rows])).toEqual([[60, 120, [false]], [-120, 60, [true]]]);
+  });
+
+  it("shows one being built as an outline with its share, unless a block already stands there or it has no place", () => {
+    const second = hullMounts(FRAME).find((each) => each.id === "two")!;
+    const arriving = (share: number) => arrivingPiece(FRAME, resolveParts(FRAME), { mount: "two", kind: "factory", share });
+    expect(arriving(0.5)).toBeNull();
+    second.outside = { x: -10, y: 5, angle: 180, scale: 1 };
+    expect(arriving(0.5)).toMatchObject({ kind: "factory", x: -120, y: 60, shown: 0.5 });
+    // Its outline shows from the start, and it isn't whole before it is.
+    expect(arriving(0)!.shown).toBe(0.02);
+    expect(arriving(1)!.shown).toBeLessThan(1);
+    expect(drawn(arriving(0.5)!)).toContain("setLineDash(7,6)");
+    expect(arrivingPiece(FRAME, resolveParts(FRAME), null)).toBeNull();
+    second.outside = { x: 5, y: 10, angle: 90, scale: 2 };
+    expect(arriving(0.5)).toBeNull();
   });
 
   it("takes the place of the tank gauge, which stays for a frame with no place for tanks", () => {

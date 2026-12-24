@@ -2,7 +2,7 @@
 
 Written 2026-12-24, from the spec talk for Q-139 (backlog S-126). It follows `docs/working-look-plan.md`
 (steps 5 and 6: a station shows its parts outside, and a slider to see it grow), which the user has
-tried and passed. Not built yet.
+tried and passed. Built 2026-12-24 (Q-148); what changed and what the runs say is under **As built**.
 
 ## Why
 
@@ -61,7 +61,7 @@ from the station itself.
 
 One slice, in four steps.
 
-### 1. What a station can build
+### 1. What a station can build (*built*)
 
 A new file, `src/expansions.ts`: data, and logic on what it's handed, so it is tested without a world.
 
@@ -77,7 +77,7 @@ A new file, `src/expansions.ts`: data, and logic on what it's handed, so it is t
 - `feeds` and the target below count only for a factory whose kind can run the recipe. Without one, the station
   has to wait for the part to be brought.
 
-### 2. Needing, building, having
+### 2. Needing, building, having (*built*)
 
 On `Base` (`src/sim.ts`):
 
@@ -131,7 +131,7 @@ file alone.
 **In the warm-up** a station may start an expansion, but no parts go in. So a new game can begin with one under way
 and never with one already finished. Set a flag inside `warmUp`, cleared when it ends.
 
-### 3. Seeing it
+### 3. Seeing it (*built*)
 
 - **Its own place outside.** Today all factory mounts carry the same `outside` place and share one block, so a
   second factory only adds a row of lamps. Give `factory2` on the `station` frame in `src/hulls.json` its own place:
@@ -148,7 +148,7 @@ and never with one already finished. Set a flag inside `warmUp`, cleared when it
   `Waiting for 4 steel (needs iron)`.
 - A frame whose mount has no place outside still builds, with only the tooltip to show it.
 
-### 4. Trying it quickly
+### 4. Trying it quickly (*built*)
 
 - **Dev panel**, in the "Station growth" section that has the slider, for the station you're docked at, else the
   nearest: **Start expansion** (skips the ten minutes) and **Bring its parts** (puts what's left in its
@@ -158,6 +158,27 @@ and never with one already finished. Set a flag inside `warmUp`, cleared when it
   block fills, and its lamps run. The captions say what it waits for.
 
 **Stop here for the user to try.** The answer changes what comes next, so its play item blocks.
+
+## As built
+
+- Shortages are looked at once a second, not every tick. The item an expansion under way will cure isn't counted.
+- A grown part keeps the id of its expansion in its data (`expansion`), which is how the sim knows what it feeds.
+- What services already owe (`partCarry`) is kept back too, so building never dips under the reserve.
+- An expansion under way whose mount the layout has since filled moves to another free mount. It is dropped if there is
+  none, or if the station now makes the item itself.
+- A part being built where a block already stands (the `factory` mount shares the workshop's place) draws no outline:
+  it would cover the block. The tooltip still tells.
+- The tooltip stops naming an ore once the last of the item it waits for is being made.
+- **Bring its parts** puts in what's missing past the reserve, so it can always finish.
+- `npm run flow` says when a station starts and finishes an expansion, and how far each is, every hour.
+- **A new game begins with Planet yard's ammo factory already under way**, with the start warmed on 2026-12-24.
+- Found on the way, and there before this build: out of view, traffic buys and sells the same ore over and over at one
+  station (silicon at the first Station, plain ore at Planet yard), thousands of runs an hour. It blurs what
+  the runs below say about supply.
+
+**The runs so far** (seeds 1 to 3, stopped after the first hour or so): Planet yard started at 0.50, 0.62 and 0.60 h.
+At 1 h seeds 1 and 2 had 44 and 41 of 48 parts in, waiting for steel with 11 and 17 iron in store but no plain ore, which steel also
+takes. So what a player has to bring may be carbon, not iron; the tooltip names it.
 
 ## How we'll know
 
@@ -185,7 +206,7 @@ still waiting after four hours is a finding, not a failure.
 1. `npm run dev`, open with `?dev`, start a new game and fly to Planet yard (opposite Planet base). Hover it. If it isn't
    building yet, press **Start expansion** in the dev panel, Station growth.
 2. Look at the side with the refinery's jaw: a dashed block, filling. The tooltip says what it waits for.
-3. Mine iron in the Planet field and sell it there, or press **Bring its parts**. Watch it finish, and its lamps start.
+3. Mine what the tooltip says it needs (iron, or carbon) and sell it there, or press **Bring its parts**. Watch it finish, and its lamps start.
 4. Did you want to help it along? Was it clear why it was building? What should a station grow next?
 
 ## Needs first

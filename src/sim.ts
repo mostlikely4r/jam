@@ -12,7 +12,8 @@ import { pathAround } from "./route";
 import { cornerRound, insideObstacle, leaveAlong, routeRound, type NavObstacle, type NavSetting } from "./nav";
 import { pickHull, spawnJob, templateOf, type TemplateRole } from "./templates";
 import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory, type FactoryData, type FactoryJob, type FactoryStore, type HullOrder, type ModuleOrder, type OrderPlan, type WorkOrder } from "./factories";
-import { frameMountSpot, HULL_UNIT, partOn, partSpot, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
+import { frameMountSpot, HULL_UNIT, partOn, partSpot, readOverrides, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
+import { EXPANSIONS, expansionDef, expansionRefusal, freeMount, type Growing, growthCount, growthTargets, grownKept, grownPart, readGrowing, startGrowing, wholeLeft, withGrown, withTargets, type Expansion } from "./expansions";
 import { checkInterior, interiorCells, interiorRoute, interiorSpots, interiorThroats, interiorWalls, type InteriorPlace, type InteriorSpots, type Point, type Room, type RoomKind, type Wall } from "./interior";
 import { nearOutline, outlineReach, sweepOutline, type Outline as Loop } from "./outline";
 import { closestApproach as closestMeeting, type Motion } from "./relative";
@@ -33,6 +34,8 @@ import { shown } from "./shown";
 export const TICK = 1 / 120;
 /** Seconds a ship sits slow over its own pad before it clamps (`docs/docking-plan.md`). */
 const LAND_SECONDS = 0.5;
+/** How often a station's shortages are looked at, in ticks: once a second (`docs/station-growth-plan.md`). */
+const SHORT_CHECK_TICKS = 120;
 /** How fast the beam turns a ship along its route, in radians a second. */
 const BEAM_TURN = 3;
 /** Seconds an AI pilot stops asking for a dock before its ship gives up its claim there, or leaves its pad. */
@@ -1264,6 +1267,12 @@ export interface Base {
    * (`Sim.moveHome`): for the dev card.
    */
   moved: { in: number; out: number };
+  /** Seconds each item an expansion would cure has been short, in a row (`docs/station-growth-plan.md`). */
+  shortFor: Map<PartId, number>;
+  /** The expansion being built onto it, one at a time, or null. */
+  expansion: Growing | null;
+  /** The parts it has gained, by mount, on top of its layout's. */
+  grown: PartOverrides;
 }
 
 /**
@@ -1337,6 +1346,9 @@ type BaseState = Pick<
   | "blocks"
   | "factories"
   | "moved"
+  | "shortFor"
+  | "expansion"
+  | "grown"
 >;
 
 /**
@@ -2050,6 +2062,11 @@ export class Sim {
   private clock = 0;
   /** How long the world ran before the player joined (see `warmUp`). */
   warmedUp = 0;
+  /** Set inside `warmUp`: a station may start an expansion then, but no parts go in. */
+  private warming = false;
+  /** What growth asks each station's factories to keep, and their data with it, kept until something changes. */
+  private growthKept = new WeakMap<Base, { building: Growing | null; units: number; grown: PartOverrides; reserve: number; targets: ReadonlyMap<PartId, number> }>();
+  private growthData = new WeakMap<FactoryData, { targets: ReadonlyMap<PartId, number>; data: FactoryData }>();
 
   get now(): number {
     return this.clock;
@@ -2252,8 +2269,8 @@ export class Sim {
       rideHintSaid: this.rideHintSaid,
 
       bases: this.bases.map(
-        ({ id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved }): BaseState => ({
-          id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved,
+        ({ id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved, shortFor, expansion, grown }): BaseState => ({
+          id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved, shortFor, expansion, grown,
         }),
       ),
       deposits: this.deposits,
@@ -2759,6 +2776,7 @@ export class Sim {
     const chatter = this.tuning.chatter;
     this.tuning.chatter = false;
     const startClock = this.clock;
+    this.warming = true;
     const least = Math.round(seconds / TICK);
     // A lane whose leg takes longer than half the time left can't round-trip in it: not waited for.
     const longest = Math.max(0, most - seconds) / 2;
@@ -2769,6 +2787,7 @@ export class Sim {
       this.step();
       this.events.length = 0;
     }
+    this.warming = false;
     this.tuning.chatter = chatter;
     this.startPlayer();
     this.warmedUp = this.clock - startClock;
@@ -2908,6 +2927,9 @@ export class Sim {
       blocks: [],
       factories: [],
       moved: { in: 0, out: 0 },
+      shortFor: new Map(),
+      expansion: null,
+      grown: {},
     };
     this.syncFactories(base);
     return base;
@@ -2957,6 +2979,10 @@ export class Sim {
       // A save from before factories has none at work.
       factories: saved.factories ?? [],
       moved: saved.moved ?? { in: 0, out: 0 },
+      // A save from before stations grew (version 31) has nothing short, under way or grown.
+      shortFor: saved.shortFor instanceof Map ? saved.shortFor : new Map(),
+      expansion: readGrowing(saved.expansion),
+      grown: readOverrides(saved.grown),
     });
     // A save from before blueprints were items holds a module's or a program's as a flag: it becomes the item.
     for (const id of [...base.blueprints]) {
@@ -2964,7 +2990,7 @@ export class Sim {
       base.blueprints.delete(id);
       if (!this.holdsBlueprint(base, id as PartId)) this.addTo(base.stock, blueprintItemId(id) as PartId, 1);
     }
-    this.syncFactories(base);
+    this.fitBaseParts(base);
     return true;
   }
 
@@ -3082,7 +3108,27 @@ export class Sim {
 
   private fitBase(base: Base): void {
     this.fitBody(base.body, base.spec);
-    base.body.parts = placeInterior(base.body.frame, base.body.parts, base.spec.parts, this.tuning.interiorCell, base.spec.name || base.id);
+    this.fitBaseParts(base);
+  }
+
+  /**
+   * Reads a base's parts afresh: its layout's, with what it has grown on top. It doesn't move the
+   * station, so it can be done mid-game, and the parts are a new array, which is what the caches of
+   * its dock, berths, ring and pads go by. Factories at work keep their jobs.
+   */
+  private fitBaseParts(base: Base): void {
+    const { body, spec } = base;
+    // The layout wins: what the station grew on a mount the layout has since filled is gone.
+    base.grown = grownKept(body.frame, spec.parts, base.grown);
+    const overrides = withGrown(spec.parts, base.grown);
+    body.parts = placeInterior(body.frame, resolveParts(body.frame, overrides), overrides, this.tuning.interiorCell, spec.name || base.id);
+    const { expansion } = base;
+    const def = expansion && expansionDef(expansion.id);
+    // One under way on a mount since filled goes on at another, if the station still has a use and a place for it.
+    if (expansion && (!def || expansionRefusal(def, body.frame, body.parts) !== null)) base.expansion = null;
+    else if (expansion && def && (body.parts.some((part) => part.mount === expansion.mount) || !hullMounts(body.frame).some((mount) => mount.id === expansion.mount))) {
+      expansion.mount = freeMount(def, body.frame, body.parts)!;
+    }
     this.syncFactories(base);
   }
 
@@ -3099,8 +3145,9 @@ export class Sim {
   /**
    * Puts a body's place where its orbits say now, and the body at its offset from it. The carrying
    * is the body's: it carries from where it actually is, so a pushed station takes its field along.
+   * Its parts are read apart from this: a station's by `fitBaseParts`, the pirate base's by `fitPirateBase`.
    */
-  private fitBody(body: FrameBody, spec: { frame?: ShipModel; parts?: PartOverrides; orbits: Orbit[]; rings?: OrbitRing[]; carryFull: number; carryNone: number }): void {
+  private fitBody(body: FrameBody, spec: { frame?: ShipModel; orbits: Orbit[]; rings?: OrbitRing[]; carryFull: number; carryNone: number }): void {
     const { place, offset } = body;
     const at = orbitsAt(spec.orbits, this.clock);
     place.orbits = spec.orbits;
@@ -3108,7 +3155,6 @@ export class Sim {
     place.x = place.px = at.x;
     place.y = place.py = at.y;
     body.frame = spec.frame ?? body.frame;
-    body.parts = resolveParts(body.frame, spec.parts);
     body.orbits = spec.orbits;
     body.rings = spec.rings;
     body.carry = { full: spec.carryFull, none: Math.max(spec.carryFull, spec.carryNone) };
@@ -3406,8 +3452,14 @@ export class Sim {
       return;
     }
     const body = this.makeBody("pirate base", spec.frame ?? PIRATE_BASE_FRAME, PIRATE_BASE_RADIUS, (spec.spinPhase ?? 0) + orbitRate(spec.rotationPeriod) * this.clock);
-    this.fitBody(body, spec);
+    this.fitPirateBase(body, spec);
     this.pirateBase = body;
+  }
+
+  /** Puts the pirate base's body where its spec says, with its parts. */
+  private fitPirateBase(body: FrameBody, spec: PirateBaseSpec): void {
+    this.fitBody(body, spec);
+    body.parts = resolveParts(body.frame);
   }
 
   /** A body at the middle, turned to `rotation`, on a place at the middle, until its spec puts them where they go. */
@@ -3909,6 +3961,8 @@ export class Sim {
    * parts its repairs and projects use. It asks while it holds fewer than its target.
    */
   needsItem(base: Base, id: PartId): boolean {
+    // What an expansion under way still needs, on top of the usual.
+    if (this.growing(base)?.left.has(id) && this.stockOf(base, id) < this.goodsTarget(base, id)) return true;
     // Fuel, with fuel on, at a station that doesn't make its own: up to its stock target.
     if (id === FUEL && this.tuning.fuel) return !this.makesFuel(base) && this.stockOf(base, FUEL) < this.tuning.fuelStationTarget;
     if (this.serviceItems().includes(id) && this.stockOf(base, id) < this.tuning.stationPartsTarget) return true;
@@ -4630,7 +4684,8 @@ export class Sim {
    * (`oreTarget`), the parts its services use (`stationPartsTarget`), fuel where it doesn't make its
    * own, with fuel on, the inputs its workshop's unlocked recipes take (`itemTarget`, or one run of
    * the recipe that takes the most), and what its to-stock factories
-   * keep. The largest that applies; none, and it doesn't buy the good.
+   * keep. The largest that applies; none, and it doesn't buy the good. What an expansion under way
+   * still needs comes on top (`docs/station-growth-plan.md`).
    */
   goodsTarget(base: Base, id: PartId): number {
     const { tuning } = this;
@@ -4641,13 +4696,17 @@ export class Sim {
     if (this.consumedItem(id)) target = Math.max(target, tuning.ammoTarget);
     const need = this.workshopNeed(base, id);
     if (need > 0) target = Math.max(target, tuning.itemTarget, need);
+    let raised = 0;
     for (const factory of base.factories) {
-      const data = this.factoryData(base, factory);
+      const data = this.factoryPart(base, factory);
       if (!data || data.mode !== "stock" || !recipesFor(data.kind).some((recipe) => recipe.makes === id)) continue;
       const each = targetOf(data, id);
       if (Number.isFinite(each)) target = Math.max(target, each);
+      const now = this.withGrowth(base, data);
+      if (now !== data && Number.isFinite(targetOf(now, id))) raised = Math.max(raised, targetOf(now, id));
     }
-    return target;
+    const left = this.growing(base)?.left.get(id);
+    return Math.max(left === undefined ? target : target + wholeLeft(left), raised);
   }
 
   /** What a unit of fuel costs at a dock: `fuelPrice`, by the station's fuel stock against its target like any good, never below its sell floor. A hole's, or none, is the flat price. */
@@ -6228,6 +6287,154 @@ export class Sim {
       if (!addParts(battery.build, used)) continue;
       this.finishBattery(battery);
     }
+    for (const base of this.bases) this.growStation(base, dt);
+  }
+
+  // Station growth (`docs/station-growth-plan.md`): a station that stays short of something builds a
+  // part that makes it, from its own stock.
+
+  /** The expansion a station is building, or null: none, or growth is switched off. */
+  private growing(base: Base): Growing | null {
+    return this.tuning.stationGrowth ? base.expansion : null;
+  }
+
+  /** One tick of a station's growth: its shortages, once a second, and the parts that go in. */
+  private growStation(base: Base, dt: number): void {
+    if (!this.tuning.stationGrowth) {
+      base.shortFor.clear();
+      return;
+    }
+    if (Math.round(this.clock / TICK) % SHORT_CHECK_TICKS === 0) this.countShortages(base, SHORT_CHECK_TICKS * TICK);
+    if (base.expansion && !this.warming) this.buildExpansion(base, base.expansion, dt);
+  }
+
+  /** Why a station can't start an expansion now, in words, or null when it can. */
+  private growthRefusal(base: Base, def: Expansion): string | null {
+    const refused = expansionRefusal(def, base.body.frame, base.body.parts);
+    if (refused) return refused;
+    return this.goodsTarget(base, def.cures) > 0 ? null : `it has no use for ${partOf(def.cures).label.toLowerCase()}`;
+  }
+
+  /** Counts how long a station has been short of each item an expansion it can have would cure, and starts one that's due. */
+  private countShortages(base: Base, seconds: number): void {
+    const { growthShortShare, growthShortSeconds } = this.tuning;
+    const seen = new Set<PartId>();
+    const cured = base.expansion && expansionDef(base.expansion.id)?.cures;
+    for (const def of EXPANSIONS) {
+      // What's being built is seen to: its item isn't counted.
+      if (def.cures === cured) continue;
+      // The first that cures an item and can go here is the one for it.
+      if (seen.has(def.cures) || this.growthRefusal(base, def) !== null) continue;
+      seen.add(def.cures);
+      if (this.heldAt(base, def.cures) >= this.goodsTarget(base, def.cures) * growthShortShare) {
+        base.shortFor.delete(def.cures);
+        continue;
+      }
+      const short = (base.shortFor.get(def.cures) ?? 0) + seconds;
+      base.shortFor.set(def.cures, short);
+      if (short >= growthShortSeconds - 1e-6 && !base.expansion) this.startExpansion(base, def);
+    }
+    for (const id of base.shortFor.keys()) if (!seen.has(id)) base.shortFor.delete(id);
+  }
+
+  private startExpansion(base: Base, def: Expansion): void {
+    base.expansion = startGrowing(def, freeMount(def, base.body.frame, base.body.parts)!);
+    base.shortFor.delete(def.cures);
+  }
+
+  /** How many of an item a station can put into an expansion: what it holds past its reserve, less what its services already owe. */
+  private spareForGrowth(base: Base, id: PartId): number {
+    return Math.max(0, this.stockOf(base, id) - (base.partCarry.get(id) ?? 0) - this.tuning.stationReserveParts);
+  }
+
+  /** Puts what a station can spare into its expansion, each item on its own, so one doesn't wait for another. */
+  private buildExpansion(base: Base, growing: Growing, dt: number): void {
+    let budget = this.tuning.depositBuildRate * dt;
+    for (const [id, left] of growing.left) {
+      const n = Math.min(budget, left, this.spareForGrowth(base, id));
+      if (n <= 0) continue;
+      this.spendParts(base, new Map([[id, n]]), "construction");
+      budget -= n;
+      if (left - n <= 1e-9) growing.left.delete(id);
+      else growing.left.set(id, left - n);
+    }
+    if (growing.left.size > 0) return;
+    base.grown = { ...base.grown, [growing.mount]: grownPart(expansionDef(growing.id)!) };
+    base.expansion = null;
+    this.fitBaseParts(base);
+  }
+
+  /** What a station's expansion looks like from outside: the part on its mount, and the share of its parts that are in. Null with none. */
+  growthLook(base: Base): { mount: MountId; kind: FramePartKind; share: number } | null {
+    const def = base.expansion && expansionDef(base.expansion.id);
+    if (!base.expansion || !def) return null;
+    const count = growthCount(def, base.expansion);
+    return { mount: base.expansion.mount, kind: def.part.part, share: count.total > 0 ? count.in / count.total : 1 };
+  }
+
+  /** What a station's tooltip says of its expansion: how far it is, and what it waits for. */
+  private growthLines(base: Base): string[] {
+    const def = base.expansion && expansionDef(base.expansion.id);
+    if (!base.expansion || !def) return [];
+    const count = growthCount(def, base.expansion);
+    const lines = [`Building: ${def.label}, ${Math.floor(count.in + 1e-6)} of ${count.total} parts`];
+    if (!this.growing(base)) return lines;
+    for (const [id, left] of base.expansion.left) {
+      const missing = wholeLeft(left - this.spareForGrowth(base, id));
+      if (missing <= 0) continue;
+      const ores = this.oresLacking(base, id, missing);
+      lines.push(`Waiting for ${missing} ${partOf(id).label.toLowerCase()}${ores.length > 0 ? ` (needs ${ores.join(" and ")})` : ""}`);
+    }
+    return lines;
+  }
+
+  /**
+   * The ores a station's own factory lacks to make this many of an item, by name. Empty when it lacks
+   * none, can't make it, or has the last of it under way.
+   */
+  private oresLacking(base: Base, id: PartId, missing: number): string[] {
+    for (const factory of base.factories) {
+      const data = this.factoryData(base, factory);
+      const recipe = data?.mode === "stock" ? recipesFor(data.kind).find((each) => each.makes === id) : undefined;
+      if (!recipe) continue;
+      if (factory.job?.makes === id && factory.job.yields >= missing) return [];
+      return recipe.inputs.filter((each) => isOreItem(each.item) && this.heldAt(base, each.item as PartId) < each.n).map((each) => partOf(each.item as PartId).label.toLowerCase());
+    }
+    return [];
+  }
+
+  /** The station the dev panel's growth buttons work on: the one the player is docked at, or else the nearest. */
+  private growthStation(): Base {
+    return this.baseAt() ?? this.nearestBase(this.ship.x, this.ship.y);
+  }
+
+  /** For the dev panel (`docs/station-growth-plan.md`, step 4): starts an expansion without the ten minutes of shortage. Says what it did, or why it can't. */
+  devStartExpansion(): string {
+    const base = this.growthStation();
+    const name = this.baseName(base.id);
+    if (!this.tuning.stationGrowth) return "Station growth is switched off";
+    const now = base.expansion && expansionDef(base.expansion.id);
+    if (now) return `${name} is already building: ${now.label}`;
+    const refusals = EXPANSIONS.map((def) => this.growthRefusal(base, def));
+    const at = refusals.indexOf(null);
+    if (at < 0) return `${name} can't: ${refusals[0]}`;
+    this.startExpansion(base, EXPANSIONS[at]);
+    return `${name} started: ${EXPANSIONS[at].label}`;
+  }
+
+  /** For the dev panel: puts what a station's expansion still lacks into its stock, with no credits moved, so it fills at its usual rate. */
+  devBringParts(): string {
+    const base = this.growthStation();
+    const name = this.baseName(base.id);
+    if (!base.expansion) return `${name} isn't building anything`;
+    const brought: string[] = [];
+    for (const [id, left] of base.expansion.left) {
+      const n = wholeLeft(left + this.tuning.stationReserveParts + (base.partCarry.get(id) ?? 0) - this.stockOf(base, id));
+      if (n <= 0) continue;
+      this.addTo(base.stock, id, n);
+      brought.push(`${n} ${partOf(id).label.toLowerCase()}`);
+    }
+    return brought.length > 0 ? `${name} got ${brought.join(" and ")}` : `${name} has all it needs`;
   }
 
   /** The open deposit a ship is close enough to trade with, and which carries it, or null. */
@@ -6889,10 +7096,43 @@ export class Sim {
     base.factories = kept;
   }
 
-  /** A factory's part data on its base, or null when the base has no factory part on that mount. */
+  /**
+   * A factory's part data on its base, or null when the base has no factory part on that mount. Its
+   * targets are raised by what the station's growth asks of it (`docs/station-growth-plan.md`).
+   */
   factoryData(base: Base, factory: Factory): FactoryData | null {
+    const data = this.factoryPart(base, factory);
+    return data && this.withGrowth(base, data);
+  }
+
+  /** A factory's data as its part has it, before growth. */
+  private factoryPart(base: Base, factory: Factory): FactoryData | null {
     const part = base.body.parts.find((each) => each.kind === "factory" && each.mount === factory.mount);
     return part?.kind === "factory" ? part.data : null;
+  }
+
+  /** A factory's data with the targets growth asks for. Read often: the same object until something changes, the part's own when nothing is added. */
+  private withGrowth(base: Base, data: FactoryData): FactoryData {
+    const building = this.growing(base);
+    const { grown } = base;
+    let any = building !== null;
+    for (const _ in grown) any = true;
+    if (!any) return data;
+    const reserve = this.tuning.stationReserveParts;
+    // What's left only goes down, so its whole units added up say whether it changed.
+    let units = 0;
+    if (building) for (const left of building.left.values()) units += wholeLeft(left);
+    let kept = this.growthKept.get(base);
+    if (!kept || kept.building !== building || kept.units !== units || kept.grown !== grown || kept.reserve !== reserve) {
+      kept = { building, units, grown, reserve, targets: growthTargets(building, grown, reserve) };
+      this.growthKept.set(base, kept);
+    }
+    let raised = this.growthData.get(data);
+    if (!raised || raised.targets !== kept.targets) {
+      raised = { targets: kept.targets, data: withTargets(data, kept.targets) };
+      this.growthData.set(data, raised);
+    }
+    return raised.data;
   }
 
   /** A base's first factory of a kind: where an order for a recipe that names the kind goes. */
@@ -9128,7 +9368,7 @@ export class Sim {
     if (pirates !== undefined) {
       this.pirateSpec = pirates;
       if (!pirates || this.tuning.pirates <= 0) this.pirateBase = null;
-      else if (this.pirateBase) this.fitBody(this.pirateBase, pirates);
+      else if (this.pirateBase) this.fitPirateBase(this.pirateBase, pirates);
       else this.placePirateBase();
     }
 
@@ -9532,6 +9772,7 @@ export class Sim {
       const left = `${base.refining.left} ore at ${this.price(SHIP, this.at(base), PLAIN_ORE)} each`;
       lines.push(this.storageFree(base) < volumeOf(PLAIN_ORE) ? `Refinery: ${left}, no room` : `Refinery: ${left}`);
     }
+    lines.push(...this.growthLines(base));
     if (dev) lines.push(this.carryText(base));
     return { text: lines.join("\n"), full: !sale.takes };
   }
@@ -16892,14 +17133,14 @@ export class Sim {
    * For the dev panel: brings up to this many plain ore in through the ship's entries as loose
    * blocks, as scooping does, without flying out to mine. Returns how many got in before a clog.
    */
-  devScoopLoose(ship: Ship, count: number): number {
+  devScoopLoose(ship: Ship, count: number, item: PartId = PLAIN_ORE): number {
     let taken = 0;
-    while (taken < count && this.enterBay(ship, { part: PLAIN_ORE, wear: 0 })) {
+    while (taken < count && this.enterBay(ship, { part: item, wear: 0 })) {
       taken++;
       // Each comes in a beat after the last, as scooped ones do, so it clears the way in first.
       this.shakeLoose(ship, 0.25);
     }
-    this.flow(PLAIN_ORE, taken);
+    this.flow(item, taken);
     return taken;
   }
 

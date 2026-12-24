@@ -2294,7 +2294,17 @@ function buildTestTools(): void {
     row.append(name, value);
     label.append(row, input);
     label.title = "The station nearest you, from its bare frame to every part it has: shop, storage, factory, refinery. Only how it's drawn";
-    body.append(label);
+    // Growing for real (`docs/station-growth-plan.md`, step 4), without waiting out a shortage or hauling.
+    const said = document.createElement("p");
+    const start = devButton("Start expansion", () => {
+      said.textContent = sim.devStartExpansion();
+    });
+    start.title = "The station you're docked at, or else the nearest, starts building without being short for ten minutes";
+    const bring = devButton("Bring its parts", () => {
+      said.textContent = sim.devBringParts();
+    });
+    bring.title = "Puts what its expansion still lacks into its stock, with no credits moved. It fills at its usual rate";
+    body.append(label, devRow(start, bring), said);
   }
 
   {

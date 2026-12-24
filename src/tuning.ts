@@ -565,6 +565,15 @@ export const DEFAULTS = {
   stationPartsTarget: 40,
   /** Of each part its services use, what a station keeps back from rebuilds and projects, for repairs. */
   stationReserveParts: 5,
+
+  // Station growth (`docs/station-growth-plan.md`).
+  /** A station that stays short of something builds a part that makes it. */
+  stationGrowth: true,
+  /** Short: it holds less than this share of its target. */
+  growthShortShare: 0.5,
+  /** Seconds in a row it has to be short before it starts building. */
+  growthShortSeconds: 600,
+
   defenderPrice: 500,
 
   testDrones: 0,
@@ -918,6 +927,14 @@ export const GROUPS: Group[] = [
       { key: "defenderPrice", label: "Credits of parts in a new defender", min: 0, max: 5000, step: 50 },
     ],
     switches: [{ key: "pirateRetreats", label: "Hurt pirates retreat to repair" }],
+  },
+  {
+    title: "Station growth",
+    sliders: [
+      { key: "growthShortShare", label: "A station is short below this share of its target", min: 0, max: 1, step: 0.05 },
+      { key: "growthShortSeconds", label: "Seconds short before it starts building", min: 0, max: 3600, step: 30 },
+    ],
+    switches: [{ key: "stationGrowth", label: "Stations build a part that makes what they stay short of" }],
   },
   {
     title: "Turrets",

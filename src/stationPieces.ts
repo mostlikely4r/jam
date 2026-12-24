@@ -9,8 +9,8 @@
  * reads as bolted on. Looks only: it has no collision.
  */
 import type { Factory } from "./factories";
-import { hullMounts } from "./fitting";
-import { HULL_UNIT, type FramePart } from "./frameParts";
+import { hullMounts, type Mount, type MountId } from "./fitting";
+import { HULL_UNIT, type FramePart, type FramePartKind } from "./frameParts";
 import { lightTone } from "./litLook";
 import type { ShipModel } from "./parts";
 import { artLightNow, artTimeNow, BAND_SHARE, drawLitBands, drawLitEdges, mix, type Color, type ShapePalette } from "./shipArt";
@@ -48,7 +48,8 @@ export interface PieceState {
 
 /**
  * The pieces a station shows, from the parts fitted to its frame: one for each kind it has, at the
- * first of that kind's mounts with a place outside. Its factories share one block.
+ * first of that kind's mounts with a place outside. Its factories get a block for each different
+ * place, shared by those that have the same one; a factory with no place shows on the first block.
  */
 export function stationPieces(frame: ShipModel, parts: readonly FramePart[], state: PieceState): PieceLook[] {
   const mounts = hullMounts(frame);
@@ -57,16 +58,51 @@ export function stationPieces(frame: ShipModel, parts: readonly FramePart[], sta
     // Its tanks are fuel tanks: with fuel off there's nothing in them to show.
     if (kind === "storage" && state.fuel === null) continue;
     const fitted = parts.filter((part) => part.kind === kind);
-    const at = fitted.map((part) => mounts.find((mount) => mount.id === part.mount)?.outside).find((place) => place !== undefined);
+    const placeOf = (part: FramePart) => mounts.find((mount) => mount.id === part.mount)?.outside;
+    const at = fitted.map(placeOf).find((place) => place !== undefined);
     if (!at) continue;
-    const look: PieceLook = { kind, x: at.x * HULL_UNIT, y: at.y * HULL_UNIT, angle: (at.angle * Math.PI) / 180, scale: at.scale, shown: 1 };
+    if (kind === "factory") {
+      const blocks = new Map<string, PieceLook>();
+      for (const part of fitted) {
+        const place = placeOf(part) ?? at;
+        const key = placeKey(place);
+        const block = blocks.get(key) ?? { ...lookAt(kind, place), rows: [] };
+        block.rows!.push(state.factories.some((each) => each.mount === part.mount && each.state.is === "working"));
+        blocks.set(key, block);
+      }
+      pieces.push(...blocks.values());
+      continue;
+    }
+    const look = lookAt(kind, at);
     if (kind === "storage") look.fuel = state.fuel ?? 0;
     if (kind === "refinery") look.hot = state.refining;
-    if (kind === "factory") look.rows = fitted.map((part) => state.factories.some((each) => each.mount === part.mount && each.state.is === "working"));
     pieces.push(look);
   }
   return pieces;
 }
+
+/**
+ * The piece of a part a station is still building (`docs/station-growth-plan.md`): at its mount's
+ * place, a dashed outline filled by the share of its parts that are in. Null when that kind has no
+ * piece, when its mount has no place outside, or when a block already stands there, which it will share.
+ */
+export function arrivingPiece(frame: ShipModel, parts: readonly FramePart[], building: { mount: MountId; kind: FramePartKind; share: number } | null): PieceLook | null {
+  const kind = PIECE_KINDS.find((each) => each === building?.kind);
+  if (!building || !kind) return null;
+  const mounts = hullMounts(frame);
+  const place = mounts.find((mount) => mount.id === building.mount)?.outside;
+  if (!place) return null;
+  const stands = parts.some((part) => {
+    const other = part.kind === kind ? mounts.find((mount) => mount.id === part.mount)?.outside : undefined;
+    return other !== undefined && placeKey(other) === placeKey(place);
+  });
+  // Never quite nothing, so its outline shows at once, and never whole before it is.
+  return stands ? null : { ...lookAt(kind, place), shown: Math.max(0.02, Math.min(0.999, building.share)) };
+}
+
+type Outside = NonNullable<Mount["outside"]>;
+const placeKey = (at: Outside): string => `${at.x} ${at.y} ${at.angle} ${at.scale}`;
+const lookAt = (kind: PieceKind, at: Outside): PieceLook => ({ kind, x: at.x * HULL_UNIT, y: at.y * HULL_UNIT, angle: (at.angle * Math.PI) / 180, scale: at.scale, shown: 1 });
 
 /** The pieces with only `share` of them there, 0 none to 1 all: one after another, each over an equal part of the way. */
 export function shownPieces(pieces: readonly PieceLook[], share: number): PieceLook[] {

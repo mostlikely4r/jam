@@ -1,7 +1,8 @@
 # Working look plan
 
 Written 2026-12-23, out of the vision guide (`docs/vision-guide.html`) and the user's answer to its
-Shapes section. Steps 1 and 2 are *built* (2026-12-23, Q-136); the rest isn't yet. Nothing is set in stone (the user's words): each
+Shapes section. Steps 1 to 4 are *built* (steps 1 and 2 on 2026-12-23, Q-136; steps 3 and 4 on
+2026-12-24, Q-137); the rest isn't yet. Nothing is set in stone (the user's words): each
 slice ends with the user trying it.
 
 ## Why
@@ -131,7 +132,17 @@ free. `rock.shape` itself isn't touched: it is what the rock collides with.
 
 **Stop here for the user to try** (steps 1 and 2 are one slice).
 
-### 3. Pods on the hauler
+### 3. Pods on the hauler (*built* 2026-12-24)
+
+*As built:* the pod places are `HullPod` on `Hull`, read into `HULL_PODS` in `src/fitting.ts`
+(`hullPods`), and included by `shipFileNow` and `copyHull`. The maths and the slide live in
+`src/pods.ts` (`podCounts`, `podLayout`, `PodBoard`, `haulerPods`), tested in `src/pods.test.ts`.
+`drawCargo` skips bay blocks only for a lane hauler on a hull with pods; `drawPods` in
+`src/render.ts` draws the cradles and pods clipped to the hull outline, in the item's icon primary
+(or the ore colour). The ten places in `src/hulls.json` are listed in fill order, front pair first
+from x 1.8 back to -5.8, y ±1.4, 1.75 by 2.4. A changed pod slides 0.6 s, one after another; the
+near side is the side toward the berth. A demo reel scene, `working-look`, shows the pods changing
+while the Racer fires and burns.
 
 *Decided:* the pods. Mine: how they work.
 
@@ -162,7 +173,15 @@ Starting places: columns with their middles at x -5.8, -3.9, -2, -0.1 and 1.8, e
 sides. Check them on screen against the thrusters (`y` ±3.25) and tanks (`x` 4), which must stay
 visible, and against the engines.
 
-### 4. Two parts that show they work
+### 4. Two parts that show they work (*built* 2026-12-24)
+
+*As built:* `gunKick` in `src/shipArt.ts` moves a gun back 0.12 of its 8.5-unit length, lined back
+to zero at 0.15 s after its shot, applied in `drawFitted` and `drawTurret` (along the turret's own
+aim). `WarmMemory` in `src/artState.ts` warms a nozzle at once to its own throttle and cools it
+linearly over `WARM_COOL` (1 s); the renderer keeps one per ship and the designer preview one of
+its own. The glow is drawn in `drawFitted` inside the nozzle's mouth, in its own warmer colour,
+and skipped on a broken or destroyed part. Neither shows in still art. Tested in
+`src/partMotion.test.ts`.
 
 Only two, both reading states that exist (`ArtState`), drawn in `drawFitted` and `drawTurret`:
 
@@ -251,7 +270,8 @@ keeps it on.
   it. Look at the plain rocks: cut stone, or still an umbrella? Tick it off and on a few times.
   Do you want it on for good?
 - *Slice 2:* dock at the Station, press **Hauler here** in the dev panel. Watch the pods go on and off,
-  then follow it to its next stop. Can you tell what it carries? Then fire your gun and look for the kick.
+  then follow it to its next stop. Can you tell what it carries? Then fire your gun and look for the
+  kick, and burn to see the nozzle warm.
 - *Slice 3:* fly round the Station, then to the Planet base. Can you tell what each does? Drag **Station
   parts shown** from left to right. Is that the growth you had in mind, and what should come next?
 

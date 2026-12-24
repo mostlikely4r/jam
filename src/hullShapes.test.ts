@@ -1310,7 +1310,7 @@ describe("live shapes, slice 2: lights a state drives, and spin", () => {
     expect(angle(3, true, null)).toBeCloseTo(0, 6);
   });
 
-  it("draws every hull and part in the file the same with nothing happening and everything happening", () => {
+  it("draws every hull and part in the file the same in still art with nothing happening and everything happening", () => {
     const busy = (): ArtState => ({
       thrust: { thrusterMain: 1, thrusterReverse: 1, thrusterStrafeLeft: 1, thrusterStrafeRight: 1, thrusterRotateLeft: 1, thrusterRotateRight: 1 },
       approach: 0,
@@ -1321,7 +1321,7 @@ describe("live shapes, slice 2: lights a state drives, and spin", () => {
     for (const model of SHIP_MODELS) {
       const ship = { model, ...newFitting(model) };
       const drawn = (now: ArtState | null) =>
-        at(1.7, now, () => {
+        at(null, now, () => {
           const canvas = painter();
           drawVectorShip(canvas.ctx, ship, [120, 150, 190], 0.1);
           return canvas.painted;
@@ -1330,7 +1330,7 @@ describe("live shapes, slice 2: lights a state drives, and spin", () => {
     }
     for (const id of Object.keys(PART_ART) as PartId[]) {
       const drawn = (now: ArtState | null) =>
-        at(1.7, now, () => {
+        at(null, now, () => {
           const canvas = painter();
           drawPartArt(canvas.ctx, id, 0);
           return canvas.painted;

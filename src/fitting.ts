@@ -352,6 +352,14 @@ export function spinPivot(shape: ArtShape): HullPoint {
   return [shape.x ?? 0, shape.y ?? 0];
 }
 
+/** Where a cargo pod sits on a hull, in hull radii: its middle, its length along the hull and its width across. */
+export interface HullPod {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** One hull as the ship file keeps it. */
 export interface Hull {
   /** The outline: the clip line every hull shape clips against, and what collisions will use. */
@@ -360,6 +368,8 @@ export interface Hull {
   shapes: ArtShape[];
   /** Where things go on it. */
   mounts: Mount[];
+  /** Where a lane hauler's cargo pods sit, where the hull has them (`docs/working-look-plan.md`, step 3). */
+  pods?: HullPod[];
 }
 
 /** One fitted part: what it is and how worn. */
@@ -739,6 +749,8 @@ export const HULL_MOUNTS: Record<string, Mount[]> = {};
 export const HULL_EDGE: Record<string, HullPoint[]> = {};
 /** The shapes drawn on each hull, by hull name: shading, panels and decals over the outline. */
 export const HULL_SHAPES: Record<string, ArtShape[]> = {};
+/** Each hull's cargo pod places, by hull name (`docs/working-look-plan.md`, step 3). */
+export const HULL_PODS: Record<string, HullPod[]> = {};
 /** What else each hull has: its default programs and what it's used for. Changed in place by the hull designer. */
 export const HULL_INFO: Record<string, HullInfo> = {};
 
@@ -804,6 +816,11 @@ export function hullMaxReach(model: ShipModel): number {
 /** The shapes drawn on a hull, falling back as `hullNamed` does. */
 export function hullShapes(model: ShipModel): ArtShape[] {
   return HULL_SHAPES[hullNamed(model)] ?? [];
+}
+
+/** The cargo pod places on a hull, falling back as `hullNamed` does. */
+export function hullPods(model: ShipModel): HullPod[] {
+  return HULL_PODS[hullNamed(model)] ?? [];
 }
 
 /** The hull points every hull has unless its own say otherwise. */
@@ -1108,6 +1125,22 @@ function readEdge(raw: unknown, model: string): HullPoint[] {
   return readPoints(SHIPPED_SHIPS.hulls?.[model]?.edge);
 }
 
+/** A hull's cargo pod places read from a file: each a finite spot with a positive size. */
+function readPods(raw: unknown): HullPod[] {
+  if (!Array.isArray(raw)) return [];
+  const pods: HullPod[] = [];
+  for (const each of raw as Partial<HullPod>[]) {
+    if (!each || typeof each !== "object") continue;
+    const x = finite(each.x, NaN);
+    const y = finite(each.y, NaN);
+    const w = finite(each.w, NaN);
+    const h = finite(each.h, NaN);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !(w > 0) || !(h > 0)) continue;
+    pods.push({ x, y, w, h });
+  }
+  return pods;
+}
+
 /**
  * Puts a ship file into play: mount types, which parts fit them, every hull's outline, shapes,
  * mounts and stats. A hull is just a name: the file's list is `SHIP_MODELS`.
@@ -1134,6 +1167,7 @@ export function useShipFile(file: ShipFile): void {
     delete HULL_MOUNTS[model];
     delete HULL_EDGE[model];
     delete HULL_SHAPES[model];
+    delete HULL_PODS[model];
     delete HULL_INFO[model];
   }
   for (const model of models) {
@@ -1145,6 +1179,7 @@ export function useShipFile(file: ShipFile): void {
     (HULL_MOUNTS[model] ??= []).splice(0, HULL_MOUNTS[model].length, ...mounts);
     (HULL_EDGE[model] ??= []).splice(0, HULL_EDGE[model].length, ...readEdge(hull.edge, model));
     (HULL_SHAPES[model] ??= []).splice(0, HULL_SHAPES[model].length, ...readShapes(hull.shapes));
+    (HULL_PODS[model] ??= []).splice(0, HULL_PODS[model].length, ...readPods(hull.pods));
     Object.assign((HULL_INFO[model] ??= { programs: [], loadouts: [], usedBy: [] }), readHullInfo(file.hullInfo?.[model]));
   }
   useTemplates(file.templates, models);
@@ -1188,7 +1223,15 @@ export function topUpShipFile(draft: ShipFile, shipped: ShipFile): { file: ShipF
 /** The ship file as it is now, to save. */
 export function shipFileNow(): ShipFile {
   const hulls: Record<string, Hull> = {};
-  for (const model of SHIP_MODELS) hulls[model] = { edge: HULL_EDGE[model] ?? [], shapes: HULL_SHAPES[model] ?? [], mounts: HULL_MOUNTS[model] ?? [] };
+  for (const model of SHIP_MODELS) {
+    const pods = HULL_PODS[model] ?? [];
+    hulls[model] = {
+      edge: HULL_EDGE[model] ?? [],
+      shapes: HULL_SHAPES[model] ?? [],
+      mounts: HULL_MOUNTS[model] ?? [],
+      ...(pods.length > 0 ? { pods } : {}),
+    };
+  }
   return JSON.parse(
     JSON.stringify({ mountTypes: MOUNT_TYPES, mountAccepts: acceptsNow(), decalParts: DECAL_PARTS, hulls, hullInfo: HULL_INFO, ...glassStats(), partArt: partArtNow(), ...(TEMPLATES.length > 0 ? { templates: TEMPLATES } : {}) }),
   ) as ShipFile;
@@ -1879,6 +1922,7 @@ export function removeHull(model: ShipModel): void {
   delete HULL_MOUNTS[model];
   delete HULL_EDGE[model];
   delete HULL_SHAPES[model];
+  delete HULL_PODS[model];
   delete HULL_INFO[model];
   // A template can't pick a hull that's gone.
   for (const template of TEMPLATES) template.hulls = template.hulls.filter((hull) => hull.model !== model);
@@ -1892,6 +1936,7 @@ export function copyHull(from: ShipModel, to: ShipModel): void {
   HULL_MOUNTS[to] = copy(HULL_MOUNTS[from] ?? []);
   HULL_EDGE[to] = copy(HULL_EDGE[from] ?? []);
   HULL_SHAPES[to] = copy(HULL_SHAPES[from] ?? []);
+  HULL_PODS[to] = copy(HULL_PODS[from] ?? []);
   const info = copy(HULL_INFO[from] ?? { programs: [], loadouts: [], usedBy: [] });
   info.usedBy = [];
   // A copy is its id's words for a name until the designer gives it one of its own.

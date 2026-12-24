@@ -22,6 +22,8 @@ export interface ArtState {
   shotAgo: Partial<Record<MountId, number>>;
   /** Where its driven spins have got to, kept between frames by whoever draws it. None: they hold still. */
   spins?: SpinMemory;
+  /** Where its thruster nozzles' warmth has got to, kept between frames by whoever draws it. None: no warmth. */
+  warm?: WarmMemory;
 }
 
 /** Nothing happening: what still art and a ship with no state of its own are drawn with. */
@@ -135,6 +137,31 @@ export class SpinMemory {
     const angle = (was.angle + ((was.speed + speed) / 2) * dt) % 360;
     byMount.set(mount, { angle, speed, at: time });
     return angle;
+  }
+}
+
+/** Seconds a nozzle takes to cool from full to cold after its throttle drops (`docs/working-look-plan.md`, step 4). */
+export const WARM_COOL = 1;
+
+/**
+ * How warm each thruster's nozzle is: it warms to its throttle at once and cools over `WARM_COOL`
+ * seconds after the throttle drops. Kept per mount by whoever draws the ship, as `SpinMemory` is.
+ */
+export class WarmMemory {
+  private warmth = new Map<string, { level: number; at: number }>();
+
+  /** How warm the nozzle on a mount is at `time` seconds, for its own `throttle` now. */
+  level(mount: string, throttle: number, time: number): number {
+    const target = Math.max(0, Math.min(1, throttle));
+    const was = this.warmth.get(mount);
+    if (!was) {
+      this.warmth.set(mount, { level: target, at: time });
+      return target;
+    }
+    const dt = Math.max(0, time - was.at);
+    const level = Math.max(target, was.level - dt / WARM_COOL);
+    this.warmth.set(mount, { level, at: time });
+    return level;
   }
 }
 

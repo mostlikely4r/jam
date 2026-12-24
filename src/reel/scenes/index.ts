@@ -2,8 +2,9 @@
 import type { Scene } from "../scene";
 import { litHulls } from "./lit-hulls";
 import { realFlames } from "./real-flames";
+import { workingLook } from "./working-look";
 
-export const SCENES: readonly Scene[] = [litHulls, realFlames];
+export const SCENES: readonly Scene[] = [litHulls, realFlames, workingLook];
 
 export function sceneById(id: string): Scene | null {
   return SCENES.find((scene) => scene.id === id) ?? null;

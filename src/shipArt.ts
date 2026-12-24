@@ -456,6 +456,14 @@ export const METAL_HEX = "#6f7a8c";
 export const RIM_HEX = "#bec8d8";
 const HOT: Color = [255, 138, 58];
 const DEAD: Color = [46, 42, 40];
+/** A nozzle's warm glow inside its mouth, kept away from the broken part's brighter orange (`HOT`). */
+const NOZZLE_WARM: Color = [255, 88, 36];
+/** Seconds a gun takes to get back in place after a shot. */
+export const GUN_KICK_SECONDS = 0.15;
+/** How much of its own length a gun kicks back. */
+export const GUN_KICK_SHARE = 0.12;
+/** A gun's own length along its barrel, in the units it draws in. */
+const GUN_LENGTH = 8.5;
 
 const rgb = (c: Color) => `rgb(${c[0]},${c[1]},${c[2]})`;
 const rgba = (c: Color, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
@@ -476,6 +484,38 @@ export const mix = (a: Color, b: Color, t: number): Color => [0, 1, 2].map((i) =
 
 /** A colour as `#rrggbb`, the way the file and the pickers write it. */
 const hex = (c: Color) => `#${c.map((each) => each.toString(16).padStart(2, "0")).join("")}`;
+
+/** How far a gun is kicked back `ago` seconds after a shot, in its own drawing's units. Still art rests it. */
+export function gunKick(ago: number | undefined): number {
+  if (artTime === null || ago === undefined || !(ago >= 0) || ago >= GUN_KICK_SECONDS) return 0;
+  return GUN_KICK_SHARE * GUN_LENGTH * (1 - ago / GUN_KICK_SECONDS);
+}
+
+/** Seconds since the gun on a mount last fired, or undefined when there's no clock or no shot. */
+function shotAt(id: MountId | undefined): number | undefined {
+  if (artTime === null || !id) return undefined;
+  return artState?.shotAgo[id];
+}
+
+/**
+ * How warm a thruster's nozzle is now, 0 to 1: its own throttle, cooling over `WARM_COOL` after it
+ * drops. Still art is cold, and a thruster with no role never fires.
+ */
+function nozzleWarm(id: MountId, role: ThrusterRole | undefined): number {
+  if (artTime === null || !role || !artState) return 0;
+  const throttle = Math.max(0, Math.min(1, artState.thrust[role] ?? 0));
+  return Math.max(0, Math.min(1, artState.warm?.level(id, throttle, artTime) ?? throttle));
+}
+
+/** A warm glow inside a nozzle's mouth, only while it works: never on a broken or destroyed part. */
+function drawNozzleWarm(ctx: CanvasRenderingContext2D, main: boolean, level: WearLevel, warm: number): void {
+  if (warm <= 0.02 || level === "broken" || level === "destroyed") return;
+  ctx.fillStyle = rgba(NOZZLE_WARM, 0.25 + 0.75 * warm);
+  ctx.beginPath();
+  if (main) ctx.ellipse(1.7, 0, 0.52, 3.8 * 0.58, 0, 0, Math.PI * 2);
+  else ctx.ellipse(1.35, 0, 0.45, 1.15, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
 
 /** The shade and glass a part's art starts from, mixed from its metal: the pickers show these. */
 export const SHADE_HEX = hex(partPalette().shade);
@@ -704,6 +744,8 @@ export function drawTurret(ctx: CanvasRenderingContext2D, art: TurretArt): void 
   if (art.gun) {
     ctx.rotate(art.angle);
     ctx.scale(art.scale * TURRET_GUN, art.scale * TURRET_GUN);
+    const kick = gunKick(shotAt(art.gunMount));
+    if (kick > 0) ctx.translate(-kick, 0);
     const was = setArtMount(art.gunMount ? { id: art.gunMount, gun: true } : null);
     drawPartArt(ctx, art.gun.part, art.gun.wear);
     setArtMount(was);
@@ -1073,17 +1115,23 @@ export function drawFrost(ctx: CanvasRenderingContext2D, at: { id: MountId; x: n
 
 /** One fitted module at its mount, with its transparency, and where it sits if it's damaged or broken. */
 function drawFitted(ctx: CanvasRenderingContext2D, part: { id: MountId; part: PartId; x: number; y: number; angle: number; scale: number; kind: PartKind; wear: number; alpha: number; main: boolean; role?: ThrusterRole }): HurtSpot | null {
+  const level = wearLevel(part.part, part.wear);
   ctx.save();
   ctx.translate(part.x, part.y);
   ctx.rotate(part.angle);
   ctx.scale(part.scale, part.scale);
   if (part.alpha < 1) ctx.globalAlpha = part.alpha;
+  // A gun kicks back after a shot, in its own frame: along the aim for a turret's gun too.
+  if (part.kind === "gun") {
+    const kick = gunKick(shotAt(part.id));
+    if (kick > 0) ctx.translate(-kick, 0);
+  }
   // Its lights read its own mount: its thruster's firing, its gun's shots.
   const was = setArtMount({ id: part.id, role: part.role, gun: part.kind === "gun" });
   drawPartArt(ctx, part.part, part.wear, part.main);
+  if (part.kind === "thruster") drawNozzleWarm(ctx, part.main, level, nozzleWarm(part.id, part.role));
   setArtMount(was);
   ctx.restore();
-  const level = wearLevel(part.part, part.wear);
   if (level === "fine") return null;
   const x = part.x;
   const y = part.y;

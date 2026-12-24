@@ -103,7 +103,7 @@ import { DEFAULTS } from "../tuning";
 import { HULL_BLUEPRINT_SHARE, worth } from "../pricing";
 import { bayBoxes, drawBay, drawDecal, drawDecals, drawHull, drawPartArt, drawTanks, drawTurret, GLASS_HEX, hullArtReach, METAL_HEX, RIM_HEX, setArtMount, setArtState, setArtTime, SHADE_HEX, tankBoxes } from "../shipArt";
 import { drawFrame } from "../stationArt";
-import { SpinMemory, type ArtState } from "../artState";
+import { SpinMemory, WarmMemory, type ArtState } from "../artState";
 import { multiSelect, withoutPick, withPick } from "./multiselect";
 import { blinkOf, blinkStart, defaultShade, dragHandle, driveFields, driveOf, fadeStart, hitShape, insidePolygon, previewState, restFor, shapeGrips, spinOf, type BlinkFields, type DriveChoice, type ShapeHandle } from "./shapes";
 import { acrossOfSlider, clampMountScale, gridStep, SCALE_SLIDER_STEPS, scaleStep, sliderOfAcross } from "./blueprint";
@@ -371,6 +371,8 @@ export class HullDesigner {
   private readonly stateRow = { throttle: 0, approach: false, low: false, firedAt: null as number | null };
   /** Where the preview's driven spins have got to, as the renderer keeps them for each ship. */
   private readonly previewSpins = new SpinMemory();
+  /** Where the preview's thruster nozzles' warmth has got to, as the renderer keeps it for each ship. */
+  private readonly previewWarm = new WarmMemory();
   /** Where the cursor last was on the canvas, for a turret's gun to follow. */
   private at: [number, number] | null = null;
   /** Ctrl-Z's snapshots, one stack for the three pages. */
@@ -702,6 +704,7 @@ export class HullDesigner {
       mounts,
     );
     state.spins = this.previewSpins;
+    state.warm = this.previewWarm;
     return state;
   }
 

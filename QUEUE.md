@@ -34,17 +34,6 @@ strong: touches the main loop, the camera and the autosave.
 Clips around moments, and one note for a snag seen on two seeds. Stops for the user to try.
 strong: writes into the user's inbox, so what counts must be right.
 
-## Q-137 · Working look, steps 3–4: pods on the hauler, two parts that move · build
-- state: in progress
-- who: cheap
-- after: Q-136
-- backlog: S-125
-- plan: docs/working-look-plan.md
-- added: 2026-12-23
-
-A lane hauler's real load as ten coloured pods; a gun kicks, a nozzle warms. Stops for the user to try.
-cheap: well specified, and the tests cover the sharing of pods. Touches the user's `src/hulls.json`: add only `pods`.
-
 ## Q-138 · Working look, steps 5–6: a station shows what it does · build
 - state: queued
 - who: strong
@@ -117,6 +106,16 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-137 · Working look, steps 3–4: pods on the hauler, two parts that move · build
+- state: done
+- done: 2026-12-24
+- who: cheap
+- backlog: S-125
+- plan: docs/working-look-plan.md
+- added: 2026-12-23
+
+Built: pod places on the hull, pods shared by volume and sliding at a berth, a gun kick and a warming nozzle; play item P-91 and scene `working-look`. Plan: `docs/working-look-plan.md`.
 
 ## Q-144 · Demo reel, steps 1–6: play items as live scenes with Pass and Comment · build
 - state: done

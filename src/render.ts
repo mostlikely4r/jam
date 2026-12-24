@@ -1,6 +1,6 @@
 import type { FighterPilot, DronePilot } from "./pilot";
 import type { ThrusterId } from "./tuning";
-import { DEFAULT_BROKEN_AT, facing, hullMax, hullMounts, tankCapacity, tractorMounts, turretGunId, turretMounts, works, type Module } from "./fitting";
+import { DEFAULT_BROKEN_AT, facing, hullEdge, hullMax, hullMounts, hullPods, tankCapacity, tractorMounts, turretGunId, turretMounts, works, type Module } from "./fitting";
 import { footprint, gridRect, type Rect } from "./grid";
 import { blockSize, type LooseBlock } from "./looseBay";
 import { builtShare, isBuilt } from "./construction";
@@ -14,7 +14,8 @@ import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, 
 import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
 import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
-import { holdApproach, shipArtState, stationArtState, SpinMemory, type ArtState, type HeldApproach } from "./artState";
+import { holdApproach, shipArtState, stationArtState, SpinMemory, WarmMemory, type ArtState, type HeldApproach } from "./artState";
+import { haulerPods, PodBoard, podLayout } from "./pods";
 import { canvasTip } from "./tooltip";
 import {
   BLACK_MARKET_LENGTH,
@@ -60,6 +61,56 @@ const TRAIL_LAYERS: readonly (readonly [number, number, boolean])[] = [
 /** How long one pulse of a fuel call's ring takes to spread out, in milliseconds. */
 const FUEL_CALL_PULSE_MS = 1600;
 const ORE_COLORS = ["#ff9d5c", "#6fe0c8", "#e9d36a"];
+
+/** An empty pod place's cradle: dark deck, two low rails and a clamp at each side. */
+function drawPodCradle(ctx: CanvasRenderingContext2D, pod: { x: number; y: number; w: number; h: number }, r: number): void {
+  const x = pod.x * r;
+  const y = pod.y * r;
+  const w = pod.w * r;
+  const h = pod.h * r;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = "rgba(14,18,28,0.88)";
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, Math.min(w, h) * 0.08);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(120,132,150,0.45)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(160,172,190,0.55)";
+  ctx.lineWidth = Math.max(1, w * 0.055);
+  for (const side of [-1, 1]) {
+    const yy = side * h * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(-w / 2 + w * 0.15, yy);
+    ctx.lineTo(w / 2 - w * 0.15, yy);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(178,190,208,0.65)";
+  const cw = w * 0.11;
+  const ch = h * 0.55;
+  for (const side of [-1, 1]) ctx.fillRect(side * (w / 2 - cw * 0.6) - cw / 2, -ch / 2, cw, ch);
+  ctx.restore();
+}
+
+/** One cargo pod, in its item's colour, on its place or sliding there. */
+function drawPod(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, colour: string): void {
+  ctx.save();
+  ctx.translate(x, y);
+  const radius = Math.min(w, h) * 0.2;
+  ctx.fillStyle = colour;
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -h / 2, w, h, radius);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(10,14,22,0.55)";
+  ctx.lineWidth = Math.max(1.2, w * 0.07);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.2)";
+  ctx.beginPath();
+  ctx.roundRect(-w / 2 + w * 0.16, -h / 2 + h * 0.1, w * 0.68, h * 0.14, radius * 0.5);
+  ctx.fill();
+  ctx.restore();
+}
 /**
  * Each look's puffs or specks, worked out once: the same look is drawn the same every frame. Keyed
  * and seeded by the cloud's id and the look's place in it, so two looks of a kind don't overlap.
@@ -255,7 +306,9 @@ export class Renderer {
    * What each ship's state-driven shapes remember between frames: the approach it last showed and
    * until when it holds, and where its driven spins have got to. Never saved, as the phases aren't.
    */
-  private artMemory = new WeakMap<Ship, { approach?: HeldApproach; spins: SpinMemory }>();
+  private artMemory = new WeakMap<Ship, { approach?: HeldApproach; spins: SpinMemory; warm: WarmMemory }>();
+  /** Each ship's pod places over time, for pods sliding in or out at a berth (`docs/working-look-plan.md`, step 3). */
+  private podBoards = new WeakMap<Ship, PodBoard>();
   private stars: Star[] = [];
   private motes: Mote[] = [];
   /** Where the marks on a body's ground are, as shares of its radius. */
@@ -2119,6 +2172,7 @@ export class Renderer {
     // A broken part sparks all the time; a damaged one now and then.
     for (const { at: [bx, by], broken } of hurt) if (broken || Math.random() < DAMAGED_SPARKS) this.drawSparks(bx, by);
     this.drawCargo(ship);
+    this.drawPods(ship);
     // Critical: it's coming apart.
     if (ship.critical > 0) for (let i = 0; i < 3; i++) this.drawSparks((Math.random() - 0.5) * r * 2, (Math.random() - 0.5) * r * 1.6);
     // Every turret draws on its own mount, with its own gun, turned its own way.
@@ -2162,13 +2216,14 @@ export class Renderer {
     if (!this.sim) return null;
     let memory = this.artMemory.get(ship);
     if (!memory) {
-      memory = { spins: new SpinMemory() };
+      memory = { spins: new SpinMemory(), warm: new WarmMemory() };
       this.artMemory.set(ship, memory);
     }
     const state = shipArtState(this.sim, ship);
     memory.approach = holdApproach(state.approach, memory.approach, now);
     state.approach = memory.approach.distance;
     state.spins = memory.spins;
+    state.warm = memory.warm;
     return state;
   }
 
@@ -2273,10 +2328,12 @@ export class Renderer {
     if (!sim) return;
     const boxes = bayBoxes(ship);
     const hauler = sim.laneHaulers.find((pilot) => pilot.ship === ship);
-    let blocks = hauler ? Math.round((sim.bayTotal(ship) * sim.haulerVolumeUsed(hauler)) / Math.max(1, sim.tuning.haulerVolume)) : 0;
+    // A hull with pod places shows its hauler's load as pods, not bay blocks.
+    const pods = hauler !== undefined && haulerPods(ship.model, true);
+    let blocks = hauler && !pods ? Math.round((sim.bayTotal(ship) * sim.haulerVolumeUsed(hauler)) / Math.max(1, sim.tuning.haulerVolume)) : 0;
     for (const { mount, grid } of sim.bays(ship)) {
       const box = boxes.find((each) => each.mount === mount);
-      if (!box) continue;
+      if (!box || pods) continue;
       const cells: { rect: Rect; ore: boolean; broken: boolean }[] = [];
       if (hauler) {
         // Row by row from the far end of the bay, away from its entry, as packing would go.
@@ -2294,6 +2351,81 @@ export class Renderer {
       const loose = ship.loose.filter((block) => block.bay === mount);
       if (loose.length > 0) this.drawLoose(box, grid, loose);
     }
+  }
+
+  /**
+   * A lane hauler's load on a hull with pod places (`docs/working-look-plan.md`, step 3): pods from
+   * the front, each in its item's colour, cradles where empty, and a changed pod sliding in or out
+   * at the near side while clamped.
+   */
+  private drawPods(ship: Ship): void {
+    const sim = this.sim;
+    if (!sim) return;
+    const places = hullPods(ship.model);
+    const hauler = sim.laneHaulerOf(ship);
+    if (!hauler || places.length === 0) return;
+    const layout = podLayout(hauler.items, sim.tuning.haulerVolume);
+    while (layout.length < places.length) layout.push(null);
+    const clamped = ship.dock?.stage === "clamped";
+    const now = performance.now() / 1000;
+    let board = this.podBoards.get(ship);
+    if (!board) {
+      board = new PodBoard(layout);
+      this.podBoards.set(ship, board);
+    } else board.update(layout, clamped, now);
+    const near = clamped ? this.podNearSide(ship) : 1;
+    const { ctx } = this;
+    const r = SHIP_RADIUS;
+    const edge = hullEdge(ship.model);
+    const halfHeight = edge.length > 0 ? Math.max(...edge.map(([, y]) => Math.abs(y))) * r : 4 * r;
+    ctx.save();
+    if (edge.length >= 3) {
+      ctx.beginPath();
+      edge.forEach(([x, y], i) => (i ? ctx.lineTo(x * r, y * r) : ctx.moveTo(x * r, y * r)));
+      ctx.closePath();
+      ctx.clip();
+    }
+    for (const pod of places) drawPodCradle(ctx, pod, r);
+    for (let slot = 0; slot < places.length; slot++) {
+      const pod = places[slot];
+      const seen = board.seen(slot, now);
+      if (!seen.item) continue;
+      const placeY = pod.y * r;
+      const edgeY = near * (halfHeight + (pod.h * r) / 2 + 2);
+      const y = placeY + (edgeY - placeY) * seen.away;
+      const colour = partOf(seen.item).icon?.primary ?? ORE_COLORS[0];
+      drawPod(ctx, pod.x * r, y, pod.w * r, pod.h * r, colour);
+    }
+    ctx.restore();
+  }
+
+  /** Which way across the hull (its +y or -y) is the side nearest the dock or berth it's clamped at. */
+  private podNearSide(ship: Ship): number {
+    const sim = this.sim;
+    const dock = ship.dock;
+    if (!sim || !dock || dock.stage !== "clamped") return 1;
+    const base = sim.bases.find((each) => each.id === dock.base);
+    if (!base) return 1;
+    const station = base.body;
+    let wx: number;
+    let wy: number;
+    if (dock.kind === "berth") {
+      const berth = berthsOf(station)[dock.index];
+      if (!berth) return 1;
+      // The berth's out direction is in the station's axes; turn it to the ship's.
+      const cos = Math.cos(station.rotation);
+      const sin = Math.sin(station.rotation);
+      wx = berth.dx * cos - berth.dy * sin;
+      wy = berth.dx * sin + berth.dy * cos;
+    } else {
+      wx = station.x - ship.x;
+      wy = station.y - ship.y;
+    }
+    const sc = Math.cos(-ship.angle);
+    const ss = Math.sin(-ship.angle);
+    const localY = wx * ss + wy * sc;
+    // Out from the body is away from the near side; the station side is opposite it.
+    return localY > 0 ? -1 : 1;
   }
 
   /** Loose blocks in a bay box, tumbling where they are on its grid, rimmed in the entry's yellow (`docs/cargo-bays-plan.md`, step 2). */

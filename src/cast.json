@@ -1,1 +1,3639 @@
-[]
+[
+  {
+    "id": "traffic-b9091f56",
+    "role": "traffic",
+    "status": "cast",
+    "face": {
+      "color": "#8FE36A",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "square",
+              "half": 6.54,
+              "depth": 6.54,
+              "round": 2.73,
+              "at": [
+                32.7,
+                26.56
+              ]
+            },
+            {
+              "kind": "dot",
+              "at": [
+                29.87,
+                23.72
+              ],
+              "r": 1.64,
+              "cut": true
+            },
+            {
+              "kind": "square",
+              "half": 7.98,
+              "depth": 7.98,
+              "round": 3.33,
+              "at": [
+                66.02,
+                28.13
+              ]
+            },
+            {
+              "kind": "dot",
+              "at": [
+                62.56,
+                24.67
+              ],
+              "r": 2,
+              "cut": true
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "square",
+              "half": 9.36,
+              "depth": 3.54,
+              "round": 1.56,
+              "at": [
+                53.1,
+                46.12
+              ],
+              "rot": 5.16
+            },
+            {
+              "kind": "line",
+              "from": [
+                56.53,
+                42.88
+              ],
+              "to": [
+                55.89,
+                49.92
+              ],
+              "w": 1.4,
+              "cut": true
+            },
+            {
+              "kind": "line",
+              "from": [
+                50.31,
+                42.32
+              ],
+              "to": [
+                49.67,
+                49.36
+              ],
+              "w": 1.4,
+              "cut": true
+            }
+          ],
+          "tilt": -2.97
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                32.7,
+                28.74
+              ],
+              "half": 6,
+              "bow": -5.45,
+              "w": 4.5
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.02,
+                30.79
+              ],
+              "half": 7.32,
+              "bow": -6.65,
+              "w": 4.5
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "disc",
+              "at": [
+                51.1,
+                43
+              ],
+              "half": 10.4,
+              "depth": 6.76
+            },
+            {
+              "kind": "line",
+              "from": [
+                61.5,
+                45.08
+              ],
+              "to": [
+                40.7,
+                45.08
+              ],
+              "w": 1.4,
+              "cut": true
+            }
+          ],
+          "tilt": -6.43
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "square",
+              "at": [
+                32.7,
+                27.65
+              ],
+              "half": 6.54,
+              "depth": 3.82,
+              "round": 2.18
+            },
+            {
+              "kind": "square",
+              "at": [
+                66.02,
+                29.46
+              ],
+              "half": 7.98,
+              "depth": 4.66,
+              "round": 2.66
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "square",
+              "half": 10.4,
+              "depth": 2.7,
+              "round": 1.04,
+              "at": [
+                53.1,
+                46.12
+              ],
+              "rot": 6.88
+            },
+            {
+              "kind": "line",
+              "from": [
+                57.55,
+                43.93
+              ],
+              "to": [
+                56.91,
+                49.3
+              ],
+              "w": 1.4,
+              "cut": true
+            },
+            {
+              "kind": "line",
+              "from": [
+                53.42,
+                43.44
+              ],
+              "to": [
+                52.78,
+                48.8
+              ],
+              "w": 1.4,
+              "cut": true
+            },
+            {
+              "kind": "line",
+              "from": [
+                49.29,
+                42.94
+              ],
+              "to": [
+                48.65,
+                48.31
+              ],
+              "w": 1.4,
+              "cut": true
+            }
+          ],
+          "marks": [
+            {
+              "kind": "line",
+              "from": [
+                80,
+                9
+              ],
+              "to": [
+                84,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                89,
+                9
+              ],
+              "to": [
+                85,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                80,
+                19
+              ],
+              "to": [
+                84,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                89,
+                19
+              ],
+              "to": [
+                85,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            }
+          ],
+          "tilt": -2.97
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "ring",
+              "rx": 6.54,
+              "ry": 7.09,
+              "w": 3.2,
+              "at": [
+                32.7,
+                26.56
+              ]
+            },
+            {
+              "kind": "ring",
+              "rx": 7.98,
+              "ry": 8.65,
+              "w": 3.2,
+              "at": [
+                66.02,
+                28.13
+              ]
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "ring",
+              "rx": 5.72,
+              "ry": 3.74,
+              "w": 3,
+              "at": [
+                49.1,
+                46.12
+              ],
+              "rot": -7.56
+            }
+          ],
+          "tilt": -5.97
+        }
+      },
+      "screen": {
+        "radius": 6
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 3104382806,
+      "picks": {
+        "role": "traffic",
+        "color": "#8FE36A",
+        "screen": "soft",
+        "eyes": "square",
+        "brows": "none",
+        "mouth": "teeth",
+        "mark": "none",
+        "side": "left",
+        "moodMarks": {
+          "annoyed": "vein"
+        },
+        "quirks": {
+          "neutral": {
+            "id": "lopsided",
+            "side": 1,
+            "amount": 0.29
+          },
+          "happy": {
+            "id": "lean",
+            "side": -1,
+            "amount": 0.97
+          },
+          "annoyed": {
+            "id": "lopsided",
+            "side": 1,
+            "amount": 0.72
+          },
+          "scared": {
+            "id": "lopsided",
+            "side": -1,
+            "amount": 0.89
+          }
+        },
+        "dials": {
+          "eyeX": 49.36,
+          "spread": 16.66,
+          "eyeY": 27.34,
+          "lift": -1.57,
+          "sizeLeft": 1.09,
+          "sizeRight": 1.33,
+          "mouthX": 51.1,
+          "mouthY": 46.12,
+          "mouthSize": 1.04,
+          "mouthFlip": true,
+          "tilt": -2.97
+        }
+      }
+    },
+    "name": "Rob",
+    "knobs": {
+      "chatty": 2,
+      "warmth": 3,
+      "nerve": 3,
+      "loves": [
+        "quiet days"
+      ],
+      "hates": [
+        "pirates"
+      ]
+    },
+    "notes": [
+      "Who: a bit of a pencil pusher. Not mother's brightest, but has a routine going on here.",
+      "Talks: a bit boring, refers to past experience. Catchphrase: 'Oh yeah, I had that happen before.'",
+      "Habit: stuck to his routine. Same time, same direction. It works and he lets it show.",
+      "Never says: 'I am bored.'",
+      "The player, at first: just another face. Weary or unfussed."
+    ],
+    "lines": {
+      "stranger": {
+        "approach": [
+          "Rob, docking. On time.",
+          "Rob coming in. Usual slot, usual time.",
+          "Docking. Right on schedule, as per."
+        ],
+        "heading_back": [
+          "Hold's full. Bang on time.",
+          "Heading in. Same as every shift.",
+          "Full load. The routine works."
+        ],
+        "outbound": [
+          "Rob heading out. Same heading as always.",
+          "Off to the field. Usual run.",
+          "Leaving now. Not a minute late."
+        ],
+        "all_clear": [
+          "Pirate's gone. Good riddance. Back on schedule.",
+          "Gone. Pirates. Never liked them, never will."
+        ],
+        "fleeing": [
+          "Pirate. Oh yeah, I had that happen before. Moving off.",
+          "Pirate. That's my whole shift thrown out."
+        ],
+        "mayday": [
+          "Mayday. Pirate on me. This wasn't on the schedule.",
+          "Mayday, mayday. Rob here, taking fire."
+        ],
+        "thanks": [
+          "Right. Thanks.",
+          "Appreciated. Back to the run.",
+          "Oh yeah, someone did that for me before. Thanks."
+        ],
+        "bought": [
+          "Got a {part}. Had one before, years back.",
+          "New {part}. Oh yeah, I know these."
+        ],
+        "field": [
+          "Nice and quiet. Just how I like it.",
+          "Oh yeah, I had a rock like this before.",
+          "Quiet shift. Best kind."
+        ],
+        "slim": [
+          "Bit thin here. Had that happen before. It comes back.",
+          "Slim pickings. Still, quiet."
+        ],
+        "news": [
+          "{item} at {base}, {price}. Saw that before, last season.",
+          "Heard {base} has {item}. {price}. If you're into that."
+        ],
+        "uneasy": [
+          "Pirate about. Not again.",
+          "That's a pirate. Had that happen before. Didn't like it then either."
+        ],
+        "new_ship": [
+          "New ship. Oh yeah, I had that happen before. Same run tomorrow."
+        ]
+      },
+      "regular": {
+        "approach": [
+          "Rob, docking. You're here early.",
+          "Coming in. You again."
+        ],
+        "outbound": [
+          "Out on the usual. You can follow, if you keep up."
+        ],
+        "thanks": [
+          "You again. Thanks.",
+          "That's twice now. Noted."
+        ],
+        "field": [
+          "You're on my side of the field. Fine.",
+          "Quiet one today. You noticed too."
+        ],
+        "news": [
+          "You'll want this: {item} at {base}, {price}."
+        ],
+        "uneasy": [
+          "Pirate about. You'll have seen it."
+        ]
+      },
+      "friend": {
+        "approach": [
+          "Rob in. Held your slot for you.",
+          "Docking. Same time tomorrow? Good."
+        ],
+        "outbound": [
+          "Usual run. Come along, if you like."
+        ],
+        "all_clear": [
+          "Gone. Good. You alright?"
+        ],
+        "thanks": [
+          "Thanks. I mean it. Don't make a thing of it.",
+          "Oh yeah, you did that before too. Good habit."
+        ],
+        "field": [
+          "Quiet day with you about. Can't beat it.",
+          "Had days like this before. They're better now."
+        ],
+        "news": [
+          "Saved this one for you: {item} at {base}, {price}."
+        ]
+      }
+    }
+  },
+  {
+    "id": "traffic-c4f4962c",
+    "role": "traffic",
+    "status": "cast",
+    "face": {
+      "color": "#6FB8FF",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "disc",
+              "at": [
+                31.69,
+                24.66
+              ],
+              "half": 6.91,
+              "depth": 4.67
+            },
+            {
+              "kind": "disc",
+              "at": [
+                65.75,
+                22.75
+              ],
+              "half": 9.76,
+              "depth": 6.59
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "d": "M 8.08 1.01 Q 4.04 -2.52 0 1.01 Q -4.04 -2.52 -8.08 1.01",
+              "w": 3.2,
+              "at": [
+                54.38,
+                49.32
+              ]
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                31.69,
+                14.51
+              ],
+              "half": 5.94,
+              "bow": 1.62,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.75,
+                11.77
+              ],
+              "half": 6.71,
+              "bow": 1.83,
+              "w": 2.8
+            }
+          ],
+          "tilt": -2.4
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                31.69,
+                28.55
+              ],
+              "half": 7.02,
+              "bow": -4.86,
+              "w": 4.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.75,
+                27.63
+              ],
+              "half": 7.93,
+              "bow": -5.49,
+              "w": 4.8
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "at": [
+                54.38,
+                45.28
+              ],
+              "d": "M 11.11 1.01 C 7.07 -4.04 -7.07 -4.04 -11.11 1.01 C -8.08 8.08 8.08 8.08 11.11 1.01 Z"
+            },
+            {
+              "kind": "cap",
+              "at": [
+                54.38,
+                52.35
+              ],
+              "half": 3.03,
+              "depth": 1.82,
+              "color": "#c5e3ff"
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                31.69,
+                12.35
+              ],
+              "half": 5.94,
+              "bow": 2.7,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.75,
+                9.33
+              ],
+              "half": 6.71,
+              "bow": 3.05,
+              "w": 2.8
+            }
+          ],
+          "tilt": -4.69
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "disc",
+              "at": [
+                31.69,
+                24.66
+              ],
+              "half": 6.91,
+              "depth": 2.59
+            },
+            {
+              "kind": "disc",
+              "at": [
+                65.75,
+                22.75
+              ],
+              "half": 9.76,
+              "depth": 3.66
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "line",
+              "from": [
+                59.43,
+                50.33
+              ],
+              "to": [
+                49.33,
+                49.32
+              ],
+              "w": 3.2
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                31.69,
+                16.67
+              ],
+              "half": 5.94,
+              "bow": 0.54,
+              "rot": 16,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.75,
+                14.21
+              ],
+              "half": 6.71,
+              "bow": 0.61,
+              "rot": -16,
+              "w": 2.8
+            }
+          ],
+          "tilt": -2.4
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "ring",
+              "at": [
+                31.69,
+                25.31
+              ],
+              "rx": 6.48,
+              "ry": 7.02,
+              "w": 3.2
+            },
+            {
+              "kind": "ring",
+              "at": [
+                65.75,
+                23.97
+              ],
+              "rx": 7.32,
+              "ry": 7.93,
+              "w": 3.2
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "squiggle",
+              "half": 8.08,
+              "humps": 3,
+              "amp": 2.22,
+              "w": 3,
+              "at": [
+                54.38,
+                49.32
+              ]
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                31.69,
+                11.27
+              ],
+              "half": 5.94,
+              "bow": 1.62,
+              "rot": -12,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.75,
+                4.54
+              ],
+              "half": 6.71,
+              "bow": 1.83,
+              "rot": 12,
+              "w": 2.8
+            }
+          ],
+          "tilt": -5.4
+        }
+      },
+      "screen": {
+        "radius": 6
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 3304363564,
+      "picks": {
+        "role": "traffic",
+        "color": "#6FB8FF",
+        "screen": "soft",
+        "eyes": "lid",
+        "brows": "thin",
+        "mouth": "cat",
+        "mark": "none",
+        "side": "right",
+        "moodMarks": {},
+        "quirks": {
+          "neutral": {
+            "id": "squint",
+            "side": -1,
+            "amount": 0.37
+          },
+          "happy": {
+            "id": "lean",
+            "side": -1,
+            "amount": 0.19
+          },
+          "annoyed": {
+            "id": "squint",
+            "side": -1,
+            "amount": 0.42
+          },
+          "scared": {
+            "id": "brow",
+            "side": 1,
+            "amount": 0.38
+          }
+        },
+        "dials": {
+          "eyeX": 48.72,
+          "spread": 17.03,
+          "eyeY": 25.79,
+          "lift": 1.2,
+          "sizeLeft": 1.08,
+          "sizeRight": 1.22,
+          "mouthX": 54.38,
+          "mouthY": 49.32,
+          "mouthSize": 1.01,
+          "mouthFlip": true,
+          "tilt": -2.4
+        }
+      }
+    },
+    "name": "Milo",
+    "knobs": {
+      "chatty": 4,
+      "warmth": 2,
+      "nerve": 5,
+      "loves": [
+        "buying parts"
+      ],
+      "hates": [
+        "ore"
+      ]
+    },
+    "notes": [
+      "Who: a bit stuck up. He expected to be amongst 'peers' but found 'common folk' flying high-tech mining ships in the belt.",
+      "Talks: a bit posh. Keeps saying things like 'I didn't get my degree just to get my hands dirty.'",
+      "Habit: flies carefully and is a bit scared to hit things.",
+      "Never says: 'I feel so at home with you guys.'",
+      "The player, at first: just another common miner."
+    ],
+    "lines": {
+      "stranger": {
+        "approach": [
+          "Milo, requesting a berth. A clean one, if you have it.",
+          "Docking. Slowly. Do keep the lane clear.",
+          "This is Milo. Kindly have someone wipe the clamps."
+        ],
+        "heading_back": [
+          "Hold's full of rock. Charming.",
+          "Returning with ore. I didn't get my degree to haul gravel.",
+          "Full. The dust gets into everything, you know."
+        ],
+        "outbound": [
+          "Departing. Carefully. There are rocks about.",
+          "Off to the field. One does what one must.",
+          "Leaving now. Mind the gap, everyone."
+        ],
+        "all_clear": [
+          "The ruffian has gone. About time.",
+          "Pirate's left. I trust someone will file a report."
+        ],
+        "fleeing": [
+          "Pirate! I am not paid for this!",
+          "Withdrawing! Strategically! At speed!",
+          "I didn't get my degree to be shot at!"
+        ],
+        "mayday": [
+          "Mayday! Someone competent, please!",
+          "Mayday, mayday! This is most irregular!"
+        ],
+        "thanks": [
+          "Ah. Thank you. Adequately done.",
+          "Well. Thank you, I suppose. Rough, but effective.",
+          "Most kind. For a miner."
+        ],
+        "bought": [
+          "A {part}. Finally, something properly engineered.",
+          "Fitted a {part}. Now this is quality.",
+          "New {part}. Money well spent, unlike most of it out here."
+        ],
+        "field": [
+          "I didn't get my degree just to get my hands dirty.",
+          "Rock. More rock. Riveting.",
+          "Gently does it. These things scratch.",
+          "Back home this would be a job for a drone."
+        ],
+        "slim": [
+          "Barely worth the fuel. Typical.",
+          "A picked-over field. How very common."
+        ],
+        "news": [
+          "For those who care: {item} at {base}, {price}.",
+          "{base} has {item}, {price}. Decent kit, for once."
+        ],
+        "uneasy": [
+          "Is that a pirate? I do believe that's a pirate.",
+          "Something unpleasant is out there. I'd rather not meet it.",
+          "That ship has no manners. I can tell from here."
+        ],
+        "new_ship": [
+          "A new ship. Barely fitted. I'll make do.",
+          "They've issued me another. Do try not to scratch it, Milo."
+        ]
+      },
+      "regular": {
+        "approach": [
+          "Milo again. You're still about, then.",
+          "Docking. You know the drill. Keep clear."
+        ],
+        "outbound": [
+          "Out again. You might follow. Not too closely."
+        ],
+        "thanks": [
+          "You again. Thank you. Genuinely.",
+          "Hm. You're not bad at this."
+        ],
+        "bought": [
+          "New {part}. You'd appreciate it. Possibly."
+        ],
+        "field": [
+          "You again. Do mind my side of the field.",
+          "You fly rather well. For someone without the training."
+        ],
+        "news": [
+          "You'll want this, I expect: {item} at {base}, {price}."
+        ],
+        "uneasy": [
+          "Pirate. Stay close, would you? For your sake, naturally."
+        ]
+      },
+      "friend": {
+        "approach": [
+          "Milo in. I saved you the clean berth.",
+          "Docking. Do come by. I'll show you the new kit."
+        ],
+        "outbound": [
+          "Fly with me a while. You're tolerable company."
+        ],
+        "all_clear": [
+          "Gone. Are you alright? Not that I was worried."
+        ],
+        "fleeing": [
+          "Pirate! I'm right behind you. Well behind."
+        ],
+        "thanks": [
+          "Thank you. Truly. Don't tell anyone back home.",
+          "You're the only one out here worth the degree."
+        ],
+        "field": [
+          "You know, you're not common. Not entirely.",
+          "Still hate the rock. Don't mind the company."
+        ],
+        "news": [
+          "Just for you: {item} at {base}, {price}. Proper kit."
+        ]
+      }
+    }
+  },
+  {
+    "id": "traffic-3c9b974f",
+    "role": "traffic",
+    "status": "cast",
+    "face": {
+      "color": "#F0709C",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "cap",
+              "at": [
+                33.16,
+                31.52
+              ],
+              "half": 8.97,
+              "depth": 9.66
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.74,
+                30.01
+              ],
+              "half": 6.66,
+              "bow": -2.78,
+              "w": 4.4
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "disc",
+              "at": [
+                55.46,
+                45.24
+              ],
+              "half": 9.09,
+              "depth": 7.07
+            },
+            {
+              "kind": "disc",
+              "at": [
+                51.93,
+                46.25
+              ],
+              "half": 1.82,
+              "depth": 1.62,
+              "cut": true
+            }
+          ],
+          "tilt": -0.47
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                33.16,
+                27.38
+              ],
+              "half": 8.28,
+              "bow": 6.9,
+              "w": 4.6
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.74,
+                30.01
+              ],
+              "half": 6.66,
+              "bow": 5.55,
+              "w": 4.6
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "at": [
+                53.15,
+                44.25
+              ],
+              "d": "M 9.09 1.01 C 6.06 -3.53 -6.06 -3.53 -9.09 1.01 C -7.07 7.07 7.07 7.07 9.09 1.01 Z",
+              "rot": -5.8
+            },
+            {
+              "kind": "disc",
+              "at": [
+                49.74,
+                45.61
+              ],
+              "half": 1.82,
+              "depth": 1.62,
+              "cut": true,
+              "rot": -5.8
+            }
+          ],
+          "tilt": -0.47
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "cap",
+              "at": [
+                33.16,
+                29.31
+              ],
+              "half": 7.18,
+              "depth": 3.75
+            },
+            {
+              "kind": "cap",
+              "at": [
+                66.74,
+                32.23
+              ],
+              "half": 7.22,
+              "depth": 3.77
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "line",
+              "from": [
+                66.57,
+                48.27
+              ],
+              "to": [
+                44.35,
+                48.27
+              ],
+              "w": 3.6
+            }
+          ],
+          "tilt": -0.47
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "oval",
+              "rx": 4.42,
+              "ry": 6.35,
+              "at": [
+                33.16,
+                26
+              ]
+            },
+            {
+              "kind": "oval",
+              "rx": 3.55,
+              "ry": 5.11,
+              "at": [
+                66.74,
+                28.9
+              ]
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "ring",
+              "at": [
+                53.6,
+                48.26
+              ],
+              "rx": 3.54,
+              "ry": 4.55,
+              "w": 3,
+              "rot": -7.84
+            }
+          ],
+          "tilt": -3.47
+        }
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 1016829775,
+      "picks": {
+        "role": "traffic",
+        "color": "#F0709C",
+        "screen": "round",
+        "eyes": "dome",
+        "brows": "none",
+        "mouth": "blob",
+        "mark": "none",
+        "side": "right",
+        "moodMarks": {},
+        "quirks": {
+          "neutral": {
+            "id": "wink",
+            "side": 1,
+            "amount": 0.4
+          },
+          "happy": {
+            "id": "lopsided",
+            "side": -1,
+            "amount": 0.45
+          },
+          "annoyed": {
+            "id": "squint",
+            "side": -1,
+            "amount": 0.89
+          },
+          "scared": {
+            "id": "lopsided",
+            "side": -1,
+            "amount": 0.96
+          }
+        },
+        "dials": {
+          "eyeX": 49.95,
+          "spread": 16.79,
+          "eyeY": 27.45,
+          "lift": -2.9,
+          "sizeLeft": 1.38,
+          "sizeRight": 1.11,
+          "mouthX": 55.46,
+          "mouthY": 47.26,
+          "mouthSize": 1.01,
+          "mouthFlip": true,
+          "tilt": -0.47
+        }
+      }
+    },
+    "name": "Lila",
+    "knobs": {
+      "chatty": 4,
+      "warmth": 4,
+      "nerve": 5,
+      "loves": [
+        "ore"
+      ],
+      "hates": [
+        "the pirate base"
+      ]
+    },
+    "notes": [
+      "Who: just having fun in the belt. Her dream of being between the stars came true and she enjoys every moment of it.",
+      "Talks: a little naive and unrefined. Inexperienced, but not yet hurt by the reality out there. Catchphrase: 'That is so interesting.'",
+      "Habit: puts in good effort and hopes to succeed. 'All in a good day's work.'",
+      "Never says: 'I knew this was a bad idea.'",
+      "The player, at first: assumes you are a veteran and looks up to you (you might not be one)."
+    ],
+    "lines": {
+      "stranger": {
+        "approach": [
+          "Lila here! Coming in to dock. Did I do that right?",
+          "Hi, station! It's Lila. Got rock for you!",
+          "Coming in. Wow, it's big up close."
+        ],
+        "heading_back": [
+          "Full hold! Look at all this ore!",
+          "Heading home with real ore. All in a good day's work.",
+          "Full! The ore out here is the best."
+        ],
+        "outbound": [
+          "Off to the field again!",
+          "Empty hold, big sky. Here I go.",
+          "Back out there. Every trip's a new rock."
+        ],
+        "all_clear": [
+          "Is it gone? It's gone. Okay. Okay.",
+          "Phew. Back to work, Lila."
+        ],
+        "fleeing": [
+          "Pirate! I'm going, I'm going!",
+          "That's a pirate, right? Running!",
+          "Nope, nope! Bugging out!"
+        ],
+        "mayday": [
+          "Mayday! It's shooting at me! Anyone?",
+          "Mayday, mayday! Is anyone there? Please?"
+        ],
+        "thanks": [
+          "You saved me! Thank you, thank you!",
+          "Wow. You did that like it was nothing.",
+          "Thank you! I want to fly like that one day."
+        ],
+        "bought": [
+          "Got a {part}! I don't know what all the buttons do yet.",
+          "New {part}! That is so interesting.",
+          "Bought a {part}. Now I'm a real pilot."
+        ],
+        "field": [
+          "That is so interesting. This rock has stripes.",
+          "Did you know every rock is different? I didn't.",
+          "I'm really out here. Between the stars.",
+          "Good rock, this. I can tell. I think."
+        ],
+        "slim": [
+          "Not much left here. Next rock's the one!",
+          "Hm. Dusty. I'll find more, I always do."
+        ],
+        "news": [
+          "Ooh, I heard {base} has {item}! {price}!",
+          "Someone said {item} at {base}, {price}. Is that good?"
+        ],
+        "uneasy": [
+          "Is that a pirate? I think that's a pirate.",
+          "Um. Something's out there. Something not nice.",
+          "I don't like that ship. At all."
+        ],
+        "new_ship": [
+          "New ship! Same Lila. Let's go!",
+          "They gave me a new one. I'll be more careful. Probably."
+        ]
+      },
+      "regular": {
+        "approach": [
+          "Lila again! I saw you out there.",
+          "Coming in. Hi again!"
+        ],
+        "heading_back": [
+          "Full again! Was that fast? It felt fast.",
+          "Full hold. Am I getting good at this?"
+        ],
+        "outbound": [
+          "Back out! Maybe I'll see you there.",
+          "Off again. Any tips? You must have loads."
+        ],
+        "fleeing": [
+          "Pirate! You've done this before, right? Which way?"
+        ],
+        "mayday": [
+          "Mayday! You're close, aren't you? Please!"
+        ],
+        "thanks": [
+          "Knew it was you! You make it look so easy.",
+          "That was amazing. How did you learn that?"
+        ],
+        "field": [
+          "How long have you been out here? Forever, I bet.",
+          "You've seen loads of rocks like this, huh?",
+          "That is so interesting. You probably knew that already."
+        ],
+        "news": [
+          "You probably know already, but {item} at {base}, {price}!"
+        ],
+        "uneasy": [
+          "Pirate close. You see it too, right?"
+        ]
+      },
+      "friend": {
+        "approach": [
+          "Coming in! Wait for me!",
+          "Lila home. Save me a seat?"
+        ],
+        "heading_back": [
+          "Full hold! I can't wait to tell you about this ore."
+        ],
+        "outbound": [
+          "Fly with me a bit? I'll show you my favourite rock."
+        ],
+        "all_clear": [
+          "Gone. I'm okay. Are you okay?"
+        ],
+        "fleeing": [
+          "Pirate! I'm staying close to you!"
+        ],
+        "mayday": [
+          "Mayday! I know you'll come."
+        ],
+        "thanks": [
+          "My hero. Don't tell anyone I said that.",
+          "All in a good day's work, right? For you, anyway."
+        ],
+        "field": [
+          "Best day ever. Again.",
+          "I'm glad it's you out here.",
+          "One day I'll teach you something. Not yet, though."
+        ],
+        "news": [
+          "For you! {item} at {base}, {price}. Go, go!"
+        ]
+      }
+    }
+  },
+  {
+    "id": "traffic-f16a45ea",
+    "role": "traffic",
+    "status": "kept",
+    "face": {
+      "color": "#F2A623",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "oval",
+              "rx": 6.26,
+              "ry": 8.34,
+              "at": [
+                35.4,
+                26.82
+              ]
+            },
+            {
+              "kind": "dot",
+              "at": [
+                33.45,
+                23.76
+              ],
+              "r": 2.09,
+              "cut": true
+            },
+            {
+              "kind": "oval",
+              "rx": 3.89,
+              "ry": 5.18,
+              "at": [
+                67.18,
+                25.32
+              ]
+            },
+            {
+              "kind": "dot",
+              "at": [
+                65.97,
+                23.42
+              ],
+              "r": 1.3,
+              "cut": true
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "d": "M 7.44 0.93 Q 3.72 -2.33 0 0.93 Q -3.72 -2.33 -7.44 0.93",
+              "w": 3.2,
+              "at": [
+                53.43,
+                48.85
+              ]
+            }
+          ],
+          "tilt": 0.79
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                35.4,
+                28.21
+              ],
+              "half": 8.34,
+              "bow": -3.47,
+              "w": 4.4
+            },
+            {
+              "kind": "star",
+              "r": 6.7,
+              "inner": 2.27,
+              "at": [
+                67.18,
+                25.32
+              ]
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "at": [
+                53.43,
+                45.13
+              ],
+              "d": "M 10.23 0.93 C 6.51 -3.72 -6.51 -3.72 -10.23 0.93 C -7.44 7.44 7.44 7.44 10.23 0.93 Z"
+            },
+            {
+              "kind": "cap",
+              "at": [
+                53.43,
+                51.64
+              ],
+              "half": 2.79,
+              "depth": 1.67,
+              "color": "#fadba7"
+            }
+          ],
+          "tilt": 0.79
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "disc",
+              "at": [
+                35.4,
+                25.43
+              ],
+              "half": 6.95,
+              "depth": 4.73
+            },
+            {
+              "kind": "disc",
+              "at": [
+                67.18,
+                24.24
+              ],
+              "half": 5.4,
+              "depth": 3.67
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "line",
+              "from": [
+                56.16,
+                49.15
+              ],
+              "to": [
+                46.82,
+                49.47
+              ],
+              "w": 3.2
+            }
+          ],
+          "marks": [
+            {
+              "kind": "line",
+              "from": [
+                80,
+                9
+              ],
+              "to": [
+                84,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                89,
+                9
+              ],
+              "to": [
+                85,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                80,
+                19
+              ],
+              "to": [
+                84,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                89,
+                19
+              ],
+              "to": [
+                85,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            }
+          ],
+          "tilt": 0.79
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "dot",
+              "at": [
+                35.4,
+                28.21
+              ],
+              "r": 3.2
+            },
+            {
+              "kind": "dot",
+              "at": [
+                67.18,
+                26.4
+              ],
+              "r": 2.48
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "squiggle",
+              "half": 7.44,
+              "humps": 3,
+              "amp": 2.05,
+              "w": 3,
+              "at": [
+                51.43,
+                48.85
+              ],
+              "rot": -4.84
+            }
+          ],
+          "marks": [
+            {
+              "kind": "path",
+              "color": "#8FD8FF",
+              "d": "M 35 10 C 36 13.5 40 16 40 19.5 C 40 22.4 37.8 24.5 35 24.5 C 32.2 24.5 30 22.4 30 19.5 C 30 16 34 13.5 35 10 Z",
+              "at": [
+                50,
+                0
+              ]
+            }
+          ],
+          "tilt": 3.79
+        }
+      },
+      "identity": {
+        "over": [
+          {
+            "kind": "ring",
+            "rx": 11.12,
+            "ry": 10.43,
+            "w": 1.8,
+            "at": [
+              35.4,
+              26.82
+            ]
+          },
+          {
+            "kind": "ring",
+            "rx": 8.64,
+            "ry": 8.1,
+            "w": 1.8,
+            "at": [
+              67.18,
+              25.32
+            ]
+          }
+        ]
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 4050273770,
+      "picks": {
+        "role": "traffic",
+        "color": "#F2A623",
+        "screen": "round",
+        "eyes": "glint",
+        "brows": "none",
+        "mouth": "cat",
+        "mark": "glasses",
+        "side": "left",
+        "moodMarks": {
+          "annoyed": "vein",
+          "scared": "sweat"
+        },
+        "quirks": {
+          "neutral": {
+            "id": "squint",
+            "side": 1,
+            "amount": 0.42
+          },
+          "happy": {
+            "id": "wink",
+            "side": -1,
+            "amount": 0.68
+          },
+          "annoyed": {
+            "id": "lopsided",
+            "side": -1,
+            "amount": 0.91
+          },
+          "scared": {
+            "id": "lopsided",
+            "side": -1,
+            "amount": 0.21
+          }
+        },
+        "dials": {
+          "eyeX": 51.29,
+          "spread": 15.89,
+          "eyeY": 26.07,
+          "lift": 1.5,
+          "sizeLeft": 1.39,
+          "sizeRight": 1.08,
+          "mouthX": 53.43,
+          "mouthY": 48.85,
+          "mouthSize": 0.93,
+          "mouthFlip": true,
+          "tilt": 0.79
+        }
+      }
+    }
+  },
+  {
+    "id": "traffic-aa0d6064",
+    "role": "traffic",
+    "status": "kept",
+    "face": {
+      "color": "#8FE36A",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "oval",
+              "rx": 4.59,
+              "ry": 6.12,
+              "at": [
+                32.17,
+                25.53
+              ]
+            },
+            {
+              "kind": "dot",
+              "at": [
+                30.74,
+                23.29
+              ],
+              "r": 1.53,
+              "cut": true
+            },
+            {
+              "kind": "oval",
+              "rx": 5.54,
+              "ry": 7.38,
+              "at": [
+                66.03,
+                23.69
+              ]
+            },
+            {
+              "kind": "dot",
+              "at": [
+                64.31,
+                20.98
+              ],
+              "r": 1.85,
+              "cut": true
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "disc",
+              "at": [
+                50.2,
+                46.07
+              ],
+              "half": 9.54,
+              "depth": 7.42
+            },
+            {
+              "kind": "disc",
+              "at": [
+                46.49,
+                47.13
+              ],
+              "half": 1.91,
+              "depth": 1.7,
+              "cut": true
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                32.17,
+                21.45
+              ],
+              "half": 6.12,
+              "bow": 1.53,
+              "rot": 12,
+              "w": 4.4
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.03,
+                15.75
+              ],
+              "half": 7.38,
+              "bow": 1.85,
+              "rot": -12,
+              "w": 4.4
+            }
+          ],
+          "tilt": 0.44
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "star",
+              "r": 6.32,
+              "inner": 2.14,
+              "at": [
+                32.17,
+                25.53
+              ]
+            },
+            {
+              "kind": "star",
+              "r": 7.63,
+              "inner": 2.58,
+              "at": [
+                66.03,
+                23.69
+              ]
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "at": [
+                47.76,
+                45.04
+              ],
+              "d": "M 9.54 1.06 C 6.36 -3.71 -6.36 -3.71 -9.54 1.06 C -7.42 7.42 7.42 7.42 9.54 1.06 Z",
+              "rot": -8
+            },
+            {
+              "kind": "disc",
+              "at": [
+                44.23,
+                46.61
+              ],
+              "half": 1.91,
+              "depth": 1.7,
+              "cut": true,
+              "rot": -8
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                32.17,
+                18.39
+              ],
+              "half": 6.12,
+              "bow": 1.02,
+              "rot": 8,
+              "w": 4
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.03,
+                15.08
+              ],
+              "half": 7.38,
+              "bow": 1.23,
+              "rot": -8,
+              "w": 4
+            }
+          ],
+          "tilt": 0.44
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "disc",
+              "at": [
+                32.17,
+                24.51
+              ],
+              "half": 5.1,
+              "depth": 3.47
+            },
+            {
+              "kind": "disc",
+              "at": [
+                66.03,
+                22.46
+              ],
+              "half": 6.15,
+              "depth": 4.18
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "line",
+              "from": [
+                61.86,
+                49.25
+              ],
+              "to": [
+                38.54,
+                49.25
+              ],
+              "w": 3.6
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                32.17,
+                20.43
+              ],
+              "half": 6.12,
+              "bow": 1.02,
+              "rot": 18,
+              "w": 4.4
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.03,
+                13.61
+              ],
+              "half": 7.38,
+              "bow": 1.23,
+              "rot": -18,
+              "w": 4.4
+            }
+          ],
+          "tilt": 0.44
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "dot",
+              "at": [
+                32.17,
+                26.55
+              ],
+              "r": 2.35
+            },
+            {
+              "kind": "dot",
+              "at": [
+                66.03,
+                24.92
+              ],
+              "r": 2.83
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "ring",
+              "at": [
+                52.11,
+                49.25
+              ],
+              "rx": 3.71,
+              "ry": 4.77,
+              "w": 3,
+              "rot": 4.8
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                32.17,
+                10.23
+              ],
+              "half": 6.12,
+              "bow": 0.51,
+              "rot": 4,
+              "w": 4
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.03,
+                5.24
+              ],
+              "half": 7.38,
+              "bow": 0.62,
+              "rot": -4,
+              "w": 4
+            }
+          ],
+          "tilt": 3.44
+        }
+      },
+      "screen": {
+        "radius": 6
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 2853003364,
+      "picks": {
+        "role": "traffic",
+        "color": "#8FE36A",
+        "screen": "soft",
+        "eyes": "glint",
+        "brows": "heavy",
+        "mouth": "blob",
+        "mark": "none",
+        "side": "right",
+        "moodMarks": {},
+        "quirks": {
+          "neutral": {
+            "id": "brow",
+            "side": 1,
+            "amount": 0.01
+          },
+          "happy": {
+            "id": "lopsided",
+            "side": -1,
+            "amount": 1
+          },
+          "annoyed": {
+            "id": "brow",
+            "side": 1,
+            "amount": 0.62
+          },
+          "scared": {
+            "id": "lopsided",
+            "side": 1,
+            "amount": 0.2
+          }
+        },
+        "dials": {
+          "eyeX": 49.1,
+          "spread": 16.93,
+          "eyeY": 24.61,
+          "lift": 1.84,
+          "sizeLeft": 1.02,
+          "sizeRight": 1.23,
+          "mouthX": 50.2,
+          "mouthY": 48.19,
+          "mouthSize": 1.06,
+          "mouthFlip": true,
+          "tilt": 0.44
+        }
+      }
+    }
+  },
+  {
+    "id": "traffic-69e46adf",
+    "role": "traffic",
+    "status": "kept",
+    "face": {
+      "color": "#8FE36A",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "disc",
+              "at": [
+                32.89,
+                24.42
+              ],
+              "half": 10.24,
+              "depth": 6.91
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.17,
+                26.37
+              ],
+              "half": 6.36,
+              "bow": -2.65,
+              "w": 4.4
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "d": "M 7.6 0.95 Q 3.8 -2.37 0 0.95 Q -3.8 -2.37 -7.6 0.95",
+              "w": 3.2,
+              "at": [
+                48.98,
+                47.34
+              ]
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                32.89,
+                12.9
+              ],
+              "half": 7.04,
+              "bow": 1.92,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.17,
+                13.65
+              ],
+              "half": 5.83,
+              "bow": 1.59,
+              "w": 2.8
+            }
+          ],
+          "tilt": -2.05
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                32.89,
+                29.54
+              ],
+              "half": 8.32,
+              "bow": -5.76,
+              "w": 4.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.17,
+                27.43
+              ],
+              "half": 6.89,
+              "bow": -4.77,
+              "w": 4.8
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "at": [
+                48.98,
+                43.54
+              ],
+              "d": "M 10.45 0.95 C 6.65 -3.8 -6.65 -3.8 -10.45 0.95 C -7.6 7.6 7.6 7.6 10.45 0.95 Z"
+            },
+            {
+              "kind": "cap",
+              "at": [
+                48.98,
+                50.19
+              ],
+              "half": 2.85,
+              "depth": 1.71,
+              "color": "#d2f4c3"
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                32.89,
+                10.34
+              ],
+              "half": 7.04,
+              "bow": 3.2,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.17,
+                11.52
+              ],
+              "half": 5.83,
+              "bow": 2.65,
+              "w": 2.8
+            }
+          ],
+          "marks": [
+            {
+              "kind": "line",
+              "from": [
+                14,
+                37
+              ],
+              "to": [
+                20,
+                39
+              ],
+              "w": 3,
+              "color": "#F2789C"
+            },
+            {
+              "kind": "line",
+              "from": [
+                86,
+                37
+              ],
+              "to": [
+                80,
+                39
+              ],
+              "w": 3,
+              "color": "#F2789C"
+            }
+          ],
+          "tilt": -5.32
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "disc",
+              "at": [
+                32.89,
+                24.42
+              ],
+              "half": 10.24,
+              "depth": 3.84
+            },
+            {
+              "kind": "disc",
+              "at": [
+                65.17,
+                23.61
+              ],
+              "half": 6.78,
+              "depth": 2.54
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "line",
+              "from": [
+                53.73,
+                48.29
+              ],
+              "to": [
+                44.23,
+                47.34
+              ],
+              "w": 3.2
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                32.89,
+                15.46
+              ],
+              "half": 7.04,
+              "bow": 0.64,
+              "rot": 16,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.17,
+                15.76
+              ],
+              "half": 5.83,
+              "bow": 0.53,
+              "rot": -16,
+              "w": 2.8
+            }
+          ],
+          "marks": [
+            {
+              "kind": "line",
+              "from": [
+                80,
+                9
+              ],
+              "to": [
+                84,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                89,
+                9
+              ],
+              "to": [
+                85,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                80,
+                19
+              ],
+              "to": [
+                84,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                89,
+                19
+              ],
+              "to": [
+                85,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            }
+          ],
+          "tilt": -2.05
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "ring",
+              "at": [
+                32.89,
+                25.7
+              ],
+              "rx": 7.68,
+              "ry": 8.32,
+              "w": 3.2
+            },
+            {
+              "kind": "ring",
+              "at": [
+                65.17,
+                24.25
+              ],
+              "rx": 6.36,
+              "ry": 6.89,
+              "w": 3.2
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "squiggle",
+              "half": 7.6,
+              "humps": 3,
+              "amp": 2.09,
+              "w": 3,
+              "at": [
+                48.98,
+                47.34
+              ]
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                32.89,
+                6.02
+              ],
+              "half": 7.04,
+              "bow": 1.92,
+              "rot": -12,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                65.17,
+                10.47
+              ],
+              "half": 5.83,
+              "bow": 1.59,
+              "rot": 12,
+              "w": 2.8
+            }
+          ],
+          "tilt": -5.05
+        }
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 1776577247,
+      "picks": {
+        "role": "traffic",
+        "color": "#8FE36A",
+        "screen": "round",
+        "eyes": "lid",
+        "brows": "thin",
+        "mouth": "cat",
+        "mark": "none",
+        "side": "left",
+        "moodMarks": {
+          "happy": "blush",
+          "annoyed": "vein"
+        },
+        "quirks": {
+          "neutral": {
+            "id": "wink",
+            "side": 1,
+            "amount": 0.74
+          },
+          "happy": {
+            "id": "lean",
+            "side": -1,
+            "amount": 0.85
+          },
+          "annoyed": {
+            "id": "squint",
+            "side": 1,
+            "amount": 0.53
+          },
+          "scared": {
+            "id": "brow",
+            "side": -1,
+            "amount": 0.02
+          }
+        },
+        "dials": {
+          "eyeX": 49.03,
+          "spread": 16.14,
+          "eyeY": 26.14,
+          "lift": 1.67,
+          "sizeLeft": 1.28,
+          "sizeRight": 1.06,
+          "mouthX": 48.98,
+          "mouthY": 47.34,
+          "mouthSize": 0.95,
+          "mouthFlip": true,
+          "tilt": -2.05
+        }
+      }
+    }
+  },
+  {
+    "id": "traffic-ff873328",
+    "role": "traffic",
+    "status": "kept",
+    "face": {
+      "color": "#F2A623",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "cap",
+              "at": [
+                33.78,
+                29.8
+              ],
+              "half": 6.83,
+              "depth": 7.35
+            },
+            {
+              "kind": "cap",
+              "at": [
+                66.24,
+                32.44
+              ],
+              "half": 8.52,
+              "depth": 9.17
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "square",
+              "half": 8.46,
+              "depth": 3.2,
+              "round": 1.41,
+              "at": [
+                48.82,
+                48.18
+              ],
+              "rot": 5.24
+            },
+            {
+              "kind": "line",
+              "from": [
+                46.3,
+                44.74
+              ],
+              "to": [
+                45.72,
+                51.11
+              ],
+              "w": 1.4,
+              "cut": true
+            },
+            {
+              "kind": "line",
+              "from": [
+                51.92,
+                45.25
+              ],
+              "to": [
+                51.34,
+                51.62
+              ],
+              "w": 1.4,
+              "cut": true
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                33.78,
+                14.05
+              ],
+              "half": 5.78,
+              "bow": 1.58,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.24,
+                12.79
+              ],
+              "half": 7.21,
+              "bow": 1.97,
+              "w": 2.8
+            }
+          ],
+          "tilt": 1.66
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                33.78,
+                26.65
+              ],
+              "half": 6.3,
+              "bow": 5.25,
+              "w": 4.6
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.24,
+                28.51
+              ],
+              "half": 7.86,
+              "bow": 6.55,
+              "w": 4.6
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "disc",
+              "at": [
+                49.07,
+                45.37
+              ],
+              "half": 9.4,
+              "depth": 6.11,
+              "rot": 5.12
+            },
+            {
+              "kind": "line",
+              "from": [
+                39.54,
+                46.4
+              ],
+              "to": [
+                58.27,
+                48.08
+              ],
+              "w": 1.4,
+              "cut": true
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                33.78,
+                11.95
+              ],
+              "half": 5.78,
+              "bow": 2.63,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.24,
+                10.16
+              ],
+              "half": 7.21,
+              "bow": 3.28,
+              "w": 2.8
+            }
+          ],
+          "marks": [
+            {
+              "kind": "star",
+              "at": [
+                16,
+                12
+              ],
+              "r": 5,
+              "inner": 1.5,
+              "color": "#FFF3C4"
+            }
+          ],
+          "tilt": 1.66
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "cap",
+              "at": [
+                33.78,
+                28.75
+              ],
+              "half": 6.83,
+              "depth": 3.57
+            },
+            {
+              "kind": "cap",
+              "at": [
+                66.24,
+                31.13
+              ],
+              "half": 8.52,
+              "depth": 4.45
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "square",
+              "half": 9.4,
+              "depth": 2.44,
+              "round": 0.94,
+              "at": [
+                46.82,
+                48.18
+              ]
+            },
+            {
+              "kind": "line",
+              "from": [
+                43.06,
+                45.74
+              ],
+              "to": [
+                43.06,
+                50.62
+              ],
+              "w": 1.4,
+              "cut": true
+            },
+            {
+              "kind": "line",
+              "from": [
+                46.82,
+                45.74
+              ],
+              "to": [
+                46.82,
+                50.62
+              ],
+              "w": 1.4,
+              "cut": true
+            },
+            {
+              "kind": "line",
+              "from": [
+                50.58,
+                45.74
+              ],
+              "to": [
+                50.58,
+                50.62
+              ],
+              "w": 1.4,
+              "cut": true
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                33.78,
+                12.82
+              ],
+              "half": 5.78,
+              "bow": 0.53,
+              "rot": 16,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.24,
+                15.41
+              ],
+              "half": 7.21,
+              "bow": 0.66,
+              "rot": -16,
+              "w": 2.8
+            }
+          ],
+          "tilt": 1.66
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "oval",
+              "rx": 3.36,
+              "ry": 4.83,
+              "at": [
+                33.78,
+                25.6
+              ]
+            },
+            {
+              "kind": "oval",
+              "rx": 4.19,
+              "ry": 6.03,
+              "at": [
+                66.24,
+                27.2
+              ]
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "ring",
+              "rx": 5.17,
+              "ry": 3.38,
+              "w": 3,
+              "at": [
+                48.82,
+                48.18
+              ],
+              "rot": 7
+            }
+          ],
+          "brows": [
+            {
+              "kind": "arc",
+              "at": [
+                33.78,
+                10.9
+              ],
+              "half": 5.78,
+              "bow": 1.58,
+              "rot": -12,
+              "w": 2.8
+            },
+            {
+              "kind": "arc",
+              "at": [
+                66.24,
+                8.86
+              ],
+              "half": 7.21,
+              "bow": 1.97,
+              "rot": 12,
+              "w": 2.8
+            }
+          ],
+          "tilt": 4.66
+        }
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 4287050536,
+      "picks": {
+        "role": "traffic",
+        "color": "#F2A623",
+        "screen": "round",
+        "eyes": "dome",
+        "brows": "thin",
+        "mouth": "teeth",
+        "mark": "none",
+        "side": "right",
+        "moodMarks": {
+          "happy": "sparkle"
+        },
+        "quirks": {
+          "neutral": {
+            "id": "lopsided",
+            "side": 1,
+            "amount": 0.31
+          },
+          "happy": {
+            "id": "lopsided",
+            "side": 1,
+            "amount": 0.28
+          },
+          "annoyed": {
+            "id": "brow",
+            "side": -1,
+            "amount": 0.22
+          },
+          "scared": {
+            "id": "lopsided",
+            "side": 1,
+            "amount": 0.75
+          }
+        },
+        "dials": {
+          "eyeX": 50.01,
+          "spread": 16.23,
+          "eyeY": 26.4,
+          "lift": -1.59,
+          "sizeLeft": 1.05,
+          "sizeRight": 1.31,
+          "mouthX": 46.82,
+          "mouthY": 48.18,
+          "mouthSize": 0.94,
+          "mouthFlip": false,
+          "tilt": 1.66
+        }
+      }
+    }
+  },
+  {
+    "id": "traffic-9c22f394",
+    "role": "traffic",
+    "status": "kept",
+    "face": {
+      "color": "#8FE36A",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "dot",
+              "r": 4.25,
+              "at": [
+                34.83,
+                25.21
+              ]
+            },
+            {
+              "kind": "dot",
+              "r": 3.53,
+              "at": [
+                64.15,
+                23.74
+              ]
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "disc",
+              "at": [
+                52.39,
+                46.59
+              ],
+              "half": 9.81,
+              "depth": 7.63,
+              "rot": -7.48
+            },
+            {
+              "kind": "disc",
+              "at": [
+                48.75,
+                48.17
+              ],
+              "half": 1.96,
+              "depth": 1.74,
+              "cut": true,
+              "rot": -7.48
+            }
+          ],
+          "tilt": -2.77
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                34.83,
+                26.98
+              ],
+              "half": 5.9,
+              "bow": -4.72,
+              "w": 4.2
+            },
+            {
+              "kind": "arc",
+              "at": [
+                64.15,
+                25.21
+              ],
+              "half": 4.9,
+              "bow": -3.92,
+              "w": 4.2
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "at": [
+                56.91,
+                45.49
+              ],
+              "d": "M 9.81 1.09 C 6.54 -3.82 -6.54 -3.82 -9.81 1.09 C -7.63 7.63 7.63 7.63 9.81 1.09 Z",
+              "rot": 4.16
+            },
+            {
+              "kind": "disc",
+              "at": [
+                53.02,
+                46.3
+              ],
+              "half": 1.96,
+              "depth": 1.74,
+              "cut": true,
+              "rot": 4.16
+            }
+          ],
+          "tilt": -2.77
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "line",
+              "from": [
+                28.93,
+                25.8
+              ],
+              "to": [
+                40.73,
+                24.62
+              ],
+              "w": 4.4
+            },
+            {
+              "kind": "line",
+              "from": [
+                69.05,
+                24.23
+              ],
+              "to": [
+                59.25,
+                23.25
+              ],
+              "w": 4.4
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "line",
+              "from": [
+                66.66,
+                49.84
+              ],
+              "to": [
+                42.68,
+                49.84
+              ],
+              "w": 3.6
+            }
+          ],
+          "marks": [
+            {
+              "kind": "line",
+              "from": [
+                20,
+                9
+              ],
+              "to": [
+                16,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                11,
+                9
+              ],
+              "to": [
+                15,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                20,
+                19
+              ],
+              "to": [
+                16,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                11,
+                19
+              ],
+              "to": [
+                15,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            }
+          ],
+          "tilt": -5.74
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "dot",
+              "r": 2.36,
+              "at": [
+                34.83,
+                25.21
+              ]
+            },
+            {
+              "kind": "ring",
+              "rx": 7.08,
+              "w": 1.6,
+              "at": [
+                34.83,
+                25.21
+              ]
+            },
+            {
+              "kind": "dot",
+              "r": 1.96,
+              "at": [
+                64.15,
+                23.74
+              ]
+            },
+            {
+              "kind": "ring",
+              "rx": 5.88,
+              "w": 1.6,
+              "at": [
+                64.15,
+                23.74
+              ]
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "ring",
+              "at": [
+                54.67,
+                49.84
+              ],
+              "rx": 3.82,
+              "ry": 4.91,
+              "w": 3
+            }
+          ],
+          "tilt": -8.79
+        }
+      },
+      "screen": {
+        "radius": 6
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 2619536276,
+      "picks": {
+        "role": "traffic",
+        "color": "#8FE36A",
+        "screen": "soft",
+        "eyes": "pip",
+        "brows": "none",
+        "mouth": "blob",
+        "mark": "none",
+        "side": "right",
+        "moodMarks": {
+          "annoyed": "vein"
+        },
+        "quirks": {
+          "neutral": {
+            "id": "lopsided",
+            "side": -1,
+            "amount": 0.87
+          },
+          "happy": {
+            "id": "lopsided",
+            "side": 1,
+            "amount": 0.04
+          },
+          "annoyed": {
+            "id": "lean",
+            "side": -1,
+            "amount": 0.65
+          },
+          "scared": {
+            "id": "lean",
+            "side": -1,
+            "amount": 0.68
+          }
+        },
+        "dials": {
+          "eyeX": 49.49,
+          "spread": 14.66,
+          "eyeY": 24.47,
+          "lift": 1.47,
+          "sizeLeft": 1.18,
+          "sizeRight": 0.98,
+          "mouthX": 54.67,
+          "mouthY": 48.75,
+          "mouthSize": 1.09,
+          "mouthFlip": true,
+          "tilt": -2.77
+        }
+      }
+    }
+  },
+  {
+    "id": "traffic-1017bbd1",
+    "role": "traffic",
+    "status": "kept",
+    "face": {
+      "color": "#FF8A4F",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                36.11,
+                26.21
+              ],
+              "half": 6.36,
+              "bow": -2.65,
+              "w": 4.4
+            },
+            {
+              "kind": "square",
+              "half": 5.58,
+              "depth": 5.58,
+              "round": 2.33,
+              "at": [
+                64.59,
+                23.93
+              ]
+            },
+            {
+              "kind": "dot",
+              "at": [
+                62.17,
+                21.51
+              ],
+              "r": 1.4,
+              "cut": true
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "disc",
+              "at": [
+                46.12,
+                44.45
+              ],
+              "half": 8.37,
+              "depth": 6.51
+            },
+            {
+              "kind": "disc",
+              "at": [
+                42.86,
+                45.38
+              ],
+              "half": 1.67,
+              "depth": 1.49,
+              "cut": true
+            }
+          ],
+          "tilt": -0.41
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                36.11,
+                27.27
+              ],
+              "half": 5.83,
+              "bow": -5.3,
+              "w": 4.5
+            },
+            {
+              "kind": "arc",
+              "at": [
+                64.59,
+                25.79
+              ],
+              "half": 5.12,
+              "bow": -4.65,
+              "w": 4.5
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "at": [
+                46.12,
+                43.52
+              ],
+              "d": "M -8.37 0.93 C -5.58 -3.26 5.58 -3.26 8.37 0.93 C 6.51 6.51 -6.51 6.51 -8.37 0.93 Z"
+            },
+            {
+              "kind": "disc",
+              "at": [
+                42.86,
+                44.45
+              ],
+              "half": 1.67,
+              "depth": 1.49,
+              "cut": true
+            }
+          ],
+          "tilt": -3.68
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "square",
+              "at": [
+                36.11,
+                26.21
+              ],
+              "half": 6.36,
+              "depth": 3.71,
+              "round": 2.12
+            },
+            {
+              "kind": "square",
+              "at": [
+                64.59,
+                24.86
+              ],
+              "half": 5.58,
+              "depth": 3.26,
+              "round": 1.86
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "line",
+              "from": [
+                37.86,
+                45.81
+              ],
+              "to": [
+                58.12,
+                48.65
+              ],
+              "w": 3.6
+            }
+          ],
+          "marks": [
+            {
+              "kind": "line",
+              "from": [
+                80,
+                9
+              ],
+              "to": [
+                84,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                89,
+                9
+              ],
+              "to": [
+                85,
+                13
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                80,
+                19
+              ],
+              "to": [
+                84,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            },
+            {
+              "kind": "line",
+              "from": [
+                89,
+                19
+              ],
+              "to": [
+                85,
+                15
+              ],
+              "w": 2.4,
+              "color": "#FF6A5A"
+            }
+          ],
+          "tilt": -0.41
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "ring",
+              "rx": 6.36,
+              "ry": 6.89,
+              "w": 3.2,
+              "at": [
+                36.11,
+                25.15
+              ]
+            },
+            {
+              "kind": "ring",
+              "rx": 5.58,
+              "ry": 6.05,
+              "w": 3.2,
+              "at": [
+                64.59,
+                23.93
+              ]
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "ring",
+              "at": [
+                46.12,
+                47.24
+              ],
+              "rx": 3.26,
+              "ry": 4.19,
+              "w": 3
+            }
+          ],
+          "tilt": -6.14
+        }
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 269990865,
+      "picks": {
+        "role": "traffic",
+        "color": "#FF8A4F",
+        "screen": "round",
+        "eyes": "square",
+        "brows": "none",
+        "mouth": "blob",
+        "mark": "none",
+        "side": "left",
+        "moodMarks": {
+          "annoyed": "vein"
+        },
+        "quirks": {
+          "neutral": {
+            "id": "wink",
+            "side": -1,
+            "amount": 0.75
+          },
+          "happy": {
+            "id": "lean",
+            "side": -1,
+            "amount": 0.85
+          },
+          "annoyed": {
+            "id": "lopsided",
+            "side": 1,
+            "amount": 1
+          },
+          "scared": {
+            "id": "lean",
+            "side": -1,
+            "amount": 0.49
+          }
+        },
+        "dials": {
+          "eyeX": 50.35,
+          "spread": 14.24,
+          "eyeY": 24.54,
+          "lift": 1.22,
+          "sizeLeft": 1.06,
+          "sizeRight": 0.93,
+          "mouthX": 46.12,
+          "mouthY": 46.31,
+          "mouthSize": 0.93,
+          "mouthFlip": false,
+          "tilt": -0.41
+        }
+      }
+    }
+  },
+  {
+    "id": "traffic-be470d7f",
+    "role": "traffic",
+    "status": "kept",
+    "face": {
+      "color": "#8FE36A",
+      "moods": {
+        "neutral": {
+          "eyes": [
+            {
+              "kind": "cap",
+              "at": [
+                33.5,
+                29.83
+              ],
+              "half": 6.89,
+              "depth": 7.42
+            },
+            {
+              "kind": "cap",
+              "at": [
+                63.62,
+                29.31
+              ],
+              "half": 7.8,
+              "depth": 8.4
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "arc",
+              "half": 12.12,
+              "bow": 5.05,
+              "bow2": 2.02,
+              "rot": 4,
+              "w": 4.2,
+              "at": [
+                46.74,
+                47.2
+              ]
+            }
+          ],
+          "tilt": 4.83
+        },
+        "happy": {
+          "eyes": [
+            {
+              "kind": "arc",
+              "at": [
+                33.5,
+                26.65
+              ],
+              "half": 6.36,
+              "bow": 5.3,
+              "w": 4.6
+            },
+            {
+              "kind": "arc",
+              "at": [
+                63.62,
+                25.71
+              ],
+              "half": 7.2,
+              "bow": -3,
+              "w": 4.4
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "path",
+              "rot": 6,
+              "d": "M 12.12 1.01 C 8.08 -4.04 -8.08 -4.04 -12.12 1.01 C -9.09 8.08 9.09 8.08 12.12 1.01 Z",
+              "at": [
+                46.74,
+                47.2
+              ]
+            },
+            {
+              "kind": "poly",
+              "rot": 6,
+              "points": [
+                [
+                  5.56,
+                  0.51
+                ],
+                [
+                  2.02,
+                  0.51
+                ],
+                [
+                  3.74,
+                  5.05
+                ]
+              ],
+              "cut": true,
+              "at": [
+                46.74,
+                47.2
+              ]
+            }
+          ],
+          "tilt": 1.36
+        },
+        "annoyed": {
+          "eyes": [
+            {
+              "kind": "cap",
+              "at": [
+                33.5,
+                28.77
+              ],
+              "half": 6.89,
+              "depth": 3.6
+            },
+            {
+              "kind": "cap",
+              "at": [
+                63.62,
+                27.39
+              ],
+              "half": 6.24,
+              "depth": 3.26
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "line",
+              "from": [
+                58.86,
+                48.21
+              ],
+              "to": [
+                34.62,
+                46.19
+              ],
+              "w": 4
+            }
+          ],
+          "tilt": 1.36
+        },
+        "scared": {
+          "eyes": [
+            {
+              "kind": "oval",
+              "rx": 3.39,
+              "ry": 4.88,
+              "at": [
+                33.5,
+                25.59
+              ]
+            },
+            {
+              "kind": "oval",
+              "rx": 3.84,
+              "ry": 5.52,
+              "at": [
+                63.62,
+                24.51
+              ]
+            }
+          ],
+          "mouth": [
+            {
+              "kind": "squiggle",
+              "half": 8.08,
+              "humps": 3,
+              "amp": 2.53,
+              "w": 3.2,
+              "at": [
+                48.74,
+                47.2
+              ],
+              "rot": 6.64
+            }
+          ],
+          "tilt": 4.36
+        }
+      },
+      "identity": {
+        "over": [
+          {
+            "kind": "dot",
+            "at": [
+              88,
+              40
+            ],
+            "r": 1.7,
+            "color": "#d2f4c3"
+          },
+          {
+            "kind": "dot",
+            "at": [
+              87.5,
+              46
+            ],
+            "r": 1.3,
+            "color": "#d2f4c3"
+          }
+        ]
+      }
+    },
+    "sway": {
+      "every": 1,
+      "kind": "tilt",
+      "amount": 2.2
+    },
+    "from": {
+      "seed": 3192327551,
+      "picks": {
+        "role": "traffic",
+        "color": "#8FE36A",
+        "screen": "round",
+        "eyes": "dome",
+        "brows": "none",
+        "mouth": "crooked",
+        "mark": "stud",
+        "side": "left",
+        "moodMarks": {},
+        "quirks": {
+          "neutral": {
+            "id": "lean",
+            "side": 1,
+            "amount": 0.98
+          },
+          "happy": {
+            "id": "wink",
+            "side": 1,
+            "amount": 0.69
+          },
+          "annoyed": {
+            "id": "squint",
+            "side": 1,
+            "amount": 0.35
+          },
+          "scared": {
+            "id": "lopsided",
+            "side": 1,
+            "amount": 0.66
+          }
+        },
+        "dials": {
+          "eyeX": 48.56,
+          "spread": 15.06,
+          "eyeY": 25.05,
+          "lift": 1.08,
+          "sizeLeft": 1.06,
+          "sizeRight": 1.2,
+          "mouthX": 46.74,
+          "mouthY": 47.2,
+          "mouthSize": 1.01,
+          "mouthFlip": true,
+          "tilt": 1.36
+        }
+      }
+    }
+  }
+]

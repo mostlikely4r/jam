@@ -35,7 +35,7 @@ Clips around moments, and one note for a snag seen on two seeds. Stops for the u
 strong: writes into the user's inbox, so what counts must be right.
 
 ## Q-137 · Working look, steps 3–4: pods on the hauler, two parts that move · build
-- state: queued
+- state: in progress
 - who: cheap
 - after: Q-136
 - backlog: S-125

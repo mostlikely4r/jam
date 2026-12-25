@@ -269,7 +269,9 @@ As built:
   and sold there at whatever the station pays by then: a race lost to a filled shortage is a loss.
   What the buyer won't take goes home and is left in storage at the plain buy share, so no bay
   fills with a load nobody wants. At a station it buys one at a time while each costs less than it
-  means to sell for.
+  means to sell for. A load bought at a station is never sold back there: the pilot keeps the station it
+  came from (`boughtAt`, saved with where the load sells), `Sim.oreSale` takes nothing back there, and
+  `Sim.unloadOre` keeps the load aboard there (Q-149).
 - **Miners pick where to sell ore** (`Sim.oreBuyer`): leaving a field with a load, the station
   whose news pays most for what's aboard, less the trip at its mining rate, within fuel, home
   counted `homeOreBonus` (0.1, new) higher. Docked, damaged or short of fuel, it sells at the

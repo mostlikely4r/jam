@@ -2213,8 +2213,9 @@ export class Sim {
   }
 
   /**
-   * Everything needed to carry on later, as plain data. Pilots keep only whom they fly and
-   * how they're set up: like anyone coming back to a job, they plan their next step afresh.
+   * Everything needed to carry on later, as plain data. Pilots keep only whom they fly, how
+   * they're set up, and where an ore load aboard sells (`sellAt`, and the station a traded one was
+   * bought at): like anyone coming back to a job, they plan the rest afresh.
    */
   snapshot(): object {
     const pilot = (each: DronePilot) => ({
@@ -2232,6 +2233,8 @@ export class Sim {
       carrying: each.carrying,
       rates: each.rates,
       tradedLoad: each.tradedLoad,
+      boughtAt: each.boughtAt,
+      sellAt: each.sellAt,
       rescuing: each.rescuing,
       goal: each.goal,
       pendingGoal: each.pendingGoal,
@@ -2361,7 +2364,7 @@ export class Sim {
     };
     this.controls = data.controls;
     this.ship = fill(data.ship);
-    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; role?: string; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[]; carrying?: DronePilot["carrying"]; rates?: number[]; tradedLoad?: boolean; rescuing?: Ship | null; goal?: GoalFit | null; pendingGoal?: GoalOrder | null }) => {
+    const pilot = (each: { ship: Ship; buys: DronePilot["buys"]; flees: boolean; role?: string; wishlist: PartId[]; working?: string; habit?: string | null; record?: TripRecord | null; towShip?: boolean; fuelLine?: number | null; movedFrom?: string[]; carrying?: DronePilot["carrying"]; rates?: number[]; tradedLoad?: boolean; boughtAt?: string | null; sellAt?: string | null; rescuing?: Ship | null; goal?: GoalFit | null; pendingGoal?: GoalOrder | null }) => {
       const made = new DronePilot(fill(each.ship));
       made.buys = each.buys;
       made.flees = each.flees;
@@ -2379,6 +2382,8 @@ export class Sim {
       made.carrying = each.carrying ?? null;
       made.rates = each.rates ?? [];
       made.tradedLoad = each.tradedLoad ?? false;
+      made.boughtAt = each.boughtAt ?? null;
+      made.sellAt = each.sellAt ?? null;
       // A save from before running dry (version 22) has no rescues: a call open then finds one on the first look.
       made.rescuing = each.rescuing ?? null;
       // A save from before goal fits (version 24) has every wingman on Its own list.
@@ -4651,10 +4656,10 @@ export class Sim {
 
   /**
    * Where traffic whose ore was refused takes it (`docs/starter-system-plan.md`, step 6): the
-   * nearest station, never a hole, that buys what it carries now (room, credits, its trade point),
-   * within its fuel, and whose fuel there and home again, at the fuel price it would pay there, is
-   * at most `refusedFuelShare` of what the load sells for there. Null: none, and it mines its hold
-   * full or waits at home.
+   * nearest station, never a hole, that buys what it carries now (room, credits, its trade point,
+   * and not the station a traded load was bought at: `oreSale`), within its fuel, and whose fuel
+   * there and home again, at the fuel price it would pay there, is at most `refusedFuelShare` of
+   * what the load sells for there. Null: none, and it mines its hold full or waits at home.
    */
   refusedOreBuyer(pilot: DronePilot, excluded: ReadonlySet<string> = new Set()): Base | null {
     const { ship } = pilot;
@@ -7510,12 +7515,15 @@ export class Sim {
    * a time, in bay order, as much as its free room takes and its credits pay for. `sold` of the
    * hold's `total`, and their `credits`. `takes` is false when not one of them would go now, or,
    * with an empty hold, not even one plain ore: the sale would sit and wait for room or credits.
+   * A station doesn't buy back a load a trader bought there (`boughtAt`): `takes` is false for it.
    */
   oreSale(base: Base, ship: Ship = this.ship): { sold: number; total: number; credits: number; takes: boolean } {
     // A hole's trade point keeps nothing it buys, so it never runs out of room.
     let room = this.sinks(base) ? Infinity : Math.max(0, this.storageFree(base));
     const hold = [...ship.hold];
     const total = hold.filter((placed) => isOreItem(placed.module.part)).length;
+    const trader = ship.faction ? null : this.trafficPilotOf(ship);
+    if (trader && trader.boughtAt === base.id) return { sold: 0, total, credits: 0, takes: false };
     if (total === 0) return { sold: 0, total, credits: 0, takes: room >= volumeOf(PLAIN_ORE) && this.paysFor(base, this.price(SHIP, this.at(base), PLAIN_ORE)) };
     let sold = 0;
     let credits = 0;
@@ -15485,6 +15493,16 @@ export class Sim {
 
   /** Ore turns into credits one item at a time while in the dock, each at its own price. In a service ring it goes out on the beam instead. */
   private unloadOre(ship: Ship, dt: number): void {
+    // Traffic bound to sell elsewhere (a trade, or a better price) keeps its ore for there, docked
+    // or in a ring, and a load bought at a station is never sold back there.
+    const trader = ship.faction ? null : this.trafficPilotOf(ship);
+    if (trader) {
+      const here = this.servingBase(ship);
+      if (trader.boughtAt === here?.id || (trader.sellAt !== null && trader.sellAt !== here?.id)) {
+        ship.unloadTimer = 0;
+        return;
+      }
+    }
     const ring = this.ringBase(ship);
     if (ring) {
       this.dropAtIntake(ship, ring, dt);
@@ -15504,12 +15522,6 @@ export class Sim {
     ship.burned = 0;
     // Where a station has a service ring, ore has one way in: the ring, not the pad.
     if (this.intakeOnly(ship)) {
-      ship.unloadTimer = 0;
-      return;
-    }
-    // Traffic bound to sell elsewhere (a trade, or a better price) keeps its ore for there.
-    const trader = ship.faction ? null : this.trafficPilotOf(ship);
-    if (trader && trader.sellAt !== null && trader.sellAt !== this.serviceBase(ship).id) {
       ship.unloadTimer = 0;
       return;
     }

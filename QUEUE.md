@@ -80,19 +80,19 @@ scar, Pip's lean), put the picks into `src/voices.json`, and delete the options 
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
 
+## Done
+
 ## Q-149 · Traffic trades the same ore round and round at one station · build
-- state: in progress
+- state: done
+- done: 2026-12-25
 - who: cheap
 - backlog: S-118
 - plan: docs/station-growth-plan.md
 - added: 2026-12-25
 
-Found while building Q-148 (that plan, "As built"), and there before it: out of view, traffic buys and sells the same
-ore over and over at one station (silicon at the first Station, plain ore at Planet yard), thousands of runs an hour.
-Find why with a test on a small world first, then fix it: a trader doesn't sell a load back where it just bought it.
-Check with `npm run flow` in the background, before and after. No hurry, but Q-124 waits for it: it blurs supply.
-
-## Done
+Built: a station that refused a bought load (no room or no credits) sent it to the nearest buyer, often the station it
+had just bought at, so it bought and sold the same load there forever. `DronePilot.boughtAt` (saved, with `sellAt`) keeps
+that station; `Sim.oreSale` takes nothing back there and `Sim.unloadOre` keeps the load aboard. In `src/turnaway.test.ts`.
 
 ## Q-150 · The home station's sizes: see its stages at true size · build
 - state: done

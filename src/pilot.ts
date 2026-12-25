@@ -1069,6 +1069,11 @@ export class DronePilot extends ShipPilot {
   private loadEarned = 0;
   /** This load was bought, not mined: its sale isn't mining's earnings. */
   tradedLoad = false;
+  /**
+   * The station this traded load was bought at (by id), while it's aboard. A refused load is never
+   * taken back there to sell, so a trader doesn't buy and sell the same load at one station.
+   */
+  boughtAt: string | null = null;
   /** Whether it has chosen where this load sells. */
   private buyerChosen = false;
   /** Whether it has decided on this stay at the dock whether to make a buying run. */
@@ -1821,6 +1826,8 @@ export class DronePilot extends ShipPilot {
     this.dropsThisLoad = false;
     this.sellAt = plan.to.id;
     this.buyerChosen = true;
+    // Bought at a station: it's never sold back there, refused or not (`Sim.oreSale`, `Sim.unloadOre`).
+    this.boughtAt = typeof plan.source !== "string" && "spec" in plan.source ? plan.source.id : null;
   }
 
   /**
@@ -2199,6 +2206,7 @@ export class DronePilot extends ShipPilot {
     this.sellDeposit = null;
     this.backToRocks = false;
     this.buyerChosen = false;
+    this.boughtAt = null;
   }
 
   /**
@@ -2260,13 +2268,21 @@ export class DronePilot extends ShipPilot {
 
   /**
    * While it waits at home: still refused, it holds at home's dock (yielding its place to any in
-   * line) and returns true; once home buys, the wait is over and it sells there.
+   * line) and returns true; once home buys, the wait is over and it sells there. A load bought at
+   * home is never sold back there: it waits for another station to buy it instead.
    */
   private waitHome(sim: Sim): boolean {
     const home = sim.homeBaseOf(this.ship);
     if (sim.now >= this.waitCheckAt) {
       this.waitCheckAt = sim.now + REFUSED_RECHECK;
-      if (sim.oreSale(home, this.ship).takes) {
+      if (this.boughtAt === home.id) {
+        const buyer = sim.refusedOreBuyer(this, this.turnedAwayBy);
+        if (buyer) {
+          this.waitsHome = false;
+          this.sellAt = buyer.id;
+          return false;
+        }
+      } else if (sim.oreSale(home, this.ship).takes) {
         this.waitsHome = false;
         this.sellAt = home.id;
         return false;

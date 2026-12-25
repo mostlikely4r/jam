@@ -174,7 +174,12 @@ and never with one already finished. Set a flag inside `warmUp`, cleared when it
 - **A new game begins with Planet yard's ammo factory already under way**, with the start warmed on 2026-12-24.
 - Found on the way, and there before this build: out of view, traffic buys and sells the same ore over and over at one
   station (silicon at the first Station, plain ore at Planet yard), thousands of runs an hour. It blurs what
-  the runs below say about supply.
+  the runs below say about supply. **Fixed in Q-149.** A station that refuses a bought load (no room or no credits)
+  sent it to the nearest buyer, often the station it had just bought at. The pilot keeps that station
+  (`boughtAt`, saved), `Sim.oreSale` says the station takes nothing back from it (so the dock, the ring, the
+  refusal's next buyer and the wait at home all pass it over), and `Sim.unloadOre` keeps the load aboard there.
+  On the shipped world, seed 2, 30 game minutes out of view: 818 trader runs before, 2 after
+  (`src/turnaway.test.ts`, "a load bought on a trade, refused").
 
 **The runs so far** (seeds 1 to 3, stopped after the first hour or so): Planet yard started at 0.50, 0.62 and 0.60 h.
 At 1 h seeds 1 and 2 had 44 and 41 of 48 parts in, waiting for steel with 11 and 17 iron in store but no plain ore, which steel also

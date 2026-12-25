@@ -4,9 +4,13 @@ import { DronePilot, type TurnAway } from "./pilot";
 import { type FieldSpec, type Poi, type Ship, Sim, type StationSpec, TICK } from "./sim";
 import { DEFAULTS } from "./tuning";
 import { partOn, placeParts } from "./frameParts";
+import type { PartId } from "./parts";
+import { roundTrip } from "./save";
 import { breathe, breatheNow } from "./testing";
 
 afterEach(breathe);
+
+const PLAIN = "ore" as PartId;
 
 /** Two bases, one traffic racer each, and nothing else moving: the first base's store full, the second's roomy (`docs/starter-system-plan.md`, step 6). */
 const WORLD = {
@@ -134,6 +138,78 @@ describe("where a refused miner goes", () => {
     sim.isHole = (base) => base === sim.bases[1];
     expect(sim.refusedOreBuyer(pilot)).toBeNull();
   });
+
+  it("never the station the load was just bought at", () => {
+    const sim = world();
+    const pilot = turnedAway(sim, 4);
+    expect(sim.refusedOreBuyer(pilot)).toBe(sim.bases[1]);
+    // A load bought at the second base isn't taken back there: no buyer left.
+    pilot.boughtAt = sim.bases[1].id;
+    expect(sim.refusedOreBuyer(pilot)).toBeNull();
+  });
+});
+
+describe("a load bought on a trade, refused", () => {
+  it("is never sold back at the station it was bought at", async () => {
+    const sim = world({ tradeEdge: 0.001 });
+    const [home, outpost] = sim.bases;
+    const pilot = sim.traffic.find((each) => each.ship.home === home.id)!;
+    // The outpost sells ore. Home's store is full (WORLD keeps no room), so it turns the load away.
+    outpost.ore.set(PLAIN, 100);
+    outpost.account.credits = 100000;
+    pilot.ship.credits = 5000;
+    pilot.rates = [0.001];
+    dockAt(sim, pilot.ship, outpost.body);
+    // Off to buy a full bay at the outpost and sell at home.
+    pilot.trading = { source: outpost, to: home, item: PLAIN, count: 100, buy: 1, sell: 100, rate: 1000 };
+    await run(sim, 300, () => sim.oreIn(pilot.ship) > 0);
+    const bought = sim.oreIn(pilot.ship);
+    expect(bought).toBeGreaterThan(0);
+    const left = sim.oreCount(outpost.ore);
+    // The load keeps where it sells and where it was bought through a save, so a reloaded trader
+    // doesn't sell it back either.
+    const into = world({ tradeEdge: 0.001 });
+    roundTrip(sim, into);
+    const back = into.traffic.find((each) => each.ship.home === home.id)!;
+    expect(back.boughtAt).toBe(outpost.id);
+    expect(back.sellAt).toBe(pilot.sellAt);
+    // Turned away at home, it doesn't turn round and sell the load back where it bought it.
+    await run(into, 900, () => back.lastTurnAway !== null);
+    // Nothing else buys it: it holds the load, rather than taking it back to the outpost.
+    expect(back.lastTurnAway).toBe("wait");
+    expect(back.waitingHome).toBe(true);
+    await run(into, 120);
+    expect(into.oreCount(into.bases[1].ore)).toBe(left);
+    expect(into.oreIn(back.ship)).toBe(bought);
+    expect(into.flowCounts.tradeRuns).toBe(0);
+  }, 60000);
+
+  it("bought at home, waits there for another buyer rather than selling back home", async () => {
+    const sim = world({ tradeEdge: 0.001 });
+    const [home, outpost] = sim.bases;
+    const pilot = sim.traffic.find((each) => each.ship.home === home.id)!;
+    // Home sells ore and has the room and credits to buy it back; the outpost is full, so it refuses.
+    partOn(home.body.parts, "storage")!.data.cells = 100000;
+    home.ore.set(PLAIN, 100);
+    home.account.credits = 100000;
+    fillSecond(sim);
+    pilot.ship.credits = 5000;
+    pilot.rates = [0.001];
+    dockAt(sim, pilot.ship, home.body);
+    // Off to buy a full bay at home and sell at the outpost.
+    pilot.trading = { source: home, to: outpost, item: PLAIN, count: 100, buy: 1, sell: 100, rate: 1000 };
+    await run(sim, 300, () => sim.oreIn(pilot.ship) > 0);
+    const bought = sim.oreIn(pilot.ship);
+    expect(bought).toBeGreaterThan(0);
+    const left = sim.oreCount(home.ore);
+    await run(sim, 900, () => pilot.lastTurnAway !== null);
+    expect(pilot.lastTurnAway).toBe("wait");
+    await run(sim, 120);
+    // Home would take it back, and doesn't get it.
+    expect(sim.oreCount(home.ore)).toBe(left);
+    expect(sim.oreIn(pilot.ship)).toBe(bought);
+    expect(sim.flowCounts.tradeRuns).toBe(0);
+  }, 60000);
 });
 
 describe("traffic whose ore a station refuses", () => {

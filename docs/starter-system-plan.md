@@ -194,6 +194,10 @@ price: slice 2's supply (more ore per station, something worth carrying down) ha
      buys. It decides before the trip when the station it's bound for already refuses, and still holds
      `turnAwaySeconds` in a dock that stops buying while it's there. With fuel off the fuel costs nothing, so
      the nearest station that buys wins. The radio lines say "not buying" instead of "store's full".
+     A load bought on a trade is never sold back at the station it was bought at (Q-149):
+     `DronePilot.boughtAt` (saved, with `sellAt`) keeps that station, `Sim.oreSale` says the station
+     takes nothing back from the load, and `Sim.unloadOre` keeps it aboard there; a load bought at
+     home waits there for another buyer rather than selling back home.
 7. *Built.* **Ships pay for their rebuild.** `Sim.spendBaseParts` today charges the station's own account to itself and the
    rebuilt ship starts clean. Instead the rebuilt ship carries its old account: the rebuild's price comes off its
    credits, into debt if need be, and the station is paid. The station still spends its parts on it and still

@@ -14,7 +14,7 @@ import type { ShipModel } from "./parts";
 import { artLightNow, BAND_SHARE, drawLitBands, drawLitEdges, drawShapes, tooSmallToLight, type Color, type ShapePalette } from "./shipArt";
 import { lightTone } from "./litLook";
 import { drawPiece, type PieceLook } from "./stationPieces";
-import { drawStage, type StageLook } from "./stationStages";
+import { drawStage, MOUTH_MOVES, TUBE_MOVES, type StageLook } from "./stationStages";
 
 /** The grey a station's deck is drawn in, and the paler grey of its edge. */
 export const STATION_BODY: Color = [0x6b, 0x72, 0x80];
@@ -300,12 +300,12 @@ const WALL = "#c4ccd8";
 const PAD = "#5fae66";
 const PAD_MINE = "#e9d36a";
 
-/** The ways in and out as dark gaps in the hull's edge, so they show from outside, and the mouth's lights. */
-function drawOpenings(ctx: CanvasRenderingContext2D, look: InteriorLook): void {
+/** Those of its own ways in and out that a stage of growth hasn't moved, as dark gaps in the hull's edge, so they show from outside, and the mouth's lights. */
+function drawOpenings(ctx: CanvasRenderingContext2D, look: InteriorLook, stage = 0): void {
   ctx.fillStyle = FLOOR;
   const depth = look.cell * 0.4;
   const wide = look.cell * 0.8;
-  for (const way of [look.mouth, ...look.tubes]) {
+  for (const way of [...(stage >= MOUTH_MOVES ? [] : [look.mouth]), ...(stage >= TUBE_MOVES ? [] : look.tubes)]) {
     // Across the opening, and in from the edge.
     const ax = (-way.dy * wide) / 2;
     const ay = (way.dx * wide) / 2;
@@ -317,6 +317,7 @@ function drawOpenings(ctx: CanvasRenderingContext2D, look: InteriorLook): void {
     ctx.closePath();
     ctx.fill();
   }
+  if (stage >= MOUTH_MOVES) return;
   ctx.fillStyle = DOCK_COLOR;
   const { mouth } = look;
   for (const side of [-1, 1]) {
@@ -394,7 +395,7 @@ export function drawStationArt(ctx: CanvasRenderingContext2D, look: StationLook)
     drawInterior(ctx, interior);
   } else {
     drawFrame(ctx, look.frame);
-    if (interior) drawOpenings(ctx, interior);
+    if (interior) drawOpenings(ctx, interior, look.stage?.stage);
     drawOrePile(ctx, look.ore, look.half);
     drawCrates(ctx, look.parts, look.half);
   }

@@ -10,7 +10,8 @@
 - added: 2026-12-25
 
 The swap to a bigger frame, built from delivered goods (*decided*, `docs/station-frames-plan.md`), for the first stage
-the user liked in Q-150. *Proposal:* the new frame holds the old one unchanged, so it reads as an arm added on.
+the user liked in Q-150. *Decided* 2026-12-25: today's square stays inside the new frame, the inside grows with the outside, and
+the mouth and berth move out to the arm's end (S-126).
 To settle: which need starts it, what it costs and how long it takes, what the player brings (sold goods, or blocks towed
 in with the clamp), what the new berth gives, and what happens to docked ships and the interior at the swap.
 Builds on `docs/station-growth-plan.md`.
@@ -101,7 +102,8 @@ Check with `npm run flow` in the background, before and after. No hurry, but Q-1
 - added: 2026-12-25
 
 Built: **Station size** in the dev panel (Station growth) draws the nearest station as it is, with a long arm, with tanks and a
-refinery tower, or with an open ring, 5 haulers across. Drawing only. How it is laid out: `src/stationStages.ts`.
+refinery tower, or with an open ring. Drawing only. Redrawn the same day after the user's first look: wide parts off the sides, 6
+haulers across, with rooms inside, and the mouth, berth and tube moved out to the new ends. Layout: `src/stationStages.ts`.
 
 ## Q-147 · Watch mode, steps 6–7: a run's reel, and findings to the inbox · build
 - state: done

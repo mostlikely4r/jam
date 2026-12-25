@@ -1,12 +1,12 @@
 /**
  * The home station's stages (Q-150, `src/stationStages.ts`): each keeps the one before and is bigger,
- * the ways in and out stay open, and what they show follows the station's state and the light.
+ * its rooms join up, lie under its roofs and lead out, and what it shows follows its state and the light.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { setArtLight, setArtTime } from "./shipArt";
 import { standingPalette } from "./stationArt";
-import { SLIT_HOT, type Point } from "./stationPieces";
-import { armBerth, drawStage, LAST_STAGE, stageOutlines, STATION_STAGES, type StageLook } from "./stationStages";
+import { SLIT_HOT } from "./stationPieces";
+import { armBerth, drawStage, LAST_STAGE, MOUTH_MOVES, onStage, stageOpenings, stageOutlines, stageRooms, STATION_STAGES, TUBE_MOVES, type StageLook } from "./stationStages";
 
 /** Every call and setting a drawing makes, and how deep its saves are at the end. */
 function drawn(look: Partial<StageLook>): { calls: string[]; depth: number } {
@@ -29,16 +29,15 @@ function drawn(look: Partial<StageLook>): { calls: string[]; depth: number } {
       return true;
     },
   });
-  drawStage(ctx, { stage: LAST_STAGE, fuel: 0.5, hot: false, ...look }, standingPalette());
+  drawStage(ctx, { stage: LAST_STAGE, fuel: 0.5, hot: false, open: false, ...look }, standingPalette());
   return { calls, depth };
 }
 
-const corners = (stage: number): Point[] => stageOutlines(stage).flatMap(({ points }) => points);
-const reach = (stage: number): number => Math.max(0, ...corners(stage).map(([x, y]) => Math.hypot(x, y)));
 const span = (stage: number): number => {
-  const xs = corners(stage).map(([x]) => x);
-  return xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
+  const ys = stageOutlines(stage).flatMap((points) => points.map(([, y]) => y));
+  return ys.length ? Math.max(...ys) - Math.min(...ys) : 0;
 };
+const key = ([x, y]: [number, number]) => `${x} ${y}`;
 
 afterEach(() => {
   setArtLight(null);
@@ -54,18 +53,40 @@ describe("the home station's stages", () => {
     }
   });
 
-  it("leave a gate a hauler fits through on every side, and the corner for blocks open", () => {
-    for (const [x, y] of corners(LAST_STAGE)) {
-      // Past where the parts start, nothing comes near the middle of a side.
-      if (Math.hypot(x, y) > 250) expect(Math.min(Math.abs(x), Math.abs(y))).toBeGreaterThan(130);
-      expect(x > 150 && y > 150).toBe(false);
+  it("have rooms under their roofs, all joined to today's mouth or tube", () => {
+    for (let stage = 1; stage <= LAST_STAGE; stage++) {
+      const rooms = stageRooms(stage);
+      for (const [x, y] of rooms) for (const [dx, dy] of [[-29, -29], [29, -29], [29, 29], [-29, 29]]) expect(onStage(stage, x * 60 + dx, y * 60 + dy), `room ${x}, ${y} at stage ${stage}`).toBe(true);
+      const reached = new Set<string>();
+      const next: [number, number][] = [[-2, -3], ...(stage >= TUBE_MOVES ? [[0, 3] as [number, number]] : [])];
+      const all = new Set(rooms.map(key));
+      while (next.length) {
+        const cell = next.pop()!;
+        if (reached.has(key(cell)) || !all.has(key(cell))) continue;
+        reached.add(key(cell));
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) next.push([cell[0] + dx, cell[1] + dy]);
+      }
+      expect(reached.size).toBe(all.size);
     }
   });
 
-  it("hold the ship at the arm's end clear of the arm, side on to it", () => {
-    const berth = armBerth(40);
-    expect(Math.hypot(berth.x, berth.y) - 40).toBeCloseTo(reach(1), -1);
-    expect(Math.cos(berth.angle) * berth.x + Math.sin(berth.angle) * berth.y).toBeCloseTo(0, 6);
+  it("move the ways out to the new edge, with open space in front of them", () => {
+    expect(stageOpenings(0)).toEqual([]);
+    expect(stageOpenings(MOUTH_MOVES)).toHaveLength(1);
+    for (let stage = 1; stage <= LAST_STAGE; stage++) {
+      for (const { x, y, dx, dy } of stageOpenings(stage)) {
+        expect(onStage(stage, x - dx * 20, y - dy * 20)).toBe(true);
+        for (let out = 5; out < 400; out += 20) expect(onStage(stage, x + dx * out, y + dy * out)).toBe(false);
+      }
+    }
+  });
+
+  it("hold the ship at the arm's end by its nose, off the station", () => {
+    const berth = armBerth(100);
+    const nose = { x: berth.x + Math.cos(berth.angle) * 100, y: berth.y + Math.sin(berth.angle) * 100 };
+    expect(onStage(LAST_STAGE, nose.x, nose.y)).toBe(false);
+    expect(onStage(LAST_STAGE, nose.x, nose.y + 20)).toBe(true);
+    expect(onStage(LAST_STAGE, berth.x, berth.y)).toBe(false);
   });
 
   it("show the furnace hot only while it works, and the fuel by its level", () => {
@@ -74,7 +95,7 @@ describe("the home station's stages", () => {
     expect(drawn({ fuel: 0.2 }).calls).not.toEqual(drawn({ fuel: 0.8 }).calls);
   });
 
-  it("take the light when there is one, move the cargo with time, and leave the canvas as it was", () => {
+  it("take the light when there is one, show rooms only with the roof open, and leave the canvas as it was", () => {
     const flat = drawn({});
     expect(flat.depth).toBe(0);
     setArtLight(0);
@@ -84,7 +105,8 @@ describe("the home station's stages", () => {
     setArtLight(Math.PI);
     expect(drawn({}).calls).not.toEqual(lit.calls);
     setArtLight(null);
-    setArtTime(1);
-    expect(drawn({ stage: 1 }).calls).not.toEqual((setArtTime(1.5), drawn({ stage: 1 }).calls));
+    const open = drawn({ open: true });
+    expect(open.depth).toBe(0);
+    expect(open.calls).not.toEqual(flat.calls);
   });
 });

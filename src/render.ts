@@ -15,7 +15,7 @@ import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, 
 import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
 import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
 import { arrivingPiece, shownPieces, stationPieces } from "./stationPieces";
-import { armBerth } from "./stationStages";
+import { armBerth, MOUTH_MOVES, onStage } from "./stationStages";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, WarmMemory, type ArtState, type HeldApproach } from "./artState";
 import { haulerPods, PodBoard, podLayout } from "./pods";
@@ -1113,13 +1113,12 @@ export class Renderer {
     const pieces = stationPieces(station.frame, working(station) ? station.parts : [], { fuel, refining: base.refining !== null, factories: base.factories });
     // What it's building is the sim's to say: the dev slider only works on what stands.
     const arriving = arrivingPiece(station.frame, station.parts, sim.growthLook(base));
-    // A grounded station has no room round it to grow in.
-    const stage = this.stationStage > 0 && base.spec.ground === undefined && this.nearestStation(sim) === base ? this.stationStage : 0;
+    const stage = this.stageOf(sim, station);
     const standing = this.stationShown < 1 && this.nearestStation(sim) === base ? shownPieces(pieces, this.stationShown) : pieces;
     drawStationArt(ctx, {
       frame: station.frame,
       zone: zone && { x: zone.x, y: zone.y, size: zone.size, inUse: sim.dockedAt() === station },
-      berths: this.berthLooks(sim, base),
+      berths: stage >= MOUTH_MOVES ? [] : this.berthLooks(sim, base),
       ore: sim.oreCount(base.ore),
       parts: sim.partsHeld(base),
       half: STATION_HALF,
@@ -1128,15 +1127,22 @@ export class Renderer {
       tank: pieces.some((piece) => piece.kind === "storage") ? null : fuel,
       pieces: arriving ? [...standing, arriving] : standing,
       // With fuel off its tanks have no level of their own: drawn full.
-      stage: stage > 0 ? { stage, fuel: fuel ?? 1, hot: base.refining !== null } : null,
+      stage: stage > 0 ? { stage, fuel: fuel ?? 1, hot: base.refining !== null, open: this.roofOpen(sim, station) } : null,
       interior: this.interiorLook(sim, base),
       ring: this.ringLook(sim, base),
     });
-    if (stage > 0) this.drawStageShip(this.light === null ? null : this.light - rotation);
+    if (stage >= MOUTH_MOVES) this.drawStageShip(this.light === null ? null : this.light - rotation);
     setArtTime(null);
     setArtState(null);
     setArtLight(null);
     ctx.restore();
+  }
+
+  /** The stage a station is drawn as (`stationStage`): 0 for all but the nearest, and for a grounded one, which has no room round it. */
+  private stageOf(sim: Sim, station: Poi): number {
+    if (this.stationStage === 0) return 0;
+    const base = this.nearestStation(sim);
+    return base?.body === station && base.spec.ground === undefined ? this.stationStage : 0;
   }
 
   /** A hauler at the long arm's berth, for scale (Q-150): only a picture, in the station's frame, half its pods full. */
@@ -1145,7 +1151,7 @@ export class Renderer {
     if (!model) return;
     const { ctx } = this;
     const r = SHIP_RADIUS;
-    const berth = armBerth(Math.max(0, ...hullEdge(model).map(([, y]) => Math.abs(y))) * r);
+    const berth = armBerth(Math.max(0, ...hullEdge(model).map(([x]) => x)) * r);
     ctx.save();
     ctx.translate(berth.x, berth.y);
     ctx.rotate(berth.angle);
@@ -1973,9 +1979,15 @@ export class Renderer {
     }
   }
 
-  /** Whether a station's roof is drawn faded: the ship the camera is on is inside its outline or held by its dock. */
+  /** Whether a station's roof is drawn faded: the ship the camera is on is inside its outline or held by its dock, or over what a dev stage adds. */
   private roofOpen(sim: Sim, station: Poi): boolean {
     const ship = this.follow ?? sim.ship;
+    const stage = this.stageOf(sim, station);
+    if (stage > 0) {
+      const [dx, dy] = [ship.x - station.x, ship.y - station.y];
+      const [cos, sin] = [Math.cos(station.rotation), Math.sin(station.rotation)];
+      if (onStage(stage, dx * cos + dy * sin, dy * cos - dx * sin)) return true;
+    }
     return sim.insideStation(ship) === station || (ship.dock?.kind === "pad" && ship.dock.stage !== "claimed" && sim.dockBase(ship)?.body === station);
   }
 

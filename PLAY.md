@@ -9,10 +9,11 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 - demo: station-sizes
 - blocks: yes
 
+Redrawn 2026-12-25 after your first look: heavy parts straight off the sides, one ring, and rooms inside all of it.
 `npm run dev`, open with `?dev`, start a game and fly to the Station. Tab, Feature test tools, Station growth: drag **Station size**
-through its four stages and fly round each, zoomed as you usually play. Tick **Lit hulls and rocks** too. The hauler at the
-arm's end is a picture, there for scale, and you fly through everything new. Does the size pull you? Which stage is wrong? And do
-arms from the corners look right, or should they come off a side?
+through its four stages, with **Lit hulls and rocks** on. Then fly over the arm, the tower and the ring: the roof opens and
+shows the way in. It is only a drawing: ships still use the old mouth and berth, and you pass through every wall.
+Does the size pull you? Which stage is wrong? Would you want to fly in through that?
 
 ## Passed
 

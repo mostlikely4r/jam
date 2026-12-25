@@ -1547,6 +1547,12 @@ The user, 2026-12-25: the size difference with the guide's station is the bigges
 them. Queued: see the stages at true size (Q-150), then the first bigger frame (Q-151). *Proposal* for later: a tank spine, a
 refinery tower and a ring, each for a need the station has.
 
+*Decided* 2026-12-25, the user's idea: as a station expands so does its interior, into the arms and the ring, so the way to the
+shop and to new facilities gets longer and more involved. As always, that is seen and not felt unless you want it: the station
+pulls you in and out, for a price. The mouth, tube and berth move outward with the growth. *Proposal:* the beam pulls faster in a
+bigger station, so a ride lasts about as long as today, and its price grows with the distance; the service ring stays outside, so
+selling ore never needs the trip.
+
 ## S-127 · What the Marmalade, the Ark and the Lathe do
 - status: idea
 - area: World

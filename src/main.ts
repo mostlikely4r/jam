@@ -2342,7 +2342,7 @@ function buildTestTools(): void {
     stageRow.className = "row";
     stageRow.append(stageName, stageValue);
     stageLabel.append(stageRow, stageInput);
-    stageLabel.title = "The station nearest you as it could grow, at true size, with a hauler at the long arm's berth for scale. Only how it's drawn: you fly through all of it";
+    stageLabel.title = "The station nearest you as it could grow, at true size, with a hauler at the long arm's berth for scale. Fly over it and its rooms show. Only how it's drawn: ships still use the old ways in and out, and you fly through all of it";
     // Growing for real (`docs/station-growth-plan.md`, step 4), without waiting out a shortage or hauling.
     const said = document.createElement("p");
     const start = devButton("Start expansion", () => {

@@ -5,7 +5,7 @@
  *
  * Each scene lives in its own file under `scenes/` and is listed in `scenes/index.ts`.
  */
-import { TICK, type Sim } from "../sim";
+import { TICK, type Ship, type Sim } from "../sim";
 import type { Tuning } from "../tuning";
 
 /** One short sentence, shown from `from` seconds into the scene until the next caption. */
@@ -53,6 +53,8 @@ export interface Scene {
   make(tuning: Partial<Tuning>): Sim;
   /** Called before every step with the seconds since the showing began: the player's orders and keys. */
   act(sim: Sim, seconds: number): void;
+  /** The ship the camera is on, where the scene moves it off the player's: null is the player's. */
+  follow?(sim: Sim, seconds: number): Ship | null;
   /** Whether the thing the scene is there to show has happened yet. Read by the scene test. */
   reached(sim: Sim): boolean;
 }
@@ -75,6 +77,11 @@ export class SceneRun {
     this.scene.act(this.sim, this.seconds);
     this.sim.step();
     this.seconds += TICK;
+  }
+
+  /** The ship to draw round, or null for the player's. */
+  get follow(): Ship | null {
+    return this.scene.follow?.(this.sim, this.seconds) ?? null;
   }
 
   get over(): boolean {

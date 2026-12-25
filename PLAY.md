@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-95 · Watch mode: the bot as something to glance at
+- from: Q-146
+- plan: docs/watch-mode-plan.md
+- added: 2026-12-25
+- demo: watch-mode
+
+`npm run dev`, open `?dev&watch` on the second screen for an evening of other work (or press **Watch** in the dev panel;
+your own game is saved first). N is the next view, H holds this one, B goes back to the bot, Esc stops and shows what
+happened. Do you still look after an hour? Which views do you hold, and which do you skip?
+
 ## Passed
 
 ## P-94 · A station short of ammo builds its own factory

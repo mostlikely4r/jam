@@ -1684,7 +1684,7 @@ pass/comment. Live for glances at the PC, recorded for longer watching on the ph
 The user, 2026-12-23: every item needing a pass before we go on is good for quality and bad for motivation. A vibeview change.
 
 ## S-144 · Watch mode: bot routines, a cycling camera, and what it found
-- status: specced
+- status: building
 - plan: docs/watch-mode-plan.md
 - area: Testing
 

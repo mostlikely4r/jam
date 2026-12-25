@@ -1,3 +1,4 @@
+import { FollowCam, WRECK_FADE_SECONDS, WRECK_WATCH_SECONDS } from "./followCam";
 import type { FighterPilot, DronePilot } from "./pilot";
 import type { ThrusterId } from "./tuning";
 import { DEFAULT_BROKEN_AT, facing, hullEdge, hullMax, hullMounts, hullPods, tankCapacity, tractorMounts, turretGunId, turretMounts, works, type Module } from "./fitting";
@@ -171,8 +172,6 @@ function hash01(seed: number, a: number, b: number): number {
 const GHOST_MILLISECONDS = 30000;
 const PING_SECONDS = 1.4;
 /** After a wreck the view stays on it, fades to black, and fades back in on the rebuilt ship. */
-const WRECK_WATCH_SECONDS = 2;
-const WRECK_FADE_SECONDS = 0.4;
 /** The colour of a destination arrow, by the kind of thing pinned. `space` is the neutral one. */
 const POINTER_COLORS: Record<string, string> = {
   field: "#8fb4ff",
@@ -336,6 +335,17 @@ export class Renderer {
     return this.wreck !== null && this.wreck.age < WRECK_WATCH_SECONDS + WRECK_FADE_SECONDS;
   }
   private view = { camX: 0, camY: 0, scale: 1, dpr: 1, width: 0, height: 0 };
+  private cam: FollowCam | null = null;
+  /**
+   * The ship the camera is on, or null for the player's (`docs/watch-mode-plan.md`, step 2). One that
+   * is lost is watched for as long as the player's own wreck is, then this is null again.
+   */
+  get follow(): Ship | null {
+    return this.cam?.ship ?? null;
+  }
+  set follow(ship: Ship | null) {
+    if (ship !== this.follow) this.cam = ship && new FollowCam(ship);
+  }
   /**
    * Where the light comes from this frame, as a world angle, or null with `litLook` off
    * (`docs/working-look-plan.md`, step 1): from the view's middle toward the nearest star, worked out
@@ -469,7 +479,7 @@ export class Renderer {
         case "grit":
           // A micro asteroid's hit: a bright spark where it lands, as a rock knock gives.
           this.burst(event.x, event.y, 9, "#fff1c4", 180, 0.35, 1.6);
-          if (event.player) this.flash = Math.min(0.5, this.flash + event.damage / 80);
+          if (event.player && !this.cam) this.flash = Math.min(0.5, this.flash + event.damage / 80);
           break;
         case "ignite":
           // Flammable cloud catching at the muzzle (`docs/cloud-hazards-plan.md`, step 3).
@@ -481,11 +491,12 @@ export class Renderer {
           break;
         case "impact":
           this.burst(event.x, event.y, 10, "#ff7a5c", 200, 0.4, 2);
-          if (event.player) this.flash = Math.min(0.5, this.flash + event.damage / 50);
+          if (event.player && !this.cam) this.flash = Math.min(0.5, this.flash + event.damage / 50);
           break;
         case "wreck":
           this.burst(event.x, event.y, 50, "#ffb36b", 320, 1, 3);
-          if (event.player) {
+          // With the camera on another ship, the player's wreck is news and not the view.
+          if (event.player && !this.cam) {
             this.flash = 0.7;
             // With a pod out the view is already riding it: no wreck to watch, no fade.
             if (!this.sim?.down) this.wreck = { x: event.x, y: event.y, age: 0 };
@@ -548,11 +559,14 @@ export class Renderer {
     if (this.wreck && this.wreck.age > WRECK_WATCH_SECONDS + WRECK_FADE_SECONDS * 2) this.wreck = null;
     const onWreck = this.wreck !== null && this.wreck.age < WRECK_WATCH_SECONDS + WRECK_FADE_SECONDS;
     // The view rides with the escape pod from the tick it pops out until there's a new ship.
+    if (this.cam && !this.cam.update(sim, frameSeconds)) this.cam = null;
+    const followed = this.cam;
+    const at = followed?.spot(alpha, tuning.lookahead);
     const pod = sim.podView;
     const podX = pod ? lerp(pod.px, pod.x, alpha) : 0;
     const podY = pod ? lerp(pod.py, pod.y, alpha) : 0;
-    const camX = onWreck ? this.wreck!.x : pod ? podX : shipX + ship.vx * tuning.lookahead;
-    const camY = onWreck ? this.wreck!.y : pod ? podY : shipY + ship.vy * tuning.lookahead;
+    const camX = at ? at.x : onWreck ? this.wreck!.x : pod ? podX : shipX + ship.vx * tuning.lookahead;
+    const camY = at ? at.y : onWreck ? this.wreck!.y : pod ? podY : shipY + ship.vy * tuning.lookahead;
     const scale = tuning.zoom * dpr;
     this.view = { camX, camY, scale, dpr, width, height };
     this.light = tuning.litLook ? this.lightAt(sim, camX, camY, alpha) : null;
@@ -562,7 +576,8 @@ export class Renderer {
     ctx.fillRect(0, 0, width, height);
     this.drawStars(width, height, dpr);
     // Riding the pod, the dust streams past at the pod's speed.
-    this.drawDust(ship, camX, camY, scale, width, height, dpr, alpha, onWreck ? null : pod ?? ship);
+    const moving = followed ? (followed.lost ? null : followed.ship) : onWreck ? null : pod ?? ship;
+    this.drawDust(followed?.ship ?? ship, camX, camY, scale, width, height, dpr, alpha, moving);
 
     ctx.setTransform(scale, 0, 0, scale, width / 2 - camX * scale, height / 2 - camY * scale);
     const halfW = width / 2 / scale + 80;
@@ -638,12 +653,15 @@ export class Renderer {
     this.drawClouds(sim, alpha, "front", visible);
     // Fires burn over the ships and the front clouds, under the markers (`docs/cloud-hazards-plan.md`, step 3).
     this.drawFires(sim, visible);
-    this.drawRelative(sim, alpha);
-    this.drawTargets(sim, alpha);
+    // The player's own markers are about the player's ship: nothing to say on a view of another.
+    if (!followed) {
+      this.drawRelative(sim, alpha);
+      this.drawTargets(sim, alpha);
+    }
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.drawEdgePings(alpha);
-    this.drawPointers(sim, width, height, scale, dpr, pointer);
+    if (!followed) this.drawPointers(sim, width, height, scale, dpr, pointer);
     this.stationTip(sim, pointer, dpr);
     this.drawDrag(sim, scale, dpr, shipX, shipY, alpha);
     this.drawSelectBox(dpr);
@@ -1922,9 +1940,9 @@ export class Renderer {
     }
   }
 
-  /** Whether a station's roof is drawn faded: the player is inside its outline or held by its dock. */
+  /** Whether a station's roof is drawn faded: the ship the camera is on is inside its outline or held by its dock. */
   private roofOpen(sim: Sim, station: Poi): boolean {
-    const { ship } = sim;
+    const ship = this.follow ?? sim.ship;
     return sim.insideStation(ship) === station || (ship.dock?.kind === "pad" && ship.dock.stage !== "claimed" && sim.dockBase(ship)?.body === station);
   }
 
@@ -1939,7 +1957,8 @@ export class Renderer {
   /**
    * A pirate only shows when the player has a line of sight to it, and then its cone shows
    * too. Otherwise there's a fading mark where it was last seen. The traffic readouts show
-   * everything, along with what each ship is doing.
+   * everything, along with what each ship is doing. So does the camera on another ship: it isn't
+   * the player's eyes.
    */
   private drawFighter(sim: Sim, pilot: FighterPilot, alpha: number): void {
     const { ctx } = this;
@@ -1948,7 +1967,7 @@ export class Renderer {
     const x = lerp(ship.px, ship.x, alpha);
     const y = lerp(ship.py, ship.y, alpha);
     const pirate = ship.faction === "pirate";
-    if (pirate && !tuning.showTraffic && !sim.playerSees(ship)) {
+    if (pirate && !tuning.showTraffic && !this.cam && !sim.playerSees(ship)) {
       this.drawGhost(ship);
       return;
     }

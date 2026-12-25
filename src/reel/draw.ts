@@ -20,6 +20,8 @@ export function drawPane(pane: Pane, alpha: number, seconds: number, size = 1): 
   const { sim } = pane.run;
   pane.renderer.addEvents(sim.events);
   sim.events.length = 0;
+  const { follow } = pane.run;
+  if (pane.renderer.follow !== follow) pane.renderer.follow = follow;
   pane.renderer.draw(sim, alpha, seconds);
   drawPointers(pane, size);
 }

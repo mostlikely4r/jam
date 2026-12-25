@@ -305,7 +305,8 @@ function crossesBox(from: { x: number; y: number }, to: { x: number; y: number }
 }
 
 export class Bot {
-  readonly plan: Plan | null;
+  /** The journey it buys its way along, or null on the dice. `playAs` changes it. */
+  plan: Plan | null;
   readonly log: BotLog;
   /** Why the run ended, once it has: the goal is reached, it's stuck, or (with stalls on) it's broke. */
   end: "goal" | "stuck" | "broke" | null = null;
@@ -319,7 +320,7 @@ export class Bot {
   /** At a dead end with stalls on: when it tries its choice again. Null while it isn't waiting. */
   private waitUntil: number | null = null;
   private readonly live: boolean;
-  private readonly style: Style | null;
+  private style: Style | null;
   private lastProgress = 0;
   /** The ship's earned credits as last seen, for what counts as progress. */
   private earned = 0;
@@ -553,6 +554,18 @@ export class Bot {
       this.earned = sim.ship.earned;
       this.log.sample(sim.now, this.earned);
     }
+  }
+
+  /**
+   * Another way to play from here on, with the ship, the log and what it was saving for as they are:
+   * watch mode's routines (`docs/watch-mode-plan.md`, step 3). The step it had got to is kept too, so
+   * coming back to a journey doesn't announce it all again.
+   */
+  playAs(plan: Plan | null, style: Style | null): void {
+    this.plan = plan;
+    this.style = style;
+    this.role = null;
+    if (this.began) this.where = this.stepText(this.game);
   }
 
   /** Hands the ship back: no order, no fire, no turn key held. */

@@ -2311,7 +2311,7 @@ export class Sim {
 
   /** Picks up from a snapshot. Anything a newer ship has that the saved one lacks starts as new. */
   restore(saved: unknown): void {
-    this.view = null;
+    this.setView(null);
     // Fires aren't saved (`docs/cloud-hazards-plan.md`, step 3): one burning at a save is gone on load.
     this.fires = [];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -2534,7 +2534,7 @@ export class Sim {
 
   reset(seed: number): void {
     // A new game's camera is on its new ship until the next frame says otherwise.
-    this.view = null;
+    this.setView(null);
     this.seed = seed >>> 0;
     this.randomState = { a: seed >>> 0 };
     this.lookState = { a: (seed ^ 0x5bd1e995) >>> 0 };
@@ -2791,6 +2791,14 @@ export class Sim {
     this.tuning.chatter = chatter;
     this.startPlayer();
     this.warmedUp = this.clock - startClock;
+  }
+
+  /**
+   * Gives a world that was loaded running (`src/start.json`) dice of its own, so two games begun in
+   * the same one go different ways. The world itself is left as it is.
+   */
+  reseed(seed: number): void {
+    this.randomState = { a: seed >>> 0 };
   }
 
   /**
@@ -10629,7 +10637,6 @@ export class Sim {
    * next stop is due, where that puts the ship, and whether the camera has come near.
    */
   private recordTraffic(): void {
-    const viewer = this.viewer();
     // A ship near a flown pirate or defender stays flown too, so any fight is a real one.
     const fighters = this.fighters.filter((pilot) => !pilot.record).map((pilot) => pilot.ship);
     const sight = this.tuning.visionRange;
@@ -10641,7 +10648,7 @@ export class Sim {
         for (let stops = 0; stops < 8 && pilot.record.arrive <= this.clock; stops++) this.recordArrived(pilot);
         this.placeRecord(pilot.record, ship);
         if (this.weighsFuelMidLeg(pilot)) this.turnForFuel(pilot, () => this.nextLeg(pilot));
-        if (Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE || this.inView(ship.x, ship.y) || fighterWithin(ship, sight * 2)) {
+        if (this.fromViewer(ship.x, ship.y) < TRAFFIC_WAKE_DISTANCE || this.inView(ship.x, ship.y) || fighterWithin(ship, sight * 2)) {
           this.wakeRecord(pilot);
         }
       } else if (
@@ -10651,7 +10658,7 @@ export class Sim {
         // A ship calling for fuel, or flying to one, stays flown, so the rescue is real physics.
         !pilot.rescuing &&
         !this.callsForFuel(ship) &&
-        Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
+        this.fromViewer(ship.x, ship.y) > TRAFFIC_SLEEP_DISTANCE &&
         !this.inView(ship.x, ship.y) &&
         !fighterWithin(ship, sight * 2.5)
       ) {
@@ -10666,7 +10673,6 @@ export class Sim {
    * trades against the station's real storage and prices, loads, or waits, as a flown one does.
    */
   private recordLanes(): void {
-    const viewer = this.viewer();
     const fighters = this.fighters.filter((pilot) => !pilot.record).map((pilot) => pilot.ship);
     const sight = this.tuning.visionRange;
     const fighterWithin = (ship: Ship, range: number) => fighters.some((other) => Math.hypot(other.x - ship.x, other.y - ship.y) < range);
@@ -10676,7 +10682,7 @@ export class Sim {
         for (let stops = 0; stops < 8 && pilot.record && pilot.record.arrive <= this.clock; stops++) this.laneArrived(pilot);
         if (!pilot.record) continue;
         this.placeRecord(pilot.record, ship);
-        if (Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE || this.inView(ship.x, ship.y) || fighterWithin(ship, sight * 2)) {
+        if (this.fromViewer(ship.x, ship.y) < TRAFFIC_WAKE_DISTANCE || this.inView(ship.x, ship.y) || fighterWithin(ship, sight * 2)) {
           this.wakeLane(pilot);
         }
       } else if (
@@ -10687,7 +10693,7 @@ export class Sim {
         !this.carriesRider(pilot) &&
         !this.callsForFuel(ship) &&
         this.distress?.ship !== ship &&
-        Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
+        this.fromViewer(ship.x, ship.y) > TRAFFIC_SLEEP_DISTANCE &&
         !this.inView(ship.x, ship.y) &&
         !fighterWithin(ship, sight * 2.5)
       ) {
@@ -10823,7 +10829,6 @@ export class Sim {
    * would go after: then both are ships again, and the fight is a real one.
    */
   private recordFighters(): void {
-    const viewer = this.viewer();
     const sight = this.tuning.visionRange;
     const flown = this.pilots;
     // Whether a flown ship is near enough that the two might fight.
@@ -10842,7 +10847,7 @@ export class Sim {
         this.placeRecord(pilot.record, ship);
         if (this.weighsFuelMidLeg(pilot)) this.turnForFuel(pilot, () => this.nextFighterLeg(pilot));
         if (
-          Math.hypot(ship.x - viewer.x, ship.y - viewer.y) < TRAFFIC_WAKE_DISTANCE ||
+          this.fromViewer(ship.x, ship.y) < TRAFFIC_WAKE_DISTANCE ||
           this.inView(ship.x, ship.y) ||
           hostileWithin(pilot, sight * 2) ||
           this.answersDistress(pilot)
@@ -10856,7 +10861,7 @@ export class Sim {
         pilot.calm &&
         ship.critical <= 0 &&
         !this.callsForFuel(ship) &&
-        Math.hypot(ship.x - viewer.x, ship.y - viewer.y) > TRAFFIC_SLEEP_DISTANCE &&
+        this.fromViewer(ship.x, ship.y) > TRAFFIC_SLEEP_DISTANCE &&
         !this.inView(ship.x, ship.y) &&
         !hostileWithin(pilot, sight * 2.5) &&
         !this.answersDistress(pilot)
@@ -11739,10 +11744,24 @@ export class Sim {
    * and the bots never do, and for them the viewer stays the ship.
    */
   private view: { x: number; y: number; reach: number } | null = null;
+  /** The camera is on another ship while the player's is still being played: see `setView`. */
+  private shipToo = false;
 
-  /** The game hands over what the camera shows, so what's awake follows it, not just the ship. */
-  setView(view: { x: number; y: number; reach: number } | null): void {
+  /**
+   * The game hands over what the camera shows, so what's awake follows it, not just the ship.
+   * `shipToo`: the player's ship keeps what's round it awake as well, for watching another ship while
+   * the bot flies this one (`docs/watch-mode-plan.md`, step 2).
+   */
+  setView(view: { x: number; y: number; reach: number } | null, shipToo = false): void {
     this.view = view;
+    this.shipToo = shipToo;
+  }
+
+  /** How far a point is from the camera, or from the player's ship where that keeps the world awake too. */
+  private fromViewer(x: number, y: number): number {
+    const viewer = this.viewer();
+    const distance = Math.hypot(x - viewer.x, y - viewer.y);
+    return this.shipToo ? Math.min(distance, Math.hypot(x - this.ship.x, y - this.ship.y)) : distance;
   }
 
   /**
@@ -11778,12 +11797,11 @@ export class Sim {
    */
   private sleepAndWake(): void {
     const fields = this.miningFields();
-    const viewer = this.viewer();
     const ships = this.fieldWakers();
     const near = (field: MiningField, distance: number): boolean => {
       const reach = field.radius + distance;
       const within = (at: { x: number; y: number }) => Math.hypot(at.x - field.poi.x, at.y - field.poi.y) < reach;
-      return within(viewer) || this.inView(field.poi.x, field.poi.y, field.radius) || ships.some(within);
+      return this.fromViewer(field.poi.x, field.poi.y) < reach || this.inView(field.poi.x, field.poi.y, field.radius) || ships.some(within);
     };
     const falling: MiningField[] = [];
     for (const field of fields) {

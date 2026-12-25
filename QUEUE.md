@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-146 · Watch mode, steps 1–5: routines, a camera that cycles, what happened · build
-- state: in progress
-- who: strong
-- backlog: S-144
-- plan: docs/watch-mode-plan.md
-- added: 2026-12-23
-
-Its own new game, never the user's save. Stops for the user to try.
-strong: touches the main loop, the camera and the autosave.
-
 ## Q-147 · Watch mode, steps 6–7: a run's reel, and findings to the inbox · build
 - state: queued
 - who: strong
@@ -74,6 +64,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-146 · Watch mode, steps 1–5: routines, a camera that cycles, what happened · build
+- state: done
+- done: 2026-12-25
+- who: strong
+- backlog: S-144
+- plan: docs/watch-mode-plan.md
+- added: 2026-12-23
+
+Built: `?dev&watch` plays a new game with the bot and moves the camera between it, miners, haulers and fights. Stopping
+shows what happened and keeps it in `runs/watch`. Plan: `docs/watch-mode-plan.md`.
 
 ## Q-148 · Station growth, steps 1–4: a station short of ammo builds its own factory · build
 - state: done

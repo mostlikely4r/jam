@@ -7,6 +7,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { playMiddleware } from "./src/reel/playProxy";
 import { reelMiddleware, type Commit } from "./src/reel/recordings";
+import { watchMiddleware } from "./src/bot/watchRuns";
 
 /** Where the system designer keeps its layout, which the built game ships with. */
 const WORLD_FILE = fileURLToPath(new URL("./src/designer/world.json", import.meta.url));
@@ -67,6 +68,8 @@ function worldFile(): Plugin {
       );
       // Recorded scenes, for vibeview's play cards on the phone (step 7).
       server.middlewares.use("/__reel", reelMiddleware({ dir: join(reelHome, "runs", "reel"), commit: currentCommit }));
+      // What each watch run came to (`docs/watch-mode-plan.md`, step 5).
+      server.middlewares.use("/__watch", watchMiddleware({ dir: join(reelHome, "runs", "watch"), commit: currentCommit }));
       server.middlewares.use("/__layouts", async (_req, res) => {
         const names = await readdir(LAYOUTS).catch(() => [] as string[]);
         res.setHeader("Content-Type", "application/json");

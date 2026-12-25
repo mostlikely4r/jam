@@ -1,6 +1,6 @@
 # Watch mode plan: the bot as something to look at, and what it found
 
-*2026-12-23. Backlog S-144. Nothing here is built. Builds on the player bot (`docs/player-bot-plan.md`) and the bot
+*2026-12-23. Backlog S-144. Slice 1 (steps 1–5) *built* 2026-12-25; slice 2 is not. Builds on the player bot (`docs/player-bot-plan.md`) and the bot
 runs (`docs/bot-runs-plan.md`).*
 
 ## Why
@@ -26,16 +26,16 @@ full games at once don't fit on the page's one thread**. One game with several t
 
 ## What to build
 
-### Slice 1: watch
+### Slice 1: watch (*built* 2026-12-25)
 
-**1. Watch mode.** A **Watch** button in the dev panel, and `?dev&watch`. It starts a **new game of its own** and
+**1. Watch mode** (*built*). A **Watch** button in the dev panel, and `?dev&watch`. It starts a **new game of its own** and
 never writes a save: the autosave in `main.ts` is off while it runs. Leaving it goes back to the start menu.
 
-**2. The camera follows any ship.** `Renderer` gains `follow: Ship | null`; null is the player, as now.
+**2. The camera follows any ship** (*built*). `Renderer` gains `follow: Ship | null`; null is the player, as now.
 `sim.setView(renderer.viewArea())` already wakes the world around what the camera shows. A followed ship that is
 destroyed is watched for as long as the player's own wreck is, then the camera moves on.
 
-**3. Routines** (`src/bot/watch.ts`, new), each a few minutes, the next picked by seeded dice and never the
+**3. Routines** (*built*; `src/bot/watch.ts`, new), each a few minutes, the next picked by seeded dice and never the
 same twice running:
 
 - the bot mines and sells; the bot on its hull's journey; the bot mining the other way (`grab`);
@@ -45,14 +45,39 @@ same twice running:
 The bot keeps flying the player's ship while the camera is elsewhere. Keys: next view, hold this one, back to
 the bot. The build picks free ones and shows them on screen.
 
-**4. What just happened.** A large line says who you're watching and what it is doing. Under it, the last five
+**4. What just happened** (*built*). A large line says who you're watching and what it is doing. Under it, the last five
 moments: a sale, a purchase, a part broken, a wreck, a stall, a fight. They come from `BotLog` and `sim.events`.
 
-**5. The end of a run.** Stopping shows "this is what happened": length, credits earned, purchases, wrecks,
+**5. The end of a run** (*built*). Stopping shows "this is what happened": length, credits earned, purchases, wrecks,
 stalls, and the moments with their times. The dev server keeps it as `runs/watch/<date time>.json` with the seed and
 commit, and the page lists the last ten.
 
 **Stop here for the user to try.** Whether it is still nice to glance at after an hour is the question.
+
+**As built, and what differs:**
+
+- **A page of its own**, like the demo reel, with its own sim, renderer and copy of the user's tweaks: nothing of the
+  user's game runs or changes under it. Opening it from a running game first saves that game as the one to continue, as
+  New game does; from then on nothing is saved. It loads on demand and `scripts/boundaries.mjs` keeps it out of the
+  game a player gets.
+- **The world** is the warmed-up start with fresh dice (`sim.reseed`), so two runs differ. The seed also picks the
+  hull. A run keeps the tweaks it ran with, since the seed alone doesn't say what world it was.
+- **`setView` wakes a second place:** with the camera away, the world round the bot stays awake too, or the bot would
+  fly among sleeping rocks. Sim only, one view cost 495 ms a game second and a hauler elsewhere as well 550 to 650
+  (2026-12-25). The sim alone varied from 500 to 820 in the same session, so that difference is not settled. In the
+  browser pane the game ran at 15 frames a second and watch mode at 12.
+- **Keys:** N next, H hold, B back to the bot, Esc stops and then closes; buttons for each. The wheel zooms.
+- **Times:** a bot routine lasts 4 minutes; a followed ship is watched until its errand is done and 8 seconds more, at
+  most 8 minutes for a miner, 6 for a hauler and 4 for a fight. A trip with over 5 minutes left isn't joined. A fight
+  is three times as likely to be picked as another view, being rare and short.
+- **Moments:** sales within 20 seconds are one, since a dock pays for a hold in parts. A bot that can't go on says so,
+  and the camera then stays with the others.
+- **Closing the tab** keeps the run too, with its last 300 moments.
+- **Demo:** the scene `watch-mode` shows the camera alone, through a new optional `follow` on a scene.
+- **Saves checked by hand, in the browser** (2026-12-25): with a saved game and an autosave in storage, both slots hashed
+  the same at the start of a run, after it and back at the start menu. No automated test: it would need the whole page.
+- **The sim is as fast as before:** three paired runs of the shipped world, same CPU time and the same flight.
+- **Not seen in the shipped world:** a fight. None was on in the minutes probed; a test covers its moment.
 
 ### Slice 2: the reel of a run, and findings
 

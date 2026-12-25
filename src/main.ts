@@ -2,6 +2,7 @@ import { ShipDemo } from "./demo";
 import type { Reel } from "./reel/reel";
 import { Chart } from "./chart";
 import type { Bot } from "./bot/bot";
+import type { WatchPage } from "./bot/watchPage";
 import { HullDesigner } from "./designer/hulls";
 import { FaceGallery } from "./designer/faces";
 import { FlowPage } from "./designer/flow";
@@ -312,6 +313,25 @@ async function openReel(record: string | null = null): Promise<void> {
   reel.open();
   if (record !== null) void reel.record(record);
 }
+/**
+ * Dev only: watch mode (`docs/watch-mode-plan.md`), a new game of its own with the bot at the controls and
+ * a camera that goes round the ships in it. Loaded when first opened, from the dev panel or with
+ * `?dev&watch`. The start menu waits under it, so no game of the user's is running, and none is saved.
+ */
+let watch: WatchPage | null = null;
+
+async function openWatch(): Promise<void> {
+  if (!dev || !designer || watch?.isOpen) return;
+  if (!watch) {
+    const { WatchPage } = await import("./bot/watchPage");
+    watch ??= new WatchPage({ layout: () => designer.layoutText(), start: START, tuning, onClose: () => keys.clear() });
+  }
+  keys.clear();
+  // Whatever's going now is kept as the one to continue, as New game does.
+  autosave();
+  showStart();
+  watch.open();
+}
 /** The system chart, for whoever has the starmap part. It lives over the game, which keeps running. */
 const chart = new Chart(sim, dev);const startOverlay = document.getElementById("start") as HTMLDivElement;
 const startBox = document.querySelector("#start .box") as HTMLDivElement;
@@ -489,7 +509,7 @@ const keys = new Set<string>();
 let paused = false;
 let timeScale = 1;
 /** The menu is up, or the designer covers the game. */
-const pausedNow = () => paused || (designer?.isOpen ?? false) || (hullDesigner?.isOpen ?? false) || (faceGallery?.isOpen ?? false) || (reel?.isOpen ?? false);
+const pausedNow = () => paused || (designer?.isOpen ?? false) || (hullDesigner?.isOpen ?? false) || (faceGallery?.isOpen ?? false) || (reel?.isOpen ?? false) || (watch?.isOpen ?? false);
 
 /**
  * The world new games start in, already running for a while (npm run warm makes it). Only
@@ -1986,7 +2006,10 @@ function buildEveryday(): void {
   // Open play items as live scenes, to judge at a glance (`docs/demo-reel-plan.md`).
   const reelButton = devButton("Demo reel", () => void openReel());
   reelButton.title = "Play items as live scenes, with Pass and Comment. Also ?dev&reel";
-  body.append(devRow(fast, money, flow, reelButton));
+  // The bot in a new game of its own, to glance at (`docs/watch-mode-plan.md`).
+  const watchButton = devButton("Watch", () => void openWatch());
+  watchButton.title = "A new game the bot plays, with a camera that goes round. Your game is saved first, to continue later. Also ?dev&watch";
+  body.append(devRow(fast, money, flow, reelButton, watchButton));
   navReadout = document.createElement("p");
   navReadout.className = "value";
   navReadout.textContent = navText();
@@ -2436,7 +2459,7 @@ window.addEventListener("keydown", (event) => {
   // Picking a ship comes first.
   if (!startOverlay.hidden) return;
   // The designer has its own keys, and the game holds still behind it.
-  if (designer?.isOpen || hullDesigner?.isOpen || faceGallery?.isOpen || mindsPage?.isOpen || flowPage?.isOpen || reel?.isOpen) return;
+  if (designer?.isOpen || hullDesigner?.isOpen || faceGallery?.isOpen || mindsPage?.isOpen || flowPage?.isOpen || reel?.isOpen || watch?.isOpen) return;
   if (!botPlay) botSaid = null;
   if (event.code === "KeyJ" && dev && !event.repeat) {
     void toggleBot();
@@ -2819,6 +2842,15 @@ function frame(now: number): void {
   lastTime = now;
   if (seconds > 0) fps += (1 / seconds - fps) * 0.05;
 
+  // Watch mode covers everything, for hours at a time: nothing under it is run or drawn.
+  if (watch?.isOpen) {
+    updateMusic(true, seconds);
+    audio.setThrust(false);
+    audio.setBeam(false);
+    watch.update(seconds);
+    requestAnimationFrame(frame);
+    return;
+  }
   // The reel covers the start menu's cards: no need to run them under it.
   if (reel?.isOpen) reel.update(seconds);
   else for (const demo of demos) demo.update(seconds);
@@ -2985,6 +3017,8 @@ void loadNamedLayout().then(() => {
   // With `&record=<scene id>` it records that scene for the phone first.
   const query = new URLSearchParams(location.search);
   if (dev && query.has("reel")) void openReel(query.get("record"));
+  // `?dev&watch`: straight to watch mode, the same way.
+  else if (dev && query.has("watch")) void openWatch();
 });
 
 // Same commands a player uses, for automated tests and LLMs driving the game.

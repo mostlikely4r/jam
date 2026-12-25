@@ -3303,6 +3303,11 @@ export class FighterPilot extends ShipPilot {
     return this.target !== null || this.lastSeen !== null || this.task === "responding";
   }
 
+  /** The ship it's attacking, or null. */
+  get quarry(): Ship | null {
+    return this.target;
+  }
+
   /** Going home to sell or be repaired. */
   get isHeadingHome(): boolean {
     return this.headingHome;

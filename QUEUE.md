@@ -2,6 +2,52 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-150 · The home station's sizes: see its stages at true size · build
+- state: queued
+- who: strong
+- backlog: S-126
+- added: 2026-12-25
+
+No plan: this entry is the brief. The user, 2026-12-25: the size difference between our stations and the vision guide's
+is the biggest gap, and a way from now to that "pulls me". Today's station is 25 hull units wide, about 1.5 haulers; the
+guide's grown one is about 4.3 (`docs/vision-guide.html`, Shapes, the "Day one / Years later" slider).
+- A dev panel slider that draws the home station in 3 or 4 stages at true size: as it is today, a long arm with a berth at
+  its end, a spine of tanks and a refinery tower, then an open ring. Today's frame sits unchanged inside every stage.
+- Drawing only: no collision, sim, shop or save. It resets on reload. It takes the light when `litLook` is on.
+- The user's rules hold (`docs/working-look-plan.md`): symmetry by default, everything there for a reason, nobody seen in
+  windows. Keep the stages out of `src/hulls.json`, which is the user's.
+- Show a hauler at the long arm's berth for scale, and add a demo reel scene that steps through the stages.
+Stops for the user to try; its play item says `blocks: yes`, since Q-151 starts from the answer: does the size pull, and
+which stage is wrong?
+strong: it is a look, judged by eye.
+
+## Q-151 · The first big step: a station gets a long arm, built from goods · spec
+- state: queued
+- who: pair
+- after: Q-150
+- backlog: S-126
+- added: 2026-12-25
+
+The swap to a bigger frame, built from delivered goods (*decided*, `docs/station-frames-plan.md`), for the first stage
+the user liked in Q-150. *Proposal:* the new frame holds the old one unchanged, so it reads as an arm added on.
+To settle: which need starts it, what it costs and how long it takes, what the player brings (sold goods, or blocks towed
+in with the clamp), what the new berth gives, and what happens to docked ships and the interior at the swap.
+Builds on `docs/station-growth-plan.md`.
+pair: what it is for, and the player's part in it, are the user's.
+
+## Q-152 · The world gets its colour: from plain Asteroids to the new look · spec
+- state: queued
+- who: pair
+- backlog: S-130
+- added: 2026-12-25
+
+The user, 2026-12-25: the surprise game is the biggest blocker for the new graphics; perhaps it has to go, or it takes ever
+more tricks to get from a basic asteroid clone to the guide's pictures. *Proposal:* one trick. A new game starts flat on black, as
+now; the first time you leave the home field, light (`litLook`), flames (`realFlames`) and one coloured sky fade in, and stay.
+To settle: is that the moment, does the home field stay plain afterwards, what do old saves get, and is black missed?
+Measure frame time in a busy field first: the lit look's plan still asks for it.
+pair: it touches a pillar of `docs/vision.md`.
+
 ## Q-124 · Bot runs, second half: tell supply, logistics, prices and behaviour apart · spec
 - state: queued
 - who: pair

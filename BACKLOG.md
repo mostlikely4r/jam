@@ -1543,6 +1543,10 @@ stations can start as a core; the first expansion goes where the need is; the pl
 for it, with a stake later (S-137); iron stays scarce. Left for after the first one is played: an expansion for home
 (*proposal*: a berth for a crew that goes after iron) and a new station that grows from a core.
 
+The user, 2026-12-25: the size difference with the guide's station is the biggest gap, and getting from now to that pulls
+them. Queued: see the stages at true size (Q-150), then the first bigger frame (Q-151). *Proposal* for later: a tank spine, a
+refinery tower and a ring, each for a need the station has.
+
 ## S-127 · What the Marmalade, the Ark and the Lathe do
 - status: idea
 - area: World
@@ -1575,6 +1579,7 @@ Smallest test: trails that last, with one pirate at the end of one.
 From the vision guide (Skies). Six palettes, named as jam flavours in our own files. *Proposal:* a new game still opens on
 black with white dots, and the first colour is what you find on leaving the home field. Smallest test: one coloured place.
 Open: whether the user would miss the black. Clouds (S-121) are already there; this is the sky behind them.
+Queued as a spec with the lit look and flames (Q-152): one moment where the plain look gives way.
 
 ## S-131 · Scale: a camera that settles, and giants that arrive shadow first
 - status: idea

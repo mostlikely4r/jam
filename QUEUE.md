@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-146 · Watch mode, steps 1–5: routines, a camera that cycles, what happened · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: S-144
 - plan: docs/watch-mode-plan.md

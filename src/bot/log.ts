@@ -45,6 +45,8 @@ export interface Snag {
   at: number;
   what: string;
   why: string;
+  /** What it was doing, and where. */
+  doing: string;
 }
 
 /** A module that stopped working, and when: one that is repaired and breaks again is two. */
@@ -198,8 +200,8 @@ export class BotLog {
     this.steps.push({ index, label, at });
   }
 
-  snag(at: number, what: string, why: string): void {
-    this.snags.push({ at, what, why });
+  snag(at: number, what: string, why: string, doing: string): void {
+    this.snags.push({ at, what, why, doing });
     this.event(at, `snag: ${what} - ${why}`);
   }
 

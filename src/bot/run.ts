@@ -2,10 +2,12 @@
  * A no-player run: the bot plays a new game of the shipped world in node, faster than real
  * time, and reports how the session went. The same bot plays in the running game behind `?dev`.
  *
- * Run with: npm run bot -- [track] [game hours] [seed] [--style sweep|grab] [--dice] [--fuel] [--inputs] [--json]
+ * Run with: npm run bot -- [track] [game hours] [seed] [--style sweep|grab] [--dice] [--fuel] [--stalls] [--inputs] [--json]
  * --dice leaves the journey out: it rolls for its upgrades, with the run's seed, until the time is up.
  * --fuel turns the world's fuel switch on (it is off in the shipped defaults), as the game's dev
  * panel does: ships burn fuel, stations stock it, and the bot pays for it.
+ * --stalls goes on through a dead end instead of stopping there, as the bot runs do: with --dice and
+ * --fuel it flies the very game a seed of `npm run botruns` flew.
  * The track is the floater or the racer, which has no journey and is always on the dice; it flies by
  * the keys until it has Click to move. The track defaults to the floater, the limit to 6 game hours,
  * the seed to 1. What happens is printed as it does (with --inputs, every input too), and once a game
@@ -38,7 +40,7 @@ const plan = botPlan(track, args.includes("--dice"));
 const sim = botGame(track, seed, { fuel: args.includes("--fuel") });
 
 const log = new BotLog(json ? null : (line) => console.log(line), args.includes("--inputs"));
-const bot = new Bot({ plan, log, style, dice: seed });
+const bot = new Bot({ plan, log, style, dice: seed, stalls: args.includes("--stalls") });
 const began = performance.now();
 const ticks = Math.round((hours * 3600) / TICK);
 for (let i = 0; i < ticks; i++) {

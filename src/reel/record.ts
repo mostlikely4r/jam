@@ -57,11 +57,17 @@ function steadyTimer(tick: () => void, ms: number): () => void {
   };
 }
 
-/** Plays `scene` once onto a canvas put in `host`, recording it. `progress` gets 0 to 1. */
-export async function recordScene(scene: Scene, host: HTMLElement, progress: (done: number) => void): Promise<Recorded> {
+/** What this browser records video as. Throws where it can't. */
+export function videoType(): string {
   if (typeof MediaRecorder === "undefined") throw new Error("this browser can't record video");
   const type = TYPES.find((candidate) => MediaRecorder.isTypeSupported(candidate));
   if (!type) throw new Error("this browser records neither mp4 nor webm");
+  return type;
+}
+
+/** Plays `scene` once onto a canvas put in `host`, recording it. `progress` gets 0 to 1. */
+export async function recordScene(scene: Scene, host: HTMLElement, progress: (done: number) => void): Promise<Recorded> {
+  const type = videoType();
 
   const picture = document.createElement("canvas");
   picture.width = WIDTH;

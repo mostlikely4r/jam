@@ -1,6 +1,6 @@
 # Watch mode plan: the bot as something to look at, and what it found
 
-*2026-12-23. Backlog S-144. Slice 1 (steps 1–5) *built* 2026-12-25; slice 2 is not. Builds on the player bot (`docs/player-bot-plan.md`) and the bot
+*2026-12-23. Backlog S-144. Slice 1 (steps 1–5) and slice 2 (steps 6–7) *built* 2026-12-25. Builds on the player bot (`docs/player-bot-plan.md`) and the bot
 runs (`docs/bot-runs-plan.md`).*
 
 ## Why
@@ -79,15 +79,15 @@ commit, and the page lists the last ten.
 - **The sim is as fast as before:** three paired runs of the shipped world, same CPU time and the same flight.
 - **Not seen in the shipped world:** a fight. None was on in the minutes probed; a test covers its moment.
 
-### Slice 2: the reel of a run, and findings
+### Slice 2: the reel of a run, and findings (*built* 2026-12-25)
 
-**6. Clips.** While watching, record in pieces of 20 s, and keep the pieces around a moment. At the end, those are the
+**6. Clips** (*built*). While watching, record in pieces of 20 s, and keep the pieces around a moment. At the end, those are the
 run's reel: at most 10 minutes, the rarest kinds of moment first, shown in order of time. It uses the recorder,
 the folder rules and the vibeview page of `docs/demo-reel-plan.md`, steps 7 and 8. Keep the last five runs' clips.
 Measure the frame time with and without recording first, and write it here. If it costs too much, record
 at 960x540.
 
-**7. Findings become inbox notes, not tasks** (proposal). A task made by a bot would skip the user's say, and noise
+**7. Findings become inbox notes, not tasks** (proposal; *built*). A task made by a bot would skip the user's say, and noise
 would fill the queue.
 
 - **What counts:** a stall, a snag or a `broke` end with the same reason, seen on two or more seeds. Watch runs and
@@ -99,6 +99,31 @@ would fill the queue.
 - Sent through vibeview's inbox op. With vibeview not running, they wait in `runs/findings.json`.
 
 **Stop here for the user to try.**
+
+**As built, and what differs:**
+
+- **What recording costs** (2026-12-25, the app's browser pane at 1920x900, 12 s stretches in turn): 11.6 ms of page work a
+  frame with clips on, 11.4 with them off, 30 frames a second both ways (the pane's own limit that day). So 1280x720 stays.
+- **A clip counts only when the camera was there.** The bot sells while the camera is on a hauler: that piece would show
+  the hauler. A moment within 5 s of a piece's edge keeps the piece beside it too.
+- **Sent as they are done**, not at the end (`src/bot/clips.ts`, `clipStore.ts`): most evenings end by closing the tab, and
+  only the piece that is on, or still being sent, is lost then. The ten minutes and the five runs are kept to as each clip arrives. What is
+  rare is counted within the run; of equals the latest stay.
+- **A run's reel is a row of files**, `runs/reel/run-<date>-<time>-<seed>-<second>.mp4`, with one `.json` note, and is played one
+  after the other: on the end screen, and in vibeview under **Bot runs**. Joining them into one file would need
+  a video tool the repo hasn't got.
+- **It copies the picture just drawn**, with a strip under it that says who is on and what happened. While the page is out
+  of sight the game stands still, and so does the recording. **Clips on** in the bar switches it off.
+- **Findings** are in `src/bot/findings.ts`. A run and seed count once per reason. A finding that was only named may be sent
+  by the next run that has it. Notes that waited go first, within the same three. Before sending one it looks
+  for it in the inbox, so a lost answer doesn't make two.
+- **Snags** are new in the watch report and in the bot runs' data files; neither had them.
+- **Repeating one:** a bot run's seed with `npm run bot -- floater 4 <seed> --dice --fuel --stalls` (`--stalls` is new), which was
+  the same to the credit. A watch run's with `?dev&watch=<seed>` (new), with the tweaks it ran with; the camera wakes
+  other places each time, so it drifts from there. The note says so.
+- **The bot runs that were there before** aren't gone through: they are from 2026-12-04, on old code.
+- **Trying it on a copy:** `REEL_PLAY_DIR` and `REEL_VIBEVIEW` as for the reel. With only the first, notes wait. An agent
+  that opens `?dev&watch` without them can leave real notes.
 
 ## How we'll know
 

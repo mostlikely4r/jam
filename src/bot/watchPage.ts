@@ -10,8 +10,10 @@ import { parseWorld } from "../designer/world";
 import { Renderer } from "../render";
 import { layoutKey, type StartFile } from "../save";
 import { TICK } from "../sim";
-import type { Tuning } from "../tuning";
+import { DEFAULTS, type Tuning } from "../tuning";
 import { MOMENTS_SHOWN, watchGame, WatchRun, type Moment, type RoutineKind, type WatchReport } from "./watch";
+import type { ReelNote } from "./clipRules";
+import { ClipRecorder, loadReel, reelId } from "./clips";
 import type { KeptRun } from "./watchRuns";
 
 /** The most a frame steps, in seconds, so a tab that slept doesn't race to catch up. */
@@ -59,6 +61,7 @@ const STYLE = `
 #watch .end .long { max-height: 40vh; overflow: auto; }
 #watch .end .note { color: #9aa6b8; }
 #watch .end .row { display: flex; gap: 10px; margin-top: 18px; }
+#watch .reel video { display: block; width: 100%; max-width: 960px; max-height: 60vh; background: #000; margin-top: 18px; }
 #watch [hidden] { display: none; }
 `;
 
@@ -97,8 +100,11 @@ function momentLines(moments: readonly Moment[]): HTMLElement[] {
   });
 }
 
+/** A run's report, with the id of its reel when it was recorded. */
+type PageReport = WatchReport & { reel?: string | null };
+
 /** Hands a run to the dev server to keep. */
-function keep(report: WatchReport, leaving = false): Promise<Response> {
+function keep(report: PageReport, leaving = false): Promise<Response> {
   return fetch("/__watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(report), keepalive: leaving });
 }
 
@@ -115,6 +121,10 @@ export class WatchPage {
   private readonly renderer = new Renderer(this.canvas);
   /** The run being watched, or null once it has stopped. */
   private run: WatchRun | null = null;
+  /** Its clips (step 6), while they're on and the browser can. */
+  private clips: ClipRecorder | null = null;
+  private clipsOn = true;
+  private readonly clipsButton: HTMLButtonElement;
   private accumulator = 0;
   private textTimer = 0;
   private open_ = false;
@@ -126,11 +136,13 @@ export class WatchPage {
     now.append(this.whoLine, this.doingLine, this.momentList);
     const bar = element("div", "bar");
     this.holdButton = button("Hold (H)", () => this.hold());
+    this.clipsButton = button("", () => this.switchClips());
     bar.append(
       button("Next (N)", () => this.next()),
       this.holdButton,
       button("The bot (B)", () => this.toBot()),
       button("Stop (Esc)", () => this.stop()),
+      this.clipsButton,
       this.viewLine,
     );
     const style = element("style");
@@ -141,8 +153,11 @@ export class WatchPage {
     // Closing the tab on it is how most evenings will end: what happened is kept all the same.
     window.addEventListener("pagehide", () => {
       if (!this.run) return;
-      const report = this.run.report();
+      const report = this.report(this.run);
       this.run = null;
+      // The clips so far are with the dev server already; the piece that's on is lost.
+      this.clips?.drop();
+      this.clips = null;
       void keep({ ...report, moments: report.moments.slice(-LAST_WORDS) }, true);
     });
     this.canvas.addEventListener(
@@ -161,15 +176,28 @@ export class WatchPage {
     return this.open_;
   }
 
-  /** Opens the page on a new run. */
-  open(): void {
+  /** Opens the page on a new run, or on a seed's again. */
+  open(seed: number | null = null): void {
     if (this.open_) return;
     this.open_ = true;
     this.root.hidden = false;
-    this.begin();
+    if (seed === null) this.begin();
+    else void this.beginAgain(seed);
   }
 
-  private begin(): void {
+  /** The seed's game with the tweaks it was watched with last, or the game's own when no run of it was kept. */
+  private async beginAgain(seed: number): Promise<void> {
+    let tweaks: Partial<Tuning> | null = null;
+    try {
+      const answer = await fetch(`/__watch?seed=${seed}`);
+      if (answer.ok) tweaks = ((await answer.json()) as KeptRun[])[0]?.tweaks ?? null;
+    } catch {
+      // Then with the game's own.
+    }
+    if (this.open_ && !this.run) this.begin(seed, tweaks ? { ...DEFAULTS, ...tweaks } : this.source.tuning);
+  }
+
+  private begin(seed = Math.floor(Math.random() * 1_000_000), tuning = this.source.tuning): void {
     const text = this.source.layout();
     const world = parseWorld(text);
     this.end.hidden = true;
@@ -177,12 +205,44 @@ export class WatchPage {
       this.showEnd(null, "The layout couldn't be read, so there is no world to watch.");
       return;
     }
-    const seed = Math.floor(Math.random() * 1_000_000);
-    const sim = watchGame(seed, { world, layout: layoutKey(text), start: this.source.start, tuning: this.source.tuning });
+    const sim = watchGame(seed, { world, layout: layoutKey(text), start: this.source.start, tuning });
     this.run = new WatchRun(sim, seed);
+    this.reel = null;
+    this.recorded = false;
+    this.startClips();
     this.accumulator = 0;
     this.renderer.follow = null;
     this.showText();
+  }
+
+  /** The id the run's clips are kept under. Kept for the run: clips switched off and on again stay together. */
+  private reel: string | null = null;
+  private recorded = false;
+
+  private startClips(): void {
+    const { run } = this;
+    this.clips = null;
+    if (run && this.clipsOn) {
+      this.reel ??= reelId(run.seed);
+      try {
+        this.clips = new ClipRecorder(this.reel, { seed: run.seed, hull: run.hull });
+        this.recorded = true;
+      } catch (error) {
+        console.warn(`Watch mode records no clips: ${String(error)}`);
+      }
+    }
+    this.clipsButton.textContent = this.clips ? "Clips on" : "Clips off";
+    this.clipsButton.classList.toggle("on", this.clips !== null);
+  }
+
+  private switchClips(): void {
+    this.clipsOn = !this.clips;
+    void this.clips?.stop();
+    this.startClips();
+  }
+
+  private report(run: WatchRun): PageReport {
+    return { ...run.report(), reel: this.recorded ? this.reel : null };
   }
 
   private key(event: KeyboardEvent): void {
@@ -226,6 +286,8 @@ export class WatchPage {
       run.step();
       this.accumulator -= TICK;
     }
+    // Where the camera was while that happened.
+    run.view = renderer.viewArea();
     if (renderer.follow !== run.follow) {
       renderer.follow = run.follow;
       // A short fade over the jump, which also hides the field there waking up.
@@ -233,6 +295,9 @@ export class WatchPage {
     }
     renderer.addEvents(run.takeEvents());
     renderer.draw(sim, this.accumulator / TICK, seconds);
+    // Asked for with the clips off too, or switching them on would bring up old ones.
+    const seen = run.takeSeen();
+    this.clips?.frame(this.canvas, run.seconds, seconds, `${run.who()}: ${run.doing()}`, seen);
     // The ship it was on is gone, and has been watched for long enough.
     if (run.follow && !renderer.follow) run.lost();
     // What's round the camera is awake, and what's round the bot too, wherever the camera is.
@@ -257,20 +322,24 @@ export class WatchPage {
   private stop(): void {
     const { run } = this;
     if (!run) return;
+    const report = this.report(run);
+    const { clips } = this;
     this.run = null;
-    const report = run.report();
+    this.clips = null;
     this.showEnd(report, "Keeping this run...");
-    void this.keepAndList(report);
+    void this.keepAndList(report, clips);
   }
 
-  private async keepAndList(report: WatchReport): Promise<void> {
+  private async keepAndList(report: PageReport, clips: ClipRecorder | null): Promise<void> {
     let said: string;
     try {
-      const answer = await keep(report);
+      const [answer] = await Promise.all([keep(report), clips?.stop()]);
       said = answer.ok ? "Kept in runs/watch." : `Not kept: the dev server answered ${answer.status}.`;
+      if (answer.ok) report = (await answer.json()) as KeptRun;
     } catch {
       said = "Not kept: the dev server didn't answer.";
     }
+    if (clips?.problem) said += ` Some clips weren't kept: ${clips.problem}.`;
     let runs: KeptRun[] = [];
     try {
       const answer = await fetch("/__watch");
@@ -282,10 +351,21 @@ export class WatchPage {
     if (this.open_ && !this.run) this.showEnd(report, said, runs);
   }
 
-  private showEnd(report: WatchReport | null, note: string, runs: KeptRun[] = []): void {
+  private showEnd(report: (PageReport & Partial<KeptRun>) | null, note: string, runs: KeptRun[] = []): void {
     const parts: HTMLElement[] = [element("h1", "", report ? "This is what happened" : "Watch mode")];
     if (report) parts.push(...summary(report));
+    if (report?.findings?.length) {
+      const list = element("ul");
+      list.append(...report.findings.map((line) => element("li", "", line)));
+      parts.push(element("h2", "", "Findings"), list);
+    }
     parts.push(element("p", "note", note));
+    // Its clips go on top once they're in. While the run is still being kept there may be more to come.
+    if (report?.reel && report.date) {
+      const place = element("div", "reel");
+      parts.splice(1, 0, place);
+      void loadReel(report.reel).then((reel) => reel && playReel(place, reel), () => undefined);
+    }
     const row = element("div", "row");
     row.append(
       button("Watch again", () => this.begin()),
@@ -313,9 +393,37 @@ export class WatchPage {
   private close(): void {
     this.open_ = false;
     this.run = null;
+    // Or its reel plays on behind the game.
+    this.end.replaceChildren();
     this.root.hidden = true;
     this.source.onClose();
   }
+}
+
+/** Plays a run's clips one after the other, with what each is of. */
+function playReel(place: HTMLElement, { clips }: ReelNote): void {
+  if (clips.length === 0) return;
+  const video = element("video");
+  video.controls = true;
+  video.muted = true;
+  const line = element("p");
+  let at = 0;
+  const show = (index: number, play: boolean) => {
+    at = (index + clips.length) % clips.length;
+    const clip = clips[at];
+    video.src = `/__clips/${clip.file}`;
+    line.textContent = `${at + 1} of ${clips.length}, ${clock(clip.from)}: ${clip.moments.map(({ text }) => text).join(". ")}`;
+    if (play) void video.play().catch(() => undefined);
+  };
+  // To the end and then it rests: this page may stand open all night.
+  video.addEventListener("ended", () => at < clips.length - 1 && show(at + 1, true));
+  const row = element("div", "row");
+  row.append(
+    button("Previous clip", () => show(at - 1, true)),
+    button("Next clip", () => show(at + 1, true)),
+  );
+  place.append(video, line, row);
+  show(0, true);
 }
 
 function capitalised(text: string): string {

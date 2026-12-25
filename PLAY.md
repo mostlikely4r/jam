@@ -3,6 +3,14 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-96 · A bot run's reel, and the notes it leaves
+- from: Q-147
+- plan: docs/watch-mode-plan.md
+- added: 2026-12-25
+
+Leave `?dev&watch` on for a while and stop it. Then open vibeview on the phone (restart it once first, for its new code),
+and watch the run under **Bot runs**. Read the notes the bot left in the inbox, if there are any: were they worth a note?
+
 ## Passed
 
 ## P-95 · Watch mode: the bot as something to glance at

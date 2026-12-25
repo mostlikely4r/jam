@@ -320,7 +320,8 @@ async function openReel(record: string | null = null): Promise<void> {
  */
 let watch: WatchPage | null = null;
 
-async function openWatch(): Promise<void> {
+/** `seed`: watch that seed again, as a finding's note says to. */
+async function openWatch(seed: string | null = null): Promise<void> {
   if (!dev || !designer || watch?.isOpen) return;
   if (!watch) {
     const { WatchPage } = await import("./bot/watchPage");
@@ -330,7 +331,7 @@ async function openWatch(): Promise<void> {
   // Whatever's going now is kept as the one to continue, as New game does.
   autosave();
   showStart();
-  watch.open();
+  watch.open(seed && /^\d+$/.test(seed) ? Number(seed) : null);
 }
 /** The system chart, for whoever has the starmap part. It lives over the game, which keeps running. */
 const chart = new Chart(sim, dev);const startOverlay = document.getElementById("start") as HTMLDivElement;
@@ -3017,8 +3018,8 @@ void loadNamedLayout().then(() => {
   // With `&record=<scene id>` it records that scene for the phone first.
   const query = new URLSearchParams(location.search);
   if (dev && query.has("reel")) void openReel(query.get("record"));
-  // `?dev&watch`: straight to watch mode, the same way.
-  else if (dev && query.has("watch")) void openWatch();
+  // `?dev&watch`: straight to watch mode, the same way. `&watch=<seed>` watches a seed again.
+  else if (dev && query.has("watch")) void openWatch(query.get("watch"));
 });
 
 // Same commands a player uses, for automated tests and LLMs driving the game.

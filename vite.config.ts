@@ -7,6 +7,8 @@ import { execFile, execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { playMiddleware } from "./src/reel/playProxy";
 import { reelMiddleware, type Commit } from "./src/reel/recordings";
+import { clipsMiddleware } from "./src/bot/clipStore";
+import { recordFindings, shipNames, vibeviewInbox } from "./src/bot/findings";
 import { watchMiddleware } from "./src/bot/watchRuns";
 
 /** Where the system designer keeps its layout, which the built game ships with. */
@@ -57,19 +59,30 @@ function worldFile(): Plugin {
       // The demo reel's Pass, Comment and Undo, passed on to vibeview (`docs/demo-reel-plan.md`, step 4).
       // REEL_PLAY_DIR and REEL_VIBEVIEW point it at a copy, for trying Pass and Undo without touching the real PLAY.md.
       const reelHome = process.env.REEL_PLAY_DIR || mainCheckout();
+      const vibeview = process.env.REEL_VIBEVIEW || "http://127.0.0.1:4870";
       const playFile = join(reelHome, "PLAY.md");
       server.middlewares.use(
         "/__play",
         playMiddleware({
-          vibeview: process.env.REEL_VIBEVIEW || "http://127.0.0.1:4870",
+          vibeview,
           project: "space-game",
           readPlay: () => readFile(playFile, "utf8").catch(() => null),
         }),
       );
       // Recorded scenes, for vibeview's play cards on the phone (step 7).
       server.middlewares.use("/__reel", reelMiddleware({ dir: join(reelHome, "runs", "reel"), commit: currentCommit }));
-      // What each watch run came to (`docs/watch-mode-plan.md`, step 5).
-      server.middlewares.use("/__watch", watchMiddleware({ dir: join(reelHome, "runs", "watch"), commit: currentCommit }));
+      // What each watch run came to (`docs/watch-mode-plan.md`, step 5), its clips (step 6), and what it ran
+      // into, as notes in the inbox (step 7). On a copy without a vibeview of its own, the notes wait.
+      const inbox = process.env.REEL_PLAY_DIR && !process.env.REEL_VIBEVIEW ? null : vibeviewInbox(vibeview, "space-game");
+      server.middlewares.use(
+        "/__watch",
+        watchMiddleware({
+          dir: join(reelHome, "runs", "watch"),
+          commit: currentCommit,
+          record: async (run, sightings) => recordFindings({ file: join(reelHome, "runs", "findings.json"), ships: shipNames(await readFile(HULLS_FILE, "utf8")), inbox }, run, sightings),
+        }),
+      );
+      server.middlewares.use("/__clips", clipsMiddleware({ dir: join(reelHome, "runs", "reel"), commit: currentCommit }));
       server.middlewares.use("/__layouts", async (_req, res) => {
         const names = await readdir(LAYOUTS).catch(() => [] as string[]);
         res.setHeader("Content-Type", "application/json");

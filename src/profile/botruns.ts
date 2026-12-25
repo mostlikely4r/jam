@@ -6,6 +6,9 @@
  *   npm run botruns -- [quick|long|night] [--log=docs/parity-log.md]   (long by default)
  *   npm run botruns -- report [folder]                                 (the newest folder by default)
  *
+ * What the seeds ran into goes to `runs/findings.json`, and to the inbox once two seeds have it
+ * (`docs/watch-mode-plan.md`, step 7), when a run ends or is stopped.
+ *
  * Ctrl+C, or closing the window, stops it: the data files are whole up to their last game minute,
  * and the report says how far each seed got. A run whose window was closed outright gets its report
  * and log entry when the next one starts. A stopped run can't be continued.
@@ -37,6 +40,8 @@ const LOCK = path.join(COPY, "botruns.lock");
 const INSTALLED = path.join(COPY, "node_modules", ".botruns-lock");
 /** Marks a run folder whose summary is in the log. */
 const LOGGED = ".logged";
+/** What came of a run's findings, kept so a report made again still says it. */
+const FOUND = "findings.md";
 
 const args = process.argv.slice(2);
 const words = args.filter((arg) => !arg.startsWith("--"));
@@ -148,9 +153,12 @@ async function finishRun(folder: string, report: typeof import("../bot/report").
   const run = readRunFolder(folder);
   const size = sizeOf(folder);
   const before = size ? previousRun(folder, size) : null;
-  writeFileSync(path.join(folder, "report.md"), report(run, before));
-  if (existsSync(path.join(folder, LOGGED)) || run.seeds.length === 0) return;
-  const summary = report(run, before, false).replace(/^# .*\n/, "").replace(/^## /gm, "### ").trim();
+  const first = !existsSync(path.join(folder, LOGGED)) && run.seeds.length > 0;
+  if (first) await find(folder, run);
+  const found = existsSync(path.join(folder, FOUND)) ? `\n${readFileSync(path.join(folder, FOUND), "utf8")}` : "";
+  writeFileSync(path.join(folder, "report.md"), report(run, before) + found);
+  if (!first) return;
+  const summary = (report(run, before, false) + found).replace(/^# .*\n/, "").replace(/^## /gm, "### ").trim();
   const commit = run.seeds.map((seed) => seed.lines.find((line) => line.kind === "head")).find(Boolean);
   const entry = [
     `## ${run.name.slice(0, 10)} — ${commit && "commit" in commit ? commit.commit : "unknown"} — bot runs, ${size ?? "unknown size"}`,
@@ -167,6 +175,30 @@ async function finishRun(folder: string, report: typeof import("../bot/report").
   const at = text.indexOf("\n## ");
   writeFileSync(logFile, at < 0 ? `${text}\n${entry}` : `${text.slice(0, at + 1)}${entry}${text.slice(at + 1)}`);
   writeFileSync(path.join(folder, LOGGED), "");
+}
+
+/** Takes in what the seeds ran into, and writes down what came of it. A failure here never costs the report. */
+async function find(folder: string, run: ReturnType<typeof readRunFolder>): Promise<void> {
+  let lines: string[];
+  try {
+    const { fromBotRun, outcomeLines, recordFindings, shipNames, vibeviewInbox } = await import("../bot/findings");
+    const head = run.seeds.flatMap(({ lines }) => lines).find((line) => line.kind === "head");
+    // Shared with watch mode, also from a worktree.
+    const file = path.join(path.dirname(git("rev-parse --path-format=absolute --git-common-dir")), "runs", "findings.json");
+    const outcome = await recordFindings(
+      { file, ships: shipNames(readFileSync(path.join("src", "hulls.json"), "utf8")), inbox: vibeviewInbox(process.env.REEL_VIBEVIEW || "http://127.0.0.1:4870", "space-game") },
+      {
+        name: `bot runs ${run.name}`,
+        commit: head?.commit ?? null,
+        repeat: (seed) => `\`npm run bot -- ${head?.track ?? "floater"} ${head?.hours ?? 4} ${seed} --dice --fuel --stalls\``,
+      },
+      run.seeds.flatMap(({ seed, lines }) => fromBotRun(seed, lines)),
+    );
+    lines = outcomeLines(outcome);
+  } catch (error) {
+    lines = [`They couldn't be written down: ${String(error)}`];
+  }
+  writeFileSync(path.join(folder, FOUND), ["## Findings", "", ...(lines.length > 0 ? lines : ["Nothing new on two seeds."]).map((line) => `- ${line}`), ""].join("\n"));
 }
 
 /** The run folders, oldest first: their names start with the date and time. */

@@ -119,6 +119,7 @@ describe("moments", () => {
     log.purchases.push({ part: "bay" as PartId, replaced: [], price: 120, odds: null, trip: 1, at: sim.now, fitted: true });
     log.broke(sim.now, "gun");
     log.stall(sim.now, "mine, in First", "nowhere to go");
+    log.snag(sim.now, "gun", "no room", "useDock, docked at Home");
     steps(run, 1);
     const kinds = run.moments.map((moment) => moment.kind);
     expect(kinds).toEqual(["sale", "purchase", "break", "stall"]);
@@ -126,6 +127,8 @@ describe("moments", () => {
     const report = run.report();
     expect(report.stalls).toEqual([{ at: 1, seconds: null, doing: "mine, in First", why: "nowhere to go" }]);
     expect(report.purchases).toHaveLength(1);
+    expect(report.snags).toEqual([{ at: 1, what: "gun", why: "no room", doing: "useDock, docked at Home" }]);
+    expect(report.end).toBeNull();
     expect(isReport(JSON.parse(JSON.stringify(report)))).toBe(true);
   });
 
@@ -164,6 +167,33 @@ describe("moments", () => {
     expect(pirate).toBeInstanceOf(FighterPilot);
     steps(run, 3);
     expect(run.moments.filter((moment) => moment.kind === "fight").map((moment) => moment.text)).toEqual(["A pirate went for a miner"]);
+  });
+});
+
+describe("moments for the clips", () => {
+  it("are the ones the camera was there for", () => {
+    const sim = world({ trafficRacers: 1 });
+    const run = new WatchRun(sim, 1);
+    steps(run, 0.1);
+    run.log.broke(sim.now, "gun");
+    steps(run, 0.1);
+    expect(run.takeSeen().map((moment) => moment.kind)).toEqual(["break"]);
+    // On a miner far off, the bot's own troubles are out of the picture.
+    sim.traffic[0].task = "shooting";
+    (run as unknown as { show(kind: RoutineKind): void }).show("miner");
+    run.view = { x: sim.ship.x + 50000, y: sim.ship.y, reach: 1000 };
+    run.log.broke(sim.now, "gun");
+    sim.traffic[0].ship.wrecks++;
+    sim.events.push({ type: "wreck", x: 0, y: 0, player: false });
+    steps(run, 0.1);
+    expect(run.takeSeen().map((moment) => moment.kind)).toEqual(["wreck"]);
+    expect(run.moments).toHaveLength(3);
+    // Unless it's in the picture as well.
+    run.view = { x: sim.ship.x, y: sim.ship.y, reach: 1000 };
+    run.log.broke(sim.now, "gun");
+    steps(run, 0.1);
+    expect(run.takeSeen()).toHaveLength(1);
+    expect(run.takeSeen()).toHaveLength(0);
   });
 });
 

@@ -2556,6 +2556,6 @@ export class Bot {
     const key = `${part}: ${why}`;
     if (this.said.has(key)) return;
     this.said.add(key);
-    this.log.snag(sim.now, partOf(part).label.toLowerCase(), why);
+    this.log.snag(sim.now, partOf(part).label.toLowerCase(), why, this.doing(sim));
   }
 }

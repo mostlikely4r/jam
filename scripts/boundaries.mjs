@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../src/", import.meta.url));
 /** The editors and the bot, by the tail of whatever path a game module might import. */
-const EDITORS = /(^|\/)(designer\/(hulls|designer|faces|roll|minds|rooms|flow)|bot\/(bot|field|hands|log|plan|shopping|watch|watchPage)|reel\/[\w/-]+)$/;
+const EDITORS = /(^|\/)(designer\/(hulls|designer|faces|roll|minds|rooms|flow)|bot\/(bot|field|hands|log|plan|shopping|watch|watchPage|watchRuns|clips|clipRules|clipStore|findings)|reel\/[\w/-]+)$/;
 /** The one module allowed to reach them: the entry point that mounts them behind `?dev`. */
 const ALLOWED = new Set(["main.ts"]);
 

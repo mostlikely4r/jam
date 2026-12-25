@@ -63,6 +63,11 @@ export interface Moment {
   text: string;
 }
 
+/** What the camera shows: its middle, and half the picture's diagonal (`Renderer.viewArea`). */
+type View = { x: number; y: number; reach: number };
+/** How much of that diagonal is in the picture whichever way it lies, on a wide screen: about its half height. */
+const IN_PICTURE = 0.45;
+
 /** What a run came to: shown when it stops, and kept by the dev server (`./watchRuns.ts`). */
 export interface WatchReport {
   seed: number;
@@ -73,8 +78,12 @@ export interface WatchReport {
   wrecks: number;
   /** `seconds`: how long it lasted, or null while it was still on. */
   stalls: { at: number; seconds: number | null; doing: string; why: string }[];
+  /** What the game turned the bot down for. Runs kept before 2026-12-25 have none written. */
+  snags?: { at: number; what: string; why: string; doing: string }[];
   /** Why the bot could go on no longer, or null. */
   broke: string | null;
+  /** The same with its kind, when, and what it was doing. */
+  end?: { why: string; reason: string; at: number; doing: string } | null;
   moments: Moment[];
   /** The tweaks it ran with that aren't the defaults: the seed alone doesn't say what world it was. */
   tweaks: Partial<Tuning>;
@@ -162,7 +171,7 @@ export class WatchRun {
   private readonly startedAt: number;
   private readonly startEarned: number;
   /** The hull it began in: the bot may buy another. */
-  private readonly hull: string;
+  readonly hull: string;
   /** How much of the bot's log has been turned into moments. */
   private seen = { trips: 0, purchases: 0, breaks: 0, stalls: 0, end: false };
   /** What each ship is, and its wrecks so far, as of the last look round: one that's gone can't be asked. */
@@ -171,9 +180,14 @@ export class WatchRun {
   /** The last sale, for adding the rest of it to. */
   private sale: { moment: Moment; at: number; credits: number } | null = null;
   private events: SimEvent[] = [];
+  /** What the camera shows, as the page last drew it, and the moments that happened in front of it. */
+  view: View | null = null;
+  private seenMoments: Moment[] = [];
   /** When each fighter was last seen attacking. */
   private readonly fights = new WeakMap<Ship, number>();
   private lookAt = -Infinity;
+  /** When the bot could go on no longer, and what it was doing. */
+  private ended: { at: number; doing: string } | null = null;
 
   constructor(
     readonly sim: Sim,
@@ -214,7 +228,7 @@ export class WatchRun {
     this.noteLog();
     // Taken off the sim as they come, so each is counted once however many ticks a frame has.
     for (const event of sim.events.splice(0)) {
-      if (event.type === "wreck") this.noteWreck(event.player);
+      if (event.type === "wreck") this.noteWreck(event.player, event);
       this.events.push(event);
     }
     // Who is about and who is fighting changes slowly: once a second is enough.
@@ -228,6 +242,17 @@ export class WatchRun {
   /** What happened in the world since this was last asked, for drawing. */
   takeEvents(): SimEvent[] {
     return this.events.splice(0);
+  }
+
+  /** The moments since this was last asked that the camera was there for: a clip of one that wasn't shows something else. */
+  takeSeen(): Moment[] {
+    return this.seenMoments.splice(0);
+  }
+
+  private onCamera(at: { x: number; y: number }): boolean {
+    if (at === (this.errand.ship ?? this.sim.ship)) return true;
+    const { view } = this;
+    return view !== null && Math.hypot(at.x - view.x, at.y - view.y) < view.reach * IN_PICTURE;
   }
 
   /** On to the next view, by the dice. */
@@ -343,8 +368,11 @@ export class WatchRun {
 
   // What happened.
 
-  private moment(kind: MomentKind, text: string, at = this.sim.now): void {
-    this.moments.push({ at: Math.round(at - this.startedAt), kind, text });
+  /** `where`: the ship it happened to, or the place. The bot's own unless it says otherwise. */
+  private moment(kind: MomentKind, text: string, at = this.sim.now, where: { x: number; y: number } = this.sim.ship): void {
+    const moment = { at: Math.round(at - this.startedAt), kind, text };
+    this.moments.push(moment);
+    if (this.onCamera(where)) this.seenMoments.push(moment);
     if (this.moments.length > MOMENTS_KEPT) this.moments.shift();
   }
 
@@ -360,6 +388,7 @@ export class WatchRun {
     for (; seen.stalls < log.stalls.length; seen.stalls++) this.moment("stall", `The bot is stuck: ${log.stalls[seen.stalls].why}`);
     if (this.bot.end && !seen.end) {
       seen.end = true;
+      this.ended = { at: Math.round(this.seconds), doing: this.bot.doing(sim) };
       this.moment("broke", `The bot can't go on, ${log.end?.reason ?? this.bot.end}`, sim.now);
     }
   }
@@ -369,9 +398,10 @@ export class WatchRun {
     const { now } = this.sim;
     const last = this.moments[this.moments.length - 1];
     const rest = last !== undefined && last === this.sale?.moment && now - this.sale.at < SAME_SALE;
-    if (rest) this.moments.pop();
     const total = credits + (rest ? this.sale!.credits : 0);
-    this.moment("sale", `The bot sold its ore for ${Math.round(total)} credits`);
+    const text = `The bot sold its ore for ${Math.round(total)} credits`;
+    if (rest) Object.assign(last, { at: Math.round(now - this.startedAt), text });
+    else this.moment("sale", text);
     this.sale = { moment: this.moments[this.moments.length - 1], at: now, credits: total };
   }
 
@@ -394,12 +424,12 @@ export class WatchRun {
       const last = fights.get(ship);
       fights.set(ship, sim.now);
       if (last !== undefined && sim.now - last < FIGHT_AGAIN) continue;
-      this.moment("fight", `${capital(this.nameOf(ship))} went for ${this.nameOf(quarry)}`);
+      this.moment("fight", `${capital(this.nameOf(ship))} went for ${this.nameOf(quarry)}`, sim.now, ship);
     }
   }
 
   /** A wreck's event doesn't say whose: it's the ship with one more to its name than at the last look. */
-  private noteWreck(player: boolean): void {
+  private noteWreck(player: boolean, at: { x: number; y: number }): void {
     if (player) {
       this.wrecks++;
       this.moment("wreck", "The bot's ship blew up");
@@ -407,7 +437,7 @@ export class WatchRun {
     }
     const lost = [...this.roster].find(([ship, { wrecks }]) => ship.wrecks > wrecks);
     if (lost) lost[1].wrecks = lost[0].wrecks;
-    this.moment("wreck", `${capital(lost?.[1].name ?? "a ship")} blew up`);
+    this.moment("wreck", `${capital(lost?.[1].name ?? "a ship")} blew up`, this.sim.now, lost?.[0] === this.errand.ship && lost ? lost[0] : at);
   }
 
   // What to say about it.
@@ -459,7 +489,9 @@ export class WatchRun {
       purchases: log.purchases.map(({ at, part, price }) => ({ at: since(at), part: partOf(part).label, price: Math.round(price) })),
       wrecks: this.wrecks,
       stalls: log.stalls.map(({ at, until, doing, why }) => ({ at: since(at), seconds: until === null ? null : Math.round(until - at), doing, why })),
+      snags: log.snags.map(({ at, what, why, doing }) => ({ at: since(at), what, why, doing })),
       broke: this.bot.end ? (log.end?.reason ?? this.bot.end) : null,
+      end: this.bot.end && this.ended ? { why: this.bot.end, reason: log.end?.reason ?? this.bot.end, ...this.ended } : null,
       moments: this.moments,
       tweaks: changedTuning(sim.tuning),
     };

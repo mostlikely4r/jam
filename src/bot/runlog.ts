@@ -5,7 +5,7 @@
  * - The first line: what the run is.
  * - Each game minute: every station's credits and stock, who added and took what there that minute
  *   (from the sim's stock watch), the bot's own state, and what it sold and spent (from the flow meter).
- * - Stalls as they open and close, and on a normal end a last line with the end and the totals.
+ * - Stalls as they open and close, snags as the game turns the bot down, and on a normal end a last line with the end and the totals.
  *
  * The recorder only listens: it draws nothing from the random stream and changes nothing.
  */
@@ -97,6 +97,15 @@ export interface StallEndLine {
   from: number;
 }
 
+/** A time the game turned the bot down (`Snag` in `./log.ts`). */
+export interface SnagLine {
+  kind: "snag";
+  at: number;
+  what: string;
+  why: string;
+  doing: string;
+}
+
 export interface EndLine {
   kind: "end";
   at: number;
@@ -106,7 +115,7 @@ export interface EndLine {
   earned: number;
 }
 
-export type RunLine = HeadLine | MinuteLine | BookLine | StallLine | StallEndLine | EndLine;
+export type RunLine = HeadLine | MinuteLine | BookLine | StallLine | StallEndLine | SnagLine | EndLine;
 
 /** What guns fire, by id: a spend on one of these is on ammo. */
 const CONSUMED = new Set(ITEMS.map((item) => item.consumes?.item).filter((id): id is string => id !== undefined && id !== "fuel"));
@@ -131,6 +140,7 @@ export class RunRecorder {
   /** Stalls already written: their count, and whether the last was open then. */
   private stallsSaid = 0;
   private lastOpen = false;
+  private snagsSaid = 0;
   private ended = false;
   private readonly start: number;
 
@@ -273,7 +283,11 @@ export class RunRecorder {
     const at = this.since(this.sim.now);
     for (const book of this.books.values()) this.write(JSON.stringify({ ...book, at, amount: round2(book.amount), credits: Math.round(book.credits) }));
     this.books.clear();
-    const { stalls } = this.bot.log;
+    const { stalls, snags } = this.bot.log;
+    for (; this.snagsSaid < snags.length; this.snagsSaid++) {
+      const { at: when, what, why, doing } = snags[this.snagsSaid];
+      this.write(JSON.stringify({ kind: "snag", at: this.since(when), what, why, doing } satisfies SnagLine));
+    }
     // The last one written may have closed since.
     if (this.lastOpen && this.stallsSaid > 0) {
       const last = stalls[this.stallsSaid - 1];

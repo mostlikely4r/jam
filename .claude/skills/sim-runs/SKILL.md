@@ -10,7 +10,7 @@ arguments are in the doc comment at the top of each script: read it if one below
 
 | Question | Command | Writes |
 |---|---|---|
-| How does a new game go for a player? | `npm run bot -- [floater\|racer] [hours=6] [seed=1] [--style sweep\|grab] [--dice] [--fuel] [--inputs] [--json]` (`src/bot/run.ts`) | prints |
+| How does a new game go for a player? | `npm run bot -- [floater\|racer] [hours=6] [seed=1] [--style sweep\|grab] [--dice] [--fuel] [--stalls] [--inputs] [--json]` (`src/bot/run.ts`) | prints |
 | Do goods, stocks, lanes and credits flow with no player? | `npm run flow -- [hours=4] [seed=2] [--fuel] [--log=…]` | `docs/parity-log.md` |
 | Pirates vs defenders vs traffic, fuel burned, strandings | `npm run census -- [minutes=30] [seed] [flown\|records] [spot ×] [--drones=N] [--fuel] [--json]` | prints |
 | Where does traffic wander between fields? | `npm run wander -- [hours=3] [seed] [power] [log]` | `docs/parity-log.md` |

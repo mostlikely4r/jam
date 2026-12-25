@@ -1,7 +1,7 @@
 import { FollowCam, WRECK_FADE_SECONDS, WRECK_WATCH_SECONDS } from "./followCam";
 import type { FighterPilot, DronePilot } from "./pilot";
 import type { ThrusterId } from "./tuning";
-import { DEFAULT_BROKEN_AT, facing, hullEdge, hullMax, hullMounts, hullPods, tankCapacity, tractorMounts, turretGunId, turretMounts, works, type Module } from "./fitting";
+import { DEFAULT_BROKEN_AT, facing, hullEdge, hullMax, hullMounts, hullPods, hullsFor, newFitting, tankCapacity, tractorMounts, turretGunId, turretMounts, works, type Module } from "./fitting";
 import { footprint, gridRect, type Rect } from "./grid";
 import { blockSize, type LooseBlock } from "./looseBay";
 import { builtShare, isBuilt } from "./construction";
@@ -15,6 +15,7 @@ import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, 
 import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
 import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
 import { arrivingPiece, shownPieces, stationPieces } from "./stationPieces";
+import { armBerth } from "./stationStages";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, WarmMemory, type ArtState, type HeldApproach } from "./artState";
 import { haulerPods, PodBoard, podLayout } from "./pods";
@@ -323,6 +324,11 @@ export class Renderer {
    * doesn't know.
    */
   stationShown = 1;
+  /**
+   * Dev only: which of `STATION_STAGES` the station nearest the player is drawn as, 0 as it is
+   * (Q-150). Drawing only, as `stationShown` is.
+   */
+  stationStage = 0;
   /** The player's wreck, watched for a moment before the view returns to the rebuilt ship. */
   private wreck: { x: number; y: number; age: number } | null = null;
   /** Which way the escape pod points: the way it last moved. */
@@ -1107,6 +1113,8 @@ export class Renderer {
     const pieces = stationPieces(station.frame, working(station) ? station.parts : [], { fuel, refining: base.refining !== null, factories: base.factories });
     // What it's building is the sim's to say: the dev slider only works on what stands.
     const arriving = arrivingPiece(station.frame, station.parts, sim.growthLook(base));
+    // A grounded station has no room round it to grow in.
+    const stage = this.stationStage > 0 && base.spec.ground === undefined && this.nearestStation(sim) === base ? this.stationStage : 0;
     const standing = this.stationShown < 1 && this.nearestStation(sim) === base ? shownPieces(pieces, this.stationShown) : pieces;
     drawStationArt(ctx, {
       frame: station.frame,
@@ -1119,12 +1127,37 @@ export class Renderer {
       // Its tanks outside show it where the frame has a place for them.
       tank: pieces.some((piece) => piece.kind === "storage") ? null : fuel,
       pieces: arriving ? [...standing, arriving] : standing,
+      // With fuel off its tanks have no level of their own: drawn full.
+      stage: stage > 0 ? { stage, fuel: fuel ?? 1, hot: base.refining !== null } : null,
       interior: this.interiorLook(sim, base),
       ring: this.ringLook(sim, base),
     });
+    if (stage > 0) this.drawStageShip(this.light === null ? null : this.light - rotation);
     setArtTime(null);
     setArtState(null);
     setArtLight(null);
+    ctx.restore();
+  }
+
+  /** A hauler at the long arm's berth, for scale (Q-150): only a picture, in the station's frame, half its pods full. */
+  private drawStageShip(light: number | null): void {
+    const [model] = hullsFor("hauler");
+    if (!model) return;
+    const { ctx } = this;
+    const r = SHIP_RADIUS;
+    const berth = armBerth(Math.max(0, ...hullEdge(model).map(([, y]) => Math.abs(y))) * r);
+    ctx.save();
+    ctx.translate(berth.x, berth.y);
+    ctx.rotate(berth.angle);
+    setArtTime(null);
+    setArtState(null);
+    setArtLight(light === null ? null : light - berth.angle);
+    drawVectorShip(ctx, { model, ...newFitting(model, () => 0) }, HAULER_COLOR as Color);
+    const pods = hullPods(model);
+    pods.forEach((pod, i) => {
+      drawPodCradle(ctx, pod, r);
+      if (i < pods.length / 2) drawPod(ctx, pod.x * r, pod.y * r, pod.w * r, pod.h * r, ORE_COLORS[0]);
+    });
     ctx.restore();
   }
 

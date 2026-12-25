@@ -55,6 +55,8 @@ export interface Scene {
   act(sim: Sim, seconds: number): void;
   /** The ship the camera is on, where the scene moves it off the player's: null is the player's. */
   follow?(sim: Sim, seconds: number): Ship | null;
+  /** Which of `STATION_STAGES` the station nearest the player is drawn as (`src/stationStages.ts`). Without it, as it is. */
+  stationStage?(seconds: number): number;
   /** Whether the thing the scene is there to show has happened yet. Read by the scene test. */
   reached(sim: Sim): boolean;
 }
@@ -82,6 +84,11 @@ export class SceneRun {
   /** The ship to draw round, or null for the player's. */
   get follow(): Ship | null {
     return this.scene.follow?.(this.sim, this.seconds) ?? null;
+  }
+
+  /** The stage to draw the nearest station as. */
+  get stationStage(): number {
+    return this.scene.stationStage?.(this.seconds) ?? 0;
   }
 
   get over(): boolean {

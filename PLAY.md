@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-97 · The home station's sizes: does the size pull?
+- from: Q-150
+- added: 2026-12-25
+- demo: station-sizes
+- blocks: yes
+
+`npm run dev`, open with `?dev`, start a game and fly to the Station. Tab, Feature test tools, Station growth: drag **Station size**
+through its four stages and fly round each, zoomed as you usually play. Tick **Lit hulls and rocks** too. The hauler at the
+arm's end is a picture, there for scale, and you fly through everything new. Does the size pull you? Which stage is wrong? And do
+arms from the corners look right, or should they come off a side?
+
 ## Passed
 
 ## P-96 · A bot run's reel, and the notes it leaves

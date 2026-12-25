@@ -26,6 +26,7 @@ import { PACKAGES, PROGRAM_PARTS } from "./programs";
 import { MINDS } from "./minds";
 import { canLoad, devNoLimit, hasSubtype, hullMax, setDevNoLimit, shortOf, hullName, mountsHolding, newFitting, newGameHulls, owns, shipModels, tankMounts, } from "./fitting";
 import { drawVectorShip, hullPictureSpan } from "./shipArt";
+import { LAST_STAGE, STATION_STAGES } from "./stationStages";
 import { type ShipModel } from "./parts";
 import { blueprintIcon, iconEl } from "./icons";
 import { canSupplyLine, partCategory, shopCellState, SHOP_CATEGORIES, type ShopBadge } from "./shop";
@@ -2318,6 +2319,30 @@ function buildTestTools(): void {
     row.append(name, value);
     label.append(row, input);
     label.title = "The station nearest you, from its bare frame to every part it has: shop, storage, factory, refinery. Only how it's drawn";
+    // What it could grow into (Q-150): the same station at true size, stage by stage.
+    const stageLabel = document.createElement("label");
+    const stageName = document.createElement("span");
+    stageName.textContent = "Station size";
+    const stageValue = document.createElement("span");
+    stageValue.className = "value";
+    const stageInput = document.createElement("input");
+    stageInput.type = "range";
+    stageInput.min = "0";
+    stageInput.max = String(LAST_STAGE);
+    stageInput.step = "1";
+    const staged = () => (stageValue.textContent = STATION_STAGES[renderer.stationStage]);
+    stageInput.value = String(renderer.stationStage);
+    stageInput.addEventListener("input", () => {
+      renderer.stationStage = Number(stageInput.value);
+      staged();
+    });
+    stageInput.addEventListener("change", () => stageInput.blur());
+    staged();
+    const stageRow = document.createElement("div");
+    stageRow.className = "row";
+    stageRow.append(stageName, stageValue);
+    stageLabel.append(stageRow, stageInput);
+    stageLabel.title = "The station nearest you as it could grow, at true size, with a hauler at the long arm's berth for scale. Only how it's drawn: you fly through all of it";
     // Growing for real (`docs/station-growth-plan.md`, step 4), without waiting out a shortage or hauling.
     const said = document.createElement("p");
     const start = devButton("Start expansion", () => {
@@ -2328,7 +2353,7 @@ function buildTestTools(): void {
       said.textContent = sim.devBringParts();
     });
     bring.title = "Puts what its expansion still lacks into its stock, with no credits moved. It fills at its usual rate";
-    body.append(label, devRow(start, bring), said);
+    body.append(label, stageLabel, devRow(start, bring), said);
   }
 
   {

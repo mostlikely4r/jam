@@ -220,6 +220,8 @@ All built: station frames and parts, factories and recipes, the pieces outside, 
 - **A new station that starts as a core** and grows from there (*decided* as a direction), for instance at the crystal fields.
 - **A stake:** shares, payouts, a say in what comes next (S-137). It needs two or three expansions to choose between.
 - **More iron, or a lane that carries steel to these stations.** What the runs say about supply belongs to Q-124.
-- Bigger frames, a ring, and a place to stay.
+- Bigger frames, a ring, and a place to stay. *Sketched* 2026-12-25 (Q-150): **Station size** in the dev panel draws three
+  bigger stages at true size, from `src/stationStages.ts`. Everything grows from the frame's corners, because its four sides are
+  taken by the mouth and berth, the service ring, the tube and the refinery pad. Building one is Q-151.
 - A radio line or news when a station starts or finishes one.
 - Buying parts such as steel over the counter.

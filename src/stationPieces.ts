@@ -15,7 +15,7 @@ import { lightTone } from "./litLook";
 import type { ShipModel } from "./parts";
 import { artLightNow, artTimeNow, BAND_SHARE, drawLitBands, drawLitEdges, mix, type Color, type ShapePalette } from "./shipArt";
 
-type Point = [number, number];
+export type Point = [number, number];
 
 /** The parts with a piece, in the order a station grows them (`docs/working-look-plan.md`, step 6). */
 export const PIECE_KINDS = ["shop", "storage", "factory", "refinery"] as const;
@@ -115,7 +115,7 @@ export function shownPieces(pieces: readonly PieceLook[], share: number): PieceL
 
 /** How far inside the station's edge a piece starts, under its frame. */
 const ROOT = -6;
-const box = (x0: number, x1: number, half: number): Point[] => [
+export const box = (x0: number, x1: number, half: number): Point[] => [
   [x0, -half],
   [x1, -half],
   [x1, half],
@@ -131,7 +131,7 @@ const block = (out: number, half: number, cut: number): Point[] => [
   [ROOT, half],
 ];
 const TANK_SIDES = 20;
-const round = (x: number, y: number, r: number): Point[] =>
+export const round = (x: number, y: number, r: number): Point[] =>
   Array.from({ length: TANK_SIDES }, (_, i): Point => {
     const a = (i / TANK_SIDES) * Math.PI * 2;
     return [x + Math.cos(a) * r, y + Math.sin(a) * r];
@@ -173,13 +173,13 @@ export function pieceReach(kind: PieceKind): { out: number; side: number } {
   return { out: Math.max(...points.map(([x]) => x)), side: Math.max(...points.map(([, y]) => Math.abs(y))) };
 }
 
-const FUEL = "#ffb03a";
-const WINDOW = "#ffdf9a";
-const WELL = "#1b2230";
+export const FUEL = "#ffb03a";
+export const WINDOW = "#ffdf9a";
+export const WELL = "#1b2230";
 const LAMP_OFF = "#3a4454";
 const LAMP_ON = "#8ff0dc";
-const SLIT_COLD = "#2a2320";
-const SLIT_HOT = "#ff8a3a";
+export const SLIT_COLD = "#2a2320";
+export const SLIT_HOT = "#ff8a3a";
 const SPACE = "#05070d";
 
 const rgb = (c: Color) => `rgb(${c[0]},${c[1]},${c[2]})`;
@@ -191,7 +191,7 @@ function path(ctx: CanvasRenderingContext2D, points: Point[]): void {
 }
 
 /** One solid of a piece: flat in the station's greys, a step darker than its deck, or lit as the frame is. */
-function drawSolid(ctx: CanvasRenderingContext2D, points: Point[], palette: ShapePalette, light: number | null): void {
+export function drawSolid(ctx: CanvasRenderingContext2D, points: Point[], palette: ShapePalette, light: number | null): void {
   const body = mix(palette.body, [20, 24, 34], 0.22);
   ctx.fillStyle = rgb(light === null ? body : lightTone(body, 0.4));
   path(ctx, points);

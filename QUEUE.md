@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-150 · The home station's sizes: see its stages at true size · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: S-126
 - added: 2026-12-25

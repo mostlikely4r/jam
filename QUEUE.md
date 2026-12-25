@@ -8,7 +8,7 @@
 - backlog: S-118
 - plan: docs/bot-runs-plan.md
 - added: 2026-12-04
-- after: Q-121, Q-123
+- after: Q-121, Q-123, Q-149
 
 Split off Q-111 on 2026-12-04. With the harness built and the starter system in, read the runs: which gap is
 supply, logistics, prices or behaviour (perhaps the same seed with one thing changed), and what remedy fits each.
@@ -51,6 +51,18 @@ Little to build: the dev page already puts the open calls side by side. Since th
 scar, Pip's lean), put the picks into `src/voices.json`, and delete the options block. Plain traffic
 keeps the generic face and the station display becomes the station role's leaning in the pool.
 pair: needs the user's picks.
+
+## Q-149 · Traffic trades the same ore round and round at one station · build
+- state: queued
+- who: cheap
+- backlog: S-118
+- plan: docs/station-growth-plan.md
+- added: 2026-12-25
+
+Found while building Q-148 (that plan, "As built"), and there before it: out of view, traffic buys and sells the same
+ore over and over at one station (silicon at the first Station, plain ore at Planet yard), thousands of runs an hour.
+Find why with a test on a small world first, then fix it: a trader doesn't sell a load back where it just bought it.
+Check with `npm run flow` in the background, before and after. No hurry, but Q-124 waits for it: it blurs supply.
 
 ## Done
 

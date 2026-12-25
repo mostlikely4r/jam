@@ -3,15 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-96 · A bot run's reel, and the notes it leaves
 - from: Q-147
 - plan: docs/watch-mode-plan.md
 - added: 2026-12-25
+- passed: 2026-12-25
 
 Leave `?dev&watch` on for a while and stop it. Then open vibeview on the phone (restart it once first, for its new code),
 and watch the run under **Bot runs**. Read the notes the bot left in the inbox, if there are any: were they worth a note?
-
-## Passed
 
 ## P-95 · Watch mode: the bot as something to glance at
 - from: Q-146
@@ -120,19 +121,3 @@ and burn to see the nozzle warm.
 `npm run dev`, open with `?dev`, fly the Floater to a rock. Tab, tick **Lit hulls and rocks**. Turn on
 the spot: the bright edge should stay on the star's side while the ship turns under it. Look at the
 plain rocks: cut stone, or still an umbrella? Tick it off and on a few times. Do you want it on for good?
-
-## P-89 · Real flames, puffs and trails
-- from: Q-141
-- plan: docs/real-flames-plan.md
-- added: 2026-12-23
-- demo: real-flames
-- passed: 2026-12-24
-
-`npm run dev`, open with `?dev`, press Tab and tick **Real flames, puffs and trails**.
-
-1. Fly the Racer: burn, let go, burn again. The line should have a gap where you coasted.
-2. Turn a quarter and stop. A puff on one side, quiet, then one on the other. Does it feel like a small
-   nozzle doing work?
-3. Press **Hauler here** and watch it leave. Does it feel heavier than you?
-4. Slide **Trails last** to 0, then to 15. Which would you keep?
-5. Mine for ten minutes with it on. If you want to turn it off, that is the answer.

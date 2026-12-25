@@ -3,19 +3,20 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-97 · The home station's sizes: does the size pull?
 - from: Q-150
 - added: 2026-12-25
 - demo: station-sizes
 - blocks: yes
+- passed: 2026-12-25
 
 Redrawn 2026-12-25 after your first look: heavy parts straight off the sides, one ring, and rooms inside all of it.
 `npm run dev`, open with `?dev`, start a game and fly to the Station. Tab, Feature test tools, Station growth: drag **Station size**
 through its four stages, with **Lit hulls and rocks** on. Then fly over the arm, the tower and the ring: the roof opens and
 shows the way in. It is only a drawing: ships still use the old mouth and berth, and you pass through every wall.
 Does the size pull you? Which stage is wrong? Would you want to fly in through that?
-
-## Passed
 
 ## P-96 · A bot run's reel, and the notes it leaves
 - from: Q-147
@@ -122,14 +123,3 @@ and burn to see the nozzle warm.
 2. Fly until a cloud's edge is on screen, then open the chart. It's there, in its colour, with any gap where the
    wall's gap is now.
 3. Speed time up with the chart open and watch a turning wall's gap come round.
-
-## P-88 · Lit hulls and rocks
-- from: Q-136
-- plan: docs/working-look-plan.md
-- added: 2026-12-23
-- demo: lit-hulls
-- passed: 2026-12-24
-
-`npm run dev`, open with `?dev`, fly the Floater to a rock. Tab, tick **Lit hulls and rocks**. Turn on
-the spot: the bright edge should stay on the star's side while the ship turns under it. Look at the
-plain rocks: cut stone, or still an umbrella? Tick it off and on a few times. Do you want it on for good?

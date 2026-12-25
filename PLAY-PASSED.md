@@ -4,6 +4,17 @@
 
 ## Passed
 
+## P-88 · Lit hulls and rocks
+- from: Q-136
+- plan: docs/working-look-plan.md
+- added: 2026-12-23
+- demo: lit-hulls
+- passed: 2026-12-24
+
+`npm run dev`, open with `?dev`, fly the Floater to a rock. Tab, tick **Lit hulls and rocks**. Turn on
+the spot: the bright edge should stay on the star's side while the ship turns under it. Look at the
+plain rocks: cut stone, or still an umbrella? Tick it off and on a few times. Do you want it on for good?
+
 ## P-89 · Real flames, puffs and trails
 - from: Q-141
 - plan: docs/real-flames-plan.md

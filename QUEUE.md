@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-147 · Watch mode, steps 6–7: a run's reel, and findings to the inbox · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-145, Q-146
 - backlog: S-144

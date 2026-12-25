@@ -81,7 +81,7 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Q-149 · Traffic trades the same ore round and round at one station · build
-- state: queued
+- state: in progress
 - who: cheap
 - backlog: S-118
 - plan: docs/station-growth-plan.md

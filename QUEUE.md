@@ -66,7 +66,7 @@ pair: the answers are the user's.
 
 ## Q-41 · Face cast, steps 2–3: knobs, situations and dealing the cast · build
 - state: queued
-- who: strong
+- who: cheap
 - after: Q-39, Q-10, Q-40
 - backlog: S-39
 - plan: docs/face-cast-plan.md
@@ -74,7 +74,7 @@ pair: the answers are the user's.
 
 Knobs read by chatter, the new situation line kinds, the cast dealt to every base and saved.
 Bumps `SAVE_VERSION`. Stops for the user to play.
-strong: changes the save format and widens Q-10's regulars record.
+cheap: precise plan, and it names the save, deal and chatter tests; it still bumps the save format.
 
 ## Q-9 · Faces: settle the shapes · other
 - state: queued

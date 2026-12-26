@@ -2,6 +2,15 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-153 · Nightly: tests fails · build
+- state: queued
+- who: strong
+- nightly: tests
+- added: 2026-12-26
+
+strong: found after it landed; first decide whether the code or the check is wrong. Run `npm test`.
+It broke with 6cd1eb2 (Traffic doesn't sell a bought load back where it was bought (Q-149)). It says: ⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
+
 ## Q-151 · The first big step: a station gets a long arm, built from goods · spec
 - state: queued
 - who: pair

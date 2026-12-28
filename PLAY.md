@@ -3,12 +3,15 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-98 · The station grows a long arm: was the tow worth doing?
 - from: Q-154
 - plan: docs/station-arm-plan.md
 - added: 2026-12-28
 - demo: station-arm
 - blocks: yes
+- passed: 2026-12-28
 
 1. `npm run dev`, open with `?dev`, start a game at home. Tab, Station growth: **Start arm**, then **Bring its parts**. Hover the station.
 2. Take a block in the shop (you need a clamp), undock, press `G` at the pad and tow it to the dashed shape beside the station.
@@ -16,8 +19,6 @@ that wants a human look. Format: see vibeview/FORMAT.md -->
 4. Dock again: fly in through the arm, or let the beam take you.
 
 Was the tow worth doing? Is the way in too long? Did you see why it was building?
-
-## Passed
 
 ## P-97 · The home station's sizes: does the size pull?
 - from: Q-150
@@ -126,14 +127,3 @@ and burn to see the nozzle warm.
 4. In the designer (O), turn on **Chart bubbles**, widen the home Station's bubble, and see its list grow. Set a
    field to not sold, and it's gone from every list.
 5. Do the prices feel right? Is what a station knows too little, or too much?
-
-## P-86 · Clouds on the chart: found once seen, drawn where they are now
-- from: Q-126
-- plan: docs/clouds-plan.md
-- added: 2026-12-11
-- passed: 2026-12-24
-
-1. Start a new game, open the chart (C) and look for clouds before flying anywhere: none.
-2. Fly until a cloud's edge is on screen, then open the chart. It's there, in its colour, with any gap where the
-   wall's gap is now.
-3. Speed time up with the chart open and watch a turning wall's gap come round.

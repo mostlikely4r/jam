@@ -4,6 +4,17 @@
 
 ## Passed
 
+## P-86 · Clouds on the chart: found once seen, drawn where they are now
+- from: Q-126
+- plan: docs/clouds-plan.md
+- added: 2026-12-11
+- passed: 2026-12-24
+
+1. Start a new game, open the chart (C) and look for clouds before flying anywhere: none.
+2. Fly until a cloud's edge is on screen, then open the chart. It's there, in its colour, with any gap where the
+   wall's gap is now.
+3. Speed time up with the chart open and watch a turning wall's gap come round.
+
 ## P-88 · Lit hulls and rocks
 - from: Q-136
 - plan: docs/working-look-plan.md

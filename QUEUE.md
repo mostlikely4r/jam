@@ -2,6 +2,38 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-157 · First colour, slice 1: lit rocks that are cheap enough · build
+- state: queued
+- who: strong
+- backlog: S-130
+- plan: docs/first-colour-plan.md
+- added: 2026-12-28
+
+Lit rocks cost about 25 ms a frame in the home field zoomed right out. Bring that to 4 or less, looking the same, with a dev button that times it.
+strong: graphics judged by eye, and how to get all the way down isn't known yet.
+
+## Q-158 · First colour, slice 2: the Blackcurrant sky, and a look that can be part way · build
+- state: queued
+- who: strong
+- after: Q-157
+- backlog: S-130
+- plan: docs/first-colour-plan.md
+- added: 2026-12-28
+
+The guide's moving sky behind the game, and light and flames that can fade, behind dev switches. The user tries it before slice 3.
+strong: graphics judged by eye while building.
+
+## Q-159 · First colour, slice 3: the moment you leave home · build
+- state: queued
+- who: cheap
+- after: Q-158
+- backlog: S-130
+- plan: docs/first-colour-plan.md
+- added: 2026-12-28
+
+The first trip beyond the home station turns the plain look into the new one over 20 seconds, once a game. Old saves, two dev buttons and a reel scene.
+cheap: exact rules with a check for each, a mockup, and no drawing code.
+
 ## Q-155 · Station arm, slice 2: home's own ship goes for iron · build
 - state: queued
 - who: cheap
@@ -12,19 +44,6 @@
 
 A station-owned miner with its own berth on the arm. Pirates can kill it, and home rebuilds it from goods.
 cheap: it reuses mining and trips as they are, with a check for each rule and a mockup.
-
-## Q-152 · The world gets its colour: from plain Asteroids to the new look · spec
-- state: in progress
-- who: pair
-- backlog: S-130
-- added: 2026-12-25
-
-The user, 2026-12-25: the surprise game is the biggest blocker for the new graphics; perhaps it has to go, or it takes ever
-more tricks to get from a basic asteroid clone to the guide's pictures. *Proposal:* one trick. A new game starts flat on black, as
-now; the first time you leave the home field, light (`litLook`), flames (`realFlames`) and one coloured sky fade in, and stay.
-To settle: is that the moment, does the home field stay plain afterwards, what do old saves get, and is black missed?
-Measure frame time in a busy field first: the lit look's plan still asks for it.
-pair: it touches a pillar of `docs/vision.md`.
 
 ## Q-124 · Bot runs, second half: tell supply, logistics, prices and behaviour apart · spec
 - state: queued
@@ -77,6 +96,21 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-152 · The world gets its colour: from plain Asteroids to the new look · spec
+- state: done
+- done: 2026-12-28
+- who: pair
+- backlog: S-130
+- plan: docs/first-colour-plan.md
+- added: 2026-12-25
+
+The user, 2026-12-25: the surprise game is the biggest blocker for the new graphics; perhaps it has to go, or it takes ever
+more tricks to get from a basic asteroid clone to the guide's pictures. *Proposal:* one trick. A new game starts flat on black, as
+now; the first time you leave the home field, light (`litLook`), flames (`realFlames`) and one coloured sky fade in, and stay.
+To settle: is that the moment, does the home field stay plain afterwards, what do old saves get, and is black missed?
+Measure frame time in a busy field first: the lit look's plan still asks for it.
+pair: it touches a pillar of `docs/vision.md`.
 
 ## Q-156 · Station arm, slice 1b: home's ships tow the blocks, slowly · build
 - state: done

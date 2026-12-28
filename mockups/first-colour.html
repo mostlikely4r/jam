@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>First colour mockup (first-colour plan, slice 3)</title>
+<style>body{margin:0;background:#0b0d12;color:#c4ccd8;font:14px/1.45 system-ui;padding:20px;max-width:960px}h1{font-size:18px}canvas{width:100%;display:block;background:#05070d}
+input{width:100%}pre{font:13px/1.5 ui-monospace,monospace;background:#10151f;border:1px solid #2b3546;padding:8px;white-space:pre-wrap}button{background:#1b2230;color:#c4ccd8;border:1px solid #3a465a;padding:6px 10px;font:inherit}</style>
+<h1>The moment: 20 seconds after crossing the line</h1>
+<p>Only the timing is the design here. The ship, flame and sky are stand-ins: slice 2 draws the real ones. The second ship stands for "the world".</p>
+<canvas id="c" width="960" height="480"></canvas>
+<input id="t" type="range" min="-3" max="23" step="0.05" value="-3" aria-label="Seconds since crossing">
+<button id="play">Play</button><pre id="out"></pre>
+<h1>Dev panel, beside "Chart"</h1>
+<pre>First colour
+[Play the moment]  [Back to plain]</pre>
+<script>
+const $=i=>document.getElementById(i),g=$('c').getContext('2d'),W=960,H=480;
+const ss=(a,b,t)=>{const x=Math.min(1,Math.max(0,(t-a)/(b-a)));return x*x*(3-2*x)};
+const look=t=>({own:ss(0,4,t),world:ss(3,10,t),sky:ss(6,20,t)});
+const mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*k))})`;
+const stars=[...Array(160)].map((_,i)=>[(i*197.3)%W,(i*i*31.7)%H,60+(i*53)%140]);
+function ship(x,y,s,k,base,flame){g.save();g.translate(x,y);g.scale(s,s);
+ g.globalAlpha=1-k;g.fillStyle='#ff9a3c';g.beginPath();g.moveTo(-14,-5);g.lineTo(-30,0);g.lineTo(-14,5);g.fill();
+ g.globalAlpha=k;const f=g.createLinearGradient(-12,0,-62,0);f.addColorStop(0,'#fff');f.addColorStop(.25,flame);f.addColorStop(1,'transparent');g.fillStyle=f;g.beginPath();g.ellipse(-36,0,26,6,0,0,7);g.fill();
+ g.globalAlpha=1;const P=[[22,0],[-14,-13],[-8,0],[-14,13]];g.fillStyle=mix(base,base.map(v=>v*.7),k);g.beginPath();P.forEach(p=>g.lineTo(...p));g.closePath();g.fill();
+ g.lineWidth=2;g.strokeStyle=mix(base,[255,250,240],k);g.beginPath();g.moveTo(22,0);g.lineTo(-14,-13);g.lineTo(-8,0);g.stroke();
+ g.strokeStyle=mix(base,base.map(v=>v*.35),k);g.beginPath();g.moveTo(22,0);g.lineTo(-14,13);g.lineTo(-8,0);g.stroke();g.restore()}
+function draw(){const t=+$('t').value,l=look(t);g.globalAlpha=1;g.fillStyle='#05070d';g.fillRect(0,0,W,H);
+ g.globalAlpha=l.sky;const s=g.createRadialGradient(120,60,20,300,200,900);[['#7a4a78',0],['#33285c',.3],['#120c22',1]].forEach(([c,a])=>s.addColorStop(a,c));g.fillStyle=s;g.fillRect(0,0,W,H);g.globalAlpha=1;
+ for(const[x,y,b]of stars){g.fillStyle=`rgb(${b},${b},${b+25})`;g.fillRect(x,y,2,2)}
+ ship(480,240,2.2,l.own,[200,215,235],'#8fc4ff');ship(760,120,1.2,l.world,[150,156,170],'#ffb870');
+ $('out').textContent=`${t<0?'before the line':t.toFixed(1)+' s'}\nown   ${l.own.toFixed(2)}   0 to 4 s    your ship's light and flames\nworld ${l.world.toFixed(2)}   3 to 10 s   everyone else's, rocks and stations\nsky   ${l.sky.toFixed(2)}   6 to 20 s   Blackcurrant\n${t>=20?'look:seen is set: it stays':t>=0?'look:left is set':'plain'}`}
+let last=0,on=false;const run=n=>{if(!on)return;const v=+$('t').value+(n-last)/1000;last=n;$('t').value=v;draw();if(v<23)requestAnimationFrame(run);else on=false};
+$('play').onclick=()=>{$('t').value=-3;on=true;last=performance.now();requestAnimationFrame(run)};$('t').oninput=()=>{on=false;draw()};draw();
+</script></html>

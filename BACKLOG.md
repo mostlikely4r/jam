@@ -1585,8 +1585,9 @@ engines off leaves nothing. One rule for hunting and hiding, no detection meter.
 Smallest test: trails that last, with one pirate at the end of one.
 
 ## S-130 · Coloured skies: every region its own flavour
-- status: idea
+- status: specced
 - area: World
+- plan: docs/first-colour-plan.md
 
 From the vision guide (Skies). Six palettes, named as jam flavours in our own files. *Proposal:* a new game still opens on
 black with white dots, and the first colour is what you find on leaving the home field. Smallest test: one coloured place.

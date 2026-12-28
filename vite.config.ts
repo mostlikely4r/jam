@@ -200,5 +200,6 @@ export default defineConfig({
     // Four at most: the longest file (pilot) sets a run's length anyway, and agents testing in
     // parallel worktrees each took a worker per core, starving one another into timeouts.
     maxWorkers: 4,
+    setupFiles: ["src/testSetup.ts"],
   },
 });

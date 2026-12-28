@@ -978,6 +978,8 @@ On this Windows machine the agent's Bash tool (Git Bash, `bash -c`) sometimes re
 
 Built 2026-11-30 (Q-62): it wasn't load. `src/records.test.ts`'s longest test alone, with nothing else running, reproduced the error at 76 s, which showed the worker blocking its own event loop past vitest's 60 s reply deadline; that deadline is birpc's default in the worker and no config reaches it, so neither fewer workers nor a bigger `maxWorkers` would have helped. The fix is at the source: every `run` helper in the test suite hands the worker a turn of the event loop every 300 sim ticks (`breathe`/`breatheNow` in `src/testing.ts`), which is behaviour-neutral for the sim because it reads no wall clock. Three full runs exit 0 with all 1,248 tests; the slowest test fell from 152 s to 99 s and the run from 304 s to about 255 s, since a 30 s timeout that used to eat the drone test is gone too. S-90's split of the multi-hour runs is still the way to bring the suite back to minutes.
 
+Back 2026-12-26, fixed 2026-12-28 (Q-153): `src/bot/bot.test.ts` came later and never yielded. Its 68 tests take about 40 s on a quiet PC and passed 60 s on a busy one, which reproduced the error with that file alone. `src/testSetup.ts`, a setup file for every test file, now gives a turn after each test, so a new suite can't forget it; a single long test still needs `breatheNow` in its loop.
+
 ## S-93 · Ammo: Gun 2 consumes too, and each gun holds a box of its own
 - status: built
 - area: Ships and gear

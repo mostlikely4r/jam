@@ -2,15 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-153 · Nightly: tests fails · build
-- state: in progress
-- who: strong
-- nightly: tests
-- added: 2026-12-26
-
-strong: found after it landed; first decide whether the code or the check is wrong. Run `npm test`.
-It broke with 6cd1eb2 (Traffic doesn't sell a bought load back where it was bought (Q-149)). It says: ⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯
-
 ## Q-151 · The first big step: a station gets a long arm, built from goods · spec
 - state: queued
 - who: pair
@@ -90,6 +81,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-153 · Nightly: tests fails · build
+- state: done
+- done: 2026-12-28
+- who: strong
+- nightly: tests
+- added: 2026-12-26
+
+The check was wrong, not Q-149's code. Vitest's worker timeout from Q-62 was back: `src/bot/bot.test.ts` never gave
+the event loop a turn, so on a busy PC it ran past 60 s. Every test file now gives a turn after each test
+(`src/testSetup.ts`); record in S-92.
 
 ## Q-149 · Traffic trades the same ore round and round at one station · build
 - state: done

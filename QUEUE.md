@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-156 · Station arm, slice 1b: home's ships tow the blocks, slowly · build
-- state: queued
+- state: in progress
 - who: cheap
 - after: Q-154
 - backlog: S-126

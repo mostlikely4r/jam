@@ -12,7 +12,7 @@ import { HULL_UNIT, partOn, resolveParts } from "./frameParts";
 import { homeFields, homeOf, homeSim, homeStation, type Home } from "./home";
 import { insideOutline } from "./outline";
 import type { PartId } from "./parts";
-import { recipeFor } from "./items";
+import { blueprintItemId, recipeFor } from "./items";
 import type { DronePilot } from "./pilot";
 import { roundTrip } from "./save";
 import { berthsOf, isBlock, onBody, SHIP_RADIUS, stationOutline, TICK, type Base, type Block, type Ship, type Sim } from "./sim";
@@ -384,6 +384,186 @@ describe("a block for the arm", () => {
     expect(sim.overStation(base, slice.x, slice.y)).toBe(true);
     expect(sim.orderPlace(base)).toBe(true);
     expect(await run(sim, 240, () => site.build.used > 0)).toBe(true);
+  }, 60000);
+});
+
+describe("home's ships tow the arm's blocks", () => {
+  /** Ships of its own at home, with rocks near enough to mine and sell, and one block to make. */
+  function armShips(settings: Partial<Tuning & Home> = {}, credits = 5000): World {
+    const made = building(1, {
+      trafficRacers: 2,
+      trafficFloaters: 0,
+      trafficBuffer: 0,
+      towShipChance: 0,
+      rockCount: 60,
+      rockDrift: 0,
+      rockInflow: 0,
+      fieldRadius: 500,
+      stationDistance: 1000,
+      quoteEmpty: 1,
+      quoteFull: 1,
+      ...settings,
+    });
+    made.base.account.credits = 100000;
+    for (const pilot of made.sim.traffic) made.sim.accountOf(pilot.ship).credits = credits;
+    return made;
+  }
+
+  /** A traffic ship at its stop, where it decides once a stay. */
+  function atStop(sim: Sim, pilot: DronePilot): void {
+    pilot.ship.dock = { base: sim.bases[0].id, kind: "pad", index: -1, stage: "stay" };
+    Object.assign(pilot.ship, { vx: 0, vy: 0, spin: 0 });
+  }
+
+  it("turns one of home's ships for a waiting block, whatever hull it is and with its list still to buy", async () => {
+    const { sim, base } = armShips({}, 10000);
+    await run(sim, 0.2, () => base.blocks.length > 0);
+    const [first, second] = sim.traffic;
+    for (const pilot of [first, second]) atStop(sim, pilot);
+    // A racer, not a floater: the arm's rule goes by a mount that takes the clamp, with its other
+    // upgrades still to buy and no roll (towShipChance is 0).
+    expect(first.ship.model).toBe("racer");
+    expect(sim.wishlistFor(first.ship).length).toBeGreaterThan(0);
+    expect(first.considerTow(sim)).toBe(true);
+    expect(first.towShip).toBe(true);
+    expect(second.considerTow(sim)).toBe(false);
+    expect(second.towShip).toBe(false);
+  });
+
+  it("turns none without a block with no carrier waiting at the pad", async () => {
+    const none = building(0, { trafficRacers: 2, trafficFloaters: 0, trafficBuffer: 0, towShipChance: 0 });
+    const [first] = none.sim.traffic;
+    atStop(none.sim, first);
+    none.sim.accountOf(first.ship).credits = 10000;
+    expect(none.sim.frameTowWanted(none.base)).toBe(false);
+    expect(first.considerTow(none.sim)).toBe(false);
+    expect(first.towShip).toBe(false);
+
+    const taken = armShips();
+    await run(taken.sim, 0.2, () => taken.base.blocks.length > 0);
+    taken.base.blocks[0].carrier = taken.sim.traffic[0].ship;
+    const second = taken.sim.traffic[1];
+    atStop(taken.sim, second);
+    expect(taken.sim.frameTowWanted(taken.base)).toBe(false);
+    expect(second.considerTow(taken.sim)).toBe(false);
+    expect(second.towShip).toBe(false);
+  });
+
+  it("turns none while the clamp is not unlocked at the station", async () => {
+    const { sim, base } = armShips({}, 10000);
+    base.stock.delete(blueprintItemId("clamp") as PartId);
+    await run(sim, 0.2, () => base.blocks.length > 0);
+    const [pilot] = sim.traffic;
+    atStop(sim, pilot);
+    expect(sim.unlocked("towControl", base)).toBe(true);
+    expect(sim.unlocked("clamp", base)).toBe(false);
+    expect(pilot.considerTow(sim)).toBe(false);
+    expect(pilot.towShip).toBe(false);
+  });
+
+  it("leaves a miner behind: with a single traffic ship it does not turn", async () => {
+    const { sim, base } = building(1, { trafficRacers: 1, trafficFloaters: 0, trafficBuffer: 0, towShipChance: 0 });
+    await run(sim, 0.2, () => base.blocks.length > 0);
+    const [only] = sim.traffic;
+    atStop(sim, only);
+    sim.accountOf(only.ship).credits = 10000;
+    expect(sim.frameTowWanted(base)).toBe(true);
+    expect(only.considerTow(sim)).toBe(false);
+    expect(only.towShip).toBe(false);
+  });
+
+  it("never turns a ship with an owner", async () => {
+    const { sim, base } = armShips({}, 10000);
+    await run(sim, 0.2, () => base.blocks.length > 0);
+    const [owned, other] = sim.traffic;
+    owned.ship.owner = sim.ship;
+    atStop(sim, owned);
+    atStop(sim, other);
+    expect(owned.considerTow(sim)).toBe(false);
+    expect(owned.towShip).toBe(false);
+    expect(other.considerTow(sim)).toBe(true);
+    expect(other.towShip).toBe(true);
+  });
+
+  it("goes on mining and selling while it cannot afford the pair, in view", async () => {
+    // Enough for the clamp, not for Tow control first (400) nor the pair (750): it must earn the rest.
+    const { sim, base } = armShips({ quoteEmpty: 5, quoteFull: 5 }, 380);
+    await run(sim, 0.2, () => base.blocks.length > 0);
+    let mined = false;
+    let sold = false;
+    const watch = () => {
+      for (const pilot of sim.traffic) {
+        if (!pilot.towShip || sim.hasClamp(pilot.ship)) continue;
+        if (sim.oreIn(pilot.ship) > 0) mined = true;
+        if (pilot.ship.earned > 0) sold = true;
+      }
+    };
+    const ready = await run(sim, 400, () => sim.traffic.some((pilot) => pilot.towShip && sim.hasClamp(pilot.ship) && pilot.ship.parts.has("towControl")), watch);
+    expect(ready).toBe(true);
+    expect(mined).toBe(true);
+    expect(sold).toBe(true);
+    const tow = sim.traffic.find((pilot) => pilot.towShip)!;
+    expect(tow.ship.earned).toBeGreaterThanOrEqual(750 - 380);
+  }, 60000);
+
+  it("goes on mining and selling while it cannot afford the pair, as a record", async () => {
+    const { sim, base } = armShips({ quoteEmpty: 5, quoteFull: 5 }, 380);
+    await run(sim, 0.2, () => base.blocks.length > 0);
+    put(sim, sim.ship, { x: -60000, y: 60000 });
+    let mined = false;
+    let sold = false;
+    let recorded = false;
+    const watch = () => {
+      for (const pilot of sim.traffic) {
+        if (pilot.record) recorded = true;
+        if (!pilot.towShip || sim.hasClamp(pilot.ship)) continue;
+        if (sim.oreIn(pilot.ship) > 0) mined = true;
+        if (pilot.ship.earned > 0) sold = true;
+      }
+    };
+    const ready = await run(sim, 400, () => sim.traffic.some((pilot) => pilot.towShip && sim.hasClamp(pilot.ship) && pilot.ship.parts.has("towControl")), watch);
+    expect(ready).toBe(true);
+    expect(recorded).toBe(true);
+    expect(mined).toBe(true);
+    expect(sold).toBe(true);
+    const tow = sim.traffic.find((pilot) => pilot.towShip)!;
+    expect(tow.ship.earned).toBeGreaterThanOrEqual(750 - 380);
+  }, 60000);
+
+  it("sets a block in by a flown ship that turned for it", async () => {
+    const { sim, base } = armShips();
+    await run(sim, 0.2, () => base.blocks.length > 0);
+    const site = base.growingTo!;
+    let recorded = false;
+    const done = await run(
+      sim,
+      240,
+      () => site.build.used > 0,
+      () => {
+        if (sim.traffic.some((pilot) => pilot.record)) recorded = true;
+      },
+    );
+    expect(done).toBe(true);
+    expect(recorded).toBe(false);
+    expect(sim.traffic.some((pilot) => pilot.towShip)).toBe(true);
+  }, 60000);
+
+  it("sets a block in by a trip record that turned for it", async () => {
+    const { sim, base } = armShips();
+    await run(sim, 0.2, () => base.blocks.length > 0);
+    put(sim, sim.ship, { x: -60000, y: 60000 });
+    const site = base.growingTo!;
+    let towedAsRecord = false;
+    const done = await run(
+      sim,
+      600,
+      () => site.build.used > 0,
+      () => {
+        if (sim.traffic.some((pilot) => pilot.towShip && pilot.record)) towedAsRecord = true;
+      },
+    );
+    expect(done).toBe(true);
+    expect(towedAsRecord).toBe(true);
   }, 60000);
 });
 

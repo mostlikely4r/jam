@@ -6465,6 +6465,16 @@ export class Sim {
     return site && this.tuning.stationGrowth && !isBuilt(site.build) ? site : null;
   }
 
+  /**
+   * Whether a base's bigger frame is under way with a block waiting at its pad for a ship to carry
+   * it (`docs/station-arm-plan.md`, slice 1b): the one project that asks the base's own traffic
+   * to turn tow ship without the usual roll.
+   */
+  frameTowWanted(base: Base): boolean {
+    const site = this.frameSite(base);
+    return site !== null && base.blocks.some((job) => job.site === site && job.carrier === null);
+  }
+
   /** What the blocks still to be made for a station's bigger frame take, by item. */
   private frameNeeds(base: Base): ReadonlyMap<PartId, number> {
     const n = this.frameBlocksToMake(base);

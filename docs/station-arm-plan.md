@@ -180,7 +180,7 @@ arm, or nobody does. Not patched: the user's call.
 
 ---
 
-## Slice 1b: home's ships help (cheap)
+## Slice 1b: home's ships help (cheap) *(built 2026-12-28)*
 
 *Decided 2026-12-28, after the flow runs above:* home's ships help, slowly, so the arm grows with nobody there, and faster if you help. How is a proposal.
 
@@ -286,6 +286,21 @@ What slice 2 needs to know, and where the build differs from the text above.
 - **Tow ships** take a block when they stop at the station, as for any project: one that has just set a block in doesn't turn back for the next.
 - **Dev panel**, Station growth: **Start arm** (gives the station the money it lacks), **Bring its parts** (now also for the blocks), **Add a block**, **Finish arm**.
   `npm run flow` has `size:` lines: started, each block, the swap, and who tows.
+
+## As built, slice 1b
+
+- **The rule** is in `DronePilot.considerTow` (`src/pilot.ts`), asking `Sim.frameTowWanted(base)` (`src/sim.ts`): the base's
+  `growingTo` is a site still being built (with growth on) and a block for it waits at the pad with no carrier. It turns at
+  the ship's next stop there, with no `towShipChance` roll and no bought-list check, on any hull whose mount takes the clamp
+  (seed 1's home ships are a drone and a racer; seed 2's a racer and a floater). It asks for a `FrameSite` only, so deposits
+  and turrets keep the old floater rule.
+- **Keep a miner:** only when the base's own traffic fleet (`homeBaseOf` is the base) has more than one ship;
+  `towShareFull` still holds the tow share.
+- **Clamp unlocked:** the frame rule asks `unlocked(clamp)` first, so a ship never turns to sit unable to buy the clamp
+  after Tow control.
+- **Buying and towing** are the existing `buyTow` and tow-run code; nothing changed there.
+- **Tests** are in `src/arm.test.ts`, in the describe "home's ships tow the arm's blocks". **Flow runs:** 4 hours on
+  seeds 1 and 2 were started on 2026-12-28; their output is in `runs/q156-flow-1.log` and `runs/q156-flow-2.log`.
 
 ## Needs first
 

@@ -1996,15 +1996,33 @@ export class DronePilot extends ShipPilot {
    * At a dock or in a service ring, once a stay, a floater that has bought everything ahead of it in its list may
    * turn tow ship: Tow control then a clamp join the list. Most of a base's traffic stays
    * mining, so the belt never empties.
+   *
+   * While a base builds a bigger frame with a block waiting at its pad, one of that base's own
+   * traffic ships turns at its next stop there: whatever hull has a mount for a clamp, with its
+   * other upgrades still to buy and without the roll. Only if a miner stays behind (`towShareFull`
+   * keeps it to one). Deposits and turrets keep the rule above.
    */
   considerTow(sim: Sim): boolean {
     const { ship } = this;
-    if (this.towShip || ship.owner || this.buys !== "upgrades" || ship.model !== "floater") return false;
-    if (!sim.stopAt(ship) || sim.wishlistFor(ship).length > 0 || this.towRolled) return false;
+    if (this.towShip || ship.owner || this.buys !== "upgrades") return false;
+    const base = sim.stopAt(ship);
+    if (!base || this.towRolled) return false;
+    const frame = sim.homeBaseOf(ship) === base && sim.frameTowWanted(base);
+    if (!frame) {
+      if (ship.model !== "floater" || sim.wishlistFor(ship).length > 0) return false;
+    }
     this.towRolled = true;
     // Only from a shop that sells the pair, and on a hull whose mount takes the clamp.
     const clamp = sim.definitionFor(ship, "clamp");
     if (!sim.unlocked("towControl") || !sim.canBuy(ship, "towControl") || clamp === null || !sim.canBuy(ship, clamp)) return false;
+    if (frame) {
+      // It buys Tow control then the clamp: no use turning while the clamp isn't for sale.
+      if (!sim.unlocked(clamp)) return false;
+      const fleet = sim.traffic.filter((each) => sim.homeBaseOf(each.ship) === base).length;
+      if (fleet < 2 || sim.towShareFull(ship)) return false;
+      this.towShip = true;
+      return true;
+    }
     if (sim.towShareFull(ship) || sim.roll() >= sim.tuning.towShipChance) return false;
     this.towShip = true;
     return true;

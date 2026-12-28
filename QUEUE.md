@@ -2,18 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-156 · Station arm, slice 1b: home's ships tow the blocks, slowly · build
-- state: in progress
-- who: cheap
-- after: Q-154
-- backlog: S-126
-- plan: docs/station-arm-plan.md
-- added: 2026-12-28
-
-With no player nobody towed a block in four hours. One of home's own traffic ships turns tow ship while blocks wait for the arm.
-Only slice 1b of the plan. It may stall on steel: that is a finding, not something to patch.
-cheap: one rule in `considerTow`, with a check for each part of it and a flow run.
-
 ## Q-155 · Station arm, slice 2: home's own ship goes for iron · build
 - state: queued
 - who: cheap
@@ -89,6 +77,19 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-156 · Station arm, slice 1b: home's ships tow the blocks, slowly · build
+- state: done
+- done: 2026-12-28
+- who: cheap
+- after: Q-154
+- backlog: S-126
+- plan: docs/station-arm-plan.md
+- added: 2026-12-28
+
+One of home's own traffic ships turns tow ship while an arm's block waits at the pad, on any hull that takes the clamp, paying
+its own way; deposits and turrets keep the old rule. Flow runs on seeds 1 and 2 are in `runs/q156-flow-1.log` and
+`runs/q156-flow-2.log`. Plan: `docs/station-arm-plan.md`.
 
 ## Q-154 · Station arm, slice 1: blocks go on, the arm stands, the way in moves out · build
 - state: done

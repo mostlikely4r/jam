@@ -305,8 +305,10 @@ What slice 2 needs to know, and where the build differs from the text above.
   hour 1 there were 2 blocks at the pad and 1 tow ship at home (the drone turned at its stop). **No block went in in four
   hours** (0 of 72 parts, and no ship ever towed a block for it). Home's steel 10 → 11 → 11 → 11 → 11 of 50, ore 40 → 8 →
   11 → 4 → 0 of 200, carbon fibre 10 → 100 → 100 → 100 → 99 of 150, traffic 2 every hour. Through the first hour the drone
-  was still mining and selling and had not yet bought Tow control (400), on its 400 buffer. Not patched: a finding for the
-  user.
+  was still mining and selling and had not yet bought Tow control (400), on its 400 buffer. *Seed 2 (home's ships: a racer
+  and a floater):* the arm started at 0.17 h; by hour 1 there were 2 blocks at the pad and 1 tow ship at home, and it stayed
+  that way to hour 4. **No block went in** (0 of 72 parts). Home's steel 10 → 13 → 9 → 9 → 8 of 50, ore 40 → 2 → 30 → 46 →
+  45 of 200, carbon fibre 10 → 100 → 100 → 100 → 100 of 150, traffic 2 every hour. Not patched: a finding for the user.
 
 ## Needs first
 

@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-151 · The first big step: a station gets a long arm, built from goods · spec
-- state: queued
+- state: in progress
 - who: pair
 - after: Q-150
 - backlog: S-126

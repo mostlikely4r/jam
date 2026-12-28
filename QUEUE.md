@@ -14,7 +14,7 @@ A station-owned miner with its own berth on the arm. Pirates can kill it, and ho
 cheap: it reuses mining and trips as they are, with a check for each rule and a mockup.
 
 ## Q-152 · The world gets its colour: from plain Asteroids to the new look · spec
-- state: queued
+- state: in progress
 - who: pair
 - backlog: S-130
 - added: 2026-12-25

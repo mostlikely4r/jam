@@ -174,6 +174,7 @@ export function stationsFor(world: World): StationSpec[] {
           id: `${node.id}:${index}`,
           name: index === 0 ? node.name : `${node.name} ${index + 1}`,
           frame: node.frame,
+          ...(node.growsTo ? { growsTo: node.growsTo } : {}),
           rotationPeriod: at ? 0 : node.spinPeriod,
           spinPhase: at ? at.turn : toRadians(node.spinPhase),
           orbits: at ? at.orbits : place(node, copy),

@@ -2,13 +2,14 @@
 import type { Scene } from "../scene";
 import { litHulls } from "./lit-hulls";
 import { realFlames } from "./real-flames";
+import { stationArm } from "./station-arm";
 import { stationGrows } from "./station-grows";
 import { stationSizes } from "./station-sizes";
 import { stationWorks } from "./station-works";
 import { watchMode } from "./watch-mode";
 import { workingLook } from "./working-look";
 
-export const SCENES: readonly Scene[] = [litHulls, realFlames, workingLook, stationWorks, stationGrows, watchMode, stationSizes];
+export const SCENES: readonly Scene[] = [litHulls, realFlames, workingLook, stationWorks, stationGrows, watchMode, stationSizes, stationArm];
 
 export function sceneById(id: string): Scene | null {
   return SCENES.find((scene) => scene.id === id) ?? null;

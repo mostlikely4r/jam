@@ -9,10 +9,11 @@ import { crossesUncharted, uncharted } from "./uncharted";
 import {
   type Base,
   bodyAt,
-  type Battery,
   type Block,
   type Body,
   type Deposit,
+  type FrameBody,
+  type Project,
   ringOf,
   zoneOf,
   HAND_OVER_REACH,
@@ -28,6 +29,8 @@ import {
   type Ship,
   type Sim,
   STATION_HALF,
+  stationHalves,
+  stationOutline,
   TICK,
   type TradePlan,
   type TripRecord,
@@ -209,12 +212,17 @@ function aimsAtPad(station: Poi, target: { x: number; y: number }): boolean {
   return Math.abs(local.x - pad.x) <= STATION_HALF && Math.abs(local.y - pad.y) <= STATION_HALF;
 }
 
+/** The circle a ship keeps out of round a station: the plain square's corners, or as far as a bigger frame reaches. */
+function stationCircle(station: Poi): number {
+  return Math.max(Math.hypot(STATION_HALF, STATION_HALF), stationOutline((station as FrameBody).frame).reach);
+}
+
 /**
  * Whether a spot is out past a station's pad face, in the station's own axes. From there the
  * straight line to the pad can't touch the solid box, so the ring has nothing left to guard.
  */
 function pastPadFace(station: Poi, x: number, y: number, radius = SHIP_RADIUS): boolean {
-  return toPoiAxes(station, x, y).x <= -STATION_HALF - radius;
+  return toPoiAxes(station, x, y).x <= -stationHalves((station as FrameBody).frame).x - radius;
 }
 
 /** How far a route's corners run, all told. */
@@ -827,7 +835,7 @@ class ShipPilot {
       // A trip to a station's own pad is the routing's to keep clear of that station: the pad is
       // inside its ring, so a cap for the station itself would stop the pair short of it for good.
       if (aimsAtPad(station, toward)) continue;
-      consider(station.x, station.y, Math.hypot(STATION_HALF, STATION_HALF));
+      consider(station.x, station.y, stationCircle(station));
     }
     for (const body of sim.bodies) {
       const circle = sim.keepOutAt(body);
@@ -916,8 +924,8 @@ class ShipPilot {
     // Its own hull's reach, not a racer's: a big hull clears the corners by its own size.
     const size = hullMaxReach(ship.model) * SHIP_RADIUS;
     const front = Math.max(this.loadReach(), size);
-    const stationRadius = Math.hypot(STATION_HALF, STATION_HALF) + front + 30;
     for (const station of sim.docks) {
+      const stationRadius = stationCircle(station) + front + 30;
       // Coming in to a spot by the station itself, its ring stops guarding once the way there is
       // clear of its hull: holding the ship out on the ring then only keeps it off its dock. Other
       // stations keep their rings.
@@ -2155,14 +2163,14 @@ export class DronePilot extends ShipPilot {
         return;
       }
       this.task = "carrying a block";
-      const at = sim.siteSpot(project);
+      const at = sim.siteTarget(project);
       const slow = Math.hypot(held.vx, held.vy) <= sim.tuning.clampSpeed;
       if (slow && Math.hypot(ship.x - at.x, ship.y - at.y) <= HAND_OVER_REACH) {
         sim.releaseTow(ship);
         this.towDecided = false;
         return;
       }
-      this.travel(sim, { x: at.x, y: at.y, px: at.x, py: at.y }, 0, 0, null);
+      this.travel(sim, at, 0, 0, null);
       return;
     }
     if (!this.towBase) this.towBase = this.refineryFor(sim);
@@ -2573,7 +2581,7 @@ interface ClickOrder {
   /** Tow control's hand-over: the station the rock in the clamp is to be given to. */
   deliver?: Poi;
   /** Tow control's block: the project the block in the clamp is to be set into. */
-  place?: Deposit | Battery;
+  place?: Project;
 }
 
 /** The ship's status word while its course heads into a question mark (`docs/uncharted-plan.md`). */
@@ -2779,6 +2787,12 @@ export class ClickPilot extends ShipPilot {
     this.handsOff = 0;
   }
 
+  /** A station's way in has moved: a course set for the spot off it goes to where it is now, in the station's axes. */
+  dockMoved(poi: Poi, at: { x: number; y: number }): void {
+    const follow = this.order?.follow;
+    if (follow?.poi === poi) Object.assign(follow, { ox: at.x, oy: at.y });
+  }
+
   /** Where the course's place is now, and was a tick ago, at the order's spot in its axes. */
   private courseSpot(follow: CourseFollow): Mover {
     const { poi } = follow;
@@ -2814,7 +2828,7 @@ export class ClickPilot extends ShipPilot {
    * Tow control's block: flies the pair to a project's site and lets the block in the clamp go
    * there. The order ends when the block is let go of, or the player orders something else.
    */
-  placeTo(sim: Sim, project: Deposit | Battery): void {
+  placeTo(sim: Sim, project: Project): void {
     const { ship } = this;
     const at = sim.siteSpot(project);
     this.order = {
@@ -2869,7 +2883,7 @@ export class ClickPilot extends ShipPilot {
       this.cancel();
       return;
     }
-    const at = sim.siteSpot(project);
+    const at = sim.siteTarget(project);
     const slow = Math.hypot(held.vx, held.vy) <= sim.tuning.clampSpeed;
     const near = Math.hypot(ship.x - at.x, ship.y - at.y) <= this.handOverReach;
     if (slow && near) {
@@ -2877,8 +2891,8 @@ export class ClickPilot extends ShipPilot {
       this.cancel();
       return;
     }
-    order.spot = { x: at.x, y: at.y, px: at.x, py: at.y, vx: 0, vy: 0 };
-    this.travel(sim, { x: at.x, y: at.y, px: at.x, py: at.y }, 0, 0, null);
+    order.spot = { ...at, vx: 0, vy: 0 };
+    this.travel(sim, at, 0, 0, null);
   }
 
   /**

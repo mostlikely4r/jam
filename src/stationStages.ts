@@ -10,10 +10,14 @@
  * and the block pad keep their places, so nothing is built over them.
  *
  * Drawing only: no collision, and the sim, the shop and the save don't know, so ships still use the
- * old ways in and out. Shapes are in the station's frame, in world units, y down.
+ * old ways in and out. But the first of them, the long arm, is real for a station that has grown it
+ * (`docs/station-arm-plan.md`): its frame is `stationArm`, and this is how that frame looks. Shapes
+ * are in the station's frame, in world units, y down.
  */
 import { insideOutline, type Outline } from "./outline";
+import type { ShipModel } from "./parts";
 import { artLightNow, artTimeNow, type Color, type ShapePalette } from "./shipArt";
+import { sliceEdge, type FrameGrowth } from "./stationSize";
 import { drawSolid, FUEL, round, SLIT_COLD, SLIT_HOT, WELL, WINDOW, type Point } from "./stationPieces";
 
 /** The stages, smallest first, as the dev panel names them. The first is the station as it is. */
@@ -23,10 +27,20 @@ export const LAST_STAGE = STATION_STAGES.length - 1;
 export const MOUTH_MOVES = 1;
 export const TUBE_MOVES = 2;
 
+/** The frames that are a stage for real: which, and the frame that sits unchanged in their middle. */
+const REAL: Record<ShipModel, { stage: number; core: ShipModel }> = { stationArm: { stage: 1, core: "station" } };
+
+/** The stage a frame is for real, and what its middle is drawn from: 0 and itself for any but those. */
+export function realStage(frame: ShipModel): { stage: number; core: ShipModel } {
+  return REAL[frame] ?? { stage: 0, core: frame };
+}
+
 /** What the stages show of the station's state. */
 export interface StageLook {
   /** 0 as it is today, to `LAST_STAGE`. */
   stage: number;
+  /** The stage it is for real, whose rooms are the station's own to draw. 0 without one. */
+  real?: number;
   /** How full its tanks are, 0 to 1. */
   fuel: number;
   /** Its refinery is working a rock. */
@@ -324,8 +338,58 @@ export function drawStage(ctx: CanvasRenderingContext2D, look: StageLook, palett
   }
   if (!look.open) for (let stage = 1; stage <= look.stage; stage++) DETAILS[stage](ctx, look, seconds);
   ctx.restore();
-  if (look.open) drawRooms(ctx, look.stage);
+  if (look.open && look.stage > (look.real ?? 0)) drawRooms(ctx, look.stage);
   drawWays(ctx, look.stage);
+}
+
+/** A bigger frame being put together beside its station, or sliding onto it. */
+export interface GrowingLook {
+  growth: FrameGrowth;
+  /** How many of its blocks are in, and how far to the side it is. */
+  blocks: number;
+  offset: number;
+}
+
+/** What it adds, in the station's frame: solid as far as its blocks reach, and the rest a dashed outline with a line for each block to come. */
+export function drawGrowingFrame(ctx: CanvasRenderingContext2D, look: GrowingLook, palette: ShapePalette): void {
+  const { growth, blocks } = look;
+  const { stage } = realStage(growth.frame);
+  if (stage === 0) return;
+  const whole = blocks >= growth.blocks;
+  const edge = sliceEdge(growth, blocks);
+  const outline = growth.shape.map(([x, y]): Point => [x, y]);
+  ctx.save();
+  ctx.translate(look.offset, 0);
+  if (blocks > 0) {
+    ctx.save();
+    if (!whole) {
+      trace(ctx, rect(-RING.outer, edge, RING.outer, growth.foot));
+      ctx.clip();
+    }
+    drawStage(ctx, { stage, fuel: 1, hot: false, open: false }, palette);
+    ctx.restore();
+  }
+  if (!whole) {
+    ctx.save();
+    ctx.globalAlpha *= 0.7;
+    ctx.strokeStyle = `rgb(${palette.rim.join()})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    trace(ctx, outline);
+    ctx.stroke();
+    // Within its outline only: a line where each block to come begins.
+    ctx.clip();
+    ctx.globalAlpha *= 0.4;
+    ctx.beginPath();
+    for (let i = Math.max(1, blocks); i < growth.blocks; i++) {
+      ctx.moveTo(-RING.outer, sliceEdge(growth, i));
+      ctx.lineTo(RING.outer, sliceEdge(growth, i));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 /** The outlines of all that stands at a stage besides today's square. */

@@ -3322,6 +3322,611 @@
           "scale": 1
         }
       ]
+    },
+    "stationArm": {
+      "edge": [
+        [
+          -12.5,
+          12.5
+        ],
+        [
+          -12.5,
+          -17.833333
+        ],
+        [
+          -10.833333,
+          -19.5
+        ],
+        [
+          -4,
+          -19.5
+        ],
+        [
+          -4,
+          -32.666667
+        ],
+        [
+          -7.333333,
+          -36
+        ],
+        [
+          -14.166667,
+          -36
+        ],
+        [
+          -14.166667,
+          -44
+        ],
+        [
+          14.166667,
+          -44
+        ],
+        [
+          14.166667,
+          -36
+        ],
+        [
+          7.333333,
+          -36
+        ],
+        [
+          4,
+          -32.666667
+        ],
+        [
+          4,
+          -19.5
+        ],
+        [
+          10.833333,
+          -19.5
+        ],
+        [
+          12.5,
+          -17.833333
+        ],
+        [
+          12.5,
+          12.5
+        ]
+      ],
+      "shapes": [
+        {
+          "kind": "polygon",
+          "role": "body",
+          "points": [
+            [
+              -12.5,
+              12.5
+            ],
+            [
+              -12.5,
+              -17.833333
+            ],
+            [
+              -10.833333,
+              -19.5
+            ],
+            [
+              -4,
+              -19.5
+            ],
+            [
+              -4,
+              -32.666667
+            ],
+            [
+              -7.333333,
+              -36
+            ],
+            [
+              -14.166667,
+              -36
+            ],
+            [
+              -14.166667,
+              -44
+            ],
+            [
+              14.166667,
+              -44
+            ],
+            [
+              14.166667,
+              -36
+            ],
+            [
+              7.333333,
+              -36
+            ],
+            [
+              4,
+              -32.666667
+            ],
+            [
+              4,
+              -19.5
+            ],
+            [
+              10.833333,
+              -19.5
+            ],
+            [
+              12.5,
+              -17.833333
+            ],
+            [
+              12.5,
+              12.5
+            ]
+          ]
+        },
+        {
+          "kind": "polygon",
+          "role": "rim",
+          "points": [
+            [
+              -12.5,
+              12.5
+            ],
+            [
+              -12.5,
+              -17.833333
+            ],
+            [
+              -10.833333,
+              -19.5
+            ],
+            [
+              -4,
+              -19.5
+            ],
+            [
+              -4,
+              -32.666667
+            ],
+            [
+              -7.333333,
+              -36
+            ],
+            [
+              -14.166667,
+              -36
+            ],
+            [
+              -14.166667,
+              -44
+            ],
+            [
+              14.166667,
+              -44
+            ],
+            [
+              14.166667,
+              -36
+            ],
+            [
+              7.333333,
+              -36
+            ],
+            [
+              4,
+              -32.666667
+            ],
+            [
+              4,
+              -19.5
+            ],
+            [
+              10.833333,
+              -19.5
+            ],
+            [
+              12.5,
+              -17.833333
+            ],
+            [
+              12.5,
+              12.5
+            ]
+          ],
+          "width": 3
+        }
+      ],
+      "mounts": [
+        {
+          "id": "dock",
+          "name": "Dock",
+          "types": [
+            "dock"
+          ],
+          "x": 25,
+          "y": 0,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "storage",
+          "name": "Storage",
+          "types": [
+            "storage"
+          ],
+          "x": -6,
+          "y": -6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "storage",
+          "outside": {
+            "x": -7.6,
+            "y": 12.5,
+            "angle": 90,
+            "scale": 1
+          }
+        },
+        {
+          "id": "trade",
+          "name": "Trade point",
+          "types": [
+            "trade"
+          ],
+          "x": 0,
+          "y": -6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "trade",
+          "data": {
+            "buys": [
+              "ore"
+            ],
+            "sells": [
+              "ore"
+            ]
+          }
+        },
+        {
+          "id": "turrets",
+          "name": "Turret battery",
+          "types": [
+            "turret battery"
+          ],
+          "x": 6,
+          "y": -6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "battery"
+        },
+        {
+          "id": "shop",
+          "name": "Shop",
+          "types": [
+            "shop"
+          ],
+          "x": -6,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "shop",
+          "data": {
+            "items": [
+              {
+                "item": "ammo",
+                "n": 30
+              }
+            ]
+          },
+          "outside": {
+            "x": -12.5,
+            "y": -8.4,
+            "angle": 180,
+            "scale": 1
+          }
+        },
+        {
+          "id": "refinery",
+          "name": "Refinery",
+          "types": [
+            "refinery"
+          ],
+          "x": -6,
+          "y": 6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "refinery",
+          "outside": {
+            "x": -12.5,
+            "y": 0,
+            "angle": 180,
+            "scale": 1
+          }
+        },
+        {
+          "id": "repair",
+          "name": "Repair",
+          "types": [
+            "repair"
+          ],
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "repair"
+        },
+        {
+          "id": "shipyard",
+          "name": "Shipyard",
+          "types": [
+            "shipyard"
+          ],
+          "x": 0,
+          "y": 6,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "shipyard"
+        },
+        {
+          "id": "projects",
+          "name": "Projects",
+          "types": [
+            "projects"
+          ],
+          "x": 6,
+          "y": 0,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "radio",
+          "name": "Radio",
+          "types": [
+            "radio"
+          ],
+          "x": 6,
+          "y": 6,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "workshop",
+          "name": "Workshop",
+          "types": [
+            "factory"
+          ],
+          "x": 0,
+          "y": -12,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "factory",
+          "data": {
+            "kind": "workshop",
+            "speed": 20,
+            "mode": "order"
+          },
+          "outside": {
+            "x": 7.6,
+            "y": 12.5,
+            "angle": 90,
+            "scale": 1
+          }
+        },
+        {
+          "id": "factory",
+          "name": "Factory",
+          "types": [
+            "factory"
+          ],
+          "x": 6,
+          "y": -12,
+          "angle": 0,
+          "scale": 1,
+          "outside": {
+            "x": 7.6,
+            "y": 12.5,
+            "angle": 90,
+            "scale": 1
+          }
+        },
+        {
+          "id": "factory2",
+          "name": "Second factory",
+          "types": [
+            "factory"
+          ],
+          "x": -6,
+          "y": -12,
+          "angle": 0,
+          "scale": 1,
+          "outside": {
+            "x": -12.5,
+            "y": 8.4,
+            "angle": 180,
+            "scale": 1
+          }
+        },
+        {
+          "id": "refineryPad",
+          "name": "Refinery pad",
+          "types": [
+            "refinery pad"
+          ],
+          "x": -25,
+          "y": 0,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "blockPad",
+          "name": "Block pad",
+          "types": [
+            "block pad"
+          ],
+          "x": 25,
+          "y": 25,
+          "angle": 0,
+          "scale": 1
+        },
+        {
+          "id": "haulerBerth",
+          "name": "Hauler berth",
+          "types": [
+            "berth"
+          ],
+          "x": 0,
+          "y": -53.05,
+          "angle": 90,
+          "scale": 1,
+          "framePart": "berth",
+          "data": {
+            "nose": true
+          }
+        },
+        {
+          "id": "interior",
+          "name": "Interior",
+          "types": [
+            "interior"
+          ],
+          "x": 0,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "interior",
+          "data": {
+            "rooms": [
+              {
+                "kind": "mouth",
+                "x": -2,
+                "y": -8,
+                "turn": 0
+              },
+              {
+                "kind": "straight",
+                "x": -1,
+                "y": -8,
+                "turn": 0
+              },
+              {
+                "kind": "bend",
+                "x": 0,
+                "y": -8,
+                "turn": 0
+              },
+              {
+                "kind": "straight",
+                "x": 0,
+                "y": -7,
+                "turn": 1
+              },
+              {
+                "kind": "straight",
+                "x": 0,
+                "y": -6,
+                "turn": 1
+              },
+              {
+                "kind": "straight",
+                "x": 0,
+                "y": -5,
+                "turn": 1
+              },
+              {
+                "kind": "straight",
+                "x": 0,
+                "y": -4,
+                "turn": 1
+              },
+              {
+                "kind": "bend",
+                "x": 0,
+                "y": -3,
+                "turn": 1
+              },
+              {
+                "kind": "straight",
+                "x": -1,
+                "y": -3,
+                "turn": 0
+              },
+              {
+                "kind": "bend",
+                "x": -2,
+                "y": -3,
+                "turn": 3
+              },
+              {
+                "kind": "straight",
+                "x": -2,
+                "y": -2,
+                "turn": 1
+              },
+              {
+                "kind": "bend",
+                "x": -2,
+                "y": -1,
+                "turn": 2
+              },
+              {
+                "kind": "straight",
+                "x": -1,
+                "y": -1,
+                "turn": 0
+              },
+              {
+                "kind": "hangar",
+                "x": 0,
+                "y": -1,
+                "turn": 0,
+                "w": 2,
+                "h": 2,
+                "pads": 2,
+                "doors": [
+                  {
+                    "x": 0,
+                    "y": 0,
+                    "side": 2
+                  },
+                  {
+                    "x": 0,
+                    "y": 1,
+                    "side": 1
+                  }
+                ]
+              },
+              {
+                "kind": "tube",
+                "x": 0,
+                "y": 1,
+                "turn": 1
+              }
+            ]
+          }
+        },
+        {
+          "id": "intake",
+          "name": "Service ring",
+          "types": [
+            "intake"
+          ],
+          "x": 12.5,
+          "y": 0,
+          "angle": 0,
+          "scale": 1,
+          "framePart": "intake",
+          "data": {
+            "size": 120
+          }
+        },
+        {
+          "id": "shipBerth",
+          "name": "Ship berth",
+          "types": [
+            "berth"
+          ],
+          "x": 18.333333,
+          "y": -40,
+          "angle": 90,
+          "scale": 1
+        }
+      ]
     }
   },
   "hullInfo": {
@@ -3503,6 +4108,14 @@
         "station"
       ],
       "name": "Landing site"
+    },
+    "stationArm": {
+      "programs": [],
+      "loadouts": [],
+      "usedBy": [
+        "station"
+      ],
+      "name": "Station with an arm"
     }
   },
   "partArt": {

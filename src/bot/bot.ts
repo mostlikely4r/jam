@@ -16,8 +16,9 @@ import { computerBudget, fitPrograms, hasSubtype, programsUse, works, type Modul
 import { pilotGun } from "../guns";
 import { isOreItem } from "../items";
 import { compileRole, mindsFileNow, newMind, PLAYER_ACTIONS, PLAYER_TRIGGERS, SHIPPED_MINDS, think, type CompiledRole, type Mind, type MindsFile, type Vocabulary } from "../minds";
+import { insideOutline, nearOutline } from "../outline";
 import { isProgram, partOf, shapeOf, type PartId } from "../parts";
-import { HAND_OVER_REACH, isRock, onBody, ringOf, SHIP_RADIUS, STATION_HALF, TICK, type ItemPlace, type Loose, type Poi, type Rock, type Sim } from "../sim";
+import { HAND_OVER_REACH, isRock, onBody, ringOf, SHIP_RADIUS, STATION_HALF, stationHalves, stationOutline, TICK, type FrameBody, type ItemPlace, type Loose, type Poi, type Rock, type Sim } from "../sim";
 import { bestPile, firstOnLine, leadOn, looseInReach, passes, pickTarget, rightInFront, scoopSpot, turnBetween, wayOut, worthShooting, type Pile } from "./field";
 import { flownByKeys, KeyHands, ProgramHands, turnPush, type Hands } from "./hands";
 import { BotLog, clock } from "./log";
@@ -130,13 +131,13 @@ const STATION_NEAR = Math.hypot(HAND_OVER_REACH + STATION_HALF, STATION_HALF);
  * enough that a hull rested against the dock's edge has nothing to run into.
  */
 export const UNDOCK_SPEED = 60;
-/** How far the solid box is padded when the way to the field is checked: the hull, and a margin. */
-const STATION_PAD = STATION_HALF + SHIP_RADIUS + 20;
+/** How far a station is padded when the way to the field is checked: the hull, and a margin. */
+const STATION_PAD = SHIP_RADIUS + 20;
 /**
  * How far out a way round a station may take the ship before it gives up and drags for the field
- * regardless: a field that close behind sits in the station's own shadow, and no way round.
+ * regardless, in times the distance that is clear of it: a field that close behind sits in the station's own shadow, and no way round.
  */
-const STATION_GIVE_UP = STATION_CLEAR * 4;
+const STATION_GIVE_UP = 4;
 
 /** Everything the bot may call on the sim: player inputs, and what it reads to decide. */
 export const BOT_CALLS = {
@@ -302,6 +303,25 @@ function crossesBox(from: { x: number; y: number }, to: { x: number; y: number }
     exit = Math.min(exit, Math.max(near, far));
   }
   return enter <= exit;
+}
+
+/** How far from the middle the ship counts as clear of a station: past every corner of the plain square, or of a bigger frame's whole outline. */
+function stationClear(station: Poi): number {
+  const { x, y } = stationHalves((station as FrameBody).frame);
+  return Math.max(STATION_CLEAR, Math.hypot(x, y) + SHIP_RADIUS + 40);
+}
+
+/** Whether a straight line in a station's own axes comes within `pad` of it: of the plain square's box, or of the shape of a frame that reaches past it. */
+function crossesStation(station: Poi, from: { x: number; y: number }, to: { x: number; y: number }, pad: number): boolean {
+  if (crossesBox(from, to, STATION_HALF + pad)) return true;
+  if (stationClear(station) <= STATION_CLEAR) return false;
+  const { outline } = stationOutline((station as FrameBody).frame);
+  const steps = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / SHIP_RADIUS);
+  for (let i = 0; i <= steps; i++) {
+    const at = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
+    if (insideOutline(outline, at.x, at.y) || nearOutline(outline, at.x, at.y, pad)) return true;
+  }
+  return false;
 }
 
 export class Bot {
@@ -1459,13 +1479,14 @@ export class Bot {
     const field = stationAxes(station, to.x, to.y);
     const out = Math.hypot(here.x, here.y);
     // Past every corner, with a clear way to the field: the trip out proper from here.
-    if (out >= STATION_CLEAR && !crossesBox(here, field, STATION_PAD)) {
+    const clear = stationClear(station);
+    if (out >= clear && !crossesStation(station, here, field, STATION_PAD)) {
       this.clearing = null;
       return false;
     }
     // A field so close behind that no way round the near side clears it is not worth going round
     // for ever: past this the trip out is given as it used to be.
-    if (out > STATION_GIVE_UP) {
+    if (out > clear * STATION_GIVE_UP) {
       this.clearing = null;
       return false;
     }
@@ -1480,7 +1501,7 @@ export class Bot {
     const sin = Math.sin(station.rotation);
     // Away from the face it's at first (the dock's open side, the ring's, the tube's), as a player
     // backs out, then along the station's own side.
-    const backing = out < STATION_CLEAR;
+    const backing = out < clear;
     const away = Math.abs(here.x) >= Math.abs(here.y) ? { x: Math.sign(here.x) || 1, y: 0 } : { x: 0, y: Math.sign(here.y) };
     const way = backing ? away : { x: 0, y: this.exitSide };
     const ux = way.x * cos - way.y * sin;
@@ -1515,7 +1536,7 @@ export class Bot {
   private stationLeaving(sim: Sim): Poi | null {
     const { ship } = sim;
     const dock = sim.nearestDock(ship.x, ship.y);
-    return Math.hypot(dock.x - ship.x, dock.y - ship.y) <= STATION_NEAR ? dock : null;
+    return Math.hypot(dock.x - ship.x, dock.y - ship.y) <= STATION_NEAR + stationClear(dock) - STATION_CLEAR ? dock : null;
   }
 
   /**
@@ -2443,17 +2464,18 @@ export class Bot {
    */
   private roundStation(sim: Sim, station: Poi, spot: { x: number; y: number }): { x: number; y: number } {
     const half = STATION_HALF + SHIP_RADIUS;
+    const clear = stationClear(station);
     const here = stationAxes(station, sim.ship.x, sim.ship.y);
     const to = stationAxes(station, spot.x, spot.y);
     const inside = (at: { x: number; y: number }) => Math.abs(at.x) < half && Math.abs(at.y) < half;
-    if (inside(here) || inside(to) || !crossesBox(here, to, half)) return spot;
+    if (inside(here) || inside(to) || !crossesStation(station, here, to, SHIP_RADIUS)) return spot;
     let best: { x: number; y: number } | null = null;
     let bestWay = Infinity;
     for (const [cx, cy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const corner = { x: cx * STATION_CLEAR, y: cy * STATION_CLEAR };
-      if (crossesBox(here, corner, half)) continue;
+      const corner = { x: cx * clear, y: cy * clear };
+      if (crossesStation(station, here, corner, SHIP_RADIUS)) continue;
       // A corner the rest of the way is clear from comes first; from the far side that's the far corner.
-      const through = crossesBox(corner, to, half) ? STATION_GIVE_UP * 10 : 0;
+      const through = crossesStation(station, corner, to, SHIP_RADIUS) ? clear * STATION_GIVE_UP * 10 : 0;
       const way = Math.hypot(corner.x - here.x, corner.y - here.y) + Math.hypot(to.x - corner.x, to.y - corner.y) + through;
       if (way < bestWay) {
         bestWay = way;

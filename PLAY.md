@@ -3,6 +3,20 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-98 · The station grows a long arm: was the tow worth doing?
+- from: Q-154
+- plan: docs/station-arm-plan.md
+- added: 2026-12-28
+- demo: station-arm
+- blocks: yes
+
+1. `npm run dev`, open with `?dev`, start a game at home. Tab, Station growth: **Start arm**, then **Bring its parts**. Hover the station.
+2. Take a block in the shop (you need a clamp), undock, press `G` at the pad and tow it to the dashed shape beside the station.
+3. **Add a block** a few times, then **Finish arm**. Undock, and watch it slide over.
+4. Dock again: fly in through the arm, or let the beam take you.
+
+Was the tow worth doing? Is the way in too long? Did you see why it was building?
+
 ## Passed
 
 ## P-97 · The home station's sizes: does the size pull?

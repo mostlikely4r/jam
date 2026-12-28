@@ -527,6 +527,15 @@ export class Chatter {
     this.stationSays(sim, atStation ? "Station turrets are online." : "Turrets are up at the field deposit.", true, from);
   }
 
+  /** A station starts on a bigger frame, or it stands (`docs/station-arm-plan.md`): said to those near, as station talk is. */
+  sizeStarted(sim: Sim, from: Poi, what: string, short: string): void {
+    this.stationSays(sim, `We keep running short of ${short}, so we're building a ${what}. Blocks are at the pad: we pay for every one towed over.`, false, from);
+  }
+
+  sizeStands(sim: Sim, from: Poi, what: string): void {
+    this.stationSays(sim, `The ${what} is on. The way in is at its end now.`, false, from);
+  }
+
   unlocked(sim: Sim, from: Poi, names: string[]): void {
     const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
     this.stationSays(sim, `New blueprint${names.length > 1 ? "s" : ""} in. The shop now stocks ${list}.`, true, from);

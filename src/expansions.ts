@@ -109,12 +109,15 @@ export function withGrown(layout: PartOverrides | undefined, grown: PartOverride
 
 /**
  * What growth asks a station's factories to keep, by item: what an expansion under way still needs
- * past the reserve, and what the ones that stand are fed with.
+ * past the reserve, with what the blocks of a bigger frame do (`src/stationSize.ts`), and what the
+ * ones that stand are fed with.
  */
-export function growthTargets(growing: Growing | null, grown: PartOverrides, reserve: number): Map<PartId, number> {
+export function growthTargets(growing: Growing | null, grown: PartOverrides, reserve: number, blocks: ReadonlyMap<PartId, number> = new Map()): Map<PartId, number> {
   const targets = new Map<PartId, number>();
   const want = (id: PartId, n: number) => targets.set(id, Math.max(targets.get(id) ?? 0, n));
-  if (growing) for (const [id, left] of growing.left) want(id, reserve + wholeLeft(left));
+  const needed = new Map(blocks);
+  if (growing) for (const [id, left] of growing.left) needed.set(id, (needed.get(id) ?? 0) + wholeLeft(left));
+  for (const [id, n] of needed) want(id, reserve + n);
   for (const part of Object.values(grown)) {
     const feeds = typeof part?.expansion === "string" ? expansionDef(part.expansion)?.feeds : undefined;
     for (const [id, n] of Object.entries(feeds ?? {})) want(id as PartId, n);

@@ -49,7 +49,7 @@ notice it, if the tow is a chore, or if the longer way in annoys. After slice 2:
 
 ---
 
-## Slice 1: the arm (Opus)
+## Slice 1: the arm (Opus) *(built 2026-12-28)*
 
 ### 1. The frame
 
@@ -164,7 +164,7 @@ block is placed in four hours, that is a finding to bring to the user, not somet
 
 **Try it**
 
-1. `npm run dev`, open with `?dev`, start a game at home. Tab, Station growth: **Start arm**. Hover the station.
+1. `npm run dev`, open with `?dev`, start a game at home. Tab, Station growth: **Start arm**, then **Bring its parts**. Hover the station.
 2. Take a block in the shop (you need a clamp), undock, press `G` at the pad and tow it to the dashed shape beside the station.
 3. **Add a block** a few times, then **Finish arm**. Undock, and watch it slide over.
 4. Dock again: fly in through the arm, or let the beam take you.
@@ -235,6 +235,26 @@ hold iron, at 12% and 25% of drops, and all are far from home, so a load will be
 2. **Send iron ship**, click it, and follow it out and back. Hover it now and then.
 3. **Lose iron ship**. Look at the berth, and at the station's tooltip.
 4. Did you follow it? Did losing it matter?
+
+## As built, slice 1
+
+What slice 2 needs to know, and where the build differs from the text above.
+
+- **Where things are.** `src/stationSize.ts` holds what a frame grows from (`FRAME_GROWTHS`, data keyed by frame: blocks, shape, where it is put together) and
+  `FrameSite`. The rest is in `src/sim.ts`: `countSizeShort` and `startFrameSite` (when), `frameNeeds` (parts), `swapFrame`, `slideBlocked` and `putFrameOn` (the swap),
+  `frameLook` (drawing). `Project` is the one name for a deposit, a battery or a frame. Tests: `src/arm.test.ts`.
+- **Berths.** The arm's `haulerBerth` has `{ nose: true }` in its berth data: a ship lies nose in and backs straight off. `shipBerth` is on the hull, empty.
+- **Money.** It starts only if the station can pay the 480 and still keep `stationCashBuffer`, as for a blueprint: at zero it couldn't buy the iron it waits for.
+- **Targets.** Both steel and carbon fibre are raised by what the blocks not yet made need. Iron's price isn't raised apart: at none of it the quote is at its top already.
+- **Ships in line** keep their claims and places while the dock is closed, and wait at the new mouth, rather than losing them.
+- **The slide** keeps its own time (`FrameSite.slid`), so it stops while a ship is in its way and goes on from there.
+- **The beam** is quicker on the long way in, only past its first leg and only going in, so a ride takes what it took. A ship flying itself in by hand takes about 65 s
+  from the mouth to the pad: it still flies at `handDockSpeed`.
+- **Going round a station** (`stationCircle` in `src/pilot.ts`) goes by its frame's own reach, and the J bot by its outline.
+- **Without `growsTo`** in the layout, a station that has its arm is the plain square again, and one still building gives back the deposits and the purse.
+- **Tow ships** take a block when they stop at the station, as for any project: one that has just set a block in doesn't turn back for the next.
+- **Dev panel**, Station growth: **Start arm** (gives the station the money it lacks), **Bring its parts** (now also for the blocks), **Add a block**, **Finish arm**.
+  `npm run flow` has `size:` lines: started, each block, the swap, and who tows.
 
 ## Needs first
 

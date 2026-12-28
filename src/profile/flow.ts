@@ -5,7 +5,8 @@
  * moved in and out, the traffic it's home to; per lane, what its haulers moved and how many wait
  * idle; and the traders' runs and the lane haulers' waits that hour. From the flow meter
  * (`docs/flow-view-plan.md`, step 5): the ore and fuel loop, each actor's credits, and the hole's
- * balance. When a station starts or finishes an expansion, and how far each is (`docs/station-growth-plan.md`). Written to docs/parity-log.md
+ * balance. When a station starts or finishes an expansion, and how far each is (`docs/station-growth-plan.md`),
+ * and the same for a bigger frame, with who tows blocks for it (`docs/station-arm-plan.md`). Written to docs/parity-log.md
  * (newest first, under the header) and printed. A station starving is measured, never a failure.
  *
  * Background only, never gates done:
@@ -19,7 +20,7 @@ import { LOOP_ACTORS, runLoop, type Said } from "../loop";
 import { isGood } from "../pricing";
 import { ITEMS } from "../items";
 import type { PartId } from "../parts";
-import { Sim, TICK } from "../sim";
+import { isBlock, Sim, TICK, type Base } from "../sim";
 import { DEFAULTS } from "../tuning";
 import { useShippedWorld } from "./world";
 
@@ -72,6 +73,22 @@ function flowed(): void {
 /** Station growth as it was at the last look, by base: the expansion under way, and the parts grown. */
 const growth = new Map<string, { id: string | null; grown: number }>();
 
+/** A station's bigger frame as it was at the last look, by base (`docs/station-arm-plan.md`). */
+const sizes = new Map<string, { site: string; frame: string; tows: number }>();
+
+/** Says when a station has started its bigger frame, had a block set in or gone on to the next stage since the last look, and who tows for it. */
+function sized(base: Base): void {
+  const site = base.growingTo;
+  const towing = site ? sim.pilots.filter((pilot) => pilot.record?.site === site || (pilot.ship.tow && isBlock(pilot.ship.tow) && pilot.ship.tow.site === site)).length : 0;
+  const now = { site: site ? `${site.frame} ${site.stage}, ${site.build.used} of ${site.build.used + site.build.left} parts in` : "", frame: String(base.body.frame), tows: towing };
+  const was = sizes.get(base.id) ?? { site: "", frame: now.frame, tows: 0 };
+  sizes.set(base.id, now);
+  const at = `${(sim.now / 3600).toFixed(2)} h  ${sim.baseName(base.id)}`;
+  if (now.site && now.site !== was.site) say(`  size: ${at} ${now.site}, ${base.blocks.length} blocks at the pad`);
+  if (now.tows > was.tows) say(`  size: ${at} ${now.tows} ship(s) towing a block for it`);
+  if (now.frame !== was.frame) say(`  size: ${at} is now a ${now.frame}`);
+}
+
 /** Says when a station has started or finished an expansion since the last look, a game minute ago. */
 function grew(): void {
   for (const base of sim.bases) {
@@ -82,6 +99,7 @@ function grew(): void {
     if (now.grown > was.grown) say(`  growth: ${at} finished its ${was.id ?? "expansion"}`);
     if (now.id && now.id !== was.id) say(`  growth: ${at} started its ${now.id}`);
   }
+  for (const base of sim.bases) sized(base);
 }
 
 /** One hour's lines: the counts since the last, each station, each lane. */
@@ -107,6 +125,9 @@ function hour(): void {
       const { total, in: put } = growthCount(def, base.expansion);
       say(`         building ${def.id}: ${Math.floor(put + 1e-6)} of ${total} parts, still to go ${[...base.expansion.left].map(([id, n]) => `${id} ${n.toFixed(1)}`).join(", ")}`);
     }
+    const site = base.growingTo;
+    if (site) say(`         growing into ${site.frame} (${site.stage}): ${site.build.used} of ${site.build.used + site.build.left} parts in, ${base.blocks.length} blocks at the pad, ${sim.traffic.filter((pilot) => pilot.towShip && pilot.ship.home === base.id).length} tow ships at home`);
+    else if (base.sizeShort > 0) say(`         short of what its bigger frame starts for: ${Math.round(base.sizeShort)} s so far`);
     moved.set(base.id, { ...base.moved });
   }
   for (const lane of sim.lanes) {

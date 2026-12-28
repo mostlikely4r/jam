@@ -16,7 +16,8 @@ import { Audio } from "./audio";
 import { MUSIC_TIMING, type MusicMode, MusicPlayer, MusicScheduler, musicSettingsFrom, nowPlayingText, usableTracks } from "./music";
 import musicList from "./music.json";
 import { Radio, type Beat } from "./radio";
-import { type Base, type Battery, type Deposit, DEPOSIT_REACH, IN_DEBT, PLAIN_ORE, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
+import { frameGrowth } from "./stationSize";
+import { type Base, type Deposit, DEPOSIT_REACH, IN_DEBT, PLAIN_ORE, type HullPlan, SHIP_RADIUS, type Ship, Sim, STATION_HALF, TICK, targetSpot, type Targetable } from "./sim";
 import { blocksToGo, isBuilt } from "./construction";
 import { type DragStart, ORDER_RING, Renderer } from "./render";
 import { newsLines } from "./newsBoard";
@@ -1250,7 +1251,7 @@ function updateShop(): void {
   const locker = base ? sim.lockerAt(base) : null;
   fillShopBars();
   const orders = base ? sim.ordersAt(base).map((order) => `${order.makes}${order.progress >= 1 ? "!" : ""}`).join() : "";
-  const state = `${shopOpen} ${tuning.fuel} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""} ${wingmenState()} ${PACKAGES.map((pack) => `${pack.id}:${sim.packagePrice(base, pack.id, ship) ?? "no"}`).join()} ${shopOpen && base ? chartOffers(sim, base).map((offer) => `${offer.key}:${offer.price}`).join() : ""}`;
+  const state = `${shopOpen} ${tuning.fuel} ${orders} ${sim.buyRefused} ${sim.oreIn(ship)} ${ship.hold.length} ${locker?.rows} ${locker?.items.length} ${base?.id} ${ship.home} ${ship.credits} ${[...ship.parts].join()} ${sim.drones.length} ${tuning.partPriceScale} ${tuning.partWeightScale} ${tuning.dronePrice} ${tuning.droneLimit} ${PARTS.map((part) => sim.hasPartsFor(sim.partPrice(part.id))).join()} ${sim.hasPartsFor(tuning.dronePrice)} ${[...sim.shopBase().blueprints].join()} ${[...sim.shopBase().blueprintPaid].join()} ${[...sim.shopBase().blueprintsOrdered].join()} ${sim.unlocked("deposit")} ${tuning.depositPrice} ${tuning.depositParts} ${sim.shopBase().blocks.map((job) => job.carrier?.home ?? "free").join()} ${sim.buildingProject(sim.shopBase())?.build.left ?? 0} ${sim.hasClamp(ship)} ${sim.blockJobFor(ship)?.base.id ?? ""} ${sim.unlocked("stationGuards")} ${sim.unlocked("depositGuards")} ${tuning.stationGuardPrice} ${tuning.stationGuardParts} ${tuning.depositGuardPrice} ${tuning.depositGuardParts} ${tuning.stationUnlocks} ${newsState()} ${[...sim.shopBase().stock].join()} ${JSON.stringify(ship.fit)} ${ship.programs.join()} ${[...ship.software].join()} ${PARTS.map((part) => part.icon.glyph + (part.icon.mark ?? "")).join()} ${ship.model} ${hullAsked} ${shopOpen && base ? hullOffers() : ""} ${wingmenState()} ${PACKAGES.map((pack) => `${pack.id}:${sim.packagePrice(base, pack.id, ship) ?? "no"}`).join()} ${shopOpen && base ? chartOffers(sim, base).map((offer) => `${offer.key}:${offer.price}`).join() : ""}`;
   if (state === shopState) return;
   shopState = state;
   shop.hidden = !docked || !shopOpen;
@@ -1638,24 +1639,17 @@ function stationCells(): HTMLButtonElement[] {
   ];
 }
 
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** The crate a block is drawn as, in the shop. */
 const BLOCK_ICON: PartIcon = { glyph: "crate", primary: "#4a4f5d", secondary: "#aab1bd", border: "#c4a4f0" };
-
-/** The project of a base that its blocks are for: the one its pad is supplying. */
-function buildingProject(base: Base): Deposit | Battery | null {
-  return (
-    sim.deposits.find((each) => each.base === base.id && !isBuilt(each.build)) ??
-    sim.batteries.find((each) => each.base === base.id && each.id === "depositGuards" && !isBuilt(each.build)) ??
-    null
-  );
-}
 
 /** The line for carrying a construction block out to a base's project, or null with none building. */
 function blockJobLine(): ShopLine | null {
   const base = sim.shopBase();
-  const project = buildingProject(base);
+  const project = sim.buildingProject(base);
   if (!project) return null;
-  const name = "guns" in project ? "Deposit turrets" : "Field deposit";
+  const name = "frame" in project ? capital(frameGrowth(project.frame)?.label ?? "station") : "guns" in project ? "Deposit turrets" : "Field deposit";
   const blocks = blocksToGo(project.build, sim.blockSize());
   const deposit = sim.blockDeposit();
   const pay = Math.round(project.build.purse / Math.max(1, project.build.blocks));
@@ -2352,8 +2346,21 @@ function buildTestTools(): void {
     const bring = devButton("Bring its parts", () => {
       said.textContent = sim.devBringParts();
     });
-    bring.title = "Puts what its expansion still lacks into its stock, with no credits moved. It fills at its usual rate";
-    body.append(label, stageLabel, devRow(start, bring), said);
+    bring.title = "Puts what its expansion, and the blocks of its long arm, still lack into its stock, with no credits moved. It fills at its usual rate";
+    // The bigger frame (`docs/station-arm-plan.md`), without the shortage or the tows.
+    const arm = devButton("Start arm", () => {
+      said.textContent = sim.devStartArm();
+    });
+    arm.title = "The station you're docked at, or else the nearest, starts building the long arm without being short of steel for ten minutes, and is given the money if it lacks it. Only one whose layout says it grows can";
+    const block = devButton("Add a block", () => {
+      said.textContent = sim.devAddArmBlock();
+    });
+    block.title = "Sets one block into the arm, from nowhere";
+    const finish = devButton("Finish arm", () => {
+      said.textContent = sim.devFinishArm();
+    });
+    finish.title = "Sets every block in. The arm goes on once every ship has left the dock and is out of its way";
+    body.append(label, stageLabel, devRow(start, bring), devRow(arm, block, finish), said);
   }
 
   {
@@ -2640,31 +2647,37 @@ function depositAt(clientX: number, clientY: number): Deposit | null {
   return best;
 }
 
-/** The nearest station a screen point lands on, if any: a right click there can mean a hand-over. */
+/** The nearest station a screen point lands on, or on what it is building beside it, if any: a right click there can mean a hand-over, or a block placed. */
 function stationAt(clientX: number, clientY: number): Base | null {
   let best: Base | null = null;
   let closest = Infinity;
+  const spot = renderer.screenToWorld(clientX, clientY);
   for (const base of sim.bases) {
     const distance = screenDistance(clientX, clientY, base.body.x, base.body.y);
-    if (distance >= reachScreen(STATION_HALF) || distance >= closest) continue;
+    if ((distance >= reachScreen(STATION_HALF) && !sim.overStation(base, spot.x, spot.y)) || distance >= closest) continue;
     best = base;
     closest = distance;
   }
   return best;
 }
 
+const STATION_CORNER = Math.hypot(STATION_HALF, STATION_HALF);
+
 /**
  * What a left click lands on: the nearest targetable thing the pointer is over, by the same
  * reach the right button uses. Nothing: empty space, which clears the picks.
  */
 function pickAt(clientX: number, clientY: number): Targetable | null {
+  const at = renderer.screenToWorld(clientX, clientY);
   let best: Targetable | null = null;
   let closest = Infinity;
   for (const target of sim.targetables()) {
     if (target === sim.ship) continue;
     const spot = targetSpot(target);
     const distance = screenDistance(clientX, clientY, spot.x, spot.y);
-    if (distance < reachScreen(spot.radius) && distance < closest) {
+    // A station with an arm reaches far one way only: past the plain square's corners, its shape counts.
+    const over = "spec" in target && spot.radius > STATION_CORNER ? distance < reachScreen(STATION_CORNER) || sim.overStation(target, at.x, at.y) : distance < reachScreen(spot.radius);
+    if (over && distance < closest) {
       best = target;
       closest = distance;
     }
@@ -2742,7 +2755,7 @@ window.addEventListener("mouseup", (event) => {
   // A click on a station with a rock in the clamp is a hand-over, if Tow control can fly it.
   if (!dragged) {
     const station = stationAt(fromX, fromY);
-    if (station && sim.orderDeliver(station)) return;
+    if (station && (sim.orderDeliver(station) || sim.orderPlace(station))) return;
     const deposit = depositAt(fromX, fromY);
     if (deposit && sim.orderPlace(deposit)) return;
   }

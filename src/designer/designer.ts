@@ -792,11 +792,23 @@ Layouts: ${layouts.join(", ")}`, "");
         // A station's settings move with it: its overrides are keyed by the new frame's mounts.
         const settings = node.kind === "station" ? stationSettings(node) : null;
         node.frame = frame.value;
+        if (node.growsTo === node.frame) delete node.growsTo;
         if (settings) writeStationSettings(node, settings);
         else node.parts = {};
         this.changed();
       });
       size.push(this.labelled("Frame (a hull flagged for this kind; its parts sit on its mounts)", frame));
+      if (node.kind === "station") {
+        const grows = document.createElement("select");
+        grows.append(new Option("Stays as it is", "", false, !node.growsTo));
+        for (const model of framesForKind(node.kind)) if (model !== node.frame) grows.append(new Option(hullName(model), model, false, model === node.growsTo));
+        grows.addEventListener("change", () => {
+          if (grows.value) node.growsTo = grows.value;
+          else delete node.growsTo;
+          this.changed();
+        });
+        size.push(this.labelled("Grows into (built from blocks, once it stays short of steel)", grows));
+      }
     }
     if (node.kind === "cloud") {
       // A cloud's own two sides, which set its reach: half the longer one.

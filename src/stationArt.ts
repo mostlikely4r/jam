@@ -14,7 +14,7 @@ import type { ShipModel } from "./parts";
 import { artLightNow, BAND_SHARE, drawLitBands, drawLitEdges, drawShapes, tooSmallToLight, type Color, type ShapePalette } from "./shipArt";
 import { lightTone } from "./litLook";
 import { drawPiece, type PieceLook } from "./stationPieces";
-import { drawStage, MOUTH_MOVES, TUBE_MOVES, type StageLook } from "./stationStages";
+import { drawGrowingFrame, drawStage, type GrowingLook, MOUTH_MOVES, TUBE_MOVES, type StageLook } from "./stationStages";
 
 /** The grey a station's deck is drawn in, and the paler grey of its edge. */
 export const STATION_BODY: Color = [0x6b, 0x72, 0x80];
@@ -179,8 +179,10 @@ export interface StationLook {
   tank: number | null;
   /** What its parts show outside, where its frame has places for them (`docs/working-look-plan.md`, step 5). */
   pieces?: PieceLook[];
-  /** Dev only: what it could grow into, drawn round it (`src/stationStages.ts`). */
+  /** What it has grown, or could grow with the dev slider, drawn round it (`src/stationStages.ts`). */
   stage?: StageLook | null;
+  /** The bigger frame being put together beside it, or sliding onto it (`docs/station-arm-plan.md`). */
+  growing?: GrowingLook | null;
   /** Its interior, where it has one (`docs/docking-plan.md`). */
   interior?: InteriorLook | null;
   /** Its service ring, where it has one (`docs/docking-plan.md`, step 3). */
@@ -380,8 +382,9 @@ export function drawStationArt(ctx: CanvasRenderingContext2D, look: StationLook)
     drawZone(ctx, look.zone.size, look.zone.inUse ? "rgba(143, 227, 161, 0.2)" : "rgba(143, 227, 161, 0.07)", DOCK_COLOR);
     ctx.restore();
   }
-  if (look.stage) drawStage(ctx, look.stage, standingPalette());
   for (const berth of look.berths ?? []) drawBerthArms(ctx, berth);
+  if (look.stage) drawStage(ctx, look.stage, standingPalette());
+  if (look.growing) drawGrowingFrame(ctx, look.growing, standingPalette());
   if (look.ring) drawRingField(ctx, look.ring);
   // Under the frame, so they read as bolted on.
   for (const piece of look.pieces ?? []) drawPiece(ctx, piece, standingPalette());

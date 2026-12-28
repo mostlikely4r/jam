@@ -157,6 +157,10 @@ export interface WorldNode {
    * yes, but no for a pirate base. One set to no is still found by flying.
    */
   chartSold?: boolean;
+  /**
+   * Stations: the frame it grows into by itself (`docs/station-arm-plan.md`). Missing: it stays as it is.
+   */
+  growsTo?: ShipModel;
   /** How many go round in this orbit, itself included. Copies are the same thing without children. */
   count: number;
   /** How far each copy may wander from even spacing, as a % of half the gap between them. */
@@ -923,6 +927,7 @@ export function parseWorld(text: string): World | null {
         // Kept only when it says something of its own, so a node without one is the node it always was.
         ...(kind === "station" && typeof raw.chartBubble === "number" && Number.isFinite(raw.chartBubble) && raw.chartBubble > 0 ? { chartBubble: raw.chartBubble } : {}),
         ...(typeof raw.chartSold === "boolean" && raw.chartSold !== chartSoldDefault(kind) ? { chartSold: raw.chartSold } : {}),
+        ...(kind === "station" && typeof raw.growsTo === "string" && raw.growsTo !== frame && framesForKind(kind).includes(raw.growsTo) ? { growsTo: raw.growsTo } : {}),
         count: Math.max(1, Math.floor(num("count", 1))),
         angleVariance: num("angleVariance"),
         orbitVariance: num("orbitVariance"),
@@ -950,7 +955,7 @@ export function parseWorld(text: string): World | null {
 const NODE_KEYS: (keyof WorldNode)[] = [
   "id", "name", "kind", "frame", "radius", "surface", "pull", "pullFull", "pullAccel", "atmosphere", "burnSpeed",
   "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "nav", "looks", "width", "height", "ringInner", "falloff", "arc", "density", "effects",
-  "template", "ships", "faction", "homeLocked", "ground", "chartBubble", "chartSold",
+  "template", "ships", "faction", "homeLocked", "ground", "chartBubble", "chartSold", "growsTo",
   "count", "angleVariance", "orbitVariance", "orbitRadius", "eccentricity", "periapsisAngle", "orbitPeriod", "orbitPhase",
   "spinPeriod", "spinPhase", "children",
 ];
@@ -993,6 +998,8 @@ function ordered(node: Record<string, unknown>): Record<string, unknown> {
     // A chart bubble of the default rule, and charts sold as the kind's default, are left out.
     if (key === "chartBubble" && (node.kind !== "station" || !((node.chartBubble as number) > 0))) continue;
     if (key === "chartSold" && (node.chartSold === undefined || node.chartSold === chartSoldDefault(node.kind as NodeKind))) continue;
+    // Only a station grows, and into another frame than its own.
+    if (key === "growsTo" && (node.kind !== "station" || !node.growsTo || node.growsTo === node.frame)) continue;
     out[key] = key === "looks" ? (node.looks as CloudLookSpec[]).map(orderedLook) : node[key];
   }
   for (const key of Object.keys(node)) if (!(NODE_KEYS as string[]).includes(key)) out[key] = node[key];

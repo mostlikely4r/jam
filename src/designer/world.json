@@ -227,6 +227,7 @@
                             }
                           }
                         },
+                        "growsTo": "stationArm",
                         "count": 1,
                         "angleVariance": 0,
                         "orbitVariance": 0,

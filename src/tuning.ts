@@ -573,6 +573,10 @@ export const DEFAULTS = {
   growthShortShare: 0.5,
   /** Seconds in a row it has to be short before it starts building. */
   growthShortSeconds: 600,
+  /** Credits a station puts up for having the blocks of a bigger frame brought, shared over them (`docs/station-arm-plan.md`). */
+  armPrice: 480,
+  /** Seconds that frame takes to slide onto the station. */
+  armSlideSeconds: 12,
 
   defenderPrice: 500,
 
@@ -933,6 +937,8 @@ export const GROUPS: Group[] = [
     sliders: [
       { key: "growthShortShare", label: "A station is short below this share of its target", min: 0, max: 1, step: 0.05 },
       { key: "growthShortSeconds", label: "Seconds short before it starts building", min: 0, max: 3600, step: 30 },
+      { key: "armPrice", label: "Credits a station pays for the tows of an arm", min: 0, max: 5000, step: 60 },
+      { key: "armSlideSeconds", label: "Seconds the arm takes to slide on", min: 0, max: 60, step: 1 },
     ],
     switches: [{ key: "stationGrowth", label: "Stations build a part that makes what they stay short of" }],
   },

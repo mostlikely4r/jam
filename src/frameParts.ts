@@ -82,8 +82,12 @@ export interface FramePartData {
    * the intake's beam and refuels, rearms and repairs. The mount is the slot the beam ends in.
    */
   intake: { size: number };
-  /** Where a big ship clamps to the outside (`docs/docking-plan.md`, step 4): its middle on the mount, its nose the way the mount faces. */
-  berth: Record<string, never>;
+  /**
+   * Where a big ship clamps to the outside (`docs/docking-plan.md`, step 4): its middle on the mount,
+   * its nose the way the mount faces. It lies along the station, and leaves to the side; with
+   * `nose` it is held nose in, and backs straight out (`docs/station-arm-plan.md`).
+   */
+  berth: { nose?: true };
 }
 
 /**
@@ -152,7 +156,7 @@ export const FRAME_PARTS: { [K in FramePartKind]: FramePartDef<K> } = {
     mountType: "intake",
     read: (raw) => ({ size: count(raw.size) || 120 }),
   },
-  berth: { name: "Berth", mountType: "berth", onlyOn: "station", read: none },
+  berth: { name: "Berth", mountType: "berth", onlyOn: "station", read: (raw) => (raw.nose === true ? { nose: true as const } : {}) },
   dock: {
     name: "Dock zone",
     mountType: "dock",

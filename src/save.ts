@@ -4,7 +4,7 @@ import type { Sim } from "./sim";
  * Bump this whenever what a save holds changes shape, so an old save is turned away
  * rather than loaded into a world it no longer fits.
  */
-export const SAVE_VERSION = 32;
+export const SAVE_VERSION = 33;
 /**
  * The oldest save that still loads: `Sim.restore` reads saves from here on into today's shape.
  * Version 11 kept a project's parts and funding loose on it, before construction was generic.
@@ -50,6 +50,8 @@ export const SAVE_VERSION = 32;
  * flying, and no hauler has said there's room yet.
  * Version 31 had no station growth (`docs/station-growth-plan.md`): its stations load with nothing
  * short, under way or grown, and can grow from there.
+ * Version 32 had no bigger frames (`docs/station-arm-plan.md`): its stations load as their layout has
+ * them, with none being built.
  */
 export const OLDEST_SAVE = 11;
 

@@ -2,16 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-154 · Station arm, slice 1: blocks go on, the arm stands, the way in moves out · build
-- state: in progress
-- who: strong
-- backlog: S-126
-- plan: docs/station-arm-plan.md
-- added: 2026-12-28
-
-Home builds a long arm from 12 towed blocks and swaps to the bigger frame. Stops for the user to play.
-strong: judged by eye, and it changes saves and docking while ships use the station.
-
 ## Q-155 · Station arm, slice 2: home's own ship goes for iron · build
 - state: queued
 - who: cheap
@@ -87,6 +77,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-154 · Station arm, slice 1: blocks go on, the arm stands, the way in moves out · build
+- state: done
+- done: 2026-12-28
+- who: strong
+- backlog: S-126
+- plan: docs/station-arm-plan.md
+- added: 2026-12-28
+
+Home builds a long arm from 12 towed blocks beside itself, and swaps to the bigger frame once everyone has left.
+Waits for the user to play it (P-98) before slice 2.
 
 ## Q-151 · The first big step: a station gets a long arm, built from goods · spec
 - state: done

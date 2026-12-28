@@ -15,7 +15,7 @@ import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, 
 import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
 import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
 import { arrivingPiece, shownPieces, stationPieces } from "./stationPieces";
-import { armBerth, MOUTH_MOVES, onStage } from "./stationStages";
+import { armBerth, MOUTH_MOVES, onStage, realStage } from "./stationStages";
 import { type BerthLook, drawDepositArt, drawPirateBaseArt, drawStationArt, type InteriorLook, type RingLook } from "./stationArt";
 import { holdApproach, shipArtState, stationArtState, SpinMemory, WarmMemory, type ArtState, type HeldApproach } from "./artState";
 import { haulerPods, PodBoard, podLayout } from "./pods";
@@ -41,6 +41,7 @@ import {
   targetSpot,
   isBlock,
   type Base,
+  type FrameBody,
   type Poi,
   type PoiReading,
   type Ship,
@@ -1113,12 +1114,14 @@ export class Renderer {
     const pieces = stationPieces(station.frame, working(station) ? station.parts : [], { fuel, refining: base.refining !== null, factories: base.factories });
     // What it's building is the sim's to say: the dev slider only works on what stands.
     const arriving = arrivingPiece(station.frame, station.parts, sim.growthLook(base));
-    const stage = this.stageOf(sim, station);
+    const real = realStage(station.frame);
+    const stage = Math.max(real.stage, this.stageOf(sim, station));
     const standing = this.stationShown < 1 && this.nearestStation(sim) === base ? shownPieces(pieces, this.stationShown) : pieces;
     drawStationArt(ctx, {
-      frame: station.frame,
+      // A stage it is for real is drawn round the frame it grew from.
+      frame: real.core,
       zone: zone && { x: zone.x, y: zone.y, size: zone.size, inUse: sim.dockedAt() === station },
-      berths: stage >= MOUTH_MOVES ? [] : this.berthLooks(sim, base),
+      berths: stage >= MOUTH_MOVES && real.stage < MOUTH_MOVES ? [] : this.berthLooks(sim, base),
       ore: sim.oreCount(base.ore),
       parts: sim.partsHeld(base),
       half: STATION_HALF,
@@ -1127,11 +1130,12 @@ export class Renderer {
       tank: pieces.some((piece) => piece.kind === "storage") ? null : fuel,
       pieces: arriving ? [...standing, arriving] : standing,
       // With fuel off its tanks have no level of their own: drawn full.
-      stage: stage > 0 ? { stage, fuel: fuel ?? 1, hot: base.refining !== null, open: this.roofOpen(sim, station) } : null,
+      stage: stage > 0 ? { stage, real: real.stage, fuel: fuel ?? 1, hot: base.refining !== null, open: this.roofOpen(sim, station) } : null,
+      growing: sim.frameLook(base),
       interior: this.interiorLook(sim, base),
       ring: this.ringLook(sim, base),
     });
-    if (stage >= MOUTH_MOVES) this.drawStageShip(this.light === null ? null : this.light - rotation);
+    if (stage >= MOUTH_MOVES && real.stage < MOUTH_MOVES) this.drawStageShip(this.light === null ? null : this.light - rotation);
     setArtTime(null);
     setArtState(null);
     setArtLight(null);
@@ -1983,7 +1987,8 @@ export class Renderer {
   private roofOpen(sim: Sim, station: Poi): boolean {
     const ship = this.follow ?? sim.ship;
     const stage = this.stageOf(sim, station);
-    if (stage > 0) {
+    // What it has for real is solid: only inside it does the roof open.
+    if (stage > realStage((station as FrameBody).frame).stage) {
       const [dx, dy] = [ship.x - station.x, ship.y - station.y];
       const [cos, sin] = [Math.cos(station.rotation), Math.sin(station.rotation)];
       if (onStage(stage, dx * cos + dy * sin, dy * cos - dx * sin)) return true;
@@ -3033,7 +3038,7 @@ export class Renderer {
     const { camX, camY, scale, width, height } = this.view;
     const at = { x: camX + (pointer.x * dpr - width / 2) / scale, y: camY + (pointer.y * dpr - height / 2) / scale };
     for (const spot of this.stationSpots) {
-      if (!onStation(spot, at)) continue;
+      if (!onStation(sim, spot, at)) continue;
       const tip = sim.stationTip(spot.base, sim.ship, this.dev);
       canvasTip(pointer, () => tip.text, tip.full);
       return;
@@ -3050,8 +3055,8 @@ export class Renderer {
   }
 }
 
-/** Whether a world point is on a station drawn at `spot`: its body, or its dock zone. */
-function onStation(spot: { base: Base; x: number; y: number; rotation: number }, at: { x: number; y: number }): boolean {
+/** Whether a world point is on a station drawn at `spot`: its body, what is being built beside it, or its dock zone. */
+function onStation(sim: Sim, spot: { base: Base; x: number; y: number; rotation: number }, at: { x: number; y: number }): boolean {
   const dx = at.x - spot.x;
   const dy = at.y - spot.y;
   const cos = Math.cos(spot.rotation);
@@ -3059,9 +3064,8 @@ function onStation(spot: { base: Base; x: number; y: number; rotation: number },
   // Back into the station's own frame, where its box sits square.
   const x = dx * cos + dy * sin;
   const y = -dx * sin + dy * cos;
-  const on = (left: number, down: number, half: number) => Math.abs(left) <= half && Math.abs(down) <= half;
   const zone = zoneOf(spot.base.body);
-  return on(x, y, STATION_HALF) || (!!zone && Math.hypot(x - zone.x, y - zone.y) <= zone.size);
+  return sim.overStationAt(spot.base, { x, y }) || (!!zone && Math.hypot(x - zone.x, y - zone.y) <= zone.size);
 }
 
 /** A module's colour: its own while it works, orange once damaged, near black once destroyed. */

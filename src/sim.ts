@@ -15,8 +15,9 @@ import { newFactory, orderJobs, progressOf, targetOf, tickFactory, type Factory,
 import { frameMountSpot, HULL_UNIT, partOn, partSpot, readOverrides, resolveParts, tradeNames, type FramePart, type FramePartData, type FramePartKind, type PartOverrides } from "./frameParts";
 import { EXPANSIONS, expansionDef, expansionRefusal, freeMount, type Growing, growthCount, growthTargets, grownKept, grownPart, readGrowing, startGrowing, wholeLeft, withGrown, withTargets, type Expansion } from "./expansions";
 import { checkInterior, interiorCells, interiorRoute, interiorSpots, interiorThroats, interiorWalls, type InteriorPlace, type InteriorSpots, type Point, type Room, type RoomKind, type Wall } from "./interior";
-import { nearOutline, outlineReach, sweepOutline, type Outline as Loop } from "./outline";
+import { insideOutline, nearOutline, outlineReach, sweepOutline, type Outline as Loop } from "./outline";
 import { closestApproach as closestMeeting, type Motion } from "./relative";
+import { blocksIn, type FrameGrowth, frameGrowth, type FrameSite, inSlideWay, nextSlice, readFrameSite, slideOffset } from "./stationSize";
 import { addParts, constructionFromOld, finishConstruction, isBuilt, placeBlock as setBlockIn, startConstruction, type Construction } from "./construction";
 import { accountOf as ownedAccount, type Account, type Agent, type Owned, ownerLoop } from "./owners";
 import { orbitState } from "./kepler";
@@ -36,12 +37,15 @@ export const TICK = 1 / 120;
 const LAND_SECONDS = 0.5;
 /** How often a station's shortages are looked at, in ticks: once a second (`docs/station-growth-plan.md`). */
 const SHORT_CHECK_TICKS = 120;
+const NO_NEEDS: ReadonlyMap<PartId, number> = new Map();
 /** How fast the beam turns a ship along its route, in radians a second. */
 const BEAM_TURN = 3;
 /** Seconds an AI pilot stops asking for a dock before its ship gives up its claim there, or leaves its pad. */
 const DOCK_UNASKED = 0.5;
 /** How far off a berth its beam's route begins, and how far off a ship comes to before that, in world units. */
 const BERTH_ENTRY = 90;
+/** How long the plain station's way in to a pad is: the beam carries a ship through a longer one that much faster (`docs/station-arm-plan.md`). */
+const PLAIN_WAY_IN = 290;
 const BERTH_APPROACH = 180;
 /** How near the berth's own facing a ship has to point to clamp there by hand. */
 const BERTH_FACING = (20 * Math.PI) / 180;
@@ -573,7 +577,7 @@ export interface Block extends Body {
   /** The base that made it. */
   base: string;
   /** The project it's for, and whose catch will take it. */
-  site: Deposit | Battery;
+  site: Project;
   /** The ship whose job it is, while it's at the pad or being carried: only that ship may clamp it. Claimed, it's set; let go of in the open, it's cleared. */
   carrier: Ship | null;
   /** Who paid the deposit: gets it back when the block is placed, whoever carries it. */
@@ -581,7 +585,7 @@ export interface Block extends Body {
   /** Set while the clamp or a project's catch holds it. */
   held?: "tow" | "catch";
   /** The project whose catch has it, while `held` is "catch". */
-  catcher?: Deposit | Battery;
+  catcher?: Project;
   /** The ship that last let it go, if one did: whoever places it is paid. */
   releasedBy?: Ship;
 }
@@ -593,8 +597,8 @@ export function isBlock(body: Rock | Block): body is Block {
 
 /** A block waiting at a base's pad: one job, to be taken and carried out to its project. */
 export interface BlockJob {
-  /** The project it's for: the deposit being built, or the turrets for one. */
-  site: Deposit | Battery;
+  /** The project it's for: the deposit being built, the turrets for one, or a bigger frame for the station. */
+  site: Project;
   /** The ship that took the job, if one has: only it may clamp the block. */
   carrier: Ship | null;
   /** Who paid the deposit: gets it back when the block is placed. */
@@ -698,6 +702,9 @@ export interface Battery {
   /** The part being built, as a deposit's frame is: its turrets work once it's done. */
   build: Construction;
 }
+
+/** Anything a station builds from blocks towed to it: turrets have `guns`, a station's next frame has a `frame`, and a deposit neither. */
+export type Project = Deposit | Battery | FrameSite;
 
 /**
  * Where a thing that stands still in the world should be: the spot the designer gave it on its
@@ -819,7 +826,8 @@ const NO_BERTHS: Berth[] = [];
 
 /**
  * A body's berths (`docs/docking-plan.md`, step 4): one at each berth part. A ship lies along its
- * mount's facing, so out is straight off to the side, away from the body's middle.
+ * mount's facing, so out is straight off to the side, away from the body's middle. At one marked
+ * `nose` it is held nose in, and out is straight back.
  */
 export function berthsOf(poi: Poi): Berth[] {
   if (!("parts" in poi)) return NO_BERTHS;
@@ -832,6 +840,8 @@ export function berthsOf(poi: Poi): Berth[] {
     .map((part) => {
       const at = partSpot(body.frame, part);
       const heading = ((hullMounts(body.frame).find((mount) => mount.id === part.mount)?.angle ?? 0) * Math.PI) / 180;
+      // Held nose in, it backs straight out.
+      if (part.data.nose) return { x: at.x, y: at.y, heading, dx: -Math.cos(heading), dy: -Math.sin(heading) };
       const side = -Math.sin(heading) * at.x + Math.cos(heading) * at.y < 0 ? -1 : 1;
       return { x: at.x, y: at.y, heading, dx: -Math.sin(heading) * side, dy: Math.cos(heading) * side };
     });
@@ -1121,6 +1131,8 @@ export interface StationSpec {
   name: string;
   /** Its frame, by hull name. Without one, `STATION_FRAME`. */
   frame?: ShipModel;
+  /** The frame it grows into by itself (`docs/station-arm-plan.md`). Without one, it stays as it is. */
+  growsTo?: ShipModel;
   rotationPeriod: number;
   /** Its spin at clock 0, in radians. */
   spinPhase?: number;
@@ -1273,6 +1285,12 @@ export interface Base {
   expansion: Growing | null;
   /** The parts it has gained, by mount, on top of its layout's. */
   grown: PartOverrides;
+  /** The frame it has grown to, over its layout's, or null (`docs/station-arm-plan.md`). */
+  size: ShipModel | null;
+  /** The frame being built beside it from blocks, or null. */
+  growingTo: FrameSite | null;
+  /** Seconds in a row it has been short of what makes it start on that frame. */
+  sizeShort: number;
 }
 
 /**
@@ -1349,6 +1367,9 @@ type BaseState = Pick<
   | "shortFor"
   | "expansion"
   | "grown"
+  | "size"
+  | "growingTo"
+  | "sizeShort"
 >;
 
 /**
@@ -1392,7 +1413,7 @@ export interface TripRecord {
   /** A tow or block record is carrying this; without it, it's on its way to fetch one. The body itself is in the ship's clamp (`ship.tow`). */
   hauling?: "rock" | "block";
   /** The project a block record is carrying one to, so its site is found after a load. */
-  site?: Deposit | Battery;
+  site?: Project;
   /**
    * Set once this leg has counted itself low on fuel and its rules were asked again mid-leg
    * (`Sim.weighsFuelMidLeg`): a leg they keep it on isn't weighed again.
@@ -2065,7 +2086,9 @@ export class Sim {
   /** Set inside `warmUp`: a station may start an expansion then, but no parts go in. */
   private warming = false;
   /** What growth asks each station's factories to keep, and their data with it, kept until something changes. */
-  private growthKept = new WeakMap<Base, { building: Growing | null; units: number; grown: PartOverrides; reserve: number; targets: ReadonlyMap<PartId, number> }>();
+  private growthKept = new WeakMap<Base, { building: Growing | null; units: number; blocks: number; grown: PartOverrides; reserve: number; targets: ReadonlyMap<PartId, number> }>();
+  /** A station whose dock is closed for its new frame, as it will be once that is on: what ships in line go by. By the parts it has now. */
+  private nextBodies = new WeakMap<readonly FramePart[], FrameBody>();
   private growthData = new WeakMap<FactoryData, { targets: ReadonlyMap<PartId, number>; data: FactoryData }>();
 
   get now(): number {
@@ -2272,8 +2295,8 @@ export class Sim {
       rideHintSaid: this.rideHintSaid,
 
       bases: this.bases.map(
-        ({ id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved, shortFor, expansion, grown }): BaseState => ({
-          id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved, shortFor, expansion, grown,
+        ({ id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved, shortFor, expansion, grown, size, growingTo, sizeShort }): BaseState => ({
+          id, account, ore, partCarry, stock, lostTraffic, blueprints, wanted, blueprintPaid, blueprintsOrdered, board, refining, blocks, factories, moved, shortFor, expansion, grown, size, growingTo, sizeShort,
         }),
       ),
       deposits: this.deposits,
@@ -2520,7 +2543,7 @@ export class Sim {
       }
       const inside = this.insideStation(ship) !== null;
       const held = dock.stage !== "claimed" || !!dock.hand || inside;
-      const way = this.dockWay(base.body, dock.kind, dock.index)!;
+      const way = this.dockWay(this.dockBody(base.body), dock.kind, dock.index)!;
       ship.dock = dock.stage === "beamOut" || dock.out ? null : { base: dock.base, kind: dock.kind, index: dock.index, stage: "claimed", since: dock.since ?? 0 };
       if (held) {
         const spot = onBody(base.body, way.approach);
@@ -2943,6 +2966,9 @@ export class Sim {
       shortFor: new Map(),
       expansion: null,
       grown: {},
+      size: null,
+      growingTo: null,
+      sizeShort: 0,
     };
     this.syncFactories(base);
     return base;
@@ -2996,6 +3022,10 @@ export class Sim {
       shortFor: saved.shortFor instanceof Map ? saved.shortFor : new Map(),
       expansion: readGrowing(saved.expansion),
       grown: readOverrides(saved.grown),
+      // One from before stations grew in size (version 32) is as its layout has it, with nothing under way.
+      size: typeof saved.size === "string" && frameGrowth(saved.size) ? saved.size : null,
+      growingTo: readFrameSite(saved.growingTo, base.id),
+      sizeShort: typeof saved.sizeShort === "number" ? saved.sizeShort : 0,
     });
     // A save from before blueprints were items holds a module's or a program's as a flag: it becomes the item.
     for (const id of [...base.blueprints]) {
@@ -3131,10 +3161,13 @@ export class Sim {
    */
   private fitBaseParts(base: Base): void {
     const { body, spec } = base;
+    // The size it has grown to counts for as long as the layout says it grows to that.
+    if (base.size !== null && base.size !== spec.growsTo) base.size = null;
+    if (base.growingTo && (base.growingTo.frame !== spec.growsTo || base.size !== null)) this.dropFrameSite(base);
+    body.frame = base.size ?? spec.frame ?? STATION_FRAME;
     // The layout wins: what the station grew on a mount the layout has since filled is gone.
     base.grown = grownKept(body.frame, spec.parts, base.grown);
-    const overrides = withGrown(spec.parts, base.grown);
-    body.parts = placeInterior(body.frame, resolveParts(body.frame, overrides), overrides, this.tuning.interiorCell, spec.name || base.id);
+    body.parts = this.partsOn(base, body.frame);
     const { expansion } = base;
     const def = expansion && expansionDef(expansion.id);
     // One under way on a mount since filled goes on at another, if the station still has a use and a place for it.
@@ -3143,6 +3176,12 @@ export class Sim {
       expansion.mount = freeMount(def, body.frame, body.parts)!;
     }
     this.syncFactories(base);
+  }
+
+  /** The parts a base has on a frame: its layout's, with what it has grown on top. A new list each time. */
+  private partsOn(base: Base, frame: ShipModel): FramePart[] {
+    const overrides = withGrown(base.spec.parts, base.grown);
+    return placeInterior(frame, resolveParts(frame, overrides), overrides, this.tuning.interiorCell, base.spec.name || base.id);
   }
 
   /** Puts a place where its orbits say now, with its spec's carrying. */
@@ -4139,15 +4178,16 @@ export class Sim {
 
   /**
    * Sets the block in the clamp into the deposit's project: Tow control flies the pair to the
-   * site and lets it go. A click on a deposit means this only with a block held that's for it.
+   * site and lets it go. A click on a deposit, or on a station with its next frame beside it, means
+   * this only with a block held that's for it.
    */
-  orderPlace(deposit: Deposit): boolean {
+  orderPlace(at: Deposit | Base): boolean {
     const { ship } = this;
     const held = ship.tow;
     if (!held || !isBlock(held) || !ship.parts.has("towControl") || !ship.parts.has("clickMove")) return false;
     const site = held.site;
-    const host = "guns" in site ? site.host : site;
-    if (host !== deposit || !this.siteOpen(site)) return false;
+    const host = "frame" in site ? this.projectBase(site) : "guns" in site ? site.host : site;
+    if (host !== at || !this.siteOpen(site)) return false;
     this.clickPilot.placeTo(this, site);
     return true;
   }
@@ -4718,8 +4758,8 @@ export class Sim {
       const now = this.withGrowth(base, data);
       if (now !== data && Number.isFinite(targetOf(now, id))) raised = Math.max(raised, targetOf(now, id));
     }
-    const left = this.growing(base)?.left.get(id);
-    return Math.max(left === undefined ? target : target + wholeLeft(left), raised);
+    const left = wholeLeft(this.growing(base)?.left.get(id) ?? 0) + (this.frameNeeds(base).get(id) ?? 0);
+    return Math.max(target + left, raised);
   }
 
   /** What a unit of fuel costs at a dock: `fuelPrice`, by the station's fuel stock against its target like any good, never below its sell floor. A hole's, or none, is the flat price. */
@@ -5791,7 +5831,7 @@ export class Sim {
   }
 
   /** A block at a pad, ready to be carried: as big and as tough as a tier-1 rock, and as heavy. */
-  makeBlock(base: Base, site: Deposit | Battery, x: number, y: number): Block {
+  makeBlock(base: Base, site: Project, x: number, y: number): Block {
     return {
       block: true,
       x,
@@ -5813,17 +5853,39 @@ export class Sim {
   }
 
   /**
-   * Where a project's site is now: the deposit being built, or the deposit a battery of turrets
-   * stands on. A station's own turrets never take blocks, but their host answers too.
+   * Where a project's site is now, or a tick ago: the deposit being built, the deposit a battery of
+   * turrets stands on, or the slice of a station's next frame the next block goes in. A station's own
+   * turrets never take blocks, but their host answers too.
    */
-  siteSpot(project: Deposit | Battery): { x: number; y: number } {
+  siteSpot(project: Project, previous = false): { x: number; y: number } {
+    if ("frame" in project) {
+      const base = this.projectBase(project);
+      const growth = frameGrowth(project.frame);
+      return base && growth ? onBody(base.body, nextSlice(growth, project.build), previous) : { x: 0, y: 0 };
+    }
     if (!("guns" in project)) return { x: project.x, y: project.y };
     const { host } = project;
     return { x: host.x, y: host.y };
   }
 
+  /** Where a project's site is, as something to fly to: a place on a station turns with it. */
+  siteTarget(project: Project): { x: number; y: number; px: number; py: number } {
+    const at = this.siteSpot(project);
+    const was = "frame" in project ? this.siteSpot(project, true) : at;
+    return { x: at.x, y: at.y, px: was.x, py: was.y };
+  }
+
   /** Where a project's site will be at a time on the clock, for a trip planned ahead. */
-  private siteSpotAt(project: Deposit | Battery, time: number): { x: number; y: number } {
+  private siteSpotAt(project: Project, time: number): { x: number; y: number } {
+    if ("frame" in project) {
+      const base = this.projectBase(project);
+      const growth = frameGrowth(project.frame);
+      if (!base || !growth) return { x: 0, y: 0 };
+      const at = this.poiAt(base.body, time);
+      const slice = nextSlice(growth, project.build);
+      const turn = base.body.rotation + orbitRate(base.spec.rotationPeriod) * (time - this.clock);
+      return { x: at.x + Math.cos(turn) * slice.x - Math.sin(turn) * slice.y, y: at.y + Math.sin(turn) * slice.x + Math.cos(turn) * slice.y };
+    }
     if (!("guns" in project)) return this.depositSpotAt(project.at, project.toward, time);
     const { host } = project;
     if ("ore" in host) return this.depositSpotAt(host.at, host.toward, time);
@@ -5842,7 +5904,8 @@ export class Sim {
   }
 
   /** What a project's funding was: its price, held to pay the blocks that build it. */
-  private projectPrice(project: Deposit | Battery): number {
+  private projectPrice(project: Project): number {
+    if ("frame" in project) return this.tuning.armPrice;
     if (!("guns" in project)) return this.tuning.depositPrice;
     return project.id === "stationGuards" ? this.tuning.stationGuardPrice : this.tuning.depositGuardPrice;
   }
@@ -5860,12 +5923,12 @@ export class Sim {
     for (const key of ["partsLeft", "partsUsed", "purse", "blocks", "paid"]) delete old[key];
   }
 
-  /** The project of a base that blocks are made for: its deposit first, then the turrets for one. */
-  private buildingProject(base: Base): Deposit | Battery | null {
+  /** The project of a base that blocks are made for: its deposit first, then the turrets for one, then a bigger frame for itself. */
+  buildingProject(base: Base): Project | null {
     return (
       this.deposits.find((each) => each.base === base.id && !isBuilt(each.build)) ??
       this.batteries.find((each) => each.base === base.id && each.id === "depositGuards" && !isBuilt(each.build)) ??
-      null
+      this.frameSite(base)
     );
   }
 
@@ -5948,7 +6011,8 @@ export class Sim {
     const spot = this.siteSpot(project);
     this.events.push({ type: "payout", x: spot.x, y: spot.y, amount: deposit + (placer ? pay : 0) });
     if (!isBuilt(project.build)) return;
-    if ("guns" in project) this.finishBattery(project);
+    if ("frame" in project) this.finishFrameSite(project);
+    else if ("guns" in project) this.finishBattery(project);
     else this.finishDeposit(project);
   }
 
@@ -5958,10 +6022,10 @@ export class Sim {
    */
   private catchBlocks(dt: number): void {
     const { siteRange, catchPull, clampSpeed } = this.tuning;
-    const projects = [...this.deposits, ...this.batteries] as (Deposit | Battery)[];
+    const projects: Project[] = [...this.deposits, ...this.batteries, ...this.bases.flatMap((base) => base.growingTo ?? [])];
     for (const block of this.blocks) {
       if (block.held || block.releasedBy === undefined) continue;
-      let best: Deposit | Battery | null = null;
+      let best: Project | null = null;
       let nearest = siteRange;
       for (const project of projects) {
         if (!this.siteOpen(project)) continue;
@@ -6035,7 +6099,7 @@ export class Sim {
   }
 
   /** The base a project is for. Projects of a base that's gone are dropped with it (see `applyLayout`). */
-  private projectBase(project: Deposit | Battery): Base | null {
+  private projectBase(project: Project): Base | null {
     return this.bases.find((base) => base.id === project.base) ?? null;
   }
 
@@ -6075,7 +6139,7 @@ export class Sim {
    * A project is finished or gone: whatever block of its is still waiting, carried or adrift can
    * never be placed, so its deposit goes back to whoever paid it rather than stay with the base.
    */
-  private settleProject(project: Deposit | Battery): void {
+  private settleProject(project: Project): void {
     const deposit = this.blockDeposit();
     const holder = this.accountFor(project);
     const refund = (payer: Ship | null, base: Base | null) => {
@@ -6281,9 +6345,7 @@ export class Sim {
       if (!project) continue;
       // Only as many as the project still needs: blocks waiting, carried or adrift cover the rest.
       const wanted = Math.ceil(project.build.left / blockParts);
-      const outstanding =
-        base.blocks.filter((job) => job.site === project).length + this.blocks.filter((block) => block.site === project).length;
-      if (outstanding >= wanted) continue;
+      if (this.blocksOut(base, project) >= wanted) continue;
       // The workshop makes the crate as the job starts, from the parts the station holds.
       if (!this.makeBlockFor(base)) continue;
       base.blocks.push({ site: project, carrier: null, payer: null });
@@ -6300,7 +6362,15 @@ export class Sim {
       if (!addParts(battery.build, used)) continue;
       this.finishBattery(battery);
     }
-    for (const base of this.bases) this.growStation(base, dt);
+    for (const base of this.bases) {
+      this.growStation(base, dt);
+      if (base.growingTo) this.swapFrame(base, base.growingTo, dt);
+    }
+  }
+
+  /** Blocks made for a project and not set in yet: at the pad, carried or adrift. */
+  private blocksOut(base: Base, project: Project): number {
+    return base.blocks.filter((job) => job.site === project).length + this.blocks.filter((block) => block.site === project).length;
   }
 
   // Station growth (`docs/station-growth-plan.md`): a station that stays short of something builds a
@@ -6315,9 +6385,13 @@ export class Sim {
   private growStation(base: Base, dt: number): void {
     if (!this.tuning.stationGrowth) {
       base.shortFor.clear();
+      base.sizeShort = 0;
       return;
     }
-    if (Math.round(this.clock / TICK) % SHORT_CHECK_TICKS === 0) this.countShortages(base, SHORT_CHECK_TICKS * TICK);
+    if (Math.round(this.clock / TICK) % SHORT_CHECK_TICKS === 0) {
+      this.countShortages(base, SHORT_CHECK_TICKS * TICK);
+      this.countSizeShort(base, SHORT_CHECK_TICKS * TICK);
+    }
     if (base.expansion && !this.warming) this.buildExpansion(base, base.expansion, dt);
   }
 
@@ -6377,6 +6451,199 @@ export class Sim {
     this.fitBaseParts(base);
   }
 
+  // A station's size (`docs/station-arm-plan.md`): a bigger frame, put together beside it from blocks,
+  // and slid onto it once its dock has emptied.
+
+  /** What a station can grow into next, or undefined: nothing in its layout, or it is that size already. */
+  private nextGrowth(base: Base): FrameGrowth | undefined {
+    return base.size === null && base.spec.growsTo !== undefined && base.spec.growsTo !== base.body.frame ? frameGrowth(base.spec.growsTo) : undefined;
+  }
+
+  /** The bigger frame a station makes blocks for now, or null: none, all in, or growth is switched off. */
+  private frameSite(base: Base): FrameSite | null {
+    const site = base.growingTo;
+    return site && this.tuning.stationGrowth && !isBuilt(site.build) ? site : null;
+  }
+
+  /** What the blocks still to be made for a station's bigger frame take, by item. */
+  private frameNeeds(base: Base): ReadonlyMap<PartId, number> {
+    const n = this.frameBlocksToMake(base);
+    const recipe = n > 0 ? recipeFor(BLOCK) : null;
+    return recipe ? new Map(recipe.inputs.map((each) => [each.item as PartId, each.n * n])) : NO_NEEDS;
+  }
+
+  private frameBlocksToMake(base: Base): number {
+    const site = this.frameSite(base);
+    return site ? Math.max(0, Math.ceil(site.build.left / this.blockSize()) - this.blocksOut(base, site)) : 0;
+  }
+
+  /**
+   * Counts how long a station that can grow has been short of what its next size starts for, with
+   * too little of the ore to make even one, and starts on it when that has gone on long enough. The
+   * time before the game begins doesn't count, so none begins with one under way.
+   */
+  private countSizeShort(base: Base, seconds: number): void {
+    const growth = this.nextGrowth(base);
+    if (!growth || base.growingTo || this.warming) {
+      base.sizeShort = 0;
+      return;
+    }
+    const lacks = recipeFor(growth.short)?.inputs.find((each) => each.item === growth.lacks)?.n ?? 1;
+    const short = this.heldAt(base, growth.short) < this.goodsTarget(base, growth.short) * this.tuning.growthShortShare && this.heldAt(base, growth.lacks) < lacks;
+    base.sizeShort = short ? base.sizeShort + seconds : 0;
+    if (base.sizeShort >= this.tuning.growthShortSeconds - 1e-6) this.startFrameSite(base, growth);
+  }
+
+  /** Starts a station's bigger frame, if it can pay for having the blocks brought and keep its cash buffer, as for a blueprint: with nothing left it couldn't buy the ore it waits for. */
+  private startFrameSite(base: Base, growth: FrameGrowth): void {
+    const { armPrice, stationCashBuffer } = this.tuning;
+    if (base.account.credits < armPrice + stationCashBuffer) return;
+    base.account.credits -= armPrice;
+    const size = this.blockSize();
+    base.growingTo = { frame: growth.frame, base: base.id, build: startConstruction(growth.blocks * size, armPrice, size), stage: "building", since: this.clock, slid: 0 };
+    base.sizeShort = 0;
+    if (this.tuning.chatter && hasPart(base.body, "radio")) this.chatter.sizeStarted(this, base.body, growth.label, partOf(growth.short).label.toLowerCase());
+  }
+
+  /** Every block is in: any still out is settled, and what's left of the purse goes back. Closing the dock is `swapFrame`'s. */
+  private finishFrameSite(site: FrameSite): void {
+    finishConstruction(site.build);
+    this.settleProject(site);
+    this.returnPurse(site);
+  }
+
+  /** What no block was paid for goes back to the station that put it up. */
+  private returnPurse(site: FrameSite): void {
+    const { build } = site;
+    const account = this.accountFor(site);
+    if (account) account.credits += build.purse - build.paid;
+    build.paid = build.purse;
+  }
+
+  /** The layout no longer has the station grow to this: its blocks are settled, its purse goes back, and it's gone. */
+  private dropFrameSite(base: Base): void {
+    const site = base.growingTo;
+    if (!site) return;
+    this.settleProject(site);
+    this.returnPurse(site);
+    base.growingTo = null;
+  }
+
+  /** Whether a station gives out no pads or berths because its new frame is ready to go on. */
+  private dockClosed(base: Base): boolean {
+    return !!base.growingTo && base.growingTo.stage !== "building";
+  }
+
+  /**
+   * The body ships coming to dock at a station go by: the station, or, while it is closed for its
+   * new frame, the station as it will be. So the line forms off the new way in, clear of the slide.
+   */
+  private dockBody(station: Poi): Poi {
+    const base = this.baseOf(station);
+    if (!base?.growingTo || !this.dockClosed(base)) return station;
+    const { body } = base;
+    let next = this.nextBodies.get(body.parts);
+    if (!next) {
+      const { frame } = base.growingTo;
+      // Everything but its frame and parts is the station's own, as it is each time it's asked.
+      next = Object.create(body, { frame: { value: frame }, parts: { value: this.partsOn(base, frame) } }) as FrameBody;
+      this.nextBodies.set(body.parts, next);
+    }
+    return next;
+  }
+
+  /** One tick of a finished frame going on: the dock closes, empties, the frame slides over, and it's the station's. */
+  private swapFrame(base: Base, site: FrameSite, dt: number): void {
+    const growth = frameGrowth(site.frame);
+    if (!growth || !isBuilt(site.build)) return;
+    if (site.stage === "building") {
+      Object.assign(site, { stage: "closing", since: this.clock });
+      // A course the player set for the old way in goes to the new one, as the line does.
+      const at = this.dockPoint(false, base.body, this.ship);
+      this.clickPilot.dockMoved(base.body, this.toStationAxes(at.x - base.body.x, at.y - base.body.y, base.body));
+    }
+    // A place given out and not flown to yet is taken back: its ship waits in line.
+    for (const ship of this.dockingShips()) {
+      const { dock } = ship;
+      if (dock?.base !== base.id || dock.stage !== "claimed" || dock.hand || dock.out || dock.index < 0 || this.within(base, ship)) continue;
+      dock.index = -1;
+      delete dock.settle;
+    }
+    if (this.slideBlocked(base, growth)) return;
+    if (site.stage === "closing") Object.assign(site, { stage: "sliding", since: this.clock });
+    site.slid += dt;
+    if (site.slid >= this.tuning.armSlideSeconds) this.putFrameOn(base, site, growth);
+  }
+
+  /** Whether a ship is inside a station's outline as it is now. */
+  private within(base: Base, ship: Ship): boolean {
+    return this.insideOutline(base.body, this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body));
+  }
+
+  /** Whether a ship is docked at a station, under its roof, or anywhere its new frame would slide through or take. */
+  private slideBlocked(base: Base, growth: FrameGrowth): boolean {
+    const { body } = base;
+    const inWay = (at: { x: number; y: number }, reach: number) => inSlideWay(growth, this.toStationAxes(at.x - body.x, at.y - body.y, body), reach);
+    return this.ships.some((ship) => {
+      if (ship === this.ship && this.down) return false;
+      const { dock } = ship;
+      if (dock?.base === base.id && (dock.stage === "clamped" || dock.stage === "beamIn" || dock.stage === "beamOut" || dock.hand)) return true;
+      if (this.within(base, ship) || inWay(ship, hullMaxReach(ship.model) * SHIP_RADIUS)) return true;
+      return ship.tow !== null && inWay(ship.tow, ship.tow.radius);
+    });
+  }
+
+  /** The new frame is on: the station's from here on, with its parts read again. The station itself hasn't moved. */
+  private putFrameOn(base: Base, site: FrameSite, growth: FrameGrowth): void {
+    base.size = site.frame;
+    base.growingTo = null;
+    this.fitBaseParts(base);
+    // Ships in line keep their place: they have waited off the new way in since the dock closed.
+    // The ones staying out of view are put there.
+    for (const pilot of [...this.drones, ...this.traffic, ...this.fighters, ...this.laneHaulers]) {
+      const { dock } = pilot.ship;
+      if (pilot.record && dock?.stage === "stay" && dock.base === base.id) this.stayAt(pilot.ship, base.body);
+    }
+    if (this.tuning.chatter && hasPart(base.body, "radio")) this.chatter.sizeStands(this, base.body, growth.label);
+  }
+
+  /** What a station's next frame looks like beside it: how far to the side, how many blocks are in, and its shape. Null with none. */
+  frameLook(base: Base): { growth: FrameGrowth; blocks: number; offset: number; stage: FrameSite["stage"] } | null {
+    const site = base.growingTo;
+    const growth = site && frameGrowth(site.frame);
+    if (!site || !growth) return null;
+    return { growth, blocks: blocksIn(growth, site.build), offset: slideOffset(growth, site.slid, this.tuning.armSlideSeconds), stage: site.stage };
+  }
+
+  /** Whether a spot in the world is on a station: its frame, or the bigger one being put together beside it. The plain square counts for any. */
+  overStation(base: Base, x: number, y: number): boolean {
+    const { body } = base;
+    return this.overStationAt(base, this.toStationAxes(x - body.x, y - body.y, body));
+  }
+
+  /** The same for a spot in the station's own axes. */
+  overStationAt(base: Base, local: { x: number; y: number }): boolean {
+    if (Math.abs(local.x) <= STATION_HALF && Math.abs(local.y) <= STATION_HALF) return true;
+    if (this.insideOutline(base.body, local)) return true;
+    const next = this.frameLook(base);
+    return !!next && insideOutline(next.growth.shape.map(([x, y]) => ({ x, y })), local.x - next.offset, local.y);
+  }
+
+  /** What a station's tooltip says of its next frame: how many blocks are in and what it waits for, or how the swap goes. */
+  private frameLines(base: Base): string[] {
+    const site = base.growingTo;
+    const growth = site && frameGrowth(site.frame);
+    if (!site || !growth) return [];
+    const name = growth.label.split(" ").pop()!;
+    if (site.stage === "sliding") return [`The ${name} slides into place`];
+    if (isBuilt(site.build)) return [`The ${name} is ready: waiting for ships to leave`];
+    const lines = [`Building: a ${growth.label}, ${blocksIn(growth, site.build)} of ${growth.blocks} blocks`];
+    if (!this.frameSite(base)) return lines;
+    if (base.blocks.some((job) => job.site === site && job.carrier === null)) return [...lines, "A block waits to be towed"];
+    for (const [id, n] of this.frameNeeds(base)) lines.push(...this.waitingLine(base, id, n));
+    return lines;
+  }
+
   /** What a station's expansion looks like from outside: the part on its mount, and the share of its parts that are in. Null with none. */
   growthLook(base: Base): { mount: MountId; kind: FramePartKind; share: number } | null {
     const def = base.expansion && expansionDef(base.expansion.id);
@@ -6393,12 +6660,17 @@ export class Sim {
     const lines = [`Building: ${def.label}, ${Math.floor(count.in + 1e-6)} of ${count.total} parts`];
     if (!this.growing(base)) return lines;
     for (const [id, left] of base.expansion.left) {
-      const missing = wholeLeft(left - this.spareForGrowth(base, id));
-      if (missing <= 0) continue;
-      const ores = this.oresLacking(base, id, missing);
-      lines.push(`Waiting for ${missing} ${partOf(id).label.toLowerCase()}${ores.length > 0 ? ` (needs ${ores.join(" and ")})` : ""}`);
+      lines.push(...this.waitingLine(base, id, left));
     }
     return lines;
+  }
+
+  /** That a station waits for more of an item than it can spare, and for which ores to make it. Empty when it has enough. */
+  private waitingLine(base: Base, id: PartId, needed: number): string[] {
+    const missing = wholeLeft(needed - this.spareForGrowth(base, id));
+    if (missing <= 0) return [];
+    const ores = this.oresLacking(base, id, missing);
+    return [`Waiting for ${missing} ${partOf(id).label.toLowerCase()}${ores.length > 0 ? ` (needs ${ores.join(" and ")})` : ""}`];
   }
 
   /**
@@ -6435,19 +6707,57 @@ export class Sim {
     return `${name} started: ${EXPANSIONS[at].label}`;
   }
 
-  /** For the dev panel: puts what a station's expansion still lacks into its stock, with no credits moved, so it fills at its usual rate. */
+  /** For the dev panel: puts what a station's expansion and the blocks of its bigger frame still lack into its stock, with no credits moved, so it fills at its usual rate and the blocks are made. */
   devBringParts(): string {
     const base = this.growthStation();
     const name = this.baseName(base.id);
-    if (!base.expansion) return `${name} isn't building anything`;
+    if (!base.expansion && !base.growingTo) return `${name} isn't building anything`;
+    const needs = new Map(base.expansion?.left);
+    for (const [id, n] of this.frameNeeds(base)) needs.set(id, (needs.get(id) ?? 0) + n);
     const brought: string[] = [];
-    for (const [id, left] of base.expansion.left) {
+    for (const [id, left] of needs) {
       const n = wholeLeft(left + this.tuning.stationReserveParts + (base.partCarry.get(id) ?? 0) - this.stockOf(base, id));
       if (n <= 0) continue;
       this.addTo(base.stock, id, n);
       brought.push(`${n} ${partOf(id).label.toLowerCase()}`);
     }
     return brought.length > 0 ? `${name} got ${brought.join(" and ")}` : `${name} has all it needs`;
+  }
+
+  /** For the dev panel ("Start arm", `docs/station-arm-plan.md`): starts a station's bigger frame without the ten minutes of shortage, and with the money if it lacks it. Says what it did, or why it can't. */
+  devStartArm(): string {
+    const base = this.growthStation();
+    const name = this.baseName(base.id);
+    if (!this.tuning.stationGrowth) return "Station growth is switched off";
+    if (base.growingTo) return `${name} is already building a ${frameGrowth(base.growingTo.frame)!.label}`;
+    const growth = this.nextGrowth(base);
+    if (!growth) return base.size ? `${name} has grown already` : `${name} can't: its layout has nothing for it to grow into`;
+    base.account.credits = Math.max(base.account.credits, this.tuning.armPrice + this.tuning.stationCashBuffer);
+    this.startFrameSite(base, growth);
+    return `${name} started: a ${growth.label}, ${growth.blocks} blocks`;
+  }
+
+  /** For the dev panel ("Add a block"): sets one block into the bigger frame of a station, from nowhere, its pay kept by the station. */
+  devAddArmBlock(): string {
+    return this.devSetBlocks(1);
+  }
+
+  /** For the dev panel ("Finish arm"): sets every block in. The swap still runs. */
+  devFinishArm(): string {
+    return this.devSetBlocks(Infinity);
+  }
+
+  private devSetBlocks(most: number): string {
+    const base = this.growthStation();
+    const name = this.baseName(base.id);
+    const site = base.growingTo;
+    const growth = site && frameGrowth(site.frame);
+    if (!site || !growth) return `${name} isn't building a bigger frame: start one first`;
+    if (isBuilt(site.build)) return `${name} has every block in`;
+    for (let i = 0; i < most && !isBuilt(site.build); i++) base.account.credits += setBlockIn(site.build, this.blockSize());
+    if (!isBuilt(site.build)) return `${name} has ${blocksIn(growth, site.build)} of ${growth.blocks} blocks in`;
+    this.finishFrameSite(site);
+    return `${name} has every block in: it goes on once the dock is empty`;
   }
 
   /** The open deposit a ship is close enough to trade with, and which carries it, or null. */
@@ -7128,7 +7438,8 @@ export class Sim {
   private withGrowth(base: Base, data: FactoryData): FactoryData {
     const building = this.growing(base);
     const { grown } = base;
-    let any = building !== null;
+    const blocks = this.frameBlocksToMake(base);
+    let any = building !== null || blocks > 0;
     for (const _ in grown) any = true;
     if (!any) return data;
     const reserve = this.tuning.stationReserveParts;
@@ -7136,8 +7447,8 @@ export class Sim {
     let units = 0;
     if (building) for (const left of building.left.values()) units += wholeLeft(left);
     let kept = this.growthKept.get(base);
-    if (!kept || kept.building !== building || kept.units !== units || kept.grown !== grown || kept.reserve !== reserve) {
-      kept = { building, units, grown, reserve, targets: growthTargets(building, grown, reserve) };
+    if (!kept || kept.building !== building || kept.units !== units || kept.blocks !== blocks || kept.grown !== grown || kept.reserve !== reserve) {
+      kept = { building, units, blocks, grown, reserve, targets: growthTargets(building, grown, reserve, this.frameNeeds(base)) };
       this.growthKept.set(base, kept);
     }
     let raised = this.growthData.get(data);
@@ -8828,9 +9139,9 @@ export class Sim {
    * The account a project's or the pirate base's money goes through: up its owner chain to the
    * first account of its own. A deposit's and a battery's are their station's.
    */
-  accountFor(thing: Deposit | Battery | typeof PIRATE_BASE_ID): Account | null {
+  accountFor(thing: Project | typeof PIRATE_BASE_ID): Account | null {
     if (thing === PIRATE_BASE_ID) return this.pirateAccount;
-    const owner = this.owned(thing.owner);
+    const owner = this.owned("frame" in thing ? thing.base : thing.owner);
     return owner ? ownedAccount(owner, (id) => this.owned(id)) : null;
   }
 
@@ -8870,7 +9181,8 @@ export class Sim {
    * Where ships come to dock at a station, now or as of the previous tick: off its mouth, or the
    * middle of a dock zone. Given a ship, where that one does: off the berth, for a hull that docks at one.
    */
-  dockPoint(previous: boolean, station: Poi, ship?: Ship): { x: number; y: number } {
+  dockPoint(previous: boolean, at: Poi, ship?: Ship): { x: number; y: number } {
+    const station = this.dockBody(at);
     const way = ship && this.dockKind(ship, station) === "berth" ? this.dockWay(station, "berth", 0) : null;
     return onBody(station, way?.approach ?? dockOf(station, this.tuning.interiorCell) ?? { x: 0, y: 0 }, previous);
   }
@@ -9124,7 +9436,7 @@ export class Sim {
     if (!kind) return false;
     const own = ship.dock?.base === base.id && ship.dock.kind === kind ? ship.dock.index : -1;
     ship.dock = null;
-    const index = own >= 0 ? own : this.freeSpot(base, kind);
+    const index = own >= 0 ? own : this.dockClosed(base) ? -1 : this.freeSpot(base, kind);
     if (index < 0) return false;
     this.clampOn(ship, base, kind, index);
     ship.px = ship.x;
@@ -9677,7 +9989,8 @@ export class Sim {
     if (!poi || !this.allPois().includes(poi)) return null;
     // A station's box is its solid part and its dock zone together, along its own x axis.
     const dock = this.baseOf(poi) ? (zoneOf(poi)?.x ?? 0) : null;
-    const box = dock !== null ? { center: dock / 2, halfLength: STATION_HALF + dock / 2, halfWidth: STATION_HALF } : undefined;
+    const half = dock !== null ? stationHalves((poi as FrameBody).frame) : null;
+    const box = dock !== null && half ? { center: dock / 2, halfLength: half.x + dock / 2, halfWidth: half.y } : undefined;
     return {
       x: previous ? poi.px : poi.x,
       y: previous ? poi.py : poi.y,
@@ -9788,7 +10101,7 @@ export class Sim {
       const left = `${base.refining.left} ore at ${this.price(SHIP, this.at(base), PLAIN_ORE)} each`;
       lines.push(this.storageFree(base) < volumeOf(PLAIN_ORE) ? `Refinery: ${left}, no room` : `Refinery: ${left}`);
     }
-    lines.push(...this.growthLines(base));
+    lines.push(...this.growthLines(base), ...this.frameLines(base));
     if (dev) lines.push(this.carryText(base));
     return { text: lines.join("\n"), full: !sale.takes };
   }
@@ -10185,7 +10498,7 @@ export class Sim {
       return;
     }
     const local = this.toStationAxes(ship.x - station.x, ship.y - station.y, station);
-    const way = this.dockWay(station, dock.kind, dock.index)!;
+    const way = this.dockWay(dock.index < 0 && !dock.out ? this.dockBody(station) : station, dock.kind, dock.index)!;
     const away = Math.hypot(local.x - way.x, local.y - way.y);
     if (away > tuning.dockLoseRange || (!player && gone)) {
       ship.dock = null;
@@ -10280,7 +10593,7 @@ export class Sim {
     for (const base of this.bases) {
       if (ship !== this.ship && base.id !== ship.dockFor) continue;
       const kind = this.dockKind(ship, base.body);
-      const way = kind && this.dockWay(base.body, kind, 0);
+      const way = kind && this.dockWay(this.dockBody(base.body), kind, 0);
       if (!kind || !way) continue;
       const local = this.toStationAxes(ship.x - base.body.x, ship.y - base.body.y, base.body);
       const away = Math.hypot(local.x - way.x, local.y - way.y);
@@ -10297,7 +10610,7 @@ export class Sim {
 
   /** A ship at the head of its line takes the first free pad or berth. */
   private takeSpot(ship: Ship, base: Base): void {
-    if (this.devPadsFull) return;
+    if (this.devPadsFull || this.dockClosed(base)) return;
     const dock = ship.dock!;
     const free = this.freeSpot(base, dock.kind);
     if (free >= 0 && this.linePlace(ship) === 1) dock.index = free;
@@ -10323,11 +10636,12 @@ export class Sim {
   /**
    * An AI ship on its pad or at its berth: one whose pilot is done here leaves, the way its pilot
    * chooses. So does one with nothing to do but wait, after `dockYieldSeconds` of others waiting in
-   * line; still wanting the dock, it joins the line at the back.
+   * line, or of the station's new frame waiting for the dock to empty; still wanting the dock, it
+   * joins the line at the back.
    */
   private leaveStep(ship: Ship, gone: boolean, dt: number): void {
     const dock = ship.dock!;
-    dock.idle = ship.dockIdle && this.othersInLine(ship) ? (dock.idle ?? 0) + dt : 0;
+    dock.idle = ship.dockIdle && (this.othersInLine(ship) || this.dockClosed(this.dockBase(ship)!)) ? (dock.idle ?? 0) + dt : 0;
     if (!dock.leaving) {
       // Its pilot has the next tick to choose the paid way.
       if (gone || dock.idle > this.tuning.dockYieldSeconds) dock.leaving = true;
@@ -10428,7 +10742,7 @@ export class Sim {
       return;
     }
     const route = dock.route ?? [];
-    dock.along = (dock.along ?? 0) + this.tuning.beamSpeed * dt;
+    dock.along = (dock.along ?? 0) + this.beamSpeedAt(dock, route) * dt;
     let left = dock.along;
     let point: Point | undefined = route[route.length - 1];
     let way: Point | null = null;
@@ -10488,15 +10802,31 @@ export class Sim {
   }
 
   /**
+   * How fast the beam carries a ship where it is on its route. Through the rooms to a pad it is
+   * faster the longer the way in, never slower than `beamSpeed`, so a ride takes about as long at any
+   * station (`docs/station-arm-plan.md`). Up to the mouth, out again and at a berth, it is `beamSpeed`.
+   */
+  private beamSpeedAt(dock: ShipDock, route: readonly Point[]): number {
+    const { beamSpeed } = this.tuning;
+    if (dock.stage !== "beamIn" || dock.kind !== "pad" || route.length < 2) return beamSpeed;
+    const length = (i: number) => Math.hypot(route[i].x - route[i - 1].x, route[i].y - route[i - 1].y);
+    if ((dock.along ?? 0) < length(1)) return beamSpeed;
+    let inside = 0;
+    for (let i = 2; i < route.length; i++) inside += length(i);
+    return beamSpeed * Math.max(1, inside / PLAIN_WAY_IN);
+  }
+
+  /**
    * Where an AI ship docking at a station flies now, and the tick before: off its way in, or, in
    * line, its own spot further out along the same way, which comes nearer as the line moves.
    */
-  dockAim(ship: Ship, station: Poi): { x: number; y: number; px: number; py: number } {
+  dockAim(ship: Ship, at: Poi): { x: number; y: number; px: number; py: number } {
+    const station = this.dockBody(at);
     const kind = this.dockKind(ship, station);
     const way = kind && this.dockWay(station, kind, ship.dock?.kind === kind ? ship.dock.index : 0);
     let local: Point = dockOf(station, this.tuning.interiorCell) ?? { x: 0, y: 0 };
     if (way) {
-      const back = ship.dock && this.dockBase(ship)?.body === station ? this.linePlace(ship) * this.tuning.lineSpacing : 0;
+      const back = ship.dock && this.dockBase(ship)?.body === at ? this.linePlace(ship) * this.tuning.lineSpacing : 0;
       local = { x: way.approach.x + way.dx * back, y: way.approach.y + way.dy * back };
     }
     const now = onBody(station, local);
@@ -12473,8 +12803,9 @@ export class Sim {
   }
 
   /** Whether a project is still being built and in the world: a site its catch can still take blocks to. */
-  siteOpen(project: Deposit | Battery): boolean {
+  siteOpen(project: Project): boolean {
     if (isBuilt(project.build)) return false;
+    if ("frame" in project) return this.projectBase(project)?.growingTo === project;
     return "guns" in project ? this.batteries.includes(project) : this.deposits.includes(project);
   }
 

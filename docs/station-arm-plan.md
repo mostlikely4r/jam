@@ -162,6 +162,12 @@ Tests, on small worlds the tests build themselves:
 stalled, and **whether any ship towed a block with no player there**. Home has two traffic ships, so perhaps none turns tow ship. If no
 block is placed in four hours, that is a finding to bring to the user, not something to patch.
 
+*Result, 2026-12-28, at f4e1a71, seeds 1 and 2, four hours each, fuel off: no block was towed.* In both the arm started at 0.17 h, the moment the ten
+minutes were up, and two blocks went to the pad within the hour and stayed there: 0 of 72 parts in after four hours. Steel stood at 11 (seed 1) and
+15 (seed 2) of a target of 50, iron at 0 and 1, carbon fibre at 99 and 98 of 150. Home had 2 traffic ships and no tow ship at every hour. A floater
+rolls for tow ship only once it has bought all its other upgrades, at `towShipChance` (25%) a stay. So as it is, the player tows the
+arm, or nobody does. Not patched: the user's call.
+
 **Try it**
 
 1. `npm run dev`, open with `?dev`, start a game at home. Tab, Station growth: **Start arm**, then **Bring its parts**. Hover the station.

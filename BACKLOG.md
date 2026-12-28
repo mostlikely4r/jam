@@ -1531,8 +1531,8 @@ The user, 2026-12-23, after the vision guide: love the lit look, keep the hulls'
 see things be there with a reason. Cargo pods on the hauler, stations that look like their work, better light on plain rocks.
 
 ## S-126 · The home station grows, part by part
-- status: building
-- plan: docs/station-growth-plan.md
+- status: specced
+- plan: docs/station-arm-plan.md
 - area: World
 
 The guide's growing station (a core and a berth, then a place to stay, tanks, a refinery, a ring) is "spot on what I'd
@@ -1554,6 +1554,10 @@ shop and to new facilities gets longer and more involved. As always, that is see
 pulls you in and out, for a price. The mouth, tube and berth move outward with the growth. *Proposal:* the beam pulls faster in a
 bigger station, so a ride lasts about as long as today, and its price grows with the distance; the service ring stays outside, so
 selling ore never needs the trip.
+
+*Decided* 2026-12-28: the first bigger size is a long arm, there so home can send out its own ship for iron. It is built from towed
+blocks, only home gets one for now, and pirates can kill the ship, which home then rebuilds from goods. Plan:
+`docs/station-arm-plan.md` (Q-154, Q-155); the first expansion's is `docs/station-growth-plan.md`.
 
 ## S-127 · What the Marmalade, the Ark and the Lathe do
 - status: idea

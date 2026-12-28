@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Iron ship mockup (station arm, slice 2)</title>
+<style>body{margin:0;background:#05070b;color:#c4ccd8;font:14px/1.45 system-ui;padding:20px}h1{font-size:18px}h2{font-size:14px;margin:0 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:18px}.card{width:330px}svg{width:330px;height:330px;background:#000;display:block}
+pre{font:13px/1.4 ui-monospace,monospace;background:#10151f;border:1px solid #2b3546;padding:8px;margin:8px 0;white-space:pre-wrap}</style>
+<h1>The iron ship at the arm's head</h1>
+<p>Station units, y down, middle of the station at 0,0. Head: x -170..170, y -528..-432. The ship's berth: middle at 220,-480, angle 90, way out to +x.
+Two lamps, 10 by 10, at 176,-520 and 176,-440: green while the berth is held or free, amber while a ship is being built.
+The ship is the game's own floater, drawn as it always is; the triangle only marks its place.</p>
+<svg style="position:absolute;width:0;height:0"><defs><g id="arm"><path d="M-48-234V-392L-88-432H-170V-528H170V-432H88L48-392V-234Z" fill="#7a8090" stroke="#c4ccd8" stroke-width="3"/>
+<path d="M-150-120V-214L-130-234H130L150-214V-120Z" fill="#5e6474" stroke="#c4ccd8" stroke-width="3"/><path d="M-76-612h18v104h-18zM58-612h18v104h-18z" fill="#b0b6c2"/>
+<path d="M-170-504h26v48h-26z" fill="#1b2230"/></g><path id="ship" d="M0 28L-20-22H20Z"/></defs></svg>
+<div class="row">
+<div class="card"><h2>1. Being built: outline fills from the nose</h2><svg viewBox="-260 -660 620 560"><use href="#arm"/><use href="#ship" x="220" y="-480" fill="none" stroke="#c4ccd8" stroke-width="3" stroke-dasharray="7 6"/><path d="M220-452L209-479H231Z" fill="#8a93a6"/><g fill="#e0a848"><rect x="176" y="-525" width="10" height="10"/><rect x="176" y="-445" width="10" height="10"/></g></svg>
+<pre>Building: iron ship, 12 of 23 parts
+Waiting for 2 steel (needs iron)</pre></div>
+<div class="card"><h2>2. At its berth</h2><svg viewBox="-260 -660 620 560"><use href="#arm"/><use href="#ship" x="220" y="-480" fill="#c98a4e" stroke="#f0d0a8" stroke-width="3"/><g fill="#8fe3a1"><rect x="176" y="-525" width="10" height="10"/><rect x="176" y="-445" width="10" height="10"/></g></svg>
+<pre>[ship's name]
+Station's iron ship
+at its berth</pre></div>
+<div class="card"><h2>3. Out for iron: the berth is empty</h2><svg viewBox="-260 -660 620 560"><use href="#arm"/><g fill="#8fe3a1"><rect x="176" y="-525" width="10" height="10"/><rect x="176" y="-445" width="10" height="10"/></g></svg>
+<pre>[ship's name]
+Station's iron ship
+going for iron | mining
+bringing 14 iron home
+running from pirates</pre></div>
+</div></html>

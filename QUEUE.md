@@ -2,20 +2,26 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-151 · The first big step: a station gets a long arm, built from goods · spec
-- state: in progress
-- who: pair
-- after: Q-150
+## Q-154 · Station arm, slice 1: blocks go on, the arm stands, the way in moves out · build
+- state: queued
+- who: strong
 - backlog: S-126
-- added: 2026-12-25
+- plan: docs/station-arm-plan.md
+- added: 2026-12-28
 
-The swap to a bigger frame, built from delivered goods (*decided*, `docs/station-frames-plan.md`), for the first stage
-the user liked in Q-150. *Decided* 2026-12-25: today's square stays inside the new frame, the inside grows with the outside, and
-the mouth and berth move out to the arm's end (S-126).
-To settle: which need starts it, what it costs and how long it takes, what the player brings (sold goods, or blocks towed
-in with the clamp), what the new berth gives, and what happens to docked ships and the interior at the swap.
-Builds on `docs/station-growth-plan.md`.
-pair: what it is for, and the player's part in it, are the user's.
+Home builds a long arm from 12 towed blocks and swaps to the bigger frame. Stops for the user to play.
+strong: judged by eye, and it changes saves and docking while ships use the station.
+
+## Q-155 · Station arm, slice 2: home's own ship goes for iron · build
+- state: queued
+- who: cheap
+- after: Q-154
+- backlog: S-126
+- plan: docs/station-arm-plan.md
+- added: 2026-12-28
+
+A station-owned miner with its own berth on the arm. Pirates can kill it, and home rebuilds it from goods.
+cheap: it reuses mining and trips as they are, with a check for each rule and a mockup.
 
 ## Q-152 · The world gets its colour: from plain Asteroids to the new look · spec
 - state: queued
@@ -81,6 +87,16 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-151 · The first big step: a station gets a long arm, built from goods · spec
+- state: done
+- done: 2026-12-28
+- who: pair
+- backlog: S-126
+- plan: docs/station-arm-plan.md
+- added: 2026-12-25
+
+Specced: `docs/station-arm-plan.md`, built in two slices, Q-154 and Q-155.
 
 ## Q-153 · Nightly: tests fails · build
 - state: done

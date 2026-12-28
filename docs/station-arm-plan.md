@@ -299,8 +299,14 @@ What slice 2 needs to know, and where the build differs from the text above.
 - **Clamp unlocked:** the frame rule asks `unlocked(clamp)` first, so a ship never turns to sit unable to buy the clamp
   after Tow control.
 - **Buying and towing** are the existing `buyTow` and tow-run code; nothing changed there.
-- **Tests** are in `src/arm.test.ts`, in the describe "home's ships tow the arm's blocks". **Flow runs:** 4 hours on
-  seeds 1 and 2 were started on 2026-12-28; their output is in `runs/q156-flow-1.log` and `runs/q156-flow-2.log`.
+- **Tests** are in `src/arm.test.ts`, in the describe "home's ships tow the arm's blocks".
+- **Flow runs:** 4 game hours each on seeds 1 and 2, fuel off, run 2026-12-28; output in `runs/q156-flow-1.log` and
+  `runs/q156-flow-2.log`. *Seed 1 (home's ships: a drone and a racer):* the arm started at 0.17 h, a block at the pad; by
+  hour 1 there were 2 blocks at the pad and 1 tow ship at home (the drone turned at its stop). **No block went in in four
+  hours** (0 of 72 parts, and no ship ever towed a block for it). Home's steel 10 → 11 → 11 → 11 → 11 of 50, ore 40 → 8 →
+  11 → 4 → 0 of 200, carbon fibre 10 → 100 → 100 → 100 → 99 of 150, traffic 2 every hour. Through the first hour the drone
+  was still mining and selling and had not yet bought Tow control (400), on its 400 buffer. Not patched: a finding for the
+  user.
 
 ## Needs first
 

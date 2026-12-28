@@ -180,6 +180,31 @@ arm, or nobody does. Not patched: the user's call.
 
 ---
 
+## Slice 1b: home's ships help (cheap)
+
+*Decided 2026-12-28, after the flow runs above:* home's ships help, slowly, so the arm grows with nobody there, and faster if you help. How is a proposal.
+
+1. **One ship at a time.** While a base's `growingTo` is `building` and a block with no carrier waits at its pad, one of that base's own traffic ships turns
+   tow ship at its next stop there. It needn't have bought its other upgrades, and there is no `towShipChance` roll. Never one if the base already
+   has a tow ship (`towShareFull`), and never a ship with an owner. This goes in `considerTow` (`src/pilot.ts`), which every stop already asks,
+   in view and as a trip record. It asks for a `FrameSite`, never for home by name; deposits and turrets keep today's rule.
+2. **It pays its own way,** by `buyTow` as now: Tow control, then the clamp, keeping its buffer. While it can't afford them it goes on mining and selling;
+   check that a `towShip` without its clamp does, in view and as a record. No gifts from the station.
+3. **Any hull that takes the clamp.** Today only a `floater` turns. Home's two ships may both be something else, so look at what they are on seeds 1 and
+   2 first. Go by whether the hull's mount takes a clamp, not by its name, if tow runs fly well on it; if they don't, stop and ask.
+4. **It stays a tow ship** afterwards, as they do now. It must not leave home with no miner: with a single traffic ship, it doesn't turn.
+5. **Slowly** means one block a stop, as now. Don't add a turn back for the next block, or a second ship.
+
+**How we'll know:** a test on a small world for each rule: one ship turns and only one, none without a block waiting, none with a single ship, one too poor
+goes on mining and buys later, and blocks go in by a flown ship and by a record. Existing seeded tests don't change; if one does, stop and ask. Then
+`npm run flow -- 4 <seed>` on seeds 1 and 2 in the background, written here: when the first block went in, how many are in at each hour, and home's traffic and ore.
+
+**Expect it to stall on steel.** After four hours home held 11 (seed 1) and 15 (seed 2), keeps 5 back, and had no iron to make more. With the two blocks at
+the pad that is about 8 and 12 blocks of 12. The iron ship of slice 2 berths on the arm, so it can't help before the arm stands. If it stalls, that
+is a finding for the user; don't change steel, prices or the block's recipe to get round it.
+
+No play item that blocks: slice 2 goes on after it.
+
 ## Slice 2: the iron ship (DeepSeek)
 
 Look: `mockups/iron-ship.html`. Before you start, read *As built* at the end of this plan, if slice 1 left one.

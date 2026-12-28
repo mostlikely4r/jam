@@ -2,10 +2,22 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-155 · Station arm, slice 2: home's own ship goes for iron · build
+## Q-156 · Station arm, slice 1b: home's ships tow the blocks, slowly · build
 - state: queued
 - who: cheap
 - after: Q-154
+- backlog: S-126
+- plan: docs/station-arm-plan.md
+- added: 2026-12-28
+
+With no player nobody towed a block in four hours. One of home's own traffic ships turns tow ship while blocks wait for the arm.
+Only slice 1b of the plan. It may stall on steel: that is a finding, not something to patch.
+cheap: one rule in `considerTow`, with a check for each part of it and a flow run.
+
+## Q-155 · Station arm, slice 2: home's own ship goes for iron · build
+- state: queued
+- who: cheap
+- after: Q-156
 - backlog: S-126
 - plan: docs/station-arm-plan.md
 - added: 2026-12-28

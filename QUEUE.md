@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-154 · Station arm, slice 1: blocks go on, the arm stands, the way in moves out · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: S-126
 - plan: docs/station-arm-plan.md

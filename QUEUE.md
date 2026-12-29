@@ -12,7 +12,7 @@ strong: found after it landed; first decide whether the code or the check is wro
 It broke with 96cf02f (First colour: plan for the one moment plain Asteroids turns into the new look (Q-152)). It says: × drone > a drone the player bought > earns for the player 30339ms
 
 ## Q-157 · First colour, slice 1: lit rocks that are cheap enough · build
-- state: queued
+- state: in progress
 - who: strong
 - backlog: S-130
 - plan: docs/first-colour-plan.md

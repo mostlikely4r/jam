@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-159 · First colour, slice 3: the moment you leave home · build
-- state: queued
+- state: in progress
 - who: cheap
 - after: Q-158
 - backlog: S-130

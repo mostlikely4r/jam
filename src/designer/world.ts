@@ -6,6 +6,7 @@
  * The system designer edits this. See link.ts for the parts the game flies in.
  */
 
+import { FLAVOURS, type Flavour } from "../skies";
 import { clampEccentricity, orbitSpeeds, orbitState, type OrbitShape } from "../kepler";
 import { hullBlueprintId, hullOfBlueprintId, itemDef } from "../items";
 import { framesFor, hullMounts, newGameHulls, shipModels, type FrameUse, type MountId } from "../fitting";
@@ -157,6 +158,11 @@ export interface WorldNode {
    * yes, but no for a pirate base. One set to no is still found by flying.
    */
   chartSold?: boolean;
+  /**
+   * Bodies: the sky over it and everything that goes round it (`docs/skies-plan.md`). Missing: whatever lies
+   * there already, its parent's or open space's.
+   */
+  sky?: Flavour;
   /**
    * Stations: the frame it grows into by itself (`docs/station-arm-plan.md`). Missing: it stays as it is.
    */
@@ -927,6 +933,7 @@ export function parseWorld(text: string): World | null {
         // Kept only when it says something of its own, so a node without one is the node it always was.
         ...(kind === "station" && typeof raw.chartBubble === "number" && Number.isFinite(raw.chartBubble) && raw.chartBubble > 0 ? { chartBubble: raw.chartBubble } : {}),
         ...(typeof raw.chartSold === "boolean" && raw.chartSold !== chartSoldDefault(kind) ? { chartSold: raw.chartSold } : {}),
+        ...(isBody(kind) && (FLAVOURS as readonly unknown[]).includes(raw.sky) ? { sky: raw.sky as Flavour } : {}),
         ...(kind === "station" && typeof raw.growsTo === "string" && raw.growsTo !== frame && framesForKind(kind).includes(raw.growsTo) ? { growsTo: raw.growsTo } : {}),
         count: Math.max(1, Math.floor(num("count", 1))),
         angleVariance: num("angleVariance"),
@@ -955,7 +962,7 @@ export function parseWorld(text: string): World | null {
 const NODE_KEYS: (keyof WorldNode)[] = [
   "id", "name", "kind", "frame", "radius", "surface", "pull", "pullFull", "pullAccel", "atmosphere", "burnSpeed",
   "rocks", "rockDrift", "rockInflow", "carryFull", "carryNone", "spawns", "parts", "drops", "nav", "looks", "width", "height", "ringInner", "falloff", "arc", "density", "effects",
-  "template", "ships", "faction", "homeLocked", "ground", "chartBubble", "chartSold", "growsTo",
+  "template", "ships", "faction", "homeLocked", "ground", "chartBubble", "chartSold", "sky", "growsTo",
   "count", "angleVariance", "orbitVariance", "orbitRadius", "eccentricity", "periapsisAngle", "orbitPeriod", "orbitPhase",
   "spinPeriod", "spinPhase", "children",
 ];
@@ -998,6 +1005,7 @@ function ordered(node: Record<string, unknown>): Record<string, unknown> {
     // A chart bubble of the default rule, and charts sold as the kind's default, are left out.
     if (key === "chartBubble" && (node.kind !== "station" || !((node.chartBubble as number) > 0))) continue;
     if (key === "chartSold" && (node.chartSold === undefined || node.chartSold === chartSoldDefault(node.kind as NodeKind))) continue;
+    if (key === "sky" && (!isBody(node.kind as NodeKind) || !node.sky)) continue;
     // Only a station grows, and into another frame than its own.
     if (key === "growsTo" && (node.kind !== "station" || !node.growsTo || node.growsTo === node.frame)) continue;
     out[key] = key === "looks" ? (node.looks as CloudLookSpec[]).map(orderedLook) : node[key];
@@ -1039,6 +1047,15 @@ export function pathTo(world: World, target: WorldNode): WorldNode[] {
 /** How far a body reaches: its pull when it has one, else its surface. */
 export function reachOf(node: WorldNode): number {
   return isBody(node.kind) ? Math.max(node.radius, node.pull) : node.radius;
+}
+
+/** How far from its centre a node and all that goes round it reach, at their farthest: what its sky covers. */
+export function familyReach(node: WorldNode): number {
+  return Math.max(node.radius, ...node.children.map((child) => {
+    // Copies wander in and out from the orbit they share.
+    const orbit = Math.max(child.orbitRadius, ...copiesOf(child).map((copy) => copy.orbitRadius));
+    return orbit * (1 + child.eccentricity) + familyReach(child);
+  }));
 }
 
 /**

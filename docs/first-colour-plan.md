@@ -243,7 +243,7 @@ Built: `litLook`, `realFlames`, the `discovered` set, the demo reel. Slice 2 wai
 
 ## Not in this build
 
-- **The other five skies** and what they belong to (S-130). One at a time, once this one is liked.
+- **The other five skies** and what they belong to (S-130). *Built since:* `docs/skies-plan.md`.
 - **Taking out the plain drawing or the switches.** The plain look is what a new game starts with.
 - **The start cards and watch mode:** both show the plain look. Watch mode in colour is a question for later.
 - **A sound or a note of music at the moment.**

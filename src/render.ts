@@ -14,6 +14,7 @@ import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt,
 import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtLight, setArtState, setArtTime } from "./shipArt";
 import { DEFAULT_LIGHT, faceTone, rockFaces } from "./litLook";
 import { PLAIN, type Look } from "./look";
+import { SKIES, skyOver, type Flavour, type SkyColors } from "./skies";
 import { Sky } from "./sky";
 import { drawRockFaces, overEarlier, type PlacedRock } from "./rockLayer";
 import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
@@ -367,6 +368,8 @@ export class Renderer {
   private lit = { own: 0, world: 0 };
   private flames = { own: 0, world: 0 };
   private readonly sky = new Sky();
+  /** Dev: this sky everywhere, whatever the place's own. Null is as the world says. */
+  skyEverywhere: Flavour | null = null;
   /**
    * Where the light comes from this frame, as a world angle, or null with no light on at all
    * (`docs/working-look-plan.md`, step 1): from the view's middle toward the nearest star, worked out
@@ -602,7 +605,7 @@ export class Renderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#05070d";
     ctx.fillRect(0, 0, width, height);
-    this.sky.draw(ctx, width, height, { x: camX, y: camY, light, brightness: tuning.skyBrightness }, sky, frameSeconds);
+    this.sky.draw(ctx, width, height, { x: camX, y: camY, light, brightness: tuning.skyBrightness, colors: this.skyColors(sim, camX, camY, alpha) }, sky, frameSeconds);
     this.drawStars(width, height, dpr);
     // Riding the pod, the dust streams past at the pod's speed.
     const moving = followed ? (followed.lost ? null : followed.ship) : onWreck ? null : pod ?? ship;
@@ -1741,6 +1744,13 @@ export class Renderer {
     ctx.arc(at.x, at.y, sim.tuning.siteRange, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+
+  /** The colours of the sky over a point (`src/skies.ts`). */
+  private skyColors(sim: Sim, x: number, y: number, alpha: number): SkyColors {
+    if (this.skyEverywhere) return SKIES[this.skyEverywhere].colors;
+    const time = sim.now - (1 - alpha) * TICK;
+    return skyOver(x, y, sim.bodies.flatMap((body) => (body.sky ? [{ ...body.sky, ...bodyAt(body, time) }] : [])));
   }
 
   /** The light's world angle from a point: toward the nearest star, or from the upper left with none. */

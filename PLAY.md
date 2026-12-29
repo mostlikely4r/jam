@@ -3,6 +3,17 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-101 · Six skies: can you tell them apart, and are they in the right places?
+- from: Q-161
+- plan: docs/skies-plan.md
+- added: 2026-12-29
+- demo: six-skies
+
+1. `npm run dev`, open with `?dev`, press Tab, and under First colour click **Play the moment**. Then pick each sky in the select beside it.
+   Mine a little under each: does the ore stand out? Is any too strong, or too faint to tell from the next?
+2. In a game that has left home, ride or fly from the home moon to the Planet base. The sky should turn green so slowly that you only notice once it has.
+3. Are they in the right places? Change them in the system designer (O): pick a planet, **Sky**.
+
 ## Passed
 
 ## P-100 · The moment you leave home: does it feel like you found something?

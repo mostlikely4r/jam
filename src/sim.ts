@@ -1,3 +1,4 @@
+import type { BodySky } from "./skies";
 import { Chatter, type FaceKey, type Regular } from "./chatter";
 import { type BayGrid, type BlueprintId, cheapestOf, definitionsOf, type Part, isGear, isItem, isProgram, isProject, isSubtype, PARTS, partOf, PROJECTS, subtypeOf, TOW_BUY_ORDER, TRAFFIC_BUY_ORDER, volumeOf, type PartId, type ShipModel, type Want, type WantedId } from "./parts";
 import { droneHull, DRONE_TWEAKS, blueprintItemId, CARGO_TWEAKS, PROGRAM_BLUEPRINT_SHARE, fullCharges, ITEMS, hasCharges, hullBlueprintId, hullOfBlueprintId, isHandCarried, glowsInRock, isOreItem, itemDef, recipeFor, recipesFor, type AppliedRecipe, type FactoryKind } from "./items";
@@ -1482,6 +1483,8 @@ export interface SolidBody {
   chartTree?: ChartStep[];
   /** False when no station sells charts of it. Without one, they do. */
   chartSold?: boolean;
+  /** The sky over it and all that goes round it (`docs/skies-plan.md`). Only the drawing reads it. */
+  sky?: BodySky;
 }
 
 /** Routes keep this far from a body's centre: clear of its pull and air, or just its ground. */

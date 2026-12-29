@@ -3,17 +3,8 @@
  * (`docs/vision-guide.html`), drawn small a few times a second and stretched over the screen. It moves
  * slowly and is soft, so nobody sees either. Without WebGL it is a still gradient of the same colours.
  */
+import type { SkyColors } from "./skies";
 import { openGl, useProgram, type GlCanvas } from "./webgl";
-
-type Color = [number, number, number];
-
-/** Blackcurrant, the home flavour, dark to light: nearly black, with colour you only notice after a while. */
-export const BLACKCURRANT: readonly Color[] = [
-  [18, 12, 34],
-  [51, 40, 92],
-  [122, 74, 120],
-  [201, 184, 255],
-];
 
 /** The small picture's width, in pixels; its height follows the screen's shape. */
 const WIDTH = 480;
@@ -36,6 +27,8 @@ export interface SkyView {
   light: number;
   /** How bright, 0 (black) to 1 (as the guide has it). */
   brightness: number;
+  /** Its colours, dark to light (`src/skies.ts`). */
+  colors: SkyColors;
 }
 
 const VERTEX = `attribute vec2 spot; void main() { gl_Position = vec4(spot, 0.0, 1.0); }`;
@@ -112,7 +105,7 @@ function shade(width: number, height: number, view: SkyView, time: number): HTML
   gl.uniform2f(spots.sun!, Math.cos(view.light), Math.sin(view.light));
   gl.uniform1f(spots.time!, time);
   gl.uniform1f(spots.bright!, view.brightness);
-  (["a", "b", "c", "d"] as const).forEach((name, i) => gl.uniform3f(spots[name]!, BLACKCURRANT[i][0] / 255, BLACKCURRANT[i][1] / 255, BLACKCURRANT[i][2] / 255));
+  (["a", "b", "c", "d"] as const).forEach((name, i) => gl.uniform3f(spots[name]!, view.colors[i][0] / 255, view.colors[i][1] / 255, view.colors[i][2] / 255));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   return canvas;
 }
@@ -144,8 +137,8 @@ export class Sky {
   /** The small picture, drawn again when it's due. Null when it can't be. */
   private update(screenWidth: number, screenHeight: number, view: SkyView): HTMLCanvasElement | null {
     const { width, height } = skySize(screenWidth, screenHeight);
-    // The knob shows at once, paused or not; what only drifts waits its turn.
-    const key = `${height} ${view.brightness}`;
+    // The knob and a jump to another sky show at once, paused or not; what only drifts waits its turn.
+    const key = `${height} ${view.brightness} ${view.colors.flat().map((part) => Math.round(part / 16))}`;
     if (this.picture && key === this.drawnFor && this.clock - this.drawnAt < REDRAW_SECONDS) return this.picture;
     const shaded = shade(width, height, view, this.clock);
     if (!shaded) {
@@ -166,7 +159,7 @@ export class Sky {
     const x = (Math.cos(view.light) * width) / 2;
     const y = (Math.sin(view.light) * height) / 2;
     const gradient = ctx.createLinearGradient(width / 2 - x, height / 2 - y, width / 2 + x, height / 2 + y);
-    [0, 0.45, 1].forEach((stop, i) => gradient.addColorStop(stop, `rgb(${BLACKCURRANT[i].map((part) => Math.round(part * view.brightness)).join(",")})`));
+    [0, 0.45, 1].forEach((stop, i) => gradient.addColorStop(stop, `rgb(${view.colors[i].map((part) => Math.round(part * view.brightness)).join(",")})`));
     return gradient;
   }
 }

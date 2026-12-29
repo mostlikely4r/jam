@@ -7,7 +7,7 @@
 import type { ChartStep } from "../charts";
 import type { PartOverrides } from "../frameParts";
 import { laneRuns, stationHalves, TICK, type AnchorSpec, type CloudSpec, type FieldSpec, type LaneSpec, type Orbit, type OrbitRing, type PirateBaseSpec, type Sim, type SolidBody, type Spawn, type SpawnPointSpec, type StationSpec } from "../sim";
-import { chartBubbleOf, chartSoldOf, chartTreeOf, shipChoices, copiesOf, isBody, parentOf, pathTo, walk, type Copy, type NodeKind, type World, type WorldNode } from "./world";
+import { chartBubbleOf, chartSoldOf, chartTreeOf, shipChoices, copiesOf, familyReach, isBody, parentOf, pathTo, walk, type Copy, type NodeKind, type World, type WorldNode } from "./world";
 
 /** A whole layout as the game takes it. */
 export interface Layout {
@@ -110,6 +110,7 @@ export function bodiesFor(world: World): SolidBody[] {
         spinPhase: toRadians(node.spinPhase),
         orbits: place(node, copy),
         rings: ringsOf(world, place, node, copy),
+        ...(node.sky ? { sky: { flavour: node.sky, reach: familyReach(node) } } : {}),
         ...charting(world, node, index),
       }));
     });

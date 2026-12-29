@@ -34,6 +34,7 @@ import {
   chartBubbleOf,
   chartSoldDefault,
   chartSoldOf,
+  familyReach,
   defaultChartBubble,
   type NodeKind,
   type SpawnFaction,
@@ -46,6 +47,7 @@ import {
 import { PATCHY_DEFAULTS, PATCHY_RANGES, type CloudEffectKind, type CloudLookSpec } from "../clouds";
 import { NAV_SETTINGS, type NavSetting } from "../nav";
 import { hullName, playerHulls } from "../fitting";
+import { FLAVOURS, SKIES, type Flavour } from "../skies";
 import { colorOf } from "../shipArt";
 import { clampEccentricity, orbitEllipse, phaseToward } from "../kepler";
 import { BLUEPRINT_TIME, hullBlueprintId, hullOfBlueprintId, ITEMS, saleItems } from "../items";
@@ -837,6 +839,15 @@ Layouts: ${layouts.join(", ")}`, "");
         this.number(node, "atmosphere", "Air reaches out to (from the centre, 0 for none)", (v) => (v > node.radius ? `${readableDistance(v - node.radius)} deep` : "no air")),
         this.number(node, "burnSpeed", "Burns in the air above this speed, units/s", (v) => (v > 0 ? `faster than ${v} against the ground glows and hurts` : "any speed burns")),
       );
+      const sky = document.createElement("select");
+      sky.append(new Option("as around it", "", false, !node.sky));
+      for (const flavour of FLAVOURS) sky.append(new Option(`${SKIES[flavour].name}: ${SKIES[flavour].feel}`, flavour, false, flavour === node.sky));
+      sky.addEventListener("change", () => {
+        if (sky.value) node.sky = sky.value as Flavour;
+        else delete node.sky;
+        this.changed();
+      });
+      size.push(this.labelled(`Sky, over it and all that goes round it (${readableDistance(familyReach(node))}, fading beyond)`, sky));
     }
     parts.push(...this.group(body ? "Size, ground and air" : "Size", size));
     if (node.kind === "cloud") {

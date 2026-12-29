@@ -65,6 +65,17 @@ pair: needs the user's picks.
 
 ## Done
 
+## Q-161 · Six skies: the other five, each over its own part of the world · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- after: Q-159
+- backlog: S-130
+- plan: docs/skies-plan.md
+- added: 2026-12-29
+
+A body in the world names the sky over it and all that goes round it, with a select in the designer; five new skies, placed. `docs/skies-plan.md`. To try: P-101.
+
 ## Q-159 · First colour, slice 3: the moment you leave home · build
 - state: done
 - done: 2026-12-29

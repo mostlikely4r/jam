@@ -14,6 +14,7 @@ import { layoutKey, loadGame, loadStart, saveGame, saveInfo, useSaveLayout, type
 import { CLOUD_EFFECT_KINDS, parseWorld, stringifyWorld, type World } from "./designer/world";
 import { Audio } from "./audio";
 import { LookFade } from "./look";
+import { FLAVOURS, SKIES, type Flavour } from "./skies";
 import { MUSIC_TIMING, type MusicMode, MusicPlayer, MusicScheduler, musicSettingsFrom, nowPlayingText, usableTracks } from "./music";
 import musicList from "./music.json";
 import { Radio, type Beat } from "./radio";
@@ -2193,7 +2194,16 @@ function buildTestTools(): void {
     play.title = "Turns the three look switches off and starts the 20 second fade, where you are";
     const plain = devButton("Back to plain", () => set("plain"));
     plain.title = "Turns the three look switches off, as before you left home. Out beyond the line the moment starts again at once";
-    section("First colour").append(devRow(play, plain));
+    // Any of the skies, here and now (`docs/skies-plan.md`), without flying there. It lasts until the page is reloaded.
+    const pick = document.createElement("select");
+    pick.append(new Option("Sky: the place's own", ""));
+    for (const flavour of FLAVOURS) pick.append(new Option(`Sky: ${SKIES[flavour].name}`, flavour, false, flavour === renderer.skyEverywhere));
+    pick.title = "Shows once the sky is in colour: Play the moment, or Coloured sky";
+    pick.addEventListener("change", () => {
+      renderer.skyEverywhere = (pick.value || null) as Flavour | null;
+      pick.blur();
+    });
+    section("First colour").append(devRow(play, plain, pick));
   }
 
   // Landing (`docs/landing-plan.md`, step 1): a spot 1,500 above the Moon, to let the pull take

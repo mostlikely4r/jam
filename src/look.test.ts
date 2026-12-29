@@ -12,7 +12,8 @@ import { RockMesh } from "./rockLayer";
 import { roundTrip } from "./save";
 import { drawHull, setArtLight } from "./shipArt";
 import type { Sim } from "./sim";
-import { BLACKCURRANT, Sky, skySize, type SkyView } from "./sky";
+import { SKIES } from "./skies";
+import { Sky, skySize, type SkyView } from "./sky";
 import { DEFAULTS } from "./tuning";
 
 type Color = [number, number, number];
@@ -101,7 +102,7 @@ describe("light part way", () => {
 });
 
 describe("the sky without a graphics card", () => {
-  const view: SkyView = { x: 0, y: 0, light: 0, brightness: 0.5 };
+  const view: SkyView = { x: 0, y: 0, light: 0, brightness: 0.5, colors: SKIES.fig.colors };
 
   it("draws nothing at strength 0", () => {
     const { ctx, calls } = recorder();
@@ -115,7 +116,7 @@ describe("the sky without a graphics card", () => {
     expect(calls).toContain("globalAlpha=0.4");
     // The light is at +x: the gradient runs from the left edge to the right.
     expect(calls).toContain("createLinearGradient(0,300,800,300)");
-    expect(calls).toContain(`stop 0 rgb(${BLACKCURRANT[0].map((part) => Math.round(part / 2)).join(",")})`);
+    expect(calls).toContain(`stop 0 rgb(${SKIES.fig.colors[0].map((part) => Math.round(part / 2)).join(",")})`);
     expect(calls).toContain("fillRect(0,0,800,600)");
     expect(ctx.globalAlpha).toBe(1);
   });

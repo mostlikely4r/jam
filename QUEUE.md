@@ -2,6 +2,15 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
+## Q-160 · Nightly: tests fails · build
+- state: queued
+- who: strong
+- nightly: tests
+- added: 2026-12-29
+
+strong: found after it landed; first decide whether the code or the check is wrong. Run `npm test`.
+It broke with 96cf02f (First colour: plan for the one moment plain Asteroids turns into the new look (Q-152)). It says: × drone > a drone the player bought > earns for the player 30339ms
+
 ## Q-157 · First colour, slice 1: lit rocks that are cheap enough · build
 - state: queued
 - who: strong

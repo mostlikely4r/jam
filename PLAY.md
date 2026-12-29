@@ -3,17 +3,18 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-100 · The moment you leave home: does it feel like you found something?
 - from: Q-159
 - plan: docs/first-colour-plan.md
 - added: 2026-12-29
 - demo: first-colour
+- passed: 2026-12-29
 
 1. `npm run dev` and start a new game. Sell a load, then set out for another field and just watch. You shouldn't need telling when it happens.
 2. To see it again: open with `?dev`, press Tab, and under Feature test tools, First colour, click **Play the moment**. **Back to plain** undoes it (near home).
 3. Does it feel like you found something? Is 20 seconds too slow or too quick?
-
-## Passed
 
 ## P-99 · The Blackcurrant sky: how dark, and do you want it?
 - from: Q-158
@@ -123,16 +124,3 @@ Station, then to the Planet base. Can you tell what each does? In the panel, Fea
 `npm run dev`, open with `?dev`, dock at the Station, press **Hauler here** in the dev panel. Watch the pods go on
 and off, then follow it to its next stop. Can you tell what it carries? Then fire your gun and look for the kick,
 and burn to see the nozzle warm.
-
-## P-85 · Flammable: a shot lights a ragged front of flame
-- from: Q-133
-- plan: docs/cloud-hazards-plan.md
-- added: 2026-12-10
-- passed: 2026-12-24
-
-1. `npm run dev` with `?dev`. In the dev panel (Tab), under Clouds, pick **flammable** and press **Cloud here**.
-2. Fire at a rock (or at nothing): sooner or later a shot catches, with a whump, and a ragged ring of flame runs
-   out from you. The HUD says `Burning!` while you're in its band.
-3. Punch through it to the burned-out side, or outrun it on full burn.
-4. Lure a pirate in and let it shoot. Watch the miners: they no longer pick rocks under the cloud.
-5. Does the front read as fire, and as something you can cross? Is 120 a second and a 300 band the right danger?

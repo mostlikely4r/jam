@@ -13,6 +13,7 @@ import { FIRE_RAYS, frontToward } from "./fire";
 import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
 import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtLight, setArtState, setArtTime } from "./shipArt";
 import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
+import { drawRockFaces, overEarlier, type PlacedRock } from "./rockLayer";
 import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
 import { arrivingPiece, shownPieces, stationPieces } from "./stationPieces";
 import { armBerth, MOUTH_MOVES, onStage, realStage } from "./stationStages";
@@ -51,8 +52,10 @@ import {
   type CloudSpec,
 } from "./sim";
 
-/** Under this many pixels across on screen, a rock draws flat even with the light on (`docs/working-look-plan.md`, step 2). */
+/** Under this many pixels across on screen, a rock whose faces are paths draws flat even with the light on (`docs/working-look-plan.md`, step 2). */
 const ROCK_LIT_MIN_PIXELS = 8;
+/** A rock's own grey, by its tier. */
+const rockGrey = (tier: number): [number, number, number] => (tier === 2 ? [60, 66, 78] : tier === 1 ? [74, 80, 93] : [90, 96, 109]);
 /** How often a damaged part sparks, as the share of frames it does. A broken one sparks every frame. */
 const DAMAGED_SPARKS = 0.08;
 /** A trail's layers, wide and soft to thin: width against the ribbon's, alpha, and whether it is the pale core. */
@@ -382,7 +385,7 @@ export class Renderer {
   /** A left drag in progress, in screen pixels: the box selection's preview. */
   selectBox: { fromX: number; fromY: number; toX: number; toY: number } | null = null;
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext("2d")!;
     for (let i = 0; i < 260; i++) {
       this.stars.push({
@@ -1570,12 +1573,56 @@ export class Renderer {
         if (colour) this.drawRockGlow(x, y, rock.radius, colour);
       }
     }
+    if (this.light !== null && this.drawLitRocks(sim, this.light, alpha, visible)) return;
     for (const rock of sim.rocks) {
       const x = lerp(rock.px, rock.x, alpha);
       const y = lerp(rock.py, rock.y, alpha);
       if (!visible(x, y, rock.radius * 1.2)) continue;
       this.drawRockShape(x, y, lerp(rock.prevAngle, rock.angle, alpha), rock.radius, rock.shape, rock.tier);
     }
+  }
+
+  /**
+   * Every rock in view, lit, its faces drawn by the graphics card in one go (`rockLayer.ts`) and its
+   * outline here. False if the card can't, with nothing drawn.
+   */
+  private drawLitRocks(sim: Sim, light: number, alpha: number, visible: (x: number, y: number, r: number) => boolean): boolean {
+    const { ctx } = this;
+    const { camX, camY, scale, width, height } = this.view;
+    const spots: { x: number; y: number; angle: number; radius: number; shape: number[] }[] = [];
+    const placed: PlacedRock[] = [];
+    for (const rock of sim.rocks) {
+      const x = lerp(rock.px, rock.x, alpha);
+      const y = lerp(rock.py, rock.y, alpha);
+      if (!visible(x, y, rock.radius * 1.2)) continue;
+      const { radius, shape } = rock;
+      const angle = lerp(rock.prevAngle, rock.angle, alpha);
+      spots.push({ x, y, angle, radius, shape });
+      placed.push({ x: (x - camX) * scale + width / 2, y: (y - camY) * scale + height / 2, angle, radius: radius * scale, shape, grey: rockGrey(rock.tier) });
+    }
+    if (placed.length === 0) return true;
+    const faces = drawRockFaces(placed, light, width, height);
+    if (!faces) return false;
+    const layFaces = () => {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(faces, 0, 0, width, height, 0, 0, width, height);
+      ctx.restore();
+    };
+    layFaces();
+    const over = overEarlier(placed);
+    spots.forEach(({ x, y, angle, radius, shape }, i) => {
+      this.rockPath(x, y, angle, radius, shape);
+      if (over[i]) {
+        // The outline of the rock under it is on top by now: this one's faces go back over that.
+        ctx.save();
+        ctx.clip();
+        layFaces();
+        ctx.restore();
+      }
+      this.strokeLitRock();
+    });
+    return true;
   }
 
   /** A faint halo behind a rock, in a colour like "#ff4a5a": soft, so it reads before any label does. */
@@ -1692,11 +1739,33 @@ export class Renderer {
     return best && gap > 0 ? Math.atan2(best.y - y, best.x - x) : DEFAULT_LIGHT;
   }
 
-  /** One rock's outline, as its dice shaped it, filled by its tier; with the light on, cut into lit faces. */
+  /** The path round a rock's outline, as its dice shaped it. */
+  private rockPath(x: number, y: number, angle: number, radius: number, shape: number[]): void {
+    const { ctx } = this;
+    ctx.beginPath();
+    for (let i = 0; i < shape.length; i++) {
+      const a = angle + (i / shape.length) * Math.PI * 2;
+      const r = radius * shape[i];
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  /** The soft outline of a lit rock, along the path just made. */
+  private strokeLitRock(): void {
+    this.ctx.strokeStyle = "rgba(124, 132, 148, 0.55)";
+    this.ctx.lineWidth = 1.5;
+    this.ctx.stroke();
+  }
+
+  /** One rock, filled by its tier; with the light on, cut into lit faces, each its own path: for a rock or two, or with no graphics card. */
   private drawRockShape(x: number, y: number, angle: number, radius: number, shape: number[], tier: number): void {
     const { ctx } = this;
-    const grey: [number, number, number] = tier === 2 ? [60, 66, 78] : tier === 1 ? [74, 80, 93] : [90, 96, 109];
     if (this.light !== null && radius * 2 * this.view.scale >= ROCK_LIT_MIN_PIXELS) {
+      const grey = rockGrey(tier);
       // The faces turn with the rock, the light stays put, so the light in the rock's frame turns back.
       const light = this.light - angle;
       const cos = Math.cos(angle) * radius;
@@ -1718,29 +1787,11 @@ export class Renderer {
         ctx.lineWidth = 0.6;
         ctx.stroke();
       }
-      ctx.beginPath();
-      for (let i = 0; i < shape.length; i++) {
-        const a = angle + (i / shape.length) * Math.PI * 2;
-        const r = radius * shape[i];
-        if (i === 0) ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-        else ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = "rgba(124, 132, 148, 0.55)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      this.rockPath(x, y, angle, radius, shape);
+      this.strokeLitRock();
       return;
     }
-    ctx.beginPath();
-    for (let i = 0; i < shape.length; i++) {
-      const a = angle + (i / shape.length) * Math.PI * 2;
-      const r = radius * shape[i];
-      const px = x + Math.cos(a) * r;
-      const py = y + Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
+    this.rockPath(x, y, angle, radius, shape);
     ctx.fillStyle = tier === 2 ? "#3c424e" : tier === 1 ? "#4a505d" : "#5a606d";
     ctx.fill();
     ctx.strokeStyle = "#7c8494";

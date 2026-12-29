@@ -284,6 +284,10 @@ run, 3 runs each. Off: medians 19.6, 18.1, 17.4 ms. On: 18.1, 19.7, 17.0 ms. The
 inside the noise. Not yet measured in a dense field with traffic on screen: do that if the user
 keeps it on.
 
+*Dense field, 2026-12-29 (Q-157):* 122 rocks in view at zoom 0.35 cost 51 ms a frame more with the light on. Now that the graphics card draws the
+faces in one batch it is 1.2 ms more, and 1.0 or less at zoom 0.8 with 31 rocks. No size had to be raised. The numbers and how: `docs/first-colour-plan.md`, slice 1.
+Time any view with **Time the drawing** in the dev panel's Rocks tools.
+
 **Try it**
 
 - *Slice 1:* `npm run dev`, open with `?dev`, fly the Floater to a rock. Tab, tick **Lit hulls and rocks**.
@@ -304,7 +308,7 @@ berths and the refinery. Slices 2 and 3 wait for the slice before to be played.
 
 ## Not in this build
 
-- *After slice 1:* a cost measure in a dense field with traffic, and turning `litLook` on by
+- *After slice 1:* a cost measure in a dense field (done since, see **Cost**), and turning `litLook` on by
   default, both waiting on the user's look (P-88).
 
 - **The home station really growing** (S-126): what adds a part, who pays, what it gives, how the

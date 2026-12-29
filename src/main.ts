@@ -2429,7 +2429,29 @@ function buildTestTools(): void {
       said.textContent = given > 0 ? `${given} in your bay` : "No station has ideas for a material, or there's no room";
     });
     give.title = "Ten of the ore some station has ideas for, into your bay, as far as there's room";
-    body.append(devRow(near, crystals, send), devRow(give), said);
+    // What this view costs to draw, plain, lit and with flames (`docs/first-colour-plan.md`, slice 1).
+    const time = devButton("Time the drawing", () => void timeTheDrawing(said));
+    time.title = "Draws the present view 200 times each way at 1920 by 1080, and shows the median time a frame. The game holds still meanwhile";
+    body.append(devRow(near, crystals, send), devRow(give, time), said);
+  }
+}
+
+/** Whether the drawing is being timed: the game holds still until it's done. */
+let timingDraw = false;
+
+async function timeTheDrawing(said: HTMLElement): Promise<void> {
+  if (timingDraw) return;
+  timingDraw = true;
+  said.textContent = "Timing…";
+  try {
+    const { timeDrawing } = await import("./drawTiming");
+    const took = await timeDrawing(sim, renderer.follow, (share) => (said.textContent = `Timing… ${Math.round(share * 100)}%`));
+    const ms = (n: number) => n.toFixed(1);
+    said.textContent = `Zoom ${took.zoom}, ${took.rocks} rocks: plain ${ms(took.plain)} ms, lit ${ms(took.lit)}, flames ${ms(took.flames)}, both ${ms(took.both)}`;
+  } catch (error) {
+    said.textContent = `Couldn't time it: ${error instanceof Error ? error.message : error}`;
+  } finally {
+    timingDraw = false;
   }
 }
 
@@ -2887,6 +2909,14 @@ function frame(now: number): void {
     audio.setThrust(false);
     audio.setBeam(false);
     watch.update(seconds);
+    requestAnimationFrame(frame);
+    return;
+  }
+  // Timing the drawing: the game holds still, so the view it times is the one on screen.
+  if (timingDraw) {
+    updateMusic(true, seconds);
+    audio.setThrust(false);
+    audio.setBeam(false);
     requestAnimationFrame(frame);
     return;
   }

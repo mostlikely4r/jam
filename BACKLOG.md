@@ -1585,7 +1585,7 @@ engines off leaves nothing. One rule for hunting and hiding, no detection meter.
 Smallest test: trails that last, with one pirate at the end of one.
 
 ## S-130 · Coloured skies: every region its own flavour
-- status: specced
+- status: building
 - area: World
 - plan: docs/first-colour-plan.md
 

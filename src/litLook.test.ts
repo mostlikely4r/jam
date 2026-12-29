@@ -4,7 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { HULL_EDGE, HULL_SHAPES, shipFileNow, useShipFile, type ArtShape } from "./fitting";
-import { bevel, rockFaceLight, rockFaces } from "./litLook";
+import { bevel, lightTone, rockFaceLight, rockFaces } from "./litLook";
+import { overEarlier, RockMesh, type PlacedRock } from "./rockLayer";
 import { drawHull, setArtLight } from "./shipArt";
 
 type Point = [number, number];
@@ -223,5 +224,69 @@ describe("a rock cut into faces", () => {
     const side = faces.find((face) => face.normal !== null)!;
     const toward = Math.atan2(side.normal![1], side.normal![0]);
     expect(rockFaceLight(side, toward)).toBeGreaterThan(rockFaceLight(side, toward + Math.PI));
+  });
+});
+
+describe("the rocks' triangles for the graphics card", () => {
+  const GREY: [number, number, number] = [90, 96, 109];
+  const placed = (shape: number[], x = 300, y = 200, angle = 0.7, radius = 40): PlacedRock => ({ x, y, angle, radius, shape, grey: GREY });
+
+  /** The colour a point ends up, painting the triangles in order: the last one over it wins. */
+  const paintedAt = (mesh: RockMesh, point: Point): number[] | null => {
+    let colour: number[] | null = null;
+    for (let corner = 0; corner < mesh.corners; corner += 3) {
+      const spots = [0, 1, 2].map((i): Point => [mesh.floats[(corner + i) * 3], mesh.floats[(corner + i) * 3 + 1]]);
+      if (inside(point, spots)) colour = [...mesh.colours.subarray(corner * 12 + 8, corner * 12 + 11)];
+    }
+    return colour;
+  };
+
+  it("paints every face in the colour its path has, dented rings too", () => {
+    const mesh = new RockMesh();
+    // A dented top face is the hard case, and rare: its triangles reach outside it, under the sides.
+    const dented = rocks(1200).filter((shape) => {
+      const ring = rockFaces(shape).find((face) => face.normal === null)!.points;
+      const turns = ring.map(([x, y], i) => {
+        const [ax, ay] = ring[(i + 1) % ring.length];
+        const [bx, by] = ring[(i + 2) % ring.length];
+        return (ax - x) * (by - ay) - (ay - y) * (bx - ax) > 0;
+      });
+      return new Set(turns).size > 1;
+    });
+    expect(dented.length).toBeGreaterThan(10);
+    for (const shape of [...rocks(20), ...dented]) {
+      const rock = placed(shape);
+      const light = 2;
+      mesh.fill([rock], light);
+      for (const face of rockFaces(shape)) {
+        const colour = lightTone(GREY, rockFaceLight(face, light - rock.angle));
+        for (let x = -1; x <= 1; x += 0.09) {
+          for (let y = -1; y <= 1; y += 0.09) {
+            if (!inside([x, y], face.points)) continue;
+            const [cos, sin] = [Math.cos(rock.angle) * rock.radius, Math.sin(rock.angle) * rock.radius];
+            expect(paintedAt(mesh, [rock.x + x * cos - y * sin, rock.y + x * sin + y * cos])).toEqual(colour);
+          }
+        }
+      }
+    }
+  });
+
+  it("holds any number of rocks, and starts over each time", () => {
+    const mesh = new RockMesh();
+    const [shape] = rocks(1);
+    mesh.fill([placed(shape)], 0);
+    const one = mesh.corners;
+    const first = [...mesh.colours.subarray(0, one * 12)];
+    mesh.fill(Array.from({ length: 1000 }, () => placed(shape)), 0);
+    expect(mesh.corners).toBe(one * 1000);
+    expect([...mesh.colours.subarray(0, one * 12)]).toEqual(first);
+    expect([...mesh.colours.subarray(one * 12 * 999, one * 12 * 1000)]).toEqual(first);
+    mesh.fill([placed(shape)], 0);
+    expect(mesh.corners).toBe(one);
+  });
+
+  it("knows which rocks lie over an earlier one", () => {
+    const [shape] = rocks(1);
+    expect(overEarlier([placed(shape, 0), placed(shape, 200), placed(shape, 250), placed(shape, 1000)])).toEqual([false, false, true, false]);
   });
 });

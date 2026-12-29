@@ -11,16 +11,6 @@
 strong: found after it landed; first decide whether the code or the check is wrong. Run `npm test`.
 It broke with 96cf02f (First colour: plan for the one moment plain Asteroids turns into the new look (Q-152)). It says: × drone > a drone the player bought > earns for the player 30339ms
 
-## Q-157 · First colour, slice 1: lit rocks that are cheap enough · build
-- state: in progress
-- who: strong
-- backlog: S-130
-- plan: docs/first-colour-plan.md
-- added: 2026-12-28
-
-Lit rocks cost about 25 ms a frame in the home field zoomed right out. Bring that to 4 or less, looking the same, with a dev button that times it.
-strong: graphics judged by eye, and how to get all the way down isn't known yet.
-
 ## Q-158 · First colour, slice 2: the Blackcurrant sky, and a look that can be part way · build
 - state: queued
 - who: strong
@@ -105,6 +95,16 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-157 · First colour, slice 1: lit rocks that are cheap enough · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- backlog: S-130
+- plan: docs/first-colour-plan.md
+- added: 2026-12-28
+
+Lit rocks drawn by the graphics card in one batch: 1.2 ms a frame over plain with 122 rocks in view, was 51. Dev button **Time the drawing**. `docs/first-colour-plan.md`, slice 1.
 
 ## Q-152 · The world gets its colour: from plain Asteroids to the new look · spec
 - state: done

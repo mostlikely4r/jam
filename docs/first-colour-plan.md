@@ -54,7 +54,31 @@ its real 520 rocks.
 
 ## The build
 
-### Slice 1: lit rocks that are cheap enough (Opus)
+### Slice 1: lit rocks that are cheap enough (Opus) — *built 2026-12-29 (Q-157)*
+
+**What was built.** Every rock's faces go to the graphics card in one batch (`src/rockLayer.ts`), drawn by WebGL on a see-through
+picture that is laid over the screen; the outlines are still canvas strokes on top. This is not the picture per rock that step 3 suggests:
+it is worked out anew each frame, so nothing is cached, pops or blurs, and it is cheaper. Where a rock lies over an earlier one, its faces are laid back over that
+one's outline first. One WebGL canvas serves all `Renderer`s. With no WebGL, or while its context is lost, rocks are drawn face by face as before.
+The refinery's one rock always is.
+
+**Time the drawing** is in the dev panel under Feature test tools, Rocks (`src/drawTiming.ts`). The game holds still while it runs (a few seconds).
+Each round moves the view on by a 60th of a second, so rocks turn as in play.
+
+**Measured, 2026-12-29**, `homeSim` seed 7 at its densest spot, 1920×1080, same PC, preview pane. Median ms a frame, two runs:
+
+| View | Plain | Lit | Flames | Both |
+|---|---|---|---|---|
+| Before: zoom 0.35, 122 rocks | 6.1 | 56.8 | 6.2 | 58.0 |
+| Before: zoom 0.8, 31 rocks | 3.8 | 13.3 | 4.1 | 14.0 |
+| After: zoom 0.35, 122 rocks | 4.3, 4.1 | 5.5, 5.2 | 4.6, 4.3 | 5.7, 5.2 |
+| After: zoom 0.8, 31 rocks | 3.4, 3.2 | 4.4, 3.9 | 3.6, 3.4 | 4.5, 4.2 |
+
+So lit costs 1.1 to 1.2 ms more zoomed out (target 4) and 0.7 to 1.0 at zoom 0.8 (target 2). Compared with the old drawing at zoom 0.35, 0.8 and 2:
+the same picture, less the faint dark seams the old one had at 0.35.
+
+**For slice 2:** the page already has this one WebGL context, on a canvas that `drawRockFaces` clears each time. The sky can have its own or share it, but
+not that canvas's picture while rocks are being laid. Light part way reaches the rocks through `lightTone` in `RockMesh.fill` and the outline in `strokeLitRock`.
 
 Files: `drawRockShape` and `ROCK_LIT_MIN_PIXELS` in `src/render.ts`, `src/litLook.ts`, `src/litLook.test.ts`.
 

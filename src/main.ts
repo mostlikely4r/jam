@@ -13,6 +13,7 @@ import { shippedWorld } from "./designer/shipped";
 import { layoutKey, loadGame, loadStart, saveGame, saveInfo, useSaveLayout, type SaveSlot, type StartFile } from "./save";
 import { CLOUD_EFFECT_KINDS, parseWorld, stringifyWorld, type World } from "./designer/world";
 import { Audio } from "./audio";
+import { LookFade } from "./look";
 import { MUSIC_TIMING, type MusicMode, MusicPlayer, MusicScheduler, musicSettingsFrom, nowPlayingText, usableTracks } from "./music";
 import musicList from "./music.json";
 import { Radio, type Beat } from "./radio";
@@ -93,6 +94,8 @@ const dockPad = document.getElementById("dockpad") as HTMLDivElement;
 /** Whether the dock shop is open: B opens and closes it while docked, and leaving the dock closes it. */
 let shopOpen = false;
 const renderer = new Renderer(canvas);
+/** The first trip beyond home, from the plain look to the new one (`docs/first-colour-plan.md`, slice 3). */
+const fade = new LookFade();
 const audio = new Audio();
 const nowPlaying = document.getElementById("nowplaying") as HTMLDivElement;
 let nowPlayingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -377,6 +380,7 @@ function resumeFrom(slot: SaveSlot): boolean {
   if (!loadGame(sim, slot)) return false;
   // A save keeps its own tuning, but the places are laid out as the world is now.
   layOut();
+  fade.reset(sim);
   keys.clear();
   buildPanel();
   demos = [];
@@ -530,6 +534,7 @@ function restart(): void {
     sim.startPlayer();
   }
   buildPanel();
+  fade.reset(sim);
 }
 
 /**
@@ -2174,6 +2179,23 @@ function buildTestTools(): void {
     devButton("Chart everything", () => sim.devChartEverything()),
   );
 
+  // The first colour (`docs/first-colour-plan.md`, slice 3): the moment you leave home, again or not yet.
+  {
+    const set = (to: "plain" | "left") => {
+      // A switch left on would hide the fade.
+      Object.assign(tuning, { litLook: false, realFlames: false, colouredSky: false });
+      saveTuning();
+      sim.devLook(to);
+      fade.reset(sim);
+      buildPanel();
+    };
+    const play = devButton("Play the moment", () => set("left"));
+    play.title = "Turns the three look switches off and starts the 20 second fade, where you are";
+    const plain = devButton("Back to plain", () => set("plain"));
+    plain.title = "Turns the three look switches off, as before you left home. Out beyond the line the moment starts again at once";
+    section("First colour").append(devRow(play, plain));
+  }
+
   // Landing (`docs/landing-plan.md`, step 1): a spot 1,500 above the Moon, to let the pull take
   // you down and brake gently, with no flying out to find it.
   section("Landing").append(devButton("Above the Moon", () => {
@@ -2976,6 +2998,9 @@ function frame(now: number): void {
   renderer.selectBox =
     selecting && Math.hypot(selecting.toX - selecting.fromX, selecting.toY - selecting.fromY) >= DRAG_PIXELS ? selecting : null;
   sim.screen = { halfWidth: window.innerWidth / 2 / tuning.zoom, halfHeight: window.innerHeight / 2 / tuning.zoom };
+  // Real seconds, not the sped-up clock's, and only while the player is looking at the game.
+  fade.update(sim, seconds, inGame && !paused && !chart.isOpen && !document.hidden);
+  renderer.look = fade.look;
   // The mouse is passed along for the arrows' tooltips, which are drawn and so can't be hit
   // any other way: only while the game's own view is what's under the pointer.
   renderer.draw(sim, paused ? 1 : accumulator / TICK, paused ? 0 : seconds, paused || chart.isOpen ? null : mouse);

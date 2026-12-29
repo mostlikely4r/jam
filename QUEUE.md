@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-159 · First colour, slice 3: the moment you leave home · build
-- state: in progress
-- who: cheap
-- after: Q-158
-- backlog: S-130
-- plan: docs/first-colour-plan.md
-- added: 2026-12-28
-
-The first trip beyond the home station turns the plain look into the new one over 20 seconds, once a game. Old saves, two dev buttons and a reel scene.
-cheap: exact rules with a check for each, a mockup, and no drawing code.
-
 ## Q-155 · Station arm, slice 2: home's own ship goes for iron · build
 - state: queued
 - who: cheap
@@ -75,6 +64,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-159 · First colour, slice 3: the moment you leave home · build
+- state: done
+- done: 2026-12-29
+- who: cheap
+- after: Q-158
+- backlog: S-130
+- plan: docs/first-colour-plan.md
+- added: 2026-12-28
+
+The first trip beyond the home station turns the plain look into the new one over 20 seconds, once a game. Old saves that have been out open in colour. `docs/first-colour-plan.md`, slice 3. To try: P-100.
 
 ## Q-158 · First colour, slice 2: the Blackcurrant sky, and a look that can be part way · build
 - state: done

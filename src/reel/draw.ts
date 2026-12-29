@@ -2,6 +2,7 @@
  * How the demo reel draws a scene's pointers (`docs/demo-reel-plan.md`, step 2): on the live page and,
  * larger, in a recording for the phone.
  */
+import type { LookFade } from "../look";
 import type { Renderer } from "../render";
 import type { SceneRun } from "./scene";
 
@@ -10,6 +11,8 @@ export interface Pane {
   run: SceneRun;
   canvas: HTMLCanvasElement;
   renderer: Renderer;
+  /** Turns the picture to colour if the scene's ship leaves home, as in the game. */
+  fade: LookFade;
 }
 
 /** A pointer's ring, in pixels: wide enough to leave what it rings in sight. */
@@ -23,6 +26,8 @@ export function drawPane(pane: Pane, alpha: number, seconds: number, size = 1): 
   const { follow } = pane.run;
   if (pane.renderer.follow !== follow) pane.renderer.follow = follow;
   pane.renderer.stationStage = pane.run.stationStage;
+  pane.fade.update(sim, seconds, true);
+  pane.renderer.look = pane.fade.look;
   pane.renderer.draw(sim, alpha, seconds);
   drawPointers(pane, size);
 }

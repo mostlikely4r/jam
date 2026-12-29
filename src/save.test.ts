@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { refresh } from "./fitting";
-import { homeSim } from "./home";
+import { FIRST_BASE, FIRST_FIELD, homeSim } from "./home";
 import { layoutKey, loadStart, makeStart, roundTrip, type StartFile } from "./save";
 import { Sim, TICK } from "./sim";
 import { applyTuning, changedTuning, DEFAULTS } from "./tuning";
@@ -167,6 +167,46 @@ describe("save and load", () => {
     roundTrip(old, older);
     older.ship.tweaks.targeting = { boxPicks: "everything" };
     expect(older.traffic[0].ship.tweaks.targeting).toBeUndefined();
+  });
+});
+
+describe("the first colour, in a save", () => {
+  const looks = (sim: Sim) => [...sim.discovered].filter((key) => key.startsWith("look:")).sort();
+  /** Loads a save that has found `keys`, from before the look was kept unless `now`. */
+  const loaded = (keys: string[], now = false): Sim => {
+    const sim = homeSim(3, { ...DEFAULTS, chatter: false });
+    for (const key of keys) sim.discovered.add(key);
+    const saved = sim.snapshot() as Record<string, unknown>;
+    if (!now) delete saved.look;
+    const into = homeSim(4, { ...DEFAULTS, chatter: false });
+    into.restore(saved);
+    return into;
+  };
+  const home = [`chart:extra:${FIRST_FIELD}`, `chart:outpost:${FIRST_BASE}`, "chart:body:Moon", "chart:anchor:a", "chart:cloud:c", "chart:pirate base", "dock"];
+
+  it("an old save that only knows home still has the moment to come", () => {
+    expect(looks(loaded(home))).toEqual([]);
+  });
+
+  it("an old save that has been to another field or station opens in colour", () => {
+    expect(looks(loaded([...home, "chart:extra:far"]))).toEqual(["look:left", "look:seen"]);
+    expect(looks(loaded([...home, "chart:outpost:far"]))).toEqual(["look:left", "look:seen"]);
+  });
+
+  it("a save from now on goes by what it says: a chart can be bought without going", () => {
+    expect(looks(loaded([...home, "chart:extra:far"], true))).toEqual([]);
+    expect(looks(loaded(["look:left"], true))).toEqual(["look:left"]);
+  });
+
+  it("a new game starts plain in a world that has seen it", () => {
+    const warm = homeSim(3, { ...DEFAULTS, chatter: false });
+    warm.discovered.add("look:left").add("look:seen");
+    const file: StartFile = JSON.parse(JSON.stringify(makeStart(warm, "here")));
+    const sim = homeSim(4, { ...DEFAULTS, chatter: false });
+    expect(loadStart(sim, file, "here")).toBe(true);
+    expect(looks(sim)).toEqual(["look:left", "look:seen"]);
+    sim.startPlayer();
+    expect(looks(sim)).toEqual([]);
   });
 });
 

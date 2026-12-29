@@ -160,7 +160,16 @@ Files: new `src/sky.ts` and `src/look.ts`, `src/render.ts`, `src/shipArt.ts`, `s
 
 **Stop here for the user to try.** The answer changes what comes next: how dark the sky is, and whether they want it at all.
 
-### Slice 3: the moment (DeepSeek)
+### Slice 3: the moment (DeepSeek) — *built 2026-12-29 (Q-159), waits for the user to try (P-100)*
+
+**What was built,** all nine steps as written. Worth knowing:
+
+- The line is `Sim.homeLine()`: 12,150 in the shipped world, as reckoned below. The reel scene reads it too.
+  Only stations with a dock count, as in `nearestBase`; with none, the field's reach alone, so a layout without docks still runs.
+- The scene starts 1,300 inside the line, not just inside it, so the Racer crosses at 3.8 s, on its caption. No other scene's ship crosses its line.
+- The drawing is slice 2's, unchanged, so **Time the drawing** was not run again: its numbers above stand.
+- Checked in the browser: crossing with the chart open holds the fade until it closes, then it takes 20 seconds; home is in colour on the way back;
+  both dev buttons; a new game after a coloured one is plain.
 
 Needs slice 2 played. Mockup: `mockups/first-colour.html` (drag the slider: the three strengths, when each starts, what is on screen, and the
 two dev buttons). The drawing is all done in slice 2; this slice only decides the three numbers. Don't touch `src/shipArt.ts`, `src/sky.ts` or how

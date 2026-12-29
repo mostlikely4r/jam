@@ -7,6 +7,7 @@
  * isn't on screen, and a page's own timers slow to one a second. A recording runs in real time, so
  * a 30 second scene takes 30 seconds.
  */
+import { LookFade } from "../look";
 import { Renderer } from "../render";
 import { TICK } from "../sim";
 import { drawPane, type Pane } from "./draw";
@@ -83,7 +84,7 @@ export async function recordScene(scene: Scene, host: HTMLElement, progress: (do
     const canvas = document.createElement("canvas");
     canvas.style.cssText = `display: block; width: ${Math.round(paneWidth * SHRINK)}px; height: ${Math.round(paneHeight * SHRINK)}px;`;
     hidden.append(canvas);
-    return { run: new SceneRun(scene, variant), canvas, renderer: new Renderer(canvas) };
+    return { run: new SceneRun(scene, variant), canvas, renderer: new Renderer(canvas), fade: new LookFade() };
   });
   host.append(picture, hidden);
 

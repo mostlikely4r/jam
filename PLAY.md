@@ -3,6 +3,16 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## P-100 · The moment you leave home: does it feel like you found something?
+- from: Q-159
+- plan: docs/first-colour-plan.md
+- added: 2026-12-29
+- demo: first-colour
+
+1. `npm run dev` and start a new game. Sell a load, then set out for another field and just watch. You shouldn't need telling when it happens.
+2. To see it again: open with `?dev`, press Tab, and under Feature test tools, First colour, click **Play the moment**. **Back to plain** undoes it (near home).
+3. Does it feel like you found something? Is 20 seconds too slow or too quick?
+
 ## Passed
 
 ## P-99 · The Blackcurrant sky: how dark, and do you want it?

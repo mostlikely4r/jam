@@ -1,13 +1,19 @@
 /**
  * The new look part way (`docs/first-colour-plan.md`, slice 2): at strength 0 everything draws as with
- * no light at all, and at 1 as fully lit; and the sky without a graphics card.
+ * no light at all, and at 1 as fully lit; and the sky without a graphics card. And the moment it comes in
+ * (slice 3): leaving home, and the fade.
  */
 import { describe, expect, it } from "vitest";
 import { HULL_EDGE, HULL_SHAPES, shipFileNow, useShipFile, type ArtShape } from "./fitting";
+import { homeSim } from "./home";
 import { faceTone, lightTone, litTone, rockFaceLight, rockFaces } from "./litLook";
+import { FULL, LookFade, PLAIN } from "./look";
 import { RockMesh } from "./rockLayer";
+import { roundTrip } from "./save";
 import { drawHull, setArtLight } from "./shipArt";
+import type { Sim } from "./sim";
 import { BLACKCURRANT, Sky, skySize, type SkyView } from "./sky";
+import { DEFAULTS } from "./tuning";
 
 type Color = [number, number, number];
 const GREY: Color = [90, 96, 109];
@@ -117,5 +123,143 @@ describe("the sky without a graphics card", () => {
   it("keeps the small picture the screen's shape", () => {
     expect(skySize(1920, 1080)).toEqual({ width: 480, height: 270 });
     expect(skySize(4000, 300)).toEqual({ width: 480, height: 120 });
+  });
+});
+
+describe("leaving home", () => {
+  /** The ship at rest `distance` from the first field's middle, away from the station, for one tick. */
+  const standAt = (sim: Sim, distance: number) => {
+    const { field, station } = sim;
+    const away = Math.atan2(field.y - station.y, field.x - station.x);
+    const x = field.x + Math.cos(away) * distance;
+    const y = field.y + Math.sin(away) * distance;
+    Object.assign(sim.ship, { x, y, px: x, py: y, vx: 0, vy: 0 });
+    sim.step();
+  };
+  /** One and a half times as far out as the station, the further of the two in this home. */
+  const line = (sim: Sim) => 1.5 * Math.hypot(sim.station.x - sim.field.x, sim.station.y - sim.field.y);
+  const quiet = () => homeSim(3, { ...DEFAULTS, pirates: 0, chatter: false });
+  /** Only the part of a tick that notes where the ship is, for a world the rest of it can't run. */
+  const notice = (sim: Sim) => (sim as unknown as { discover(): void }).discover();
+
+  it("is noticed just past the line, not just inside it or at the station", () => {
+    const sim = quiet();
+    expect(line(sim)).toBeGreaterThan(1.5 * sim.field.reach);
+    sim.step();
+    expect(sim.discovered.has("look:left")).toBe(false);
+    Object.assign(sim.ship, { x: sim.station.x, y: sim.station.y });
+    sim.step();
+    expect(sim.discovered.has("look:left")).toBe(false);
+    standAt(sim, line(sim) - 20);
+    expect(sim.discovered.has("look:left")).toBe(false);
+    standAt(sim, line(sim) + 20);
+    expect(sim.discovered.has("look:left")).toBe(true);
+    expect(sim.discovered.has("look:seen")).toBe(false);
+  });
+
+  it("goes by the field alone in a world with no stations, and is nothing with no field", () => {
+    const sim = quiet();
+    const { reach } = sim.field;
+    sim.bases = [];
+    expect(sim.homeLine()).toBe(1.5 * reach);
+    // Nor does a station with nowhere to dock count.
+    const shut = quiet();
+    shut.bases[0].body.parts = [];
+    expect(shut.docks).toEqual([]);
+    expect(shut.homeLine()).toBe(1.5 * shut.field.reach);
+    const empty = quiet();
+    empty.extraFields = [];
+    empty.ship.x += 1e6;
+    notice(empty);
+    expect(empty.discovered.has("look:left")).toBe(false);
+  });
+
+  it("doesn't count while the ship is lost", () => {
+    const sim = quiet();
+    sim.down = { stage: "choosing" } as Sim["down"];
+    const { ship, field } = sim;
+    ship.x = field.x + 2 * line(sim);
+    notice(sim);
+    expect(sim.discovered.has("look:left")).toBe(false);
+    sim.down = null;
+    notice(sim);
+    expect(sim.discovered.has("look:left")).toBe(true);
+  });
+
+  it("can be put back, or played again, by the dev buttons", () => {
+    const sim = quiet();
+    sim.discovered.add("look:left").add("look:seen");
+    sim.devLook("left");
+    expect([...sim.discovered].filter((key) => key.startsWith("look:"))).toEqual(["look:left"]);
+    sim.devLook("plain");
+    expect([...sim.discovered].filter((key) => key.startsWith("look:"))).toEqual([]);
+  });
+});
+
+describe("the fade", () => {
+  const game = (...keys: string[]) => ({ discovered: new Set(keys) });
+
+  it("stays plain until home is left, however long it is watched", () => {
+    const fade = new LookFade();
+    const sim = game();
+    fade.reset(sim);
+    fade.update(sim, 60, true);
+    expect(fade.look).toEqual(PLAIN);
+    expect(sim.discovered.size).toBe(0);
+  });
+
+  it("brings the ship, then the world, then the sky, and stays", () => {
+    const fade = new LookFade();
+    const sim = game("look:left");
+    fade.reset(sim);
+    expect(fade.look).toEqual(PLAIN);
+    fade.update(sim, 2, true);
+    expect(fade.look).toEqual({ own: 0.5, world: 0, sky: 0 });
+    fade.update(sim, 2, true);
+    expect(fade.look.own).toBe(1);
+    expect(fade.look.world).toBeCloseTo(0.0554, 3);
+    expect(fade.look.sky).toBe(0);
+    fade.update(sim, 6, true);
+    expect(fade.look.world).toBe(1);
+    expect(fade.look.sky).toBeCloseTo(0.1983, 3);
+    expect(sim.discovered.has("look:seen")).toBe(false);
+    fade.update(sim, 10, true);
+    expect(fade.look).toEqual(FULL);
+    expect(sim.discovered.has("look:seen")).toBe(true);
+    fade.update(sim, 10, true);
+    expect(fade.look).toEqual(FULL);
+  });
+
+  it("holds while nobody watches, and goes on from there", () => {
+    const fade = new LookFade();
+    const sim = game("look:left");
+    fade.reset(sim);
+    fade.update(sim, 30, false);
+    expect(fade.look).toEqual(PLAIN);
+    fade.update(sim, 2, true);
+    fade.update(sim, 30, false);
+    expect(fade.look.own).toBe(0.5);
+    fade.update(sim, 2, true);
+    expect(fade.look.own).toBe(1);
+  });
+
+  it("starts again from a save taken half way, and is over in one taken after", () => {
+    const sim = homeSim(3, { ...DEFAULTS, chatter: false });
+    sim.discovered.add("look:left");
+    const fade = new LookFade();
+    fade.reset(sim);
+    fade.update(sim, 10, true);
+    const into = homeSim(4, { ...DEFAULTS, chatter: false });
+    roundTrip(sim, into);
+    const loaded = new LookFade();
+    loaded.reset(into);
+    expect(loaded.look).toEqual(PLAIN);
+    loaded.update(into, 2, true);
+    expect(loaded.look.own).toBe(0.5);
+
+    fade.update(sim, 10, true);
+    roundTrip(sim, into);
+    loaded.reset(into);
+    expect(loaded.look).toEqual(FULL);
   });
 });

@@ -7,6 +7,7 @@
  * A dev tool: `main.ts` loads it on demand behind `?dev`. It never saves and never touches the
  * game's own world; every scene runs in worlds of its own.
  */
+import { LookFade } from "../look";
 import { Renderer } from "../render";
 import { TICK } from "../sim";
 import { drawPane, type Pane } from "./draw";
@@ -230,7 +231,7 @@ export class Reel {
     this.tryPanel.textContent = entry.body || "(no text)";
     this.panes = scene.variants.map((variant) => {
       const canvas = element("canvas");
-      return { run: new SceneRun(scene, variant), canvas, renderer: new Renderer(canvas) };
+      return { run: new SceneRun(scene, variant), canvas, renderer: new Renderer(canvas), fade: new LookFade() };
     });
     const halves = this.panes.map((pane) => {
       const half = element("div", "pane");

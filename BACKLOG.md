@@ -1593,6 +1593,7 @@ From the vision guide (Skies). Six palettes, named as jam flavours in our own fi
 black with white dots, and the first colour is what you find on leaving the home field. Smallest test: one coloured place.
 Open: whether the user would miss the black. Clouds (S-121) are already there; this is the sky behind them.
 Queued as a spec with the lit look and flames (Q-152): one moment where the plain look gives way.
+Built: the Blackcurrant sky and that moment (Q-157 to Q-159). Left: the other five skies, one at a time, once this one is liked.
 
 ## S-131 · Scale: a camera that settles, and giants that arrive shadow first
 - status: idea

@@ -69,6 +69,11 @@ export const TRAFFIC_WAKE_DISTANCE = 10000;
 const FOREVER = 1e9;
 /** Where the player's ship waits during `warmUp`: far past everything, so all of it is out of view. */
 const WARM_UP_AWAY = 4e6;
+/**
+ * How far out the player has left home (`docs/first-colour-plan.md`, slice 3): this many times as far from the first
+ * field as its edge or its nearest station, whichever is further. Past the station, well short of the next field.
+ */
+const LEAVE_HOME = 1.5;
 export const TRAFFIC_SLEEP_DISTANCE = 12000;
 export const SHIP_RADIUS = 12;
 /** The dev panel's Cloud here (`docs/cloud-hazards-plan.md`): its id, and how wide it is. */
@@ -2332,6 +2337,8 @@ export class Sim {
       hullBlueprints: true,
       // Programs are sold by blueprint items too: a save without this is from before, and its stations are seeded from their program lists.
       programBlueprints: true,
+      // Leaving home turns the picture to colour, once: a save without this is from before, and one that has been beyond home opens in colour (`docs/first-colour-plan.md`).
+      look: true,
     };
   }
 
@@ -2484,6 +2491,8 @@ export class Sim {
     if (hub && into) for (const [id, n] of hub) this.addTo(into.stock, id, n);
     this.itemFlow = data.itemFlow ?? new Map();
     this.discovered = data.discovered ?? new Set();
+    // A save from before the first colour (`docs/first-colour-plan.md`, slice 3) that has been beyond home has had its moment.
+    if (!data.look && this.chartedBeyondHome()) this.discovered.add("look:left").add("look:seen");
     // A save from before the star was always charted (`docs/uncharted-plan.md`) gains it.
     this.chartStars();
     this.lockers = data.lockers ?? new Map();
@@ -2836,6 +2845,8 @@ export class Sim {
    */
   startPlayer(): void {
     this.stats = { bestOre: this.stats.bestOre, topSpeed: 0 };
+    // A new game starts plain, whatever the world it starts in has seen (`docs/first-colour-plan.md`).
+    this.forgetLook();
     this.resetPlayerControls();
     const model = this.tuning.startHull || (this.tuning.floaterStart ? "floater" : "racer");
     this.ship = this.makeShip(this.startX(), this.field.y, this.controls, model);
@@ -14909,6 +14920,41 @@ export class Sim {
         discovered.add(`chart:cloud:${cloud.id}`);
       }
     }
+    // The first trip beyond home (`docs/first-colour-plan.md`, slice 3), however the ship travels: only its place counts.
+    if (!discovered.has("look:left") && !this.down && this.extraFields.length > 0) {
+      if (Math.hypot(ship.x - this.field.x, ship.y - this.field.y) > this.homeLine()) discovered.add("look:left");
+    }
+  }
+
+  /** How far from the first field the player has left home. */
+  homeLine(): number {
+    const { field } = this;
+    const station = this.homeStation();
+    return LEAVE_HOME * Math.max(field.reach, station ? Math.hypot(station.body.x - field.x, station.body.y - field.y) : 0);
+  }
+
+  /** The station nearest the first field, of those with a dock (`nearestBase`), or null in a world with none. */
+  private homeStation(): Base | null {
+    return this.baseOf(this.nearestDock(this.field.x, this.field.y));
+  }
+
+  /** Whether another field than the first, or another station than the one nearest it, is on the chart. */
+  private chartedBeyondHome(): boolean {
+    const home = this.homeStation();
+    const near = new Set([`chart:extra:${this.extraFields[0]?.spec.id}`, `chart:outpost:${home?.spec.id}`]);
+    return [...this.discovered].some((key) => (key.startsWith("chart:extra:") || key.startsWith("chart:outpost:")) && !near.has(key));
+  }
+
+  /** Back to the plain look: home not left, and the moment not seen. */
+  private forgetLook(): void {
+    this.discovered.delete("look:left");
+    this.discovered.delete("look:seen");
+  }
+
+  /** For the dev panel (`docs/first-colour-plan.md`): as if the player had never left home, or had just now. */
+  devLook(to: "plain" | "left"): void {
+    this.forgetLook();
+    if (to === "left") this.discovered.add("look:left");
   }
 
   /** Every star is on the chart from the start (`docs/uncharted-plan.md`). */

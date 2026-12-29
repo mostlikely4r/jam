@@ -262,6 +262,8 @@ export interface RibbonPoint {
 }
 
 export interface DrawnPuff {
+  /** The ship that blew it. */
+  ship: object;
   x: number;
   y: number;
   radius: number;
@@ -435,36 +437,36 @@ export class Exhaust {
    * Every trail as pieces to draw, each a run of points with its colour, a piece starting where the
    * engine was lit, the ship came back into sight or jumped. A burning engine's piece runs up to its nozzle.
    */
-  *ribbons(now: number, alpha: number, trailSeconds: number): Generator<{ color: Color; scale: number; points: RibbonPoint[] }> {
+  *ribbons(now: number, alpha: number, trailSeconds: number): Generator<{ ship: object; color: Color; scale: number; points: RibbonPoint[] }> {
     if (trailSeconds <= 0) return;
-    for (const entry of this.ships.values()) {
+    for (const [ship, entry] of this.ships) {
       for (const main of entry.mains.values()) {
         let run: RibbonPoint[] = [];
         let piece = -1;
         const all = main.on && main.head && now - entry.seen <= GAP_SECONDS ? [...main.points, main.head] : main.points;
         for (const point of all) {
           if (point.piece !== piece) {
-            if (run.length > 1) yield { color: entry.color, scale: main.scale, points: run };
+            if (run.length > 1) yield { ship, color: entry.color, scale: main.scale, points: run };
             run = [];
             piece = point.piece;
           }
           const [x, y] = placeOf(point, entry.carried, alpha);
           run.push({ x, y, level: point.level, age: clamp((now - point.t) / trailSeconds) });
         }
-        if (run.length > 1) yield { color: entry.color, scale: main.scale, points: run };
+        if (run.length > 1) yield { ship, color: entry.color, scale: main.scale, points: run };
       }
     }
   }
 
   /** Every drifting puff where it is now, growing and fading. */
   *drifting(now: number, alpha: number): Generator<DrawnPuff> {
-    for (const entry of this.ships.values()) {
+    for (const [ship, entry] of this.ships) {
       for (const puff of entry.puffs) {
         const age = now - puff.t;
         if (age < 0 || age > puff.life) continue;
         const q = age / puff.life;
         const [x, y] = placeOf(puff, entry.carried, alpha, puff.vx * age, puff.vy * age);
-        yield { x, y, radius: puff.size * (1 + q * 5), alpha: 0.42 * (1 - q) ** 1.6 };
+        yield { ship, x, y, radius: puff.size * (1 + q * 5), alpha: 0.42 * (1 - q) ** 1.6 };
       }
     }
   }

@@ -338,6 +338,10 @@ export const DEFAULTS = {
   litLook: false,
   /** Plumes, puffs and trails from the thrusters that fire (`docs/real-flames-plan.md`). Off draws as before. */
   realFlames: false,
+  /** The coloured sky behind the game (`docs/first-colour-plan.md`, slice 2). Off is black. */
+  colouredSky: false,
+  /** How bright that sky is: 0 is black, 1 as the guide has it. */
+  skyBrightness: 0.4,
   /** How long a main engine's trail lasts, in seconds of sim time; at 0, plumes and puffs and no trails. */
   trailSeconds: 4,
   haulers: true,
@@ -823,6 +827,7 @@ export const GROUPS: Group[] = [
       { key: "chartPrice", label: "Charts at a station cost this at the distance below", min: 1, max: 100, step: 1 },
       { key: "chartPriceAt", label: "Distance along the orbits a chart costs that at", min: 5000, max: 500000, step: 100 },
       { key: "trailSeconds", label: "Trails last (seconds)", min: 0, max: 20, step: 0.5 },
+      { key: "skyBrightness", label: "Sky brightness", min: 0, max: 1, step: 0.05 },
     ],
     switches: [
       { key: "showTraffic", label: "Show traffic readouts and arrows" },
@@ -834,6 +839,7 @@ export const GROUPS: Group[] = [
       { key: "chatter", label: "Radio chatter" },
       { key: "litLook", label: "Lit hulls and rocks" },
       { key: "realFlames", label: "Real flames, puffs and trails" },
+      { key: "colouredSky", label: "Coloured sky" },
       { key: "haulers", label: "Lane haulers run the trade lanes" },
       { key: "stationUnlocks", label: "Shop needs blueprints the station pays for" },
     ],

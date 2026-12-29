@@ -11,9 +11,8 @@
 import type { Factory } from "./factories";
 import { hullMounts, type Mount, type MountId } from "./fitting";
 import { HULL_UNIT, type FramePart, type FramePartKind } from "./frameParts";
-import { lightTone } from "./litLook";
 import type { ShipModel } from "./parts";
-import { artLightNow, artTimeNow, BAND_SHARE, drawLitBands, drawLitEdges, mix, type Color, type ShapePalette } from "./shipArt";
+import { artLightNow, artLightStrengthNow, artTimeNow, BAND_SHARE, drawLitBands, drawLitEdges, mix, toneNow, type Color, type ShapePalette } from "./shipArt";
 
 export type Point = [number, number];
 
@@ -193,20 +192,28 @@ function path(ctx: CanvasRenderingContext2D, points: Point[]): void {
 /** One solid of a piece: flat in the station's greys, a step darker than its deck, or lit as the frame is. */
 export function drawSolid(ctx: CanvasRenderingContext2D, points: Point[], palette: ShapePalette, light: number | null): void {
   const body = mix(palette.body, [20, 24, 34], 0.22);
-  ctx.fillStyle = rgb(light === null ? body : lightTone(body, 0.4));
+  ctx.fillStyle = rgb(light === null ? body : toneNow(body, 0.4));
   path(ctx, points);
   ctx.fill();
-  if (light === null) {
+  const edge = () => {
     ctx.strokeStyle = rgb(mix(palette.rim, body, 0.25));
     ctx.lineWidth = 2;
     path(ctx, points);
     ctx.stroke();
-    return;
-  }
+  };
+  if (light === null) return edge();
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
   const across = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
   drawLitBands(ctx, points, body, BAND_SHARE * across, light);
+  const strength = artLightStrengthNow();
+  if (strength < 1) {
+    // The light is still coming on: the flat edge is as faint as it is strong.
+    ctx.save();
+    ctx.globalAlpha *= 1 - strength;
+    edge();
+    ctx.restore();
+  }
   drawLitEdges(ctx, points, palette.rim, light, 1.5);
 }
 

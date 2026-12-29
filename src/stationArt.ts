@@ -11,8 +11,7 @@
 import { hullEdge, hullShapes } from "./fitting";
 import type { Opening, Point, Wall } from "./interior";
 import type { ShipModel } from "./parts";
-import { artLightNow, BAND_SHARE, drawLitBands, drawLitEdges, drawShapes, tooSmallToLight, type Color, type ShapePalette } from "./shipArt";
-import { lightTone } from "./litLook";
+import { artLightNow, artLightStrengthNow, BAND_SHARE, drawLitBands, drawLitEdges, drawShapes, tooSmallToLight, toneNow, withFadedShade, type Color, type ShapePalette } from "./shipArt";
 import { drawPiece, type PieceLook } from "./stationPieces";
 import { drawGrowingFrame, drawStage, type GrowingLook, MOUTH_MOVES, TUBE_MOVES, type StageLook } from "./stationStages";
 
@@ -64,12 +63,13 @@ function drawLitFrame(ctx: CanvasRenderingContext2D, model: ShipModel, palette: 
   const edge = hullEdge(model);
   const outline = edge.map(([x, y]): [number, number] => [x * 12, y * 12]);
   const { w, h } = frameBox(model);
-  const shapes = hullShapes(model).filter((each) => each.role !== "shade");
-  drawShapes(ctx, shapes.filter((each) => each.role === "body"), { ...palette, body: lightTone(palette.body, 0.4) }, edge);
+  const strength = artLightStrengthNow();
+  const shapes = hullShapes(model).filter((each) => strength < 1 || each.role !== "shade");
+  drawShapes(ctx, shapes.filter((each) => each.role === "body"), { ...palette, body: toneNow(palette.body, 0.4) }, edge);
   drawLitBands(ctx, outline, palette.body, (BAND_SHARE * Math.min(w, h)) / 2, light);
-  drawShapes(ctx, shapes.filter((each) => each.role !== "body" && each.role !== "rim"), palette, edge);
+  withFadedShade(() => drawShapes(ctx, shapes.filter((each) => each.role !== "body" && each.role !== "rim"), palette, edge));
   ctx.save();
-  ctx.globalAlpha *= LIT_RIM_ALPHA;
+  ctx.globalAlpha *= 1 - (1 - LIT_RIM_ALPHA) * strength;
   drawShapes(ctx, shapes.filter((each) => each.role === "rim"), palette, edge);
   ctx.restore();
   drawLitEdges(ctx, outline, palette.rim, light, 3);

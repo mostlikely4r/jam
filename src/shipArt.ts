@@ -8,7 +8,7 @@ import { firedLit, isLow, quietState, type ArtState } from "./artState";
 import { APPROACH_RANGE, DEFAULT_BROKEN_AT, DEFAULT_DAMAGED_AT, decalOf, wearLevel, type WearLevel, facing, hullEdge, hullMounts, hullShapes, isTurretGun, LOW_SHARE, PART_ART, spinPivot, type ArtShape, type HullPoint, type Module, type Mount, type MountId, type ShapeBlink, type ShapeDrive } from "./fitting";
 import { partOf, type PartId, type PartKind, type ShipModel, type ThrusterRole } from "./parts";
 import type { Box } from "./grid";
-import { bevel, facing as faceLight, lightTone } from "./litLook";
+import { bevel, facing as faceLight, lightTone, litTone } from "./litLook";
 
 const R = 12;
 
@@ -139,10 +139,35 @@ export function setArtTime(seconds: number | null): void {
  * shop icons, start cards, blueprint and hull designer don't change.
  */
 let artLight: number | null = null;
+/** How much of that light is on, above 0 to 1: part way, everything is that far between flat and lit. */
+let artLightStrength = 1;
+/** How much painted shadows (role `shade`) still show: the light takes their place as it comes on. */
+let shadeLeft = 1;
 
-/** Sets the light on hulls, already turned into the ship's frame, or `null` for the flat drawing. */
-export function setArtLight(angle: number | null): void {
-  artLight = angle;
+/**
+ * Sets the light on hulls, already turned into the ship's frame, or `null` for the flat drawing.
+ * `strength` is how far it is on (`docs/first-colour-plan.md`): 0 is the flat drawing too.
+ */
+export function setArtLight(angle: number | null, strength = 1): void {
+  artLight = strength > 0 ? angle : null;
+  artLightStrength = Math.min(1, strength);
+}
+
+/** A colour under the light as it is set now: `k` as in `lightTone`, only as far as the light is on. */
+export function toneNow(base: Color, k: number): Color {
+  return litTone(base, k, artLightStrength);
+}
+
+/** How far the light is on, for art drawn outside this file. */
+export function artLightStrengthNow(): number {
+  return artLightStrength;
+}
+
+/** Draws with the painted shadows as faint as the light set now leaves them. */
+export function withFadedShade(draw: () => void): void {
+  shadeLeft = 1 - artLightStrength;
+  draw();
+  shadeLeft = 1;
 }
 
 /** The light as it is set now, for art drawn outside this file (`src/stationArt.ts`). */
@@ -323,6 +348,7 @@ function rectPath(ctx: CanvasRenderingContext2D, shape: ArtShape): void {
 export function drawShape(ctx: CanvasRenderingContext2D, shape: ArtShape, palette: ShapePalette, edge?: HullPoint[]): void {
   ctx.save();
   if (shape.alpha !== undefined) ctx.globalAlpha *= shape.alpha;
+  if (shape.role === "shade" && shadeLeft < 1) ctx.globalAlpha *= shadeLeft;
   if (shape.clip && edge && edge.length >= 3) {
     path(ctx, edge.map(([x, y]): Point => [x * R, y * R]));
     ctx.clip();
@@ -809,12 +835,17 @@ export function drawHull(ctx: CanvasRenderingContext2D, model: ShipModel, hull: 
   // over the lit edge itself, which is the outline.
   const shapes = hullShapes(model);
   drawShapes(ctx, shapes.filter((each) => each.role !== "rim"), palette, edge);
-  ctx.strokeStyle = `rgba(${palette.rim[0]},${palette.rim[1]},${palette.rim[2]},${EDGE_ALPHA})`;
-  ctx.lineWidth = EDGE_WIDTH;
-  path(ctx, edge.map(([x, y]): Point => [x * R, y * R]));
-  ctx.stroke();
+  strokeRim(ctx, edge.map(([x, y]): Point => [x * R, y * R]), palette.rim, 1);
   // Anything drawn over the lit edge, such as the floater's pale front edge.
   drawShapes(ctx, shapes.filter((each) => each.role === "rim"), palette, edge);
+}
+
+/** The pale edge all round a flat hull, `share` of it. */
+function strokeRim(ctx: CanvasRenderingContext2D, outline: Point[], rim: Color, share: number): void {
+  ctx.strokeStyle = `rgba(${rim[0]},${rim[1]},${rim[2]},${EDGE_ALPHA * share})`;
+  ctx.lineWidth = EDGE_WIDTH;
+  path(ctx, outline);
+  ctx.stroke();
 }
 
 /** Under this many pixels long on screen, a hull draws flat even with the light on: the bands would be noise. */
@@ -838,6 +869,8 @@ export function drawLitBands(ctx: CanvasRenderingContext2D, outline: Point[], bo
   ctx.save();
   path(ctx, outline);
   ctx.clip();
+  // Part way they are see-through, not paler: a second solid coat would harden the outline's soft edge at once.
+  if (artLightStrength < 1) ctx.globalAlpha *= artLightStrength;
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     ctx.fillStyle = rgb(lightTone(body, 0.44 + 0.56 * faceLight(normals[i], light)));
@@ -856,7 +889,7 @@ export function drawLitEdges(ctx: CanvasRenderingContext2D, outline: Point[], ri
     const k = faceLight(normals[i], light);
     if (k <= 0.25) continue;
     const j = (i + 1) % n;
-    ctx.strokeStyle = rgba(rim, Math.min(1, k) * 0.9);
+    ctx.strokeStyle = rgba(rim, Math.min(1, k) * 0.9 * artLightStrength);
     ctx.beginPath();
     ctx.moveTo(outline[i][0], outline[i][1]);
     ctx.lineTo(outline[j][0], outline[j][1]);
@@ -868,17 +901,20 @@ export function drawLitEdges(ctx: CanvasRenderingContext2D, outline: Point[], ri
  * A hull lit from one side (`docs/working-look-plan.md`, step 1): its outline filled a little darker,
  * a band along each edge bright where it faces the light and dark where it faces away, clipped to
  * the outline, and a thin pale line on the edges that face it, in place of the all-round rim. The
- * hull's painted shadows (role `shade`) are left out: the real one would argue with them.
+ * hull's painted shadows (role `shade`) are left out: the real one would argue with them. With the
+ * light part way on, the shadows and the all-round rim are still there, as faint as it is strong.
  */
 function drawLitHull(ctx: CanvasRenderingContext2D, model: ShipModel, edge: HullPoint[], palette: ShapePalette, light: number): void {
   const outline = edge.map(([x, y]): Point => [x * R, y * R]);
   const halfWidth = Math.max(...edge.map(([, y]) => Math.abs(y)));
-  ctx.fillStyle = rgb(lightTone(palette.body, 0.4));
+  ctx.fillStyle = rgb(toneNow(palette.body, 0.4));
   path(ctx, outline);
   ctx.fill();
   drawLitBands(ctx, outline, palette.body, BAND_SHARE * halfWidth * R, light);
-  const shapes = hullShapes(model).filter((each) => each.role !== "shade");
-  drawShapes(ctx, shapes.filter((each) => each.role !== "rim"), palette, edge);
+  const whole = artLightStrength >= 1;
+  const shapes = hullShapes(model).filter((each) => !whole || each.role !== "shade");
+  withFadedShade(() => drawShapes(ctx, shapes.filter((each) => each.role !== "rim"), palette, edge));
+  if (!whole) strokeRim(ctx, outline, palette.rim, 1 - artLightStrength);
   drawLitEdges(ctx, outline, palette.rim, light);
   drawShapes(ctx, shapes.filter((each) => each.role === "rim"), palette, edge);
 }

@@ -1,6 +1,6 @@
 /**
  * **Time the drawing** (`docs/first-colour-plan.md`, slice 1): what the present view costs to draw,
- * with the light and the flames off and on. Dev only: the dev panel's Rocks tools load it.
+ * with the light, the flames and the sky off and on. Dev only: the dev panel's Rocks tools load it.
  *
  * Every way gets a renderer and a canvas of its own, and a stand-in for the sim that differs only in
  * its tuning. Anything the drawing sets lands on the stand-in, so the running game isn't touched.
@@ -18,10 +18,11 @@ const CHUNK = 10;
 const TICKS_A_ROUND = 2;
 
 const WAYS = {
-  plain: { litLook: false, realFlames: false },
-  lit: { litLook: true, realFlames: false },
-  flames: { litLook: false, realFlames: true },
-  both: { litLook: true, realFlames: true },
+  plain: { litLook: false, realFlames: false, colouredSky: false },
+  lit: { litLook: true, realFlames: false, colouredSky: false },
+  flames: { litLook: false, realFlames: true, colouredSky: false },
+  sky: { litLook: false, realFlames: false, colouredSky: true },
+  all: { litLook: true, realFlames: true, colouredSky: true },
 } satisfies Record<string, Partial<Tuning>>;
 type Way = keyof typeof WAYS;
 

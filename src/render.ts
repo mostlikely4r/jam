@@ -12,7 +12,9 @@ import { relativeLine, willCollide, type Motion } from "./relative";
 import { FIRE_RAYS, frontToward } from "./fire";
 import { cloudAt, cloudBanks, cloudPuffs, cloudStops, cloudStrength, strengthAt, type CloudPuff } from "./clouds";
 import { bayBoxes, type BayBox, colorOf, drawFrost, drawTurret, drawVectorShip, hullTint, mix, setArtLight, setArtState, setArtTime } from "./shipArt";
-import { DEFAULT_LIGHT, lightTone, rockFaceLight, rockFaces } from "./litLook";
+import { DEFAULT_LIGHT, faceTone, rockFaces } from "./litLook";
+import { PLAIN, type Look } from "./look";
+import { Sky } from "./sky";
 import { drawRockFaces, overEarlier, type PlacedRock } from "./rockLayer";
 import { breath, Exhaust, glowColor, nozzles, plumePixels, plumeSize, PUFF_COLOR, type Color } from "./exhaust";
 import { arrivingPiece, shownPieces, stationPieces } from "./stationPieces";
@@ -357,7 +359,16 @@ export class Renderer {
     if (ship !== this.follow) this.cam = ship && new FollowCam(ship);
   }
   /**
-   * Where the light comes from this frame, as a world angle, or null with `litLook` off
+   * How far the picture has come from plain to the new look (`docs/first-colour-plan.md`). The switches
+   * `litLook`, `realFlames` and `colouredSky` put their part of it at full, whatever this says.
+   */
+  look: Look = PLAIN;
+  /** How strong the light and the flames are this frame, on the player's ship and on everything else. */
+  private lit = { own: 0, world: 0 };
+  private flames = { own: 0, world: 0 };
+  private readonly sky = new Sky();
+  /**
+   * Where the light comes from this frame, as a world angle, or null with no light on at all
    * (`docs/working-look-plan.md`, step 1): from the view's middle toward the nearest star, worked out
    * once a frame so everything on screen agrees; from the upper left with no star.
    */
@@ -563,7 +574,11 @@ export class Renderer {
     if (sim !== this.sim) this.exhaust.clear();
     this.sim = sim;
     this.drawnNow = sim.now - (1 - alpha) * TICK;
-    if (!tuning.realFlames) this.exhaust.clear();
+    const { look } = this;
+    this.lit = tuning.litLook ? { own: 1, world: 1 } : { own: look.own, world: look.world };
+    this.flames = tuning.realFlames ? { own: 1, world: 1 } : { own: look.own, world: look.world };
+    const flaming = this.flames.own > 0 || this.flames.world > 0;
+    if (!flaming) this.exhaust.clear();
     else this.exhaust.prune(this.drawnNow, tuning.trailSeconds);
     if (this.wreck) this.wreck.age += frameSeconds;
     if (this.wreck && this.wreck.age > WRECK_WATCH_SECONDS + WRECK_FADE_SECONDS * 2) this.wreck = null;
@@ -579,11 +594,15 @@ export class Renderer {
     const camY = at ? at.y : onWreck ? this.wreck!.y : pod ? podY : shipY + ship.vy * tuning.lookahead;
     const scale = tuning.zoom * dpr;
     this.view = { camX, camY, scale, dpr, width, height };
-    this.light = tuning.litLook ? this.lightAt(sim, camX, camY, alpha) : null;
+    const sky = tuning.colouredSky ? 1 : look.sky;
+    const lit = this.lit.own > 0 || this.lit.world > 0;
+    const light = lit || sky > 0 ? this.lightAt(sim, camX, camY, alpha) : DEFAULT_LIGHT;
+    this.light = lit ? light : null;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#05070d";
     ctx.fillRect(0, 0, width, height);
+    this.sky.draw(ctx, width, height, { x: camX, y: camY, light, brightness: tuning.skyBrightness }, sky, frameSeconds);
     this.drawStars(width, height, dpr);
     // Riding the pod, the dust streams past at the pod's speed.
     const moving = followed ? (followed.lost ? null : followed.ship) : onWreck ? null : pod ?? ship;
@@ -598,7 +617,7 @@ export class Renderer {
     this.drawBodies(sim, alpha, visible);
     this.drawClouds(sim, alpha, "back", visible);
     // Trails go under stations, rocks and ships, so one never hides something to click.
-    if (tuning.realFlames) this.drawTrails(sim, alpha, visible);
+    if (flaming) this.drawTrails(sim, alpha, visible);
     this.stationSpots = [];
     this.findRoofed(sim);
     for (const base of sim.bases) this.drawStation(sim, base, alpha);
@@ -630,7 +649,7 @@ export class Renderer {
       this.drawTractor(sim, other, lerp(other.px, other.x, alpha), lerp(other.py, other.y, alpha), alpha, false);
     }
     // Puffs from small thrusters drift under the ships that blew them.
-    if (tuning.realFlames) this.drawPuffs(alpha);
+    if (flaming) this.drawPuffs(alpha);
     for (const pilot of sim.traffic) {
       // A trip record is always far out of view: nothing to draw.
       if (pilot.record) continue;
@@ -1111,7 +1130,7 @@ export class Renderer {
     // Its lights read what's happening to it: a ship closing on its dock.
     setArtTime(performance.now() / 1000);
     setArtState(stationArtState(sim, station));
-    setArtLight(this.light === null ? null : this.light - rotation);
+    setArtLight(this.light === null ? null : this.light - rotation, this.lit.world);
     const zone = zoneOf(station);
     const fuel = sim.tuning.fuel ? sim.fuelShare(base) : null;
     const pieces = stationPieces(station.frame, working(station) ? station.parts : [], { fuel, refining: base.refining !== null, factories: base.factories });
@@ -1164,7 +1183,7 @@ export class Renderer {
     ctx.rotate(berth.angle);
     setArtTime(null);
     setArtState(null);
-    setArtLight(light === null ? null : light - berth.angle);
+    setArtLight(light === null ? null : light - berth.angle, this.lit.world);
     drawVectorShip(ctx, { model, ...newFitting(model, () => 0) }, HAULER_COLOR as Color);
     const pods = hullPods(model);
     pods.forEach((pod, i) => {
@@ -1254,7 +1273,7 @@ export class Renderer {
   private drawDeposits(sim: Sim, alpha: number): void {
     const { ctx } = this;
     const here = sim.depositAt();
-    setArtLight(this.light);
+    setArtLight(this.light, this.lit.world);
     for (const deposit of sim.deposits) {
       ctx.save();
       ctx.translate(lerp(deposit.px, deposit.x, alpha), lerp(deposit.py, deposit.y, alpha));
@@ -1361,7 +1380,7 @@ export class Renderer {
     const { ctx } = this;
     ctx.save();
     ctx.translate(lerp(base.px, base.x, alpha), lerp(base.py, base.y, alpha));
-    setArtLight(this.light);
+    setArtLight(this.light, this.lit.world);
     drawPirateBaseArt(ctx, { frame: base.frame, radius: PIRATE_BASE_RADIUS, ore: sim.oreCount(sim.pirateOre) });
     setArtLight(null);
     ctx.restore();
@@ -1573,7 +1592,7 @@ export class Renderer {
         if (colour) this.drawRockGlow(x, y, rock.radius, colour);
       }
     }
-    if (this.light !== null && this.drawLitRocks(sim, this.light, alpha, visible)) return;
+    if (this.light !== null && this.lit.world > 0 && this.drawLitRocks(sim, this.light, alpha, visible)) return;
     for (const rock of sim.rocks) {
       const x = lerp(rock.px, rock.x, alpha);
       const y = lerp(rock.py, rock.y, alpha);
@@ -1601,7 +1620,7 @@ export class Renderer {
       placed.push({ x: (x - camX) * scale + width / 2, y: (y - camY) * scale + height / 2, angle, radius: radius * scale, shape, grey: rockGrey(rock.tier) });
     }
     if (placed.length === 0) return true;
-    const faces = drawRockFaces(placed, light, width, height);
+    const faces = drawRockFaces(placed, light, this.lit.world, width, height);
     if (!faces) return false;
     const layFaces = () => {
       ctx.save();
@@ -1754,9 +1773,9 @@ export class Renderer {
     ctx.closePath();
   }
 
-  /** The soft outline of a lit rock, along the path just made. */
+  /** The outline of a lit rock, along the path just made: a plain rock's, softer as the light comes on. */
   private strokeLitRock(): void {
-    this.ctx.strokeStyle = "rgba(124, 132, 148, 0.55)";
+    this.ctx.strokeStyle = `rgba(124, 132, 148, ${1 - 0.45 * this.lit.world})`;
     this.ctx.lineWidth = 1.5;
     this.ctx.stroke();
   }
@@ -1764,7 +1783,7 @@ export class Renderer {
   /** One rock, filled by its tier; with the light on, cut into lit faces, each its own path: for a rock or two, or with no graphics card. */
   private drawRockShape(x: number, y: number, angle: number, radius: number, shape: number[], tier: number): void {
     const { ctx } = this;
-    if (this.light !== null && radius * 2 * this.view.scale >= ROCK_LIT_MIN_PIXELS) {
+    if (this.light !== null && this.lit.world > 0 && radius * 2 * this.view.scale >= ROCK_LIT_MIN_PIXELS) {
       const grey = rockGrey(tier);
       // The faces turn with the rock, the light stays put, so the light in the rock's frame turns back.
       const light = this.light - angle;
@@ -1779,7 +1798,7 @@ export class Renderer {
           else ctx.lineTo(px, py);
         });
         ctx.closePath();
-        const [r, g, b] = lightTone(grey, rockFaceLight(face, light));
+        const [r, g, b] = faceTone(grey, face, light, this.lit.world);
         ctx.fillStyle = `rgb(${r},${g},${b})`;
         ctx.fill();
         // A hairline of the same colour closes the seams the canvas leaves between faces.
@@ -2192,14 +2211,18 @@ export class Renderer {
     ctx.translate(lerp(market.px, market.x, alpha), lerp(market.py, market.y, alpha));
     ctx.rotate(market.angle);
     // Burning forward speeds it up; braking fires from the nose.
-    if (sim.tuning.realFlames) {
+    const real = this.flames.world;
+    if (real > 0) {
       // The same plume as a ship's, in its stripe's red.
       const red = glowColor([184, 72, 60]);
-      if (market.burn > 0) this.drawPlume(-half + 6, 0, Math.PI, 1, 2.4, red, 0);
-      if (market.burn < 0) this.drawPlume(half - 6, 0, 0, 1, 2.4, red, 0);
-    } else {
+      if (market.burn > 0) this.drawPlume(-half + 6, 0, Math.PI, 1, 2.4, red, 0, real);
+      if (market.burn < 0) this.drawPlume(half - 6, 0, 0, 1, 2.4, red, 0, real);
+    }
+    if (real < 1) {
+      if (real > 0) ctx.globalAlpha = 1 - real;
       if (market.burn > 0) this.drawFlame(-half - 4, 0, Math.PI, 3, 12);
       if (market.burn < 0) this.drawFlame(half + 4, 0, 0, 3, 12);
+      if (real > 0) ctx.globalAlpha = 1;
     }
     ctx.fillStyle = "#2a2226";
     ctx.strokeStyle = "#7a3a3a";
@@ -2296,10 +2319,13 @@ export class Renderer {
     ctx.rotate(angle);
 
     const r = SHIP_RADIUS;
-    if (this.sim?.tuning.realFlames) this.drawExhaust(ship, x, y, angle, alpha, [red, green, blue], trail);
+    const real = this.strengthOf(ship, this.flames);
+    if (real > 0) this.drawExhaust(ship, x, y, angle, alpha, [red, green, blue], trail);
+    // The old flame goes as the real one comes.
+    if (real > 0) ctx.globalAlpha = 1 - real;
     // A flame's size shows its throttle. Even the faintest trim stays visible. Each comes out of
     // its thruster, the way it faces.
-    else for (const mount of hullMounts(ship.model)) {
+    if (real < 1) for (const mount of hullMounts(ship.model)) {
       if (!mount.role || !works(ship.fit[mount.id])) continue;
       const level = ship.firing.get(mount.role as ThrusterId);
       if (level === undefined) continue;
@@ -2313,13 +2339,15 @@ export class Renderer {
       this.drawFlame(x, y, direction, length * size * (0.2 + 0.8 * level), width * size * (0.5 + 0.5 * level));
     }
 
+    if (real > 0) ctx.globalAlpha = 1;
+
     // Worn by share of its own hull, so a 300-point hull starts at its own colour, not past blue.
     const tint = hullTint([red, green, blue], ship.hull, hullMax(ship.model));
     const now = performance.now() / 1000;
     setArtTime(now + this.phaseOf(ship));
     setArtState(this.artStateOf(ship, now));
     // The light in the ship's own frame: the world's, turned back by the ship's heading.
-    setArtLight(this.light === null ? null : this.light - angle);
+    setArtLight(this.light === null ? null : this.light - angle, this.strengthOf(ship, this.lit));
     const hurt = drawVectorShip(ctx, ship, tint, this.tankFill(ship));
     // A broken part sparks all the time; a damaged one now and then.
     for (const { at: [bx, by], broken } of hurt) if (broken || Math.random() < DAMAGED_SPARKS) this.drawSparks(bx, by);
@@ -2358,6 +2386,11 @@ export class Renderer {
     setArtState(null);
     setArtLight(null);
     this.drawStanding(ship, x, y);
+  }
+
+  /** The player's ship is ahead of everything else in the new look. */
+  private strengthOf(ship: object, strengths: { own: number; world: number }): number {
+    return ship === this.sim?.ship ? strengths.own : strengths.world;
   }
 
   /**
@@ -2750,19 +2783,20 @@ export class Renderer {
       color: glow,
     });
     const phase = this.phaseOf(ship);
+    const real = this.strengthOf(ship, this.flames);
     for (const nozzle of list) {
       if (nozzle.role === "thrusterMain") {
-        if (nozzle.level !== null) this.drawPlume(nozzle.x, nozzle.y, nozzle.direction, nozzle.level, nozzle.scale, glow, tiny ? null : phase);
+        if (nozzle.level !== null) this.drawPlume(nozzle.x, nozzle.y, nozzle.direction, nozzle.level, nozzle.scale, glow, tiny ? null : phase, real);
         continue;
       }
       if (tiny) continue;
       const strength = this.exhaust.jet(ship, nozzle.id, now);
-      if (strength > 0) this.drawJet(nozzle.x, nozzle.y, nozzle.direction, strength, nozzle.scale, nozzle.role === "thrusterReverse");
+      if (strength > 0) this.drawJet(nozzle.x, nozzle.y, nozzle.direction, strength, nozzle.scale, nozzle.role === "thrusterReverse", real);
     }
   }
 
-  /** A soft tongue of light from a nozzle in the current frame, `level` 0 to 1; a null phase holds it still. */
-  private drawPlume(x: number, y: number, direction: number, level: number, scale: number, color: Color, phase: number | null): void {
+  /** A soft tongue of light from a nozzle in the current frame, `level` 0 to 1; a null phase holds it still, and `real` is how far real flames are on. */
+  private drawPlume(x: number, y: number, direction: number, level: number, scale: number, color: Color, phase: number | null, real: number): void {
     const { ctx } = this;
     const { length, width } = plumeSize(level);
     const r = SHIP_RADIUS * scale;
@@ -2773,16 +2807,16 @@ export class Renderer {
     ctx.translate(x, y);
     ctx.rotate(direction);
     // A little into the hull, which goes over it, so it starts at the nozzle's mouth.
-    ctx.globalAlpha = Math.min(1, 0.35 + level);
+    ctx.globalAlpha = Math.min(1, 0.35 + level) * real;
     ctx.drawImage(this.plumeOf(color), -0.12 * r, -wide / 2, long, wide);
     const halo = r * 1.2 * (0.5 + level);
-    ctx.globalAlpha = 0.5 * level;
+    ctx.globalAlpha = 0.5 * level * real;
     ctx.drawImage(this.glowOf(color), -halo, -halo, halo * 2, halo * 2);
     ctx.restore();
   }
 
   /** A small thruster's short cold jet; a reverse thruster's is twice as long, being a brake. */
-  private drawJet(x: number, y: number, direction: number, strength: number, scale: number, brake: boolean): void {
+  private drawJet(x: number, y: number, direction: number, strength: number, scale: number, brake: boolean, real: number): void {
     const { ctx } = this;
     const r = SHIP_RADIUS * scale;
     const long = 1.3 * r * (0.35 + 0.65 * strength) * (brake ? 2 : 1);
@@ -2791,10 +2825,10 @@ export class Renderer {
     ctx.globalCompositeOperation = "lighter";
     ctx.translate(x, y);
     ctx.rotate(direction);
-    ctx.globalAlpha = Math.min(1, 0.25 + 0.7 * strength);
+    ctx.globalAlpha = Math.min(1, 0.25 + 0.7 * strength) * real;
     ctx.drawImage(this.plumeOf(PUFF_COLOR), -0.05 * r, -wide / 2, long, wide);
     const halo = r * 0.6;
-    ctx.globalAlpha = 0.5 * strength;
+    ctx.globalAlpha = 0.5 * strength * real;
     ctx.drawImage(this.glowOf([215, 235, 255]), -halo, -halo, halo * 2, halo * 2);
     ctx.restore();
   }
@@ -2805,7 +2839,7 @@ export class Renderer {
     const life = sim.tuning.trailSeconds;
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
-    for (const { color, scale, points: all } of this.exhaust.ribbons(this.drawnNow, alpha, life)) {
+    for (const { ship, color, scale, points: all } of this.exhaust.ribbons(this.drawnNow, alpha, life)) {
       // The older, fainter part with every other point: nobody sees the corners there.
       const points = all.filter((p, i) => i === 0 || i === all.length - 1 || p.age < 0.35 || i % 2 === 0);
       // Off screen as a whole: skip it.
@@ -2817,6 +2851,7 @@ export class Renderer {
         if (p.y > maxY) maxY = p.y;
       }
       if (!visible((minX + maxX) / 2, (minY + maxY) / 2, Math.max(maxX - minX, maxY - minY) / 2 + 40)) continue;
+      ctx.globalAlpha = this.strengthOf(ship, this.flames);
       const n = points.length;
       const normals = points.map((_, i) => {
         const a = points[Math.max(0, i - 1)];
@@ -2865,7 +2900,7 @@ export class Renderer {
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     for (const puff of this.exhaust.drifting(this.drawnNow, alpha)) {
-      ctx.globalAlpha = puff.alpha;
+      ctx.globalAlpha = puff.alpha * this.strengthOf(puff.ship, this.flames);
       ctx.drawImage(soft, puff.x - puff.radius, puff.y - puff.radius, puff.radius * 2, puff.radius * 2);
     }
     ctx.restore();

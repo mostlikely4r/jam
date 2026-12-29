@@ -2,17 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-158 · First colour, slice 2: the Blackcurrant sky, and a look that can be part way · build
-- state: in progress
-- who: strong
-- after: Q-157
-- backlog: S-130
-- plan: docs/first-colour-plan.md
-- added: 2026-12-28
-
-The guide's moving sky behind the game, and light and flames that can fade, behind dev switches. The user tries it before slice 3.
-strong: graphics judged by eye while building.
-
 ## Q-159 · First colour, slice 3: the moment you leave home · build
 - state: queued
 - who: cheap
@@ -86,6 +75,17 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-158 · First colour, slice 2: the Blackcurrant sky, and a look that can be part way · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- after: Q-157
+- backlog: S-130
+- plan: docs/first-colour-plan.md
+- added: 2026-12-28
+
+The moving Blackcurrant sky behind the game, and light, flames and sky that can each be part way on, behind dev switches. `docs/first-colour-plan.md`, slice 2. To try: P-99.
 
 ## Q-160 · Nightly: tests fails · build
 - state: done

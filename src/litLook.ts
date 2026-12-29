@@ -24,6 +24,12 @@ export function lightTone(base: Color, k: number): Color {
   return t < 0.5 ? mixed(shadow, base, t * 2) : mixed(base, highlight, (t - 0.5) * 2);
 }
 
+/** `lightTone` part way: at `strength` 0 the colour itself, unlit, at 1 as fully lit. */
+export function litTone(base: Color, k: number, strength: number): Color {
+  const tone = lightTone(base, k);
+  return strength >= 1 ? tone : mixed(base, tone, Math.max(0, strength));
+}
+
 /** An outline's facets: each edge's outward normal, and the inner corner its band reaches in to. */
 export interface Bevel {
   normals: Point[];
@@ -167,4 +173,9 @@ export function rockFaces(shape: number[]): RockFace[] {
 export function rockFaceLight(face: RockFace, light: number): number {
   if (!face.normal) return 0.5;
   return Math.max(0.08, Math.min(0.92, 0.5 + 0.38 * facing(face.normal, light) + face.jitter));
+}
+
+/** The colour of a rock's face, from the rock's own grey, with the light at `light` in the rock's own frame. */
+export function faceTone(grey: Color, face: RockFace, light: number, strength = 1): Color {
+  return litTone(grey, rockFaceLight(face, light), strength);
 }

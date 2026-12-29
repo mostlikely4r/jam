@@ -94,7 +94,34 @@ Files: `drawRockShape` and `ROCK_LIT_MIN_PIXELS` in `src/render.ts`, `src/litLoo
 5. With `litLook` off, a rock makes the same canvas calls as before. `rock.shape` isn't touched.
 6. Write the new numbers here, and fill in the **Cost** note in `docs/working-look-plan.md`.
 
-### Slice 2: the Blackcurrant sky, and a look that can be part way (Opus)
+### Slice 2: the Blackcurrant sky, and a look that can be part way (Opus) — *built 2026-12-29 (Q-158), waits for the user to try (P-99)*
+
+**What was built,** and what differs from the steps below:
+
+- **The look** is `Renderer.look` (`src/look.ts`). The switches put their part at 1 whatever it says; full strength is pixel for pixel what the switches give.
+- **Light part way:** `setArtLight(angle, strength)`. Fills slide from their own colour to the lit one (`litTone`); the bands along an edge come in by
+  transparency, since a second solid coat hardened the outline's soft edge at once; painted shadows and the all-round rim go as the light comes.
+  Checked on every hull and frame, flat against 0.4% and 99.6% against full: no step above 6 of 255. Rocks zoomed right out differ by up to 14 of 255 on a few edge pixels,
+  as the graphics card starts drawing them.
+- **Flames part way:** each ship's by `own` or `world`, its trail and puffs too.
+- **The sky** (`src/sky.ts`) has one WebGL canvas for the page, apart from the rocks' one; both go through `src/webgl.ts`, which looks after a lost context.
+  Each renderer keeps its own small picture. The sky slides one screen height for every 60,000 units flown. The noise's lattice wraps every 1,024 cells, so it is
+  as sharp at 5 million units as at home. Paused, it holds still, but **Sky brightness** shows at once.
+- **Sky brightness** starts at 0.4, where the guide is 1.
+- A piece still being built on a station stays filled with black: it reads as a drawing of what's to come.
+- Reel scene: `coloured-sky`.
+
+**Cost,** by **Time the drawing**, which now has a sky number: median ms a frame at 1920×1080.
+
+| View | Plain | Lit | Flames | Sky | All |
+|---|---|---|---|---|---|
+| Zoom 0.35, 88 rocks | 3.9 | 4.8 | 3.8 | 4.9 | 5.8 |
+| Zoom 0.8, 22 rocks | 3.1 | 3.8 | 3.1 | 4.0 | 4.8 |
+
+The sky is 0.9 to 1.0 ms (target 1). A median hides the one frame in five or so that redraws the small picture: timed alone, that one costs 0.2 ms more than the others.
+
+**For slice 3:** set `renderer.look`; a new `Renderer` starts at `PLAIN`.
+
 
 Files: new `src/sky.ts` and `src/look.ts`, `src/render.ts`, `src/shipArt.ts`, `src/litLook.ts`, the station art files that read `artLightNow`,
 `src/tuning.ts`.

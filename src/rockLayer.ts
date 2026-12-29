@@ -7,7 +7,8 @@
  * One WebGL canvas serves every `Renderer` on the page. Without WebGL, or while its context is lost,
  * `drawRockFaces` gives null and the renderer draws the faces as paths.
  */
-import { lightTone, rockFaceLight, rockFaces } from "./litLook";
+import { faceTone, rockFaces, type RockFace } from "./litLook";
+import { openGl, useProgram } from "./webgl";
 
 /** A rock as it lies on the screen, in pixels. */
 export interface PlacedRock {
@@ -29,14 +30,15 @@ export class RockMesh {
   floats = new Float32Array(this.bytes);
   colours = new Uint8Array(this.bytes);
 
-  /** The rocks' faces in paint order, lit from the world angle `light`. */
-  fill(rocks: PlacedRock[], light: number): void {
+  /** The rocks' faces in paint order, lit from the world angle `light`, by `strength` (0 is plain grey). */
+  fill(rocks: PlacedRock[], light: number, strength = 1): void {
     this.corners = 0;
     for (const rock of rocks) {
       const faces = rockFaces(rock.shape);
       // The top face comes first: its ring may dent inward, so its fan can reach past it, and the sides cover that.
-      for (const face of faces) if (!face.normal) this.face(rock, face.points, lightTone(rock.grey, rockFaceLight(face, light - rock.angle)));
-      for (const face of faces) if (face.normal) this.face(rock, face.points, lightTone(rock.grey, rockFaceLight(face, light - rock.angle)));
+      const paint = (face: RockFace) => this.face(rock, face.points, faceTone(rock.grey, face, light - rock.angle, strength));
+      for (const face of faces) if (!face.normal) paint(face);
+      for (const face of faces) if (face.normal) paint(face);
     }
   }
 
@@ -97,42 +99,12 @@ void main() { gl_FragColor = shade; }`;
 class RockCard {
   private readonly mesh = new RockMesh();
   private size: WebGLUniformLocation | null = null;
-
-  private constructor(private readonly canvas: HTMLCanvasElement, private readonly gl: WebGLRenderingContext) {}
-
-  /** Null where there's no WebGL, or only a slow stand-in for it. */
-  static make(): RockCard | null {
-    // The tests' page has no elements to make.
-    if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
-    const canvas = document.createElement("canvas");
-    const gl = canvas.getContext("webgl", { antialias: true, depth: false, failIfMajorPerformanceCaveat: true });
-    if (!gl) return null;
-    const card = new RockCard(canvas, gl);
-    if (!card.setUp()) return null;
-    // Asking for the context back is what stopping the event does; everything on the card is gone by then.
-    canvas.addEventListener("webglcontextlost", (event) => {
-      event.preventDefault();
-      card.size = null;
-    });
-    canvas.addEventListener("webglcontextrestored", () => void card.setUp());
-    return card;
-  }
+  private readonly card = openGl({ antialias: true }, (gl) => this.setUp(gl));
 
   /** The program and the buffer. False if the card won't have them. */
-  private setUp(): boolean {
-    const { gl } = this;
-    const program = gl.createProgram();
+  private setUp(gl: WebGLRenderingContext): boolean {
+    const program = useProgram(gl, CORNER_SHADER, PIXEL_SHADER);
     if (!program) return false;
-    for (const [type, source] of [[gl.VERTEX_SHADER, CORNER_SHADER], [gl.FRAGMENT_SHADER, PIXEL_SHADER]] as const) {
-      const shader = gl.createShader(type);
-      if (!shader) return false;
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      gl.attachShader(program, shader);
-    }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
-    gl.useProgram(program);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     const spot = gl.getAttribLocation(program, "spot");
     const colour = gl.getAttribLocation(program, "colour");
@@ -144,13 +116,13 @@ class RockCard {
     return this.size !== null;
   }
 
-  draw(rocks: PlacedRock[], light: number, width: number, height: number): HTMLCanvasElement | null {
-    const { gl, canvas, mesh } = this;
-    if (!this.size || gl.isContextLost()) return null;
+  draw(rocks: PlacedRock[], light: number, strength: number, width: number, height: number): HTMLCanvasElement | null {
+    if (!this.card?.ready()) return null;
+    const { mesh, card: { canvas, gl } } = this;
     // It only grows: renderers of different sizes take turns on it, and a new size is a new picture.
     if (canvas.width < width) canvas.width = width;
     if (canvas.height < height) canvas.height = height;
-    mesh.fill(rocks, light);
+    mesh.fill(rocks, light, strength);
     // The picture's top left, which WebGL counts from the bottom.
     gl.viewport(0, canvas.height - height, width, height);
     gl.uniform2f(this.size, width, height);
@@ -162,15 +134,15 @@ class RockCard {
   }
 }
 
-/** The page's one card, made when the first lit rock is drawn; null once it's known there is none. */
-let card: RockCard | null | undefined;
+/** The page's one card, made when the first lit rock is drawn. */
+let card: RockCard | undefined;
 
 /**
  * Every rock's faces, in order, on a see-through picture whose top left `width` by `height` is the
- * screen. Lay it down before anything else asks for one: it's the same picture every time. Null
- * when it can't be made just now.
+ * screen, lit by `strength` (0 is the rock's plain grey). Lay it down before anything else asks for one:
+ * it's the same picture every time. Null when it can't be made just now.
  */
-export function drawRockFaces(rocks: PlacedRock[], light: number, width: number, height: number): HTMLCanvasElement | null {
-  if (card === undefined) card = RockCard.make();
-  return card?.draw(rocks, light, width, height) ?? null;
+export function drawRockFaces(rocks: PlacedRock[], light: number, strength: number, width: number, height: number): HTMLCanvasElement | null {
+  card ??= new RockCard();
+  return card.draw(rocks, light, strength, width, height);
 }

@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-160 · Nightly: tests fails · build
-- state: queued
+- state: in progress
 - who: strong
 - nightly: tests
 - added: 2026-12-29

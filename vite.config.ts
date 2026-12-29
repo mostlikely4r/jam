@@ -200,6 +200,8 @@ export default defineConfig({
     // Four at most: the longest file (pilot) sets a run's length anyway, and agents testing in
     // parallel worktrees each took a worker per core, starving one another into timeouts.
     maxWorkers: 4,
+    // Limits are there to stop a hang, not to judge speed: vitest's own 5 s failed sound tests on a busy PC (Q-160).
+    testTimeout: 30_000,
     setupFiles: ["src/testSetup.ts"],
   },
 });

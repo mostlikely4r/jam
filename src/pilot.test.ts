@@ -59,6 +59,12 @@ let restoreItems = () => {};
 beforeAll(() => (restoreItems = withPlainBlock()));
 afterAll(() => restoreItems());
 
+/**
+ * The time limit for a test that runs minutes of simulation, in milliseconds. It is there to stop a hang,
+ * not to judge speed: 420 s takes about 20 s on a quiet PC, and well past 30 on a busy one (Q-160).
+ */
+const SLOW = 90000;
+
 /** One drone that stays bare unless a test says otherwise. */
 const SOLO = {
   ...DEFAULTS,
@@ -116,8 +122,7 @@ describe("drone", () => {
     expect(ship.earned).toBeGreaterThanOrEqual(LOAD * sim.plainOrePrice());
     expect(sim.ship.credits).toBe(0);
     expect(breaks).toBeGreaterThan(0);
-    // 420 s of simulation: about 20 s alone, and past 30 when the whole suite is busy.
-  }, 60000);
+  }, SLOW);
 
   it("only fires what it has", async () => {
     const sim = homeSim(1, { ...SOLO, retro: true });
@@ -126,7 +131,7 @@ describe("drone", () => {
       for (const thruster of sim.drones[0].ship.firing.keys()) used.add(thruster);
     });
     expect([...used].sort()).toEqual(["thrusterMain", "thrusterRotateLeft", "thrusterRotateRight"]);
-  }, 30000);
+  }, SLOW);
 
   it("restarts in the dock without its cargo when wrecked, and that isn't a trip", async () => {
     const sim = homeSim(1, { ...SOLO, safeImpactSpeed: 0, damagePerSpeed: 100 });
@@ -172,7 +177,7 @@ describe("drone", () => {
     piece.y = piece.py = ship.y;
     await run(sim, 0.7);
     expect(pilot.task).toBe("gathering");
-  }, 30000);
+  }, SLOW);
 
   it("delivers what it has when the field runs out, then waits", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0 });
@@ -181,7 +186,7 @@ describe("drone", () => {
     await run(sim, 180);
     expect(ship.credits).toBe(3 * sim.plainOrePrice());
     expect(sim.drones[0].task).toBe("idle");
-  }, 30000);
+  }, SLOW);
 
   it("leaves the player's cargo and wrecks alone", async () => {
     const sim = homeSim(1, { ...SOLO });
@@ -189,7 +194,7 @@ describe("drone", () => {
     await run(sim, 30);
     expect(sim.oreIn(sim.ship)).toBeGreaterThanOrEqual(2);
     expect(sim.ship.wrecks).toBe(0);
-  }, 30000);
+  }, SLOW);
 
   it("buys parts with its own earnings when it's empty in the dock, in order", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0, droneParts: 5 });
@@ -250,13 +255,13 @@ describe("drone", () => {
     const drone = sim.buyDrone(sim.ship)!;
     await run(sim, 420);
     expect(drone.ship.trips).toBeGreaterThanOrEqual(1);
-  }, 30000);
+  }, SLOW);
 
   it("stays at the drone limit on its own earnings", async () => {
     const sim = homeSim(1, { ...SOLO, testDrones: 1, droneLimit: 2, dronePrice: 50 });
     await run(sim, 420);
     expect(sim.drones).toHaveLength(2);
-  }, 30000);
+  }, SLOW);
 
   it("repairs before buying anything", async () => {
     const sim = homeSim(1, { ...SOLO, rockCount: 0, droneParts: 5, repairCost: 2 });
@@ -299,7 +304,7 @@ describe("drone", () => {
     await run(sim, 420);
     expect(ship.trips).toBeGreaterThanOrEqual(2);
     expect(ship.credits).toBeGreaterThan(-100);
-  }, 30000);
+  }, SLOW);
 
   describe("a drone the player bought", () => {
     it("buys upgrades from the player's money, leaving the player a buffer", async () => {
@@ -337,7 +342,7 @@ describe("drone", () => {
       expect(ship.earned).toBeGreaterThan(0);
       // The player paid its ammo out of what it earned (its upkeep).
       expect(sim.ship.credits).toBe(ship.earned - ship.upkeep);
-    }, 30000);
+    }, SLOW);
 
     it("is repaired from the player's account", async () => {
       const sim = owned({ repairCost: 2 });
@@ -435,7 +440,7 @@ describe("drone", () => {
       });
       expect(pilot.ship.trips + sim.oreIn(pilot.ship)).toBeGreaterThan(0);
       expect(turned).toBeGreaterThan(0.3);
-    }, 60000);
+    }, SLOW);
 
     it("traffic with only a laser in its turret fills its hold", async () => {
       const sim = homeSim(1, {
@@ -479,7 +484,7 @@ describe("drone", () => {
       await run(sim, 600);
       expect(ship.trips).toBeGreaterThanOrEqual(1);
       expect(ship.credits).toBeGreaterThan(0);
-    }, 60000);
+    }, SLOW);
   });
 
   it("goes back to a rock it gave up on when nothing else is left", async () => {
@@ -490,7 +495,7 @@ describe("drone", () => {
     (drone as unknown as { ignored: WeakSet<object> }).ignored.add(rock);
     await run(sim, 30);
     expect(sim.rocks.includes(rock)).toBe(false);
-  }, 30000);
+  }, SLOW);
 
   it.each([
     ["spin stabilizer", ["spinStabilizer"]],
@@ -505,7 +510,7 @@ describe("drone", () => {
     await run(sim, 420);
     expect(ship.trips).toBeGreaterThanOrEqual(1);
     expect(ship.wrecks).toBe(0);
-  }, 30000);
+  }, SLOW);
 
   it("uses reverse when it has it, and strafe when it has it", async () => {
     const sim = homeSim(1, { ...SOLO });
@@ -518,7 +523,7 @@ describe("drone", () => {
     });
     expect(used.has("thrusterReverse")).toBe(true);
     expect(used.has("thrusterStrafeLeft") || used.has("thrusterStrafeRight")).toBe(true);
-  }, 30000);
+  }, SLOW);
 });
 
 describe("pirate and defender", () => {
@@ -599,7 +604,7 @@ describe("pirate and defender", () => {
     expect(tasks.has("attacking")).toBe(true);
     expect(sim.ship.wrecks).toBe(1);
     expect(sim.ship.credits).toBe(-sim.hullPrice(sim.ship.model));
-  }, 30000);
+  }, SLOW);
 
   it("a pirate goes to the last place it saw a ship, then back to patrolling", async () => {
     const sim = arena({ pirates: 1, defenders: 0, shotDamage: 0 });
@@ -625,7 +630,7 @@ describe("pirate and defender", () => {
     }
     expect(closest).toBeLessThan(150);
     expect(pilot.task).toBe("patrolling");
-  }, 30000);
+  }, SLOW);
 
   /** The nose the fighter's gun claims, or null when the drive owns it. */
   function gunNose(pilot: object, sim: Sim): number | null {
@@ -654,7 +659,7 @@ describe("pirate and defender", () => {
       fired = fired || ship.controls.fire;
     }
     expect(fired).toBe(true);
-  }, 30000);
+  }, SLOW);
 
   it("a pirate leaves a docked ship alone, and shots can't hurt it there", async () => {
     const sim = arena({ pirates: 1, defenders: 0 });
@@ -690,7 +695,7 @@ describe("pirate and defender", () => {
     await run(sim, 2);
     expect(pilot.task).not.toBe("attacking");
     expect(sim.ship.damageTaken).toBe(0);
-  }, 30000);
+  }, SLOW);
 
   it("a defender attacks a pirate it sees", async () => {
     const sim = arena({ pirates: 1, defenders: 1 });
@@ -719,7 +724,7 @@ describe("pirate and defender", () => {
       sim.step();
     }
     expect(Math.hypot(sim.ship.x - defender.ship.x, sim.ship.y - defender.ship.y)).toBeLessThan(start - 200);
-  }, 30000);
+  }, SLOW);
 
   it("a pirate killed comes back at its start", async () => {
     // The base has the money for a rebuild, all of it kept back from spending on gear.
@@ -889,7 +894,7 @@ describe("pirate and defender", () => {
       expect(tasks.has("sheltering")).toBe(true);
       expect(pilot.task).not.toBe("fleeing");
       expect(pilot.task).not.toBe("sheltering");
-    }, 30000);
+    }, SLOW);
 
     it("traffic stays in the dock while a pirate is in view", async () => {
       const { sim, pilot, pirate } = chased();
@@ -899,7 +904,7 @@ describe("pirate and defender", () => {
       await run(sim, 40, () => pin(pirate, sim.station.x + 1000, sim.station.y));
       expect(pilot.task).toBe("sheltering");
       expect(sim.isDocked(pilot.ship)).toBe(true);
-    }, 30000);
+    }, SLOW);
 
     it("traffic doesn't run from a pirate behind a rock", async () => {
       const { sim, pilot, startX, startY } = chased();
@@ -973,7 +978,7 @@ describe("pirate and defender", () => {
       });
       // Long enough to see it through the turn across its nose, not just the first look.
       expect(held).toBeGreaterThan(Math.round(3 / TICK));
-    }, 60000);
+    }, SLOW);
 
     it("two wanted haulers in view of each other don't run from each other", async () => {
       const sim = arena({ trafficRacers: 2, shotDamage: 0 });
@@ -988,7 +993,7 @@ describe("pirate and defender", () => {
       await run(sim, 2, hold);
       expect(a.task).not.toBe("fleeing");
       expect(b.task).not.toBe("fleeing");
-    }, 30000);
+    }, SLOW);
 
     it("a hauler holds fire with a ship in its line, and fires again with the switch off", async () => {      /** Twenty seconds of one hauler working a rock with another between it and the rock. */
       async function hits(holdFireForShips: boolean): Promise<number> {
@@ -1053,7 +1058,7 @@ describe("pirate and defender", () => {
       expect(sim.isDocked(ship)).toBe(true);
       expect(ship.credits).toBe(100);
       expect(base.account.credits).toBe(bank + fine);
-    }, 60000);
+    }, SLOW);
 
     it("a wanted hauler without the money for its fine doesn't run from a defender", async () => {
       const sim = arena({ trafficRacers: 1, defenders: 1, shotDamage: 0 });
@@ -1105,7 +1110,7 @@ describe("pirate and defender", () => {
       await run(sim, 5);
       expect(sim.isDocked(ship)).toBe(false);
       expect(ship.wanted).toBe(true);
-    }, 30000);
+    }, SLOW);
 
     it("the player docked wanted pays the fine from their credits, and the station says so", async () => {
       const sim = arena();
@@ -1141,7 +1146,7 @@ describe("pirate and defender", () => {
       await run(sim, 0.5, () => placeInDock(sim, sim.ship));
       expect(sim.ship.wanted).toBe(false);
       expect(sim.ship.credits).toBe(0);
-    }, 30000);
+    }, SLOW);
   });
 
   describe("pirate base trade", () => {
@@ -1205,7 +1210,7 @@ describe("pirate and defender", () => {
       // A full hold, as big as it is after shopping in the dock.
       expect(sim.oreCount(deposit.ore)).toBe(100 - sim.cargoSpace(pilot.ship));
       expect(pilot.ship.trips).toBe(1);
-    }, 30000);
+    }, SLOW);
 
     it("traffic can buy from the pirates, who leave it alone on the way in", async () => {
       const sim = baseWorld({ trafficRacers: 1, pirateStartOre: 100, pirateStartCredits: 0 });
@@ -1219,7 +1224,7 @@ describe("pirate and defender", () => {
       expect(load).toBeGreaterThan(0);
       expect(sim.pirateCredits).toBe(load * DEFAULTS.depositSells);
       expect(pilot.ship.damageTaken).toBe(0);
-    }, 30000);
+    }, SLOW);
 
     it("traffic won't buy from the pirates while marked, or for a while after they killed it", async () => {
       const sim = baseWorld({ trafficRacers: 1, pirateStartOre: 100, pirateGrudgeSeconds: 100 });
@@ -1264,7 +1269,7 @@ describe("pirate and defender", () => {
       expect(sim.blackMarket).toBeNull();
       expect(sim.oreCount(sim.pirateOre)).toBe(0);
       expect(sim.pirateCredits).toBe(200);
-    }, 30000);
+    }, SLOW);
 
     it("the black market neither comes nor goes on screen", async () => {
       const sim = baseWorld({ pirateStartOre: 40, pirateStartCredits: 0, blackMarketFirst: 1 });
@@ -1291,7 +1296,7 @@ describe("pirate and defender", () => {
       sim.setView(null);
       steps(1);
       expect(sim.blackMarket).toBeNull();
-    }, 30000);
+    }, SLOW);
 
     it("pirates at home buy parts from it, then a new hull once all are fitted, up to the most", async () => {
       const sim = baseWorld({ pirateStartCredits: 100000, blackMarketFirst: 1, pirateCapMax: 2 });
@@ -1305,7 +1310,7 @@ describe("pirate and defender", () => {
       expect(sim.pirateWishlist(first)).toEqual([]);
       expect(sim.pirateCap).toBe(2);
       expect(sim.fighters.filter((pilot) => pilot.ship.faction === "pirate").length).toBe(2);
-    }, 30000);
+    }, SLOW);
   });
 
   describe("aggro", () => {
@@ -1406,7 +1411,7 @@ describe("pirate and defender", () => {
       expect(said.some((text) => text.includes("You're wanted"))).toBe(true);
       // Traffic now flees you, and the defender wants you, but the dock still lets you in.
       expect(sim.threatens(sim.ship, pilot.ship)).toBe(true);
-    }, 30000);
+    }, SLOW);
 
     it("a victim near a defender reports to it on the spot", async () => {
       const sim = arena({ trafficRacers: 1, defenders: 1, shotDamage: 0 });
@@ -1437,7 +1442,7 @@ describe("pirate and defender", () => {
         expect(pilot.task).not.toBe("fleeing");
       }
       expect(sim.ship.wanted).toBe(false);
-    }, 30000);
+    }, SLOW);
 
     it("the law and your own drones don't report", async () => {
       const sim = arena({ testDrones: 1, defenders: 1, shotDamage: 0 });
@@ -1930,7 +1935,7 @@ describe("pirate and defender", () => {
         for (let seconds = 0; seconds < 5; seconds += TICK) sim.step();
         expect(sim.unlocked("deposit")).toBe(false);
         expect(sim.bases[0].blueprintsOrdered.has("deposit")).toBe(true);
-      }, 30000);
+      }, SLOW);
 
       it("the testing switch finishes one being built", async () => {
         const sim = projectWorld({ depositBuildRate: 0.1, depositParts: 1000 });
@@ -2431,7 +2436,7 @@ describe("pirate and defender", () => {
       expect(sim.oreCount(sim.deposits[0].ore)).toBe(LOAD);
       expect(sim.oreIn(pilot.ship)).toBe(0);
       expect(pilot.ship.credits).toBeGreaterThanOrEqual(LOAD * 3);
-    }, 30000);
+    }, SLOW);
 
     it("traffic flies a full load home if it doesn't choose the deposit", async () => {
       const sim = depositWorld({ trafficRacers: 1, chatter: false });
@@ -2439,7 +2444,7 @@ describe("pirate and defender", () => {
       await run(sim, 300, () => pilot.ship.trips > 0);
       expect(pilot.ship.trips).toBe(1);
       expect(sim.oreCount(sim.deposits[0].ore)).toBe(0);
-    }, 30000);
+    }, SLOW);
 
     it("a badly damaged ship takes its load to the station it's going to for repairs", async () => {
       const sim = depositWorld({ trafficRacers: 1, depositDropChance: 1, chatter: false });
@@ -2448,7 +2453,7 @@ describe("pirate and defender", () => {
       await run(sim, 300, () => pilot.ship.trips > 0);
       expect(pilot.ship.trips).toBe(1);
       expect(sim.oreCount(sim.deposits[0].ore)).toBe(0);
-    }, 30000);
+    }, SLOW);
 
     it("a full deposit sends the load on to the station", async () => {
       const sim = depositWorld({ trafficRacers: 1, depositDropChance: 1, depositCapacity: 2, chatter: false });
@@ -2457,7 +2462,7 @@ describe("pirate and defender", () => {
       await run(sim, 300, () => pilot.ship.trips > 0);
       expect(pilot.ship.trips).toBe(1);
       expect(sim.oreCount(sim.deposits[0].ore)).toBe(2);
-    }, 30000);
+    }, SLOW);
   });
 
   describe("lane haulers", () => {
@@ -2515,7 +2520,7 @@ describe("pirate and defender", () => {
       expect(hauler.items.get("ore" as PartId) ?? 0).toBe(0);
       expect(hauler.ship.credits).toBeGreaterThan(DEFAULTS.laneStartCredits);
       expect(sim.oreCount(sim.bases[1].ore)).toBeGreaterThan(0);
-    }, 30000);
+    }, SLOW);
   });
 
   describe("the money loop", () => {
@@ -2744,7 +2749,7 @@ describe("pirate and defender", () => {
       }
       expect(tasks.has("mining")).toBe(true);
       expect(sim.oreCount(sim.pirateOre)).toBeGreaterThanOrEqual(2);
-    }, 60000);
+    }, SLOW);
 
     it("a defender with nothing to hunt doesn't mine", async () => {
       const sim = arena({ defenders: 1, visionAngle: 0, rockCount: 20 });
@@ -2769,7 +2774,7 @@ describe("pirate and defender", () => {
       expect(ship.credits).toBe(0);
       expect(sim.stockOf(sim.bases[0], PLAIN_PART)).toBe(SOLO.stationStartParts);
       expect(sim.bases[0].account.credits).toBe(DEFAULTS.stationStartCredits);
-    }, 30000);
+    }, SLOW);
 
     it("a defender brings ore home to the station's pile and is paid for it, out of its own account", async () => {
       // `docs/starter-system-plan.md`, step 7: a defender's money is its own, not its station's.
@@ -2787,7 +2792,7 @@ describe("pirate and defender", () => {
       expect(sim.oreCount(sim.bases[0].ore)).toBe(1);
       expect(ship.credits).toBeGreaterThan(credits);
       expect(sim.bases[0].account.credits).toBeLessThan(price);
-    }, 30000);
+    }, SLOW);
 
     it("selling ore adds to the pile and takes credits from the station, only as far as it has them", async () => {
       const sim = traffic({ stationStartOre: 0, stationStartCredits: 0 });
@@ -2923,7 +2928,7 @@ describe("pirate and defender", () => {
         // The lost ship comes back, and no defender from nothing (`docs/starter-system-plan.md`, step 7).
         expect(sim.traffic.length).toBe(1);
         expect(sim.fighters.length).toBe(0);
-      }, 30000);
+      }, SLOW);
 
       it("repairs use parts, stop when they run out, and start again when more arrive", async () => {
         const sim = arena({ ...STOCK, repairCost: 2, stationStartParts: 1, repairSpeed: 100 });
@@ -2962,7 +2967,7 @@ describe("pirate and defender", () => {
         pilot.ship.credits = 1000;
         await run(sim, 20);
         expect(sim.isDocked(pilot.ship)).toBe(false);
-      }, 30000);
+      }, SLOW);
     });
 
     it("a kill for good leaves its cargo and the pirate carries on", async () => {
@@ -2981,7 +2986,7 @@ describe("pirate and defender", () => {
       const pirates = sim.fighters.map((each) => each.ship).filter((ship) => ship.faction === "pirate");
       const held = pirates.reduce((sum, ship) => sum + sim.oreIn(ship) + ship.earned / sim.plainOrePrice(), 0);
       expect(sim.ores.length + held).toBe(2);
-    }, 30000);
+    }, SLOW);
   });
 
   it("shots don't hit whoever fired them", async () => {
@@ -3046,7 +3051,7 @@ describe("click orders", () => {
     // One turn round to brake, and no hunting: the old way swung the nose through 600 degrees
     // and more, a flicker of the correction at a time.
     expect((nose * 180) / Math.PI).toBeLessThan(360);
-  }, 30000);
+  }, SLOW);
 
   it("a hull with side thrusters still lands on the spot itself", async () => {
     const sim = alone();
@@ -3060,7 +3065,7 @@ describe("click orders", () => {
     expect(ended).toBeGreaterThan(0);
     expect(Math.hypot(ship.x - 40050, ship.y - 40000)).toBeLessThan(0.5);
     expect(Math.hypot(ship.vx, ship.vy)).toBeLessThan(1);
-  }, 30000);
+  }, SLOW);
 
   it("a strong reverse takes a short move backwards without turning round", async () => {
     const sim = alone();
@@ -3075,7 +3080,7 @@ describe("click orders", () => {
     expect(nose).toBeLessThan(1);
     expect(Math.hypot(ship.x - 39940, ship.y - 40000)).toBeLessThan(10);
     expect(Math.hypot(ship.vx, ship.vy)).toBeLessThan(1);
-  }, 30000);
+  }, SLOW);
 
   it("with nothing but the main, the same move backwards turns the nose round and burns instead", async () => {
     const sim = alone();
@@ -3088,7 +3093,7 @@ describe("click orders", () => {
     // A half turn and more: the nose goes round to burn against the way it wants to go.
     expect(nose).toBeGreaterThan(Math.PI);
     expect(Math.hypot(ship.x - 39940, ship.y - 40000)).toBeLessThan(10);
-  }, 30000);
+  }, SLOW);
 
   it("with side thrusters, a diagonal move slides while the nose comes round", async () => {
     const sim = alone();
@@ -3109,7 +3114,7 @@ describe("click orders", () => {
     }
     expect(turned).toBeGreaterThan(0);
     expect(slid).toBeGreaterThan(0);
-  }, 30000);
+  }, SLOW);
 
   /** The fastest the same long move goes with a given top speed and relative speed pick. */
   function fastest(topSpeed: string, relative = "60"): number {
@@ -3135,7 +3140,7 @@ describe("click orders", () => {
     const held = fastest("100");
     expect(held).toBeLessThan(100);
     expect(held).toBeGreaterThan(50);
-  }, 30000);
+  }, SLOW);
 
   it("the relative speed limit sets how much of the top speed a move holds: 60% by default, the limit when asked", async () => {
     // The default is the 60% a flight always held to, so the two rates read as a share of the cap.
@@ -3146,7 +3151,7 @@ describe("click orders", () => {
     const whole = fastest("100", "limit");
     expect(whole).toBeGreaterThan(85);
     expect(whole).toBeLessThan(100);
-  }, 30000);
+  }, SLOW);
 
   it("a top speed of 50 cap that's over the trip's own rule changes nothing", async () => {
     const sim = alone();
@@ -3160,7 +3165,7 @@ describe("click orders", () => {
     const { ended } = fly(sim, 20);
     expect(ended).toBeGreaterThan(0);
     expect(Math.hypot(ship.x - 40060, ship.y - 40000)).toBeLessThan(SHIP_RADIUS);
-  }, 30000);
+  }, SLOW);
 
   describe("coming home by a click on the berth", () => {
     /** The floater at rest at the field's edge nearest the station, with a hold full of ore. */
@@ -3198,7 +3203,7 @@ describe("click orders", () => {
         // finding 1 and finding 2 together (docs/dock-click-plan.md).
         expect(clicks, `${warm} s in`).toBeLessThan(4);
       }
-    }, 60000);
+    }, SLOW);
 
     it("a click with no click-to-move is refused, and the order goes when the part does", async () => {
       const racer = homeSim(1, { ...SOLO, testDrones: 0, floaterStart: false });
@@ -3286,7 +3291,7 @@ describe("click orders", () => {
       expect(shallowest).toBeGreaterThan(0);
       // And it gets past the station rather than settling on its ring.
       expect(localOf(sim).x).toBeGreaterThan(STATION_HALF + DOCK_OFFSET);
-    }, 60000);
+    }, SLOW);
 
     it("stoppingDistance is the inverse of stoppingSpeed, with and without a reverse thruster", async () => {
       for (const reverse of [false, true]) {
@@ -3327,7 +3332,7 @@ describe("click orders", () => {
       expect(peak).toBeGreaterThan(200);
       expect(closest).toBeGreaterThan(rock.radius + SHIP_RADIUS);
       expect(ship.hull).toBe(hull);
-    }, 60000);
+    }, SLOW);
 
     it("a slow flight sees exactly what it saw before", async () => {
       const sim = alone();

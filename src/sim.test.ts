@@ -795,7 +795,7 @@ describe("station", () => {
       }
       // An hour of world is a long run: alone it takes about 34 seconds here, and the whole
       // suite at once takes longer still.
-    }, 120000);
+    }, 240000);
 
     it("tells where a POI will be, matching where it gets to", async () => {
       const sim = orbiting();

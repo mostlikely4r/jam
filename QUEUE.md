@@ -2,15 +2,6 @@
 
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
-## Q-160 · Nightly: tests fails · build
-- state: in progress
-- who: strong
-- nightly: tests
-- added: 2026-12-29
-
-strong: found after it landed; first decide whether the code or the check is wrong. Run `npm test`.
-It broke with 96cf02f (First colour: plan for the one moment plain Asteroids turns into the new look (Q-152)). It says: × drone > a drone the player bought > earns for the player 30339ms
-
 ## Q-158 · First colour, slice 2: the Blackcurrant sky, and a look that can be part way · build
 - state: queued
 - who: strong
@@ -95,6 +86,15 @@ keeps the generic face and the station display becomes the station role's leanin
 pair: needs the user's picks.
 
 ## Done
+
+## Q-160 · Nightly: tests fails · build
+- state: done
+- done: 2026-12-29
+- who: strong
+- nightly: tests
+- added: 2026-12-29
+
+The check was wrong, not the code: sound tests ran past their time limits on a busy PC. The game is as fast per step as on 25 December. Limits raised in `pilot.test.ts`, `sim.test.ts` and, for tests that name none, `vite.config.ts`.
 
 ## Q-157 · First colour, slice 1: lit rocks that are cheap enough · build
 - state: done

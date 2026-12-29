@@ -3,7 +3,7 @@
 <!-- vibeview queue v1. Order = the order tasks go to agents; top is next. Format: see vibeview/FORMAT.md -->
 
 ## Q-158 · First colour, slice 2: the Blackcurrant sky, and a look that can be part way · build
-- state: queued
+- state: in progress
 - who: strong
 - after: Q-157
 - backlog: S-130

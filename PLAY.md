@@ -3,18 +3,19 @@
 <!-- vibeview play v1. Things to try when you next play or use the project: one item per build
 that wants a human look. Format: see vibeview/FORMAT.md -->
 
+## Passed
+
 ## P-101 · Six skies: can you tell them apart, and are they in the right places?
 - from: Q-161
 - plan: docs/skies-plan.md
 - added: 2026-12-29
 - demo: six-skies
+- passed: 2026-12-30
 
 1. `npm run dev`, open with `?dev`, press Tab, and under First colour click **Play the moment**. Then pick each sky in the select beside it.
    Mine a little under each: does the ore stand out? Is any too strong, or too faint to tell from the next?
 2. In a game that has left home, ride or fly from the home moon to the Planet base. The sky should turn green so slowly that you only notice once it has.
 3. Are they in the right places? Change them in the system designer (O): pick a planet, **Sky**.
-
-## Passed
 
 ## P-100 · The moment you leave home: does it feel like you found something?
 - from: Q-159
@@ -124,14 +125,3 @@ play smoothly over mobile data, and can you skip back in it?
 `npm run dev`, open with `?dev`, and tick **Fuel** in the dev panel (the tanks only show with it). Fly round the
 Station, then to the Planet base. Can you tell what each does? In the panel, Feature test tools, Station growth, drag
 **Station parts shown** from left to right. Is that the growth you had in mind, and what should come next?
-
-## P-91 · Working look: pods on the hauler, a gun kick and a warm nozzle
-- from: Q-137
-- plan: docs/working-look-plan.md
-- added: 2026-12-24
-- demo: working-look
-- passed: 2026-12-24
-
-`npm run dev`, open with `?dev`, dock at the Station, press **Hauler here** in the dev panel. Watch the pods go on
-and off, then follow it to its next stop. Can you tell what it carries? Then fire your gun and look for the kick,
-and burn to see the nozzle warm.

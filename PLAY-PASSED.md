@@ -4,6 +4,17 @@
 
 ## Passed
 
+## P-91 · Working look: pods on the hauler, a gun kick and a warm nozzle
+- from: Q-137
+- plan: docs/working-look-plan.md
+- added: 2026-12-24
+- demo: working-look
+- passed: 2026-12-24
+
+`npm run dev`, open with `?dev`, dock at the Station, press **Hauler here** in the dev panel. Watch the pods go on
+and off, then follow it to its next stop. Can you tell what it carries? Then fire your gun and look for the kick,
+and burn to see the nozzle warm.
+
 ## P-85 · Flammable: a shot lights a ragged front of flame
 - from: Q-133
 - plan: docs/cloud-hazards-plan.md
